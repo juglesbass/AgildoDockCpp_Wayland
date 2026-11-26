@@ -31,7 +31,8 @@ Window {
     property bool autoHideRevealed: false
     readonly property bool barRetracted: hiddenForFullscreen || (autoRevealMode && !autoHideRevealed && !anyPopupOpen)
     property bool barSurfaceRetracted: false
-    readonly property int topSensorHeight: 3
+    // Faixa sensora ultra-fina (1px lógico encostado em y=0): evita acionar acidentalmente ao clicar no X / abas.
+    readonly property int topSensorHeight: 1
     readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
@@ -342,6 +343,18 @@ Window {
     }
 
     Timer {
+        id: autoHideRevealTimer
+        // Pequeno atraso anti-acidente (estilo macOS): evita abrir a barra ao passar rápido rumo ao botão Fechar (X).
+        interval: 180
+        repeat: false
+        onTriggered: {
+            if (topBarWin.autoRevealMode && barHoverHandler.hovered && barHoverHandler.point.position.y <= 1.5) {
+                topBarWin.autoHideRevealed = true
+            }
+        }
+    }
+
+    Timer {
         id: autoHideLeaveTimer
         interval: 420
         repeat: false
@@ -385,6 +398,7 @@ Window {
 
     onAutoRevealModeChanged: {
         if (!autoRevealMode) {
+            autoHideRevealTimer.stop()
             autoHideLeaveTimer.stop()
             autoHideRevealed = false
         }
@@ -431,11 +445,28 @@ Window {
         onHoveredChanged: {
             if (hovered) {
                 autoHideLeaveTimer.stop()
-                if (topBarWin.autoRevealMode) {
-                    topBarWin.autoHideRevealed = true
+                if (topBarWin.autoRevealMode && topBarWin.barRetracted) {
+                    if (point.position.y <= 1.5) {
+                        autoHideRevealTimer.restart()
+                    }
                 }
-            } else if (topBarWin.autoRevealMode && !topBarWin.anyPopupOpen) {
-                autoHideLeaveTimer.restart()
+            } else {
+                autoHideRevealTimer.stop()
+                if (topBarWin.autoRevealMode && !topBarWin.anyPopupOpen) {
+                    autoHideLeaveTimer.restart()
+                }
+            }
+        }
+        onPointChanged: {
+            if (!hovered || !topBarWin.autoRevealMode || !topBarWin.barRetracted) {
+                return
+            }
+            if (point.position.y <= 1.5) {
+                if (!autoHideRevealTimer.running) {
+                    autoHideRevealTimer.restart()
+                }
+            } else {
+                autoHideRevealTimer.stop()
             }
         }
     }
