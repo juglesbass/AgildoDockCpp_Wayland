@@ -4,7 +4,11 @@
 #include <QSignalSpy>
 #include <QDir>
 #include <QFile>
+#include <QImage>
+#include <QSet>
 #include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUrl>
 
 #include "dock_hyprland_helper.h"
 
@@ -21,6 +25,10 @@ private slots:
     void userJsonFileReadWrite();
     void hyprlandClientMatching();
     void hyprlandDolphinMatching();
+    void detectDistroLogoIconNonEmpty();
+    void defaultFirstRunAppsHasEntries();
+    void folderDropAndRecentItems();
+    void windowThumbProviderPercentEncodedAndBlankRejection();
 };
 
 static int initAppDetails() {
@@ -132,6 +140,106 @@ void TestTaskBackend::hyprlandDolphinMatching()
     QVERIFY(DockHyprlandHelper::clientMatchesCommand(trashClient, QStringLiteral("dolphin trash:/"), knownApps));
     QVERIFY(!DockHyprlandHelper::clientMatchesCommand(trashClient, QStringLiteral("dolphin"), knownApps));
     QVERIFY(!DockHyprlandHelper::clientMatchesCommand(trashClient, QStringLiteral("dolphin ~/Downloads"), knownApps));
+}
+
+void TestTaskBackend::detectDistroLogoIconNonEmpty()
+{
+    TaskBackend backend;
+    const QString logo = backend.detectDistroLogoIcon();
+    QVERIFY(!logo.isEmpty());
+}
+
+void TestTaskBackend::defaultFirstRunAppsHasEntries()
+{
+    TaskBackend backend;
+    const QVariantList apps = backend.defaultFirstRunApps();
+    QVERIFY(!apps.isEmpty());
+
+    QSet<QString> seenCmds;
+    for (const QVariant &v : apps) {
+        const QVariantMap item = v.toMap();
+        const QString name = item.value(QStringLiteral("name")).toString();
+        const QString cmd = item.value(QStringLiteral("cmd")).toString();
+        QVERIFY(!name.isEmpty());
+        QVERIFY(!cmd.isEmpty());
+        QVERIFY(!seenCmds.contains(cmd));
+        seenCmds.insert(cmd);
+    }
+}
+
+void TestTaskBackend::folderDropAndRecentItems()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString dirPath = tempDir.path();
+    QDir dir(dirPath);
+    QVERIFY(dir.mkdir(QStringLiteral("Projetos")));
+
+    QFile note(dirPath + QStringLiteral("/notas.txt"));
+    QVERIFY(note.open(QIODevice::WriteOnly));
+    note.write("hello agildodock");
+    note.close();
+
+    QFile hidden(dirPath + QStringLiteral("/.oculto"));
+    QVERIFY(hidden.open(QIODevice::WriteOnly));
+    hidden.write("secret");
+    hidden.close();
+
+    TaskBackend backend;
+    const QString dirUrl = QUrl::fromLocalFile(dirPath).toString();
+    QVERIFY(backend.isLocalDirectory(dirPath));
+    QVERIFY(backend.isLocalDirectory(dirUrl));
+    QVERIFY(!backend.isLocalDirectory(dirPath + QStringLiteral("/notas.txt")));
+    QVERIFY(!backend.isLocalDirectory(dirPath + QStringLiteral("/nao-existe-dir")));
+
+    const QVariantMap info = backend.parseFolderDropInfo(dirUrl);
+    QCOMPARE(info.value(QStringLiteral("isFolderStack")).toBool(), true);
+    QCOMPARE(info.value(QStringLiteral("folderPath")).toString(), QFileInfo(dirPath).canonicalFilePath());
+    QVERIFY(info.value(QStringLiteral("cmd")).toString().contains(QStringLiteral("dolphin")));
+    QVERIFY(!info.value(QStringLiteral("name")).toString().isEmpty());
+
+    const QVariantList items = backend.listRecentFolderItems(info.value(QStringLiteral("cmd")).toString(), 10);
+    QCOMPARE(items.size(), 2); // notas.txt + Projetos (ignora .oculto)
+
+    const QVariantList missingItems = backend.listRecentFolderItems(dirPath + QStringLiteral("/pasta-que-nao-existe"), 10);
+    QVERIFY(missingItems.isEmpty());
+}
+
+void TestTaskBackend::windowThumbProviderPercentEncodedAndBlankRejection()
+{
+    TaskBackend backend;
+    DockWindowThumbProvider provider(&backend);
+
+    // 1. Frame 100% preto deve ser rejeitado pelo cache.
+    QImage blackImg(64, 48, QImage::Format_ARGB32_Premultiplied);
+    blackImg.fill(Qt::black);
+    const QString blankUuid = QStringLiteral("{00000000-0000-0000-0000-000000000001}");
+    backend.cacheWindowThumbnail(blankUuid, QVariant::fromValue(blackImg));
+    QVERIFY(!backend.hasCachedThumbnail(blankUuid));
+
+    // 2. Frame com conteúdo real deve ser armazenado e recuperado via UUID percent-encoded.
+    QImage realImg(120, 80, QImage::Format_ARGB32_Premultiplied);
+    realImg.fill(QColor(42, 130, 218));
+    const QString realUuid = QStringLiteral("{abcdef12-3456-7890-abcd-ef1234567890}");
+    backend.cacheWindowThumbnail(realUuid, QVariant::fromValue(realImg));
+    QVERIFY(backend.hasCachedThumbnail(realUuid));
+    QCOMPARE(backend.thumbnailRevision(realUuid), 1);
+
+    QSize outSize;
+    const QImage fetched = provider.requestImage(
+        QStringLiteral("%7Babcdef12-3456-7890-abcd-ef1234567890%7D?v=1"),
+        &outSize,
+        QSize());
+    QVERIFY(!fetched.isNull());
+    QCOMPARE(fetched.size(), QSize(120, 80));
+    QCOMPARE(outSize, QSize(120, 80));
+
+    // 3. UUID inexistente deve devolver QImage nulo (para o QML exibir fallback).
+    QSize missSize;
+    const QImage missing = provider.requestImage(QStringLiteral("%7Bmissing-uuid%7D"), &missSize, QSize());
+    QVERIFY(missing.isNull());
+    QVERIFY(!missSize.isValid());
 }
 
 QTEST_MAIN(TestTaskBackend)

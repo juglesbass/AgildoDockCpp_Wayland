@@ -16,7 +16,9 @@ license=("GPL-3.0-or-later")  # substituir pela tua licença
 depends=(
   "gcc-libs"
   "glibc"
+  "kglobalaccel"
   "kirigami"
+  "kpipewire"
   "kwindowsystem"
   "layer-shell-qt"
   "qt6-base"

@@ -14,6 +14,7 @@ pkgbase = agildodock
 	depends = glibc
 	depends = kglobalaccel
 	depends = kirigami
+	depends = kpipewire
 	depends = kwindowsystem
 	depends = layer-shell-qt
 	depends = qt6-base

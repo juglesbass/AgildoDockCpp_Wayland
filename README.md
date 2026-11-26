@@ -6,18 +6,19 @@ Versão actual: **1.6.3** (ver `CHANGELOG.md`).
 
 ## Requisitos
 
-- Qt 6 (Quick, Sql, WaylandClient), KF6 (KWindowSystem, Kirigami, KGlobalAccel), LayerShellQt  
-- Protocolo Wayland `plasma-window-management` (nativo no KDE Plasma 6) ou Hyprland  
-- Testado em **Plasma 6 + Wayland**; outros compositores podem diferir em blur, região de input e layer-shell  
+- Qt 6 (Quick, Sql, WaylandClient, ShaderTools), KF6 (KWindowSystem, Kirigami, KGlobalAccel), KPipeWire, LayerShellQt  
+- Protocolos Wayland `plasma-window-management`, `org-kde-plasma-virtual-desktop` e `zkde-screencast-unstable-v1` (nativos no KDE Plasma 6) ou Hyprland  
+- Testado em **Plasma 6 + Wayland** (CachyOS / Arch Linux); outros compositores podem diferir em blur, região de input e layer-shell  
 
 ## Funcionalidades principais
 
-- Dock em **quatro bordas** (inferior, superior, esquerda, direita) via Layer Shell  
-- Estilos **Padrão** (fill opaco + blur) e **Vidro** (gradiente translúcido + blur)  
-- Onda magnética nos ícones, auto-ocultar, desviar janelas maximizadas  
-- Progresso de download (navegador, pasta Transferências ou ícone do ficheiro)  
-- Badges SNI, Unity DBus (quando disponível), stacks de janelas  
-- Perfis/presets, regras JSON, widgets leves, tema agendado dia/noite  
+- Dock em **quatro bordas** (inferior, superior, esquerda, direita) e **multi-monitor** com recuperação automática de hotplug via Layer Shell  
+- Estilos **Padrão** (fill opaco + blur) e **Vidro Líquido** (lente de refração do wallpaper + destaque dinâmico + blur KWin)  
+- Sincronização automática com o **tema Claro/Escuro do sistema** (`QStyleHints::colorScheme`), tema agendado dia/noite e presets  
+- Onda magnética nos ícones, reordenação com abertura de espaço em tempo real, auto-ocultar e desviar janelas maximizadas  
+- **Janelas minimizadas estilo macOS** (miniaturas reais via PipeWire sob demanda), previews opcionais ao passar o mouse e **filtro opcional por área de trabalho virtual**  
+- **Pilhas de pastas (Folder Stacks)** para Transferências ou qualquer pasta arrastada na dock, mais progresso de download estilo macOS  
+- Badges SNI, Unity DBus, perfis/presets, regras JSON, widgets leves e unidade systemd de usuário (`agildodock.service`)  
 - i18n: **en_US**, **pt_PT**, **pt_BR**  
 
 ## Comportamento de processos
@@ -40,7 +41,13 @@ Variáveis úteis: **`AGILDO_DOCK_LOCALE`** (ex. `pt_BR`), **`AGILDO_DOCK_DEBUG`
 
 ## Instalação no sistema
 
-Instala **`agildodock`**, `.desktop`, ícones hicolor, metainfo AppStream e plasmoid de preview opcional.
+Instala **`agildodock`**, `.desktop`, unidade **`agildodock.service`** (`/usr/lib/systemd/user/`), ícones hicolor, metainfo AppStream e plasmoid de preview opcional.
+
+Para ativar automaticamente com systemd do usuário:
+
+```bash
+systemctl --user enable --now agildodock.service
+```
 
 ### CMake (manual)
 

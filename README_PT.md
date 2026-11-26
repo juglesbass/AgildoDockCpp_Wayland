@@ -21,10 +21,10 @@ Doca de aplicações para **Plasma (KDE) em Wayland**, com Layer Shell, blur KWi
 
 ### Requisitos
 
-- **Qt 6** (Quick, Sql, Wayland)
+- **Qt 6** (Quick, Sql, Wayland, ShaderTools)
 - **KF6** (KWindowSystem, Kirigami, KGlobalAccel)
-- **LayerShellQt**
-- Testado em **Plasma 6 + Wayland** (gestão nativa via `org_kde_plasma_window_management`, sem dependências externas) e **Hyprland**
+- **KPipeWire** e **LayerShellQt**
+- Testado em **Plasma 6 + Wayland** (gestão nativa via `org_kde_plasma_window_management`, `org_kde_plasma_virtual_desktop_management` e `zkde_screencast_unstable_v1`) e **Hyprland**
 
 ### Instalação Rápida (Arch/CachyOS)
 
@@ -60,11 +60,11 @@ makepkg -sic
 
 ### 1. Instalar Dependências
 
-**Arch Linux:**
+**Arch Linux / CachyOS:**
 ```bash
 sudo pacman -S --needed \
   base-devel cmake ninja extra-cmake-modules \
-  kglobalaccel kirigami kwindowsystem layer-shell-qt \
+  kglobalaccel kirigami kpipewire kwindowsystem layer-shell-qt \
   qt6-base qt6-declarative qt6-shadertools qt6-wayland plasma-wayland-protocols
 ```
 

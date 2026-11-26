@@ -25,6 +25,7 @@ depends=(
   "glibc"
   "kglobalaccel"
   "kirigami"
+  "kpipewire"
   "kwindowsystem"
   "layer-shell-qt"
   "qt6-base"
