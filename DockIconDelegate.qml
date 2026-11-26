@@ -1183,8 +1183,11 @@ Item {
                 taskBackend.forceLaunchApp(model.cmd)
                 return
             }
-            ripple.play()
+            const willMinimizeNow = !isSystemItem && delegateRoot.isFocused
+                && (!dock.liveBehaviorWindowOverviewOnRefocus || taskBackend.appWindowCount(model.cmd) < 2)
+
             if (!delegateRoot.isRunning) {
+                ripple.play()
                 delegateRoot.isLaunching = true
                 launchAnim.start()
             } else {
@@ -1194,23 +1197,22 @@ Item {
                     var pt = delegateRoot.mapToItem(null, 0, 0)
                     taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
                 }
-                singleJumpAnim.start()
+                if (!(willMinimizeNow && dock.liveMinimizedWindowsPosition !== 0)) {
+                    ripple.play()
+                    singleJumpAnim.start()
+                }
             }
-            if (!isSystemItem && delegateRoot.isFocused) {
-                const willMinimize = !dock.liveBehaviorWindowOverviewOnRefocus
-                        || taskBackend.appWindowCount(model.cmd) < 2
-                if (willMinimize) {
+            if (willMinimizeNow) {
+                if (dock.liveMinimizedWindowsPosition !== 0) {
                     // Captura 1 snapshot leve antes de minimizar caso ainda não esteja em cache
-                    if (dock.liveMinimizedWindowsPosition !== 0 && taskBackend.screencastAvailable) {
+                    if (taskBackend.screencastAvailable) {
                         const wins = taskBackend.openWindowsForCommand(model.cmd) || []
                         if (wins.length > 0 && wins[0].uuid && !taskBackend.hasCachedThumbnail(String(wins[0].uuid))) {
                             taskBackend.captureWindowSnapshot(String(wins[0].uuid))
                         }
                     }
-                    var suckTarget = (dock.liveMinimizedWindowsPosition !== 0 && dock.minimizedZoneAnchorItem())
-                        ? dock.minimizedZoneAnchorItem()
-                        : appIcon
-                    dock.playMinimizeSuckAt(suckTarget)
+                } else {
+                    dock.playMinimizeSuckAt(appIcon)
                 }
             }
             taskBackend.launchApp(model.cmd)

@@ -67,7 +67,9 @@ Item {
     }
 
     function syncGeometryToCompositor() {
-        if (!isValid || dock.waveBlurAnimating || typeof taskBackend === "undefined" || !taskBackend) {
+        if (!isValid || scheduledRemove || slotProgress < 0.99 || entryAnim.running || exitAnim.running
+                || dock.waveBlurAnimating || dock.rowSpanAnimating
+                || typeof taskBackend === "undefined" || !taskBackend) {
             return
         }
         var pt = cardFrame.mapToItem(null, 0, 0)
@@ -89,7 +91,6 @@ Item {
                 taskBackend.captureWindowSnapshot(String(model.uuid))
             }
         }
-        Qt.callLater(syncGeometryToCompositor)
         entryAnim.start()
     }
 
@@ -105,22 +106,26 @@ Item {
     Connections {
         target: dock
         function onWaveBlurAnimatingChanged() {
-            if (!dock.waveBlurAnimating) {
-                Qt.callLater(minRoot.syncGeometryToCompositor)
+            if (!dock.waveBlurAnimating && !dock.rowSpanAnimating) {
+                geomSyncTimer.restart()
             }
         }
     }
 
     onXChanged: {
-        if (!dock.waveBlurAnimating) geomSyncTimer.restart()
+        if (!dock.waveBlurAnimating && !dock.rowSpanAnimating && !entryAnim.running && !exitAnim.running) {
+            geomSyncTimer.restart()
+        }
     }
     onYChanged: {
-        if (!dock.waveBlurAnimating) geomSyncTimer.restart()
+        if (!dock.waveBlurAnimating && !dock.rowSpanAnimating && !entryAnim.running && !exitAnim.running) {
+            geomSyncTimer.restart()
+        }
     }
 
     Timer {
         id: geomSyncTimer
-        interval: 120
+        interval: 380
         repeat: false
         onTriggered: minRoot.syncGeometryToCompositor()
     }

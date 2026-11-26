@@ -40,38 +40,29 @@ Item {
         if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 0) {
             return
         }
-        if (!force && containerRoot.dockRoot.waveBlurAnimating) {
+        if (!force && (containerRoot.dockRoot.waveBlurAnimating || containerRoot.dockRoot.rowSpanAnimating)) {
             return
         }
         if (typeof taskBackend === "undefined" || !taskBackend) {
             return
         }
-        var host = containerRoot.dockRoot.dockLayoutVertical ? mainColumnLoader.item : mainRowLoader.item
-        if (!host) return
         var sz = Math.max(36, Math.round(containerRoot.dockRoot.baseMinSize))
-        var pt
+        var bgPt = dockBg.mapToItem(null, 0, 0)
+        var sysSpan = (containerRoot.dockRoot.systemModel.count * containerRoot.dockRoot.baseStride)
+            + (containerRoot.dockRoot.div2Count * containerRoot.dockRoot.dividerWidth)
+
         if (containerRoot.dockRoot.dockLayoutVertical) {
-            if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 1) {
-                pt = host.mapToItem(null, 0, 0)
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
-            } else if (host.div2DividerRef && host.div2DividerRef.visible) {
-                pt = host.div2DividerRef.mapToItem(null, 0, 0)
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y - sz * 0.8), sz, sz)
-            } else {
-                pt = host.mapToItem(null, 0, Math.max(0, host.height - sz))
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
-            }
+            var vX = Math.round(bgPt.x + (dockBg.width - sz) * 0.5)
+            var vY = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
+                ? Math.round(bgPt.y + 12 * containerRoot.dockRoot.liveScaleFactor)
+                : Math.round(bgPt.y + dockBg.height - sysSpan - sz)
+            taskBackend.reportMinimizedZoneFallbackGeometry(vX, Math.max(0, vY), sz, sz)
         } else {
-            if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 1) {
-                pt = host.mapToItem(null, 0, 0)
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
-            } else if (host.div2DividerRef && host.div2DividerRef.visible) {
-                pt = host.div2DividerRef.mapToItem(null, 0, 0)
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x - sz * 0.85), Math.round(pt.y), sz, sz)
-            } else {
-                pt = host.mapToItem(null, Math.max(0, host.width - sz), 0)
-                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
-            }
+            var hY = Math.round(bgPt.y + (dockBg.height - sz) * 0.5)
+            var hX = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
+                ? Math.round(bgPt.x + 12 * containerRoot.dockRoot.liveScaleFactor)
+                : Math.round(bgPt.x + dockBg.width - sysSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
+            taskBackend.reportMinimizedZoneFallbackGeometry(Math.max(0, hX), Math.max(0, hY), sz, sz)
         }
     }
 
@@ -219,11 +210,6 @@ Item {
                 spacing: containerRoot.dockRoot.baseSpacing
 
                 readonly property alias div2DividerRef: hDiv2Divider
-
-                add: Transition {
-                    NumberAnimation { property: "scale"; from: 0; to: 1; duration: DockConstants.iconAddScaleDurationMs; easing.type: Easing.OutBack }
-                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: DockConstants.iconAddOpacityDurationMs }
-                }
 
                 Repeater {
                     model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
@@ -383,11 +369,6 @@ Item {
                 spacing: containerRoot.dockRoot.baseSpacing
 
                 readonly property alias div2DividerRef: vDiv2Divider
-
-                add: Transition {
-                    NumberAnimation { property: "scale"; from: 0; to: 1; duration: 300; easing.type: Easing.OutBack }
-                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
-                }
 
                 Repeater {
                     model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
