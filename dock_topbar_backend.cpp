@@ -3163,46 +3163,105 @@ void DockTopBarBackend::suspendSystem()
     startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("suspend")});
 }
 
-void DockTopBarBackend::rebootSystem()
+namespace {
+
+void callPlasmaPowerOrFallback(QObject *ctx,
+                               const QString &promptMethod,
+                               const QString &shutdownMethod,
+                               const std::function<void()> &fallback)
 {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("/Shutdown"),
-                                                          QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("logoutAndReboot"));
-        bus.asyncCall(msg);
+    if (!bus.isConnected()) {
+        if (fallback) {
+            fallback();
+        }
         return;
     }
-    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
+
+    // 1) org.kde.LogoutPrompt e org.kde.Shutdown são serviços D-Bus ATIVÁVEIS sob demanda no KDE Plasma 6.
+    //    Chamar isServiceRegistered() antes sempre retornava false, caindo direto em `loginctl terminate-user`
+    //    e travando a sessão/SDDM! Aqui invocamos assincronamente para o D-Bus ativar o plasma-logout-greeter nativo.
+    QDBusMessage promptMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.LogoutPrompt"),
+        QStringLiteral("/LogoutPrompt"),
+        QStringLiteral("org.kde.LogoutPrompt"),
+        promptMethod);
+
+    auto *pw = new QDBusPendingCallWatcher(bus.asyncCall(promptMsg, 3000), ctx);
+    QObject::connect(pw, &QDBusPendingCallWatcher::finished, ctx, [ctx, pw, shutdownMethod, fallback]() {
+        const bool promptErr = pw->isError();
+        pw->deleteLater();
+        if (!promptErr) {
+            return;
+        }
+
+        // 2) Fallback KDE direto sem tela de confirmação: org.kde.Shutdown (também ativável via D-Bus).
+        QDBusMessage shutMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.Shutdown"),
+            QStringLiteral("/Shutdown"),
+            QStringLiteral("org.kde.Shutdown"),
+            shutdownMethod);
+        auto *sw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(shutMsg, 3000), ctx);
+        QObject::connect(sw, &QDBusPendingCallWatcher::finished, ctx, [sw, fallback]() {
+            const bool shutErr = sw->isError();
+            sw->deleteLater();
+            if (shutErr && fallback) {
+                fallback();
+            }
+        });
+    });
+}
+
+} // namespace
+
+void DockTopBarBackend::rebootSystem()
+{
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptReboot"), QStringLiteral("logoutAndReboot"), []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (sys.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"),
+                QStringLiteral("Reboot"));
+            msg << true;
+            sys.asyncCall(msg);
+            return;
+        }
+        startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
+    });
 }
 
 void DockTopBarBackend::shutdownSystem()
 {
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("/Shutdown"),
-                                                          QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("logoutAndShutdown"));
-        bus.asyncCall(msg);
-        return;
-    }
-    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("poweroff")});
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptShutDown"), QStringLiteral("logoutAndShutdown"), []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (sys.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"),
+                QStringLiteral("PowerOff"));
+            msg << true;
+            sys.asyncCall(msg);
+            return;
+        }
+        startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("poweroff")});
+    });
 }
 
 void DockTopBarBackend::logoutSession()
 {
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("/Shutdown"),
-                                                          QStringLiteral("org.kde.Shutdown"),
-                                                          QStringLiteral("logout"));
-        bus.asyncCall(msg);
-        return;
-    }
-    startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("terminate-user"), qEnvironmentVariable("USER")});
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptLogout"), QStringLiteral("logout"), []() {
+        if (DockHyprlandHelper::isHyprlandActive()) {
+            startDetachedClean(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("exit")});
+            return;
+        }
+        const QString sid = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+        if (!sid.isEmpty()) {
+            startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("terminate-session"), sid});
+        }
+    });
 }
 
 void DockTopBarBackend::openSystemSettings(const QString &module)
