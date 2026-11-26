@@ -336,6 +336,9 @@ private:
     QString m_memorySummary;
 
     QString m_appliedBarScreenName;
+    bool m_lastTopBarBlurEnabled = false;
+    QRect m_lastTopBarBlurRect;
+    int m_lastTopBarBlurRadius = -1;
 };
 
 class DockSniIconProvider : public QQuickImageProvider

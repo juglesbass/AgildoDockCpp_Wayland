@@ -553,6 +553,9 @@ void DockTopBarBackend::setTopBarMapped(QQuickWindow *win,
         if (win->isVisible() && win->handle()) {
             KWindowEffects::enableBlurBehind(win, false);
         }
+        m_lastTopBarBlurEnabled = false;
+        m_lastTopBarBlurRect = QRect();
+        m_lastTopBarBlurRadius = -1;
         if (LayerShellQt::Window *lw = LayerShellQt::Window::get(win)) {
             lw->setExclusiveZone(0);
         }
@@ -564,6 +567,9 @@ void DockTopBarBackend::setTopBarMapped(QQuickWindow *win,
 
     // Configura LayerShell (âncoras, camada, monitor e exclusiveZone) ANTES de mapear a superfície Wayland!
     configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace);
+    m_lastTopBarBlurEnabled = false;
+    m_lastTopBarBlurRect = QRect();
+    m_lastTopBarBlurRadius = -1;
     if (!win->isVisible()) {
         win->show();
     }
@@ -630,25 +636,53 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     if (!win || !win->isVisible() || !win->handle()) {
         return;
     }
+    const bool isMainBar = (win == m_topBarWindow);
     if (!enable) {
+        if (isMainBar && !m_lastTopBarBlurEnabled) {
+            return;
+        }
+        if (isMainBar) {
+            m_lastTopBarBlurEnabled = false;
+            m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRadius = -1;
+        }
         KWindowEffects::enableBlurBehind(win, false);
         win->requestUpdate();
         return;
     }
     const int rw = (w > 0) ? w : win->width();
     const int rh = (h > 0) ? h : win->height();
-    if (rw < 8 || rh < 8) {
+    if (rw < 8 || rh < 4) {
+        if (isMainBar && m_lastTopBarBlurEnabled) {
+            m_lastTopBarBlurEnabled = false;
+            m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRadius = -1;
+            KWindowEffects::enableBlurBehind(win, false);
+            win->requestUpdate();
+        }
         return;
     }
-    if (radius > 0) {
+    const int clampedRadius = qBound(0, radius, qMin(rw, rh) / 2);
+    const QRect targetRect(x, y, rw, rh);
+    if (isMainBar && m_lastTopBarBlurEnabled
+        && m_lastTopBarBlurRect == targetRect
+        && m_lastTopBarBlurRadius == clampedRadius) {
+        return;
+    }
+    if (isMainBar) {
+        m_lastTopBarBlurEnabled = true;
+        m_lastTopBarBlurRect = targetRect;
+        m_lastTopBarBlurRadius = clampedRadius;
+    }
+    if (clampedRadius > 0) {
         QPainterPath path;
-        path.addRoundedRect(QRectF(x, y, rw, rh), radius, radius);
+        path.addRoundedRect(QRectF(x, y, rw, rh), clampedRadius, clampedRadius);
         const QPolygon poly = path.toFillPolygon().toPolygon();
         if (!poly.isEmpty()) {
             KWindowEffects::enableBlurBehind(win, true, QRegion(poly));
         }
     } else {
-        KWindowEffects::enableBlurBehind(win, true, QRegion(x, y, rw, rh));
+        KWindowEffects::enableBlurBehind(win, true, QRegion(targetRect));
     }
     if (win->isVisible()) {
         win->requestUpdate();

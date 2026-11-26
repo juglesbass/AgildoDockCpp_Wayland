@@ -148,13 +148,14 @@ Window {
         if (typeof topBarBackend === "undefined" || !topBarBackend || !topBarWin.visible) {
             return
         }
-        if (!barRetracted && !barSurfaceRetracted && !topBarSlideAnim.running && barSurface.width > 10 && barSurface.height > 10) {
+        var visibleH = Math.round(effectiveBarHeight + barSurface.slideOffsetY)
+        if (!barSurfaceRetracted && dock.liveBg3dStyle !== 0 && barSurface.width > 10 && visibleH >= 6) {
             topBarBackend.setTopBarBlur(
                 topBarWin,
-                dock.liveBg3dStyle !== 0,
+                true,
                 0, 0,
                 Math.round(barSurface.width),
-                Math.round(barSurface.height),
+                Math.min(Math.round(barSurface.height), visibleH),
                 barCornerRadius
             )
         } else {
@@ -444,19 +445,32 @@ Window {
         id: barSurface
         anchors.fill: parent
         visible: !topBarWin.barSurfaceRetracted
-        opacity: topBarWin.barRetracted ? 0.0 : 1.0
+        readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 + (slideOffsetY / Math.max(1, topBarWin.effectiveBarHeight))))
+        opacity: Math.min(1.0, Math.pow(slideProgress, 0.55))
         radius: topBarWin.barCornerRadius
         border.color: topBarWin.barBorderColor
         border.width: topBarWin.isFloating ? 1 : 0
         clip: true
 
-        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + 4) : 0
+        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + 2) : 0
+        onSlideOffsetYChanged: {
+            if (topBarWin.visible && !topBarWin.barSurfaceRetracted) {
+                topBarWin.syncTopBarBlurOnly()
+            }
+        }
         Behavior on slideOffsetY {
+            id: topBarSlideBehavior
             enabled: topBarWin.visible && !topBarWin.hiddenForFullscreen && dock.liveAnimationProfile !== 3
             NumberAnimation {
                 id: topBarSlideAnim
-                duration: topBarWin.barRetracted ? 160 : 190
-                easing.type: topBarWin.barRetracted ? Easing.InCubic : Easing.OutCubic
+                readonly property bool retracting: topBarSlideBehavior.targetValue < 0
+                duration: DockTheme.slideDuration(dock.liveAnimationProfile, retracting)
+                easing.type: Easing.Bezier
+                // Entrada: easeOutQuint igual à Dock (arranca ágil e assenta como seda).
+                // Saída: curva Apple/macOS contínua [0.40, 0.0, 0.20, 1.0] que desliza suavemente do 1º ao último quadro.
+                easing.bezierCurve: retracting
+                    ? [0.40, 0.0, 0.20, 1.0, 1.0, 1.0]
+                    : DockConstants.dockSlideSmoothBezier
                 onRunningChanged: {
                     if (!running) {
                         topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
@@ -464,10 +478,6 @@ Window {
                     }
                 }
             }
-        }
-        Behavior on opacity {
-            enabled: topBarWin.visible && !topBarWin.hiddenForFullscreen && dock.liveAnimationProfile !== 3
-            NumberAnimation { duration: topBarWin.barRetracted ? 130 : 160; easing.type: Easing.OutCubic }
         }
         transform: Translate { y: barSurface.slideOffsetY }
 
