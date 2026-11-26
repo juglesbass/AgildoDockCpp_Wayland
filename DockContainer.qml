@@ -23,10 +23,6 @@ Item {
         overlayLayer.playMinimizeSuckAt(iconItem)
     }
 
-    function removeMinimizeSuck() {
-        overlayLayer.removeMinimizeSuck()
-    }
-
     function syncBlurAfterStyleChange() {
         dockBg.syncBlurAfterStyleChange()
     }
@@ -204,7 +200,7 @@ Item {
                             if (mx === undefined || isNaN(mx) || width <= 0) return
                             if (containerRoot.dockRoot.dockHovered || containerRoot.dockRoot.waveAmplitude > 0.02) return
                             var logicalStart = ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride) - (containerRoot.dockRoot.baseSpacing / 2)
-                            containerRoot.dockRoot.logicalMouseX = logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing))
+                            containerRoot.dockRoot.setWaveAnchorLogicalX(logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing)))
                         }
                         onPositionChanged: { updateLogicalMouse(mouseX) }
                         onEntered: { updateLogicalMouse(mouseX) }
@@ -242,7 +238,7 @@ Item {
                             if (containerRoot.dockRoot.dockHovered || containerRoot.dockRoot.waveAmplitude > 0.02) return
                             var prevCount = containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count
                             var logicalStart = (prevCount * containerRoot.dockRoot.baseStride) + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerWidth) - (containerRoot.dockRoot.baseSpacing / 2)
-                            containerRoot.dockRoot.logicalMouseX = logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing))
+                            containerRoot.dockRoot.setWaveAnchorLogicalX(logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing)))
                         }
                         onPositionChanged: { updateLogicalMouse(mouseX) }
                         onEntered: { updateLogicalMouse(mouseX) }

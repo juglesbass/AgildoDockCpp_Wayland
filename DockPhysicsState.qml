@@ -6,14 +6,14 @@ QtObject {
 
     required property var dockRoot
     required property var globalHover
-    required property var mainRow
-    required property var mainColumn
 
     property real dockMouseX: -1000
     property real dockMouseY: -1000
     property bool isDraggingOverDock: false
+    // Alvo cru do ponteiro, em coordenadas logicas da fila de icones.
+    property real rawLogicalX: -1000
+    // Valor filtrado: e' este que desenha o pico da onda.
     property real logicalMouseX: -1000
-    property real smoothedWaveRowWidth: dockRoot.baseRowWidth
 
     property bool dockRetracted: false
     property bool dockAutoHideLatched: false
@@ -44,6 +44,44 @@ QtObject {
                 else if (!physicsRoot.dockHovered && physicsRoot.waveAmplitude < DockConstants.waveAmplitudeCutoff)
                     physicsRoot.waveCollapseArmed = false
             }
+        }
+    }
+
+    // Constante de tempo do filtro, por perfil de inercia. 0 = sem filtro
+    // (perfil Rapida/macOS, que segue o ponteiro de imediato).
+    readonly property int waveTauMs: dockRoot.liveWaveInertia === 0
+        ? 0
+        : (dockRoot.liveWaveInertia === 2
+           ? DockConstants.waveInertiaButteryTauMs
+           : DockConstants.waveInertiaSmoothTauMs)
+
+    readonly property bool waveFollowSettled:
+        Math.abs(rawLogicalX - logicalMouseX) <= DockConstants.waveSnapThresholdPx
+
+    // Relogio da onda: corre so' enquanto ha' distancia para percorrer.
+    //
+    // O filtro vive aqui, e nao no tratador de eventos do ponteiro, para que a
+    // velocidade da onda dependa do tempo e nao da quantidade de eventos que o
+    // mouse mandou. E para quando assenta: com a doca parada nao fica a pedir
+    // quadros ao compositor.
+    property var waveFollowClock: FrameAnimation {
+        running: physicsRoot.waveTauMs > 0
+                 && physicsRoot.dockHovered
+                 && !physicsRoot.waveFollowSettled
+                 && physicsRoot.rawLogicalX > DockConstants.mouseInitializedThreshold
+                 && physicsRoot.logicalMouseX > DockConstants.mouseInitializedThreshold
+
+        onTriggered: {
+            // frameTime limitado: um engasgo (troca de area de trabalho, GC)
+            // nao deve teletransportar a onda para o cursor.
+            var dt = Math.min(frameTime, 0.05) * 1000.0
+            var k = 1.0 - Math.exp(-dt / physicsRoot.waveTauMs)
+            var next = physicsRoot.logicalMouseX
+                     + (physicsRoot.rawLogicalX - physicsRoot.logicalMouseX) * k
+            if (Math.abs(physicsRoot.rawLogicalX - next) <= DockConstants.waveSnapThresholdPx) {
+                next = physicsRoot.rawLogicalX
+            }
+            physicsRoot.logicalMouseX = next
         }
     }
 
@@ -85,7 +123,9 @@ QtObject {
             waveCollapseArmed = false
             waveCollapseTimer.stop()
             waveAmplitude = 1.0
-            smoothedWaveRowWidth = dockRoot.baseRowWidth
+            // Reposto no sentinela: o primeiro ponto depois de entrar assenta
+            // de imediato, em vez de a onda atravessar a doca de ponta a ponta.
+            rawLogicalX = -1000
             logicalMouseX = -1000
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
@@ -108,7 +148,6 @@ QtObject {
         onTriggered: {
             if (!physicsRoot.dockHovered) {
                 physicsRoot.waveAmplitude = 0.0
-                physicsRoot.smoothedWaveRowWidth = dockRoot.baseRowWidth
             }
         }
     }
@@ -132,26 +171,6 @@ QtObject {
         dockMouseX = px
         dockMouseY = py
 
-        var tw = dockRoot.dockLayoutVertical ? (mainColumn ? mainColumn.height : 0) : (mainRow ? mainRow.width : 0)
-        if (tw <= 0) {
-            tw = dockRoot.baseRowWidth
-        }
-
-        var waveOn = waveAmplitude > DockConstants.waveAmplitudeCutoff
-        var alpha = 1.0
-        if (dockRoot.liveWaveInertia === 2) {
-            alpha = waveOn ? DockConstants.waveInertiaButteryActiveAlpha : DockConstants.waveInertiaButteryIdleAlpha
-        } else if (dockRoot.liveWaveInertia === 1) {
-            alpha = waveOn ? DockConstants.waveInertiaSmoothActiveAlpha : DockConstants.waveInertiaSmoothIdleAlpha
-        } else {
-            alpha = 1.0
-        }
-
-        smoothedWaveRowWidth = Math.max(
-            dockRoot.baseRowWidth,
-            (smoothedWaveRowWidth * (1.0 - alpha)) + (tw * alpha)
-        )
-
         var lxRaw = 0
         if (dockRoot.dockLayoutVertical) {
             var colTop = (dockRoot.height * 0.5) - (dockRoot.baseRowWidth * 0.5)
@@ -162,25 +181,36 @@ QtObject {
         }
         lxRaw = Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
 
-        var beta = 1.0
-        if (dockRoot.liveWaveInertia === 0) {
-            beta = 1.0
-        } else if (dockRoot.liveWaveInertia === 2) {
-            beta = waveOn ? DockConstants.waveInertiaButteryActiveAlpha : DockConstants.waveInertiaButteryIdleAlpha
-        } else {
-            beta = waveOn ? DockConstants.waveInertiaSmoothActiveAlpha : DockConstants.waveInertiaSmoothIdleAlpha
+        // Aqui so' se anota o alvo. Quem interpola e' o waveFollowClock, uma
+        // vez por quadro -- de proposito: este tratador corre a uma cadencia
+        // que nao controlamos (taxa do mouse, coalescencia do Qt.callLater,
+        // reentregas de hover quando os icones se redimensionam debaixo do
+        // cursor) e filtrar aqui amarrava a velocidade da onda a essa cadencia.
+        rawLogicalX = lxRaw
+        if (waveTauMs <= 0 || logicalMouseX <= DockConstants.mouseInitializedThreshold) {
+            logicalMouseX = lxRaw
         }
-        var lxOut = lxRaw
-        if (logicalMouseX > DockConstants.mouseInitializedThreshold) {
-            lxOut = logicalMouseX + (lxRaw - logicalMouseX) * beta
-        }
-        logicalMouseX = lxOut
 
         if (dockRetracted && dockRevealEdgeHovered()) {
             dockAutoHideLatched = false
             dockRetracted = false
             dockRoot.updateZone()
         }
+    }
+
+    /*!
+     * Fixa a onda numa posicao logica sem interpolar.
+     *
+     * Para quem so' quer deixar o pico no lugar certo antes de a onda acender
+     * (passagem sobre um icone ou divisoria com a onda apagada, menu de
+     * contexto). Escreve tambem no alvo: mexer apenas no valor filtrado faria
+     * o relogio da onda arrasta-lo de volta para o alvo antigo no quadro
+     * seguinte.
+     */
+    function setWaveAnchorLogicalX(x) {
+        if (x === undefined || isNaN(x)) return
+        rawLogicalX = x
+        logicalMouseX = x
     }
 
     function restartAutoHideTimer() {

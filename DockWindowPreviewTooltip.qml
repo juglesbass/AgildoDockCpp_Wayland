@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.core as PlasmaCore
 import org.kde.pipewire as PipeWire
 
 Item {
@@ -33,7 +32,7 @@ Item {
         return isNaN(decVal) ? 0 : decVal;
     }
 
-    readonly property bool liveAvailable: (liveWindowImg.status === Image.Ready && liveWindowImg.progress === 1.0) || windowThumb.visible || (pipeWireItem && pipeWireItem.visible)
+    readonly property bool liveAvailable: (liveWindowImg.status === Image.Ready && liveWindowImg.progress === 1.0) || (pipeWireItem && pipeWireItem.visible)
 
     implicitWidth: Math.round(240 * dock.liveScaleFactor)
     implicitHeight: Math.round(140 * dock.liveScaleFactor)
@@ -125,20 +124,11 @@ Item {
                     visible: status === Image.Ready && progress === 1.0
                 }
 
-                // Thumbnail nativo do KDE Plasma Core / KWin (fallback)
-                PlasmaCore.WindowThumbnail {
-                    id: windowThumb
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    winId: windowData && windowData.winId ? previewRoot.parseWId(windowData.winId) : 0
-                    visible: !liveWindowImg.visible && thumbnailAvailable && winId > 0
-                }
-
                 // Stream PipeWire (Fallback)
                 PipeWire.PipeWireSourceItem {
                     id: pipeWireItem
                     anchors.fill: parent
-                    visible: !liveWindowImg.visible && !windowThumb.visible && windowData && windowData.nodeId !== undefined && windowData.nodeId > 0
+                    visible: !liveWindowImg.visible && windowData && windowData.nodeId !== undefined && windowData.nodeId > 0
                     nodeId: windowData ? (windowData.nodeId || 0) : 0
                 }
 

@@ -88,9 +88,23 @@ Item {
     Item {
         id: dockGlobalTip
         z: DockConstants.zTooltipLayer
-        visible: overlayRoot.tipVisible && !overlayRoot.contextMenuOpen
-        width: windowPreviewCard.visible ? windowPreviewCard.implicitWidth : globalTipBox.width
-        height: windowPreviewCard.visible ? windowPreviewCard.implicitHeight : globalTipBox.height
+        readonly property bool tipShown: overlayRoot.tipVisible && !overlayRoot.contextMenuOpen
+        opacity: tipShown ? 1.0 : 0.0
+        visible: opacity > 0.01
+        readonly property bool showingPreviewCard: Boolean(windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible)
+        width: showingPreviewCard ? windowPreviewLoader.item.implicitWidth : globalTipBox.width
+        height: showingPreviewCard ? windowPreviewLoader.item.implicitHeight : globalTipBox.height
+
+        Behavior on opacity {
+            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        }
+
+        transform: Translate {
+            y: dockGlobalTip.tipShown ? 0 : (overlayRoot.dockEdge === 1 ? -4 : 4)
+            Behavior on y {
+                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            }
+        }
 
         readonly property real marginGap: Math.round(DockConstants.tooltipMarginGapPx * overlayRoot.scaleFactor)
 
@@ -119,16 +133,24 @@ Item {
             }
         }
 
-        DockWindowPreviewTooltip {
-            id: windowPreviewCard
-            dock: overlayRoot.dock
-            windowData: overlayRoot.tipWindowData
-            visible: overlayRoot.tipWindowData && overlayRoot.tipWindowData.isRunning
+        Loader {
+            id: windowPreviewLoader
+            active: Boolean(overlayRoot.tipWindowData && overlayRoot.tipWindowData.isRunning)
+            onActiveChanged: {
+                if (active) {
+                    setSource("DockWindowPreviewTooltip.qml", {
+                        dock: overlayRoot.dock,
+                        windowData: Qt.binding(function() { return overlayRoot.tipWindowData })
+                    })
+                } else {
+                    source = ""
+                }
+            }
         }
 
         Rectangle {
             id: globalTipBox
-            visible: !windowPreviewCard.visible
+            visible: !dockGlobalTip.showingPreviewCard
             property real tipInnerWidth: Math.min(
                 DockConstants.maxTooltipWidthPx,
                 Math.max(
@@ -140,17 +162,46 @@ Item {
             )
             width: tipInnerWidth + 24
             height: globalTipColumn.implicitHeight + 12
-            radius: DockConstants.tooltipCornerRadiusPx
+            radius: Math.round(10 * overlayRoot.scaleFactor)
             color: overlayRoot.themeColors.tipBg
             border.color: overlayRoot.themeColors.tipBorder
             border.width: 1
-            clip: true
+
+            // Realce sutil superior no balão
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 1
+                height: Math.max(6, Math.round(parent.height * 0.45))
+                radius: Math.max(0, parent.radius - 1)
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.09) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            // Pontinha estilo macOS apontando para o ícone (quando a doca está na borda inferior)
+            Rectangle {
+                visible: overlayRoot.dockEdge === 0
+                width: Math.round(8 * overlayRoot.scaleFactor)
+                height: width
+                rotation: 45
+                radius: 1.5
+                color: overlayRoot.themeColors.tipBg
+                border.color: overlayRoot.themeColors.tipBorder
+                border.width: 1
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.bottom
+                z: -1
+            }
 
             Column {
                 id: globalTipColumn
                 x: 12
                 y: 6
-                spacing: 4
+                spacing: 3
                 width: globalTipBox.tipInnerWidth
 
                 Text {

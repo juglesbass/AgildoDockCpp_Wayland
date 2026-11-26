@@ -322,13 +322,13 @@ QtObject {
         if (!info) return false
         if (info.widgetPreset) {
             if (info.widgetPreset === "trash") {
-                if (!systemModelContainsCmd("dolphin trash://")) {
+                if (!systemModelContainsCmd("dolphin trash:/") && !systemModelContainsCmd("dolphin trash://")) {
                     systemModel.append({
-                        name: "Lixeira",
+                        name: qsTr("Reciclagem"),
                         icon: "user-trash",
-                        cmd: "dolphin trash://",
+                        cmd: "dolphin trash:/",
                         isTrash: true,
-                        isSystemItem: true
+                        isSystem: true
                     })
                     saveApps()
                     return true
@@ -372,8 +372,8 @@ QtObject {
         const name = info.name || ""
         const preset = info.widgetPreset || ""
 
-        if (preset === "trash" || cmd === "dolphin trash://") {
-            return systemModelContainsCmd("dolphin trash://")
+        if (preset === "trash" || cmd === "dolphin trash://" || cmd === "dolphin trash:/") {
+            return systemModelContainsCmd("dolphin trash:/") || systemModelContainsCmd("dolphin trash://")
         }
 
         for (let i = 0; i < systemModel.count; i++) {

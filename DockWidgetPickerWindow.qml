@@ -20,14 +20,51 @@ Window {
     minimumHeight: 480
     visible: false
     title: qsTr("Adicionar Widgets & Atalhos — AgildoDock")
+    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    transientParent: null
 
     readonly property bool isDark: dock.liveThemeMode === 0 || dock.liveThemeMode === 2 || dock.liveThemeMode === 3
-    readonly property color uiBgColor: isDark ? "#1A1D24" : "#F0F2F5"
-    readonly property color uiCardBg: isDark ? "#212631" : "#FFFFFF"
-    readonly property color uiCardBorder: isDark ? "#2D3444" : "#D0D5DD"
+    // Vidro translúcido alinhado ao painel de configurações + blur nativo do KWin.
+    readonly property color uiBgColor: isDark ? "#C716181F" : "#D1F0F2F5"
+    readonly property color uiCardBg: isDark ? "#681E2129" : "#6BFFFFFF"
+    readonly property color uiCardHoverBg: isDark ? "#882A303D" : "#88E5E7EB"
+    readonly property color uiCardBorder: isDark ? "#282C36" : "#D0D5DD"
     readonly property color uiTextPrimary: isDark ? "#F3F4F6" : "#111827"
-    readonly property color uiTextSecondary: isDark ? "#9CA3AF" : "#4B5563"
-    readonly property color uiAccent: "#3B82F6"
+    readonly property color uiTextSecondary: isDark ? "#9AA1AE" : "#4B5563"
+    readonly property color uiAccent: dock.accentIdle
+    readonly property color uiAccentSoft: dock.accentFocus
+    readonly property color uiAccentActiveText: "#14161B"
+
+    color: uiBgColor
+
+    function syncWindowBlur() {
+        if (!visible || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        taskBackend.enableWindowBlur(widgetPickerWin, true)
+    }
+
+    Timer {
+        id: pickerBlurSettleTimer
+        interval: 50
+        repeat: false
+        onTriggered: widgetPickerWin.syncWindowBlur()
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            syncWindowBlur()
+            Qt.callLater(syncWindowBlur)
+            pickerBlurSettleTimer.restart()
+        } else if (typeof taskBackend !== "undefined" && taskBackend) {
+            pickerBlurSettleTimer.stop()
+            taskBackend.enableWindowBlur(widgetPickerWin, false)
+        }
+    }
+
+    onActiveChanged: if (active && visible) syncWindowBlur()
+    onWidthChanged: if (visible) syncWindowBlur()
+    onHeightChanged: if (visible) syncWindowBlur()
 
     Component.onCompleted: {
         Qt.callLater(function() {
@@ -140,7 +177,7 @@ Window {
     Rectangle {
         id: bgPanel
         anchors.fill: parent
-        color: widgetPickerWin.uiBgColor
+        color: "transparent"
 
         ColumnLayout {
             anchors.fill: parent
@@ -151,9 +188,12 @@ Window {
                 Layout.fillWidth: true
                 spacing: 12
 
-                Text {
-                    text: "🧩"
-                    font.pixelSize: 26
+                Kirigami.Icon {
+                    source: "preferences-desktop-plasma-theme"
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    isMask: true
+                    color: widgetPickerWin.uiAccent
                 }
 
                 ColumnLayout {
@@ -208,9 +248,12 @@ Window {
                     anchors.rightMargin: 14
                     spacing: 10
 
-                    Text {
-                        text: "🔍"
-                        font.pixelSize: 15
+                    Kirigami.Icon {
+                        source: "search"
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        isMask: true
+                        color: searchInput.activeFocus ? widgetPickerWin.uiAccent : widgetPickerWin.uiTextSecondary
                     }
 
                     TextInput {
@@ -249,6 +292,63 @@ Window {
                 Layout.fillHeight: true
                 clip: true
 
+                property real scrollTarget: 0
+                property bool scrollAnimating: false
+
+                NumberAnimation {
+                    id: pickerSmoothScrollAnim
+                    target: mainScrollView.contentItem
+                    property: "contentY"
+                    duration: 200
+                    easing.type: Easing.OutCubic
+                    onStopped: mainScrollView.scrollAnimating = false
+                }
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(evento) {
+                        var flick = mainScrollView.contentItem
+                        if (!flick) return
+                        var limite = Math.max(0, flick.contentHeight - flick.height)
+                        if (limite <= 0) return
+
+                        var pixels = evento.pixelDelta.y
+                        if (pixels !== 0) {
+                            pickerSmoothScrollAnim.stop()
+                            mainScrollView.scrollAnimating = false
+                            flick.contentY = Math.max(0, Math.min(limite, flick.contentY - pixels))
+                            evento.accepted = true
+                            return
+                        }
+
+                        var graus = evento.angleDelta.y
+                        if (graus === 0) return
+                        var passo = -(graus / 120) * 96
+
+                        if (Math.abs(graus) < 120) {
+                            pickerSmoothScrollAnim.stop()
+                            mainScrollView.scrollAnimating = false
+                            flick.contentY = Math.max(0, Math.min(limite, flick.contentY + passo))
+                            evento.accepted = true
+                            return
+                        }
+
+                        var base = mainScrollView.scrollAnimating ? mainScrollView.scrollTarget : flick.contentY
+                        var destino = Math.max(0, Math.min(limite, base + passo))
+                        if (Math.abs(destino - flick.contentY) < 1) {
+                            evento.accepted = true
+                            return
+                        }
+                        mainScrollView.scrollTarget = destino
+                        mainScrollView.scrollAnimating = true
+                        pickerSmoothScrollAnim.stop()
+                        pickerSmoothScrollAnim.from = flick.contentY
+                        pickerSmoothScrollAnim.to = destino
+                        pickerSmoothScrollAnim.start()
+                        evento.accepted = true
+                    }
+                }
+
                 ColumnLayout {
                     width: mainScrollView.availableWidth
                     spacing: 16
@@ -277,7 +377,7 @@ Window {
                                     Layout.fillWidth: true
                                     height: 58
                                     radius: 8
-                                    color: cardHover.containsMouse ? (widgetPickerWin.isDark ? "#2A303D" : "#E5E7EB") : widgetPickerWin.uiCardBg
+                                    color: cardHover.containsMouse ? widgetPickerWin.uiCardHoverBg : widgetPickerWin.uiCardBg
                                     border.color: cardHover.containsMouse ? widgetPickerWin.uiAccent : widgetPickerWin.uiCardBorder
                                     border.width: 1
 
@@ -335,12 +435,12 @@ Window {
                                             radius: 6
                                             color: cardDelegate.itemInDock 
                                                 ? (addBtnMouse.containsMouse ? "#DC2626" : "#EF4444")
-                                                : (addBtnMouse.containsMouse ? "#2563EB" : widgetPickerWin.uiAccent)
+                                                : (addBtnMouse.containsMouse ? widgetPickerWin.uiAccentSoft : widgetPickerWin.uiAccent)
 
                                             Text {
                                                 anchors.centerIn: parent
-                                                text: cardDelegate.itemInDock ? qsTr("🗑️ Remover") : qsTr("+ Adicionar")
-                                                color: "#FFFFFF"
+                                                text: cardDelegate.itemInDock ? qsTr("Remover") : qsTr("+ Adicionar")
+                                                color: cardDelegate.itemInDock ? "#FFFFFF" : widgetPickerWin.uiAccentActiveText
                                                 font.pixelSize: 11
                                                 font.bold: true
                                             }
@@ -400,7 +500,7 @@ Window {
                                     Layout.fillWidth: true
                                     height: 48
                                     radius: 6
-                                    color: appRowHover.containsMouse ? (widgetPickerWin.isDark ? "#2A303D" : "#E5E7EB") : widgetPickerWin.uiCardBg
+                                    color: appRowHover.containsMouse ? widgetPickerWin.uiCardHoverBg : widgetPickerWin.uiCardBg
                                     border.color: widgetPickerWin.uiCardBorder
                                     border.width: 1
 

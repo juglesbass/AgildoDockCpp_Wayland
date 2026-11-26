@@ -44,30 +44,51 @@ Item {
         NumberAnimation { duration: 260; easing.type: Easing.InOutQuad }
     }
 
+    function refreshWindowBehind() {
+        if (!lens.operacional || !lens.visible)
+            return
+        if (typeof taskBackend === "undefined" || !taskBackend)
+            return
+        // A sonda e' exactamente o rectangulo da barra, sem folga.
+        //
+        // Com folga isto dava sempre positivo: o Hyprland ladrilha as
+        // janelas ate' a' zona exclusiva da doca, e sobra uma frincha de
+        // poucos pixeis entre o fundo da janela e o topo da barra. Qualquer
+        // margem maior do que essa frincha fazia a lente pensar que tinha
+        // uma janela por tras e apagava-se sempre.
+        //
+        // O rebordo chega a amostrar uns pixeis para fora da barra, mas sao
+        // poucos e no extremo da curva -- nao se ve' a diferenca.
+        lens.haJanelaAtras = taskBackend.areaHasWindowBehind(
+                    Math.round(lens.barScreenX),
+                    Math.round(lens.barScreenY),
+                    Math.round(lens.width),
+                    Math.round(lens.height))
+    }
+
+    onOperacionalChanged: if (operacional) refreshWindowBehind()
+    onVisibleChanged: if (visible) refreshWindowBehind()
+    onBarScreenXChanged: if (operacional && visible) refreshWindowBehind()
+    onBarScreenYChanged: if (operacional && visible) refreshWindowBehind()
+    Component.onCompleted: if (operacional && visible) refreshWindowBehind()
+
+    // Reativo a eventos de janela do compositor (Plasma Wayland nativo / Hyprland).
+    Connections {
+        target: typeof taskBackend !== "undefined" ? taskBackend : null
+        enabled: lens.operacional && lens.visible
+        function onWindowsUpdated() {
+            lens.refreshWindowBehind()
+        }
+    }
+
+    // Fallback lento apenas se o compositor não tiver gerenciamento de janelas ativo.
     Timer {
         running: lens.operacional && lens.visible
-        interval: 1000
+                 && (typeof taskBackend === "undefined" || !taskBackend || !taskBackend.windowManagementAvailable)
+        interval: 4000
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            if (typeof taskBackend === "undefined" || !taskBackend)
-                return
-            // A sonda e' exactamente o rectangulo da barra, sem folga.
-            //
-            // Com folga isto dava sempre positivo: o Hyprland ladrilha as
-            // janelas ate' a' zona exclusiva da doca, e sobra uma frincha de
-            // poucos pixeis entre o fundo da janela e o topo da barra. Qualquer
-            // margem maior do que essa frincha fazia a lente pensar que tinha
-            // uma janela por tras e apagava-se sempre.
-            //
-            // O rebordo chega a amostrar uns pixeis para fora da barra, mas sao
-            // poucos e no extremo da curva -- nao se ve' a diferenca.
-            lens.haJanelaAtras = taskBackend.areaHasWindowBehind(
-                        Math.round(lens.barScreenX),
-                        Math.round(lens.barScreenY),
-                        Math.round(lens.width),
-                        Math.round(lens.height))
-        }
+        onTriggered: lens.refreshWindowBehind()
     }
 
     // ---- Geometria: onde a barra esta' no ecra' --------------------------
@@ -147,6 +168,11 @@ Item {
     readonly property real escala: dockRoot.liveScaleFactor
     readonly property real rimPx: Math.max(5, 12 * escala)
     readonly property real pushPx: 22 * escala * intensity
+    readonly property real brightBgFactor: dockBg && dockBg.brightBgFactor !== undefined ? dockBg.brightBgFactor : 0.0
+
+    // Limita a textura decodificada à resolução útil do ecrã (evita +100 MB com wallpapers 4K/6K).
+    readonly property int targetMaxW: Math.min(2560, Math.max(1280, Math.round(Screen.width * Math.min(2.0, Screen.devicePixelRatio))))
+    readonly property int targetMaxH: Math.min(1440, Math.max(720, Math.round(Screen.height * Math.min(2.0, Screen.devicePixelRatio))))
 
     Image {
         id: wallImg
@@ -156,12 +182,15 @@ Item {
         smooth: true
         mipmap: false
         source: (lens.operacional && lens.recorteValido)
-                ? ("file://" + wallpaperSource.imagePath) : ""
-        // Sem sourceSize: com sourceClipRect definido, o QImageReader aplicaria
-        // a escala ANTES do recorte e as duas contas deixavam de bater certo.
-        sourceClipRect: lens.recorteValido
-                ? Qt.rect(lens.recorteX, lens.recorteY, lens.recorteW, lens.recorteH)
-                : Qt.rect(0, 0, 0, 0)
+                ? ("image://dockwallpaper/"
+                   + Math.round(lens.recorteX) + ","
+                   + Math.round(lens.recorteY) + ","
+                   + Math.round(lens.recorteW) + ","
+                   + Math.round(lens.recorteH) + ","
+                   + lens.targetMaxW + ","
+                   + lens.targetMaxH + ","
+                   + wallpaperSource.revision)
+                : ""
     }
 
     ShaderEffect {
@@ -181,7 +210,8 @@ Item {
         property real pushPx: lens.pushPx
         property real strength: Math.max(0.0, Math.min(1.0, lens.intensity)) * lens.fade
         property real aberration: 0.10
-        property real sheen: 0.30
+        // Contraste adaptativo estilo macOS Tahoe: reduz o brilho especular branco sobre fundos claros.
+        property real sheen: Math.max(0.12, 0.30 - (0.15 * lens.brightBgFactor))
         // Ampliacao do centro: pouca, so' o bastante para o vidro nao parecer
         // um recorte perfeito do fundo.
         property real zoom: 0.025 * lens.intensity

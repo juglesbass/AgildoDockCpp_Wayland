@@ -37,8 +37,8 @@ Window {
     // O destaque vem da MESMA paleta que a doca usa, em vez de um azul cravado.
     // Antes o utilizador escolhia "Destaque: Roxo" e a propria janela onde fez a
     // escolha continuava azul -- a unica peca do sistema que ignorava a opcao.
-    readonly property color uiAccent: DockTheme.accentPalette(dock.liveAccentMode).idle
-    readonly property color uiAccentSoft: DockTheme.accentPalette(dock.liveAccentMode).focus
+    readonly property color uiAccent: dock.accentIdle
+    readonly property color uiAccentSoft: dock.accentFocus
     // Texto sobre o destaque: as cinco cores da paleta sao claras, por isso o
     // contraste vem de escurecer, nao de branco por cima.
     readonly property color uiAccentActiveText: "#14161B"
@@ -54,7 +54,34 @@ Window {
     readonly property int uiCardRadius: 14
 
     color: uiBgColor
-    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    transientParent: null
+
+    function syncWindowBlur() {
+        if (!visible || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        taskBackend.enableWindowBlur(settingsWin, true)
+    }
+
+    Timer {
+        id: settingsBlurSettleTimer
+        interval: 50
+        repeat: false
+        onTriggered: settingsWin.syncWindowBlur()
+    }
+
+    Component.onCompleted: {
+        if (visible) {
+            syncWindowBlur()
+            Qt.callLater(syncWindowBlur)
+            settingsBlurSettleTimer.restart()
+        }
+    }
+
+    onActiveChanged: if (active && visible) syncWindowBlur()
+    onWidthChanged: if (visible) syncWindowBlur()
+    onHeightChanged: if (visible) syncWindowBlur()
 
     onClosing: {
         aplicarValores()
@@ -582,6 +609,11 @@ Window {
                 settingsWin.x = Math.round((Screen.width - settingsWin.width) / 2)
                 settingsWin.y = Math.round((Screen.height - settingsWin.height) / 2)
             }
+            syncWindowBlur()
+            Qt.callLater(syncWindowBlur)
+            settingsBlurSettleTimer.restart()
+        } else if (typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.enableWindowBlur(settingsWin, false)
         }
     }
 
@@ -759,11 +791,69 @@ Window {
             }
 
         ScrollView {
+            id: settingsScrollView
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
             ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            property real scrollTarget: 0
+            property bool scrollAnimating: false
+
+            NumberAnimation {
+                id: settingsSmoothScrollAnim
+                target: settingsScrollView.contentItem
+                property: "contentY"
+                duration: 200
+                easing.type: Easing.OutCubic
+                onStopped: settingsScrollView.scrollAnimating = false
+            }
+
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function(evento) {
+                    var flick = settingsScrollView.contentItem
+                    if (!flick) return
+                    var limite = Math.max(0, flick.contentHeight - flick.height)
+                    if (limite <= 0) return
+
+                    var pixels = evento.pixelDelta.y
+                    if (pixels !== 0) {
+                        settingsSmoothScrollAnim.stop()
+                        settingsScrollView.scrollAnimating = false
+                        flick.contentY = Math.max(0, Math.min(limite, flick.contentY - pixels))
+                        evento.accepted = true
+                        return
+                    }
+
+                    var graus = evento.angleDelta.y
+                    if (graus === 0) return
+                    var passo = -(graus / 120) * 96
+
+                    if (Math.abs(graus) < 120) {
+                        settingsSmoothScrollAnim.stop()
+                        settingsScrollView.scrollAnimating = false
+                        flick.contentY = Math.max(0, Math.min(limite, flick.contentY + passo))
+                        evento.accepted = true
+                        return
+                    }
+
+                    var base = settingsScrollView.scrollAnimating ? settingsScrollView.scrollTarget : flick.contentY
+                    var destino = Math.max(0, Math.min(limite, base + passo))
+                    if (Math.abs(destino - flick.contentY) < 1) {
+                        evento.accepted = true
+                        return
+                    }
+                    settingsScrollView.scrollTarget = destino
+                    settingsScrollView.scrollAnimating = true
+                    settingsSmoothScrollAnim.stop()
+                    settingsSmoothScrollAnim.from = flick.contentY
+                    settingsSmoothScrollAnim.to = destino
+                    settingsSmoothScrollAnim.start()
+                    evento.accepted = true
+                }
+            }
 
             ColumnLayout {
                 anchors.left: parent.left
@@ -1220,7 +1310,7 @@ Window {
                                 Label { text: qsTr("Destaque"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                                 ComboBox {
                                     Layout.fillWidth: true
-                                    model: [qsTr("Ciano"), qsTr("Roxo"), qsTr("Verde"), qsTr("Laranja"), qsTr("Rosa")]
+                                    model: [qsTr("Ciano"), qsTr("Roxo"), qsTr("Verde"), qsTr("Laranja"), qsTr("Rosa"), qsTr("Wallpaper (Dinâmico)")]
                                     currentIndex: dock.liveAccentMode
                                     onActivated: dock.liveAccentMode = currentIndex
                                 }

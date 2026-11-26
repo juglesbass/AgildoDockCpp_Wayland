@@ -169,12 +169,12 @@ Rectangle {
         return dockBg.mapToItem(null, 0, 0).y
     }
 
-    // A leitura do wallpaper so' arranca quando ha' lente para alimentar.
+    // A leitura do wallpaper ativa para a lente Liquid Glass ou cor de destaque dinâmica.
     Binding {
         target: wallpaperSource
         property: "active"
-        value: dockBg.bgIsGlass && dockRoot.liveGlassLens
-               && dockRoot.livePresetName === "Liquid Glass"
+        value: (dockBg.bgIsGlass && dockRoot.liveGlassLens && dockRoot.livePresetName === "Liquid Glass")
+               || dockRoot.liveAccentMode === 5
     }
     Binding {
         target: wallpaperSource
@@ -184,13 +184,30 @@ Rectangle {
 
     readonly property bool bgIsFlat: dockRoot.liveBg3dStyle === 0
     readonly property bool bgIsGlass: dockRoot.liveBg3dStyle !== 0
+    readonly property bool isLiquidGlass: bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+
+    // Contraste adaptativo estilo macOS Tahoe baseado na luminosidade real da faixa do wallpaper.
+    property real adaptiveWallLum: (isLiquidGlass && typeof wallpaperSource !== "undefined" && wallpaperSource)
+                                   ? wallpaperSource.dockStripLuminance
+                                   : 0.35
+    Behavior on adaptiveWallLum {
+        NumberAnimation { duration: 420; easing.type: Easing.InOutQuad }
+    }
+    readonly property real brightBgFactor: isLiquidGlass
+                                           ? Math.max(0.0, Math.min(1.0, (adaptiveWallLum - 0.48) / 0.38))
+                                           : 0.0
 
     width: dockRoot.dockLayoutVertical ? barThickness : dockSpanEvenPx
     height: dockRoot.dockLayoutVertical ? dockSpanEvenPx : barThickness
 
     color: "transparent"
     radius: Math.round(dockRoot.liveDockRadius * dockRoot.liveScaleFactor)
-    border.color: Qt.rgba(1, 1, 1, dockRoot.liveBorderGlow)
+    border.color: isLiquidGlass && brightBgFactor > 0.01
+                  ? Qt.rgba(1.0 - (0.72 * brightBgFactor),
+                            1.0 - (0.72 * brightBgFactor),
+                            1.0 - (0.70 * brightBgFactor),
+                            Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
+                  : Qt.rgba(1, 1, 1, dockRoot.liveBorderGlow)
     border.width: Math.max(1, Math.round(dockRoot.liveBorderWidth))
     antialiasing: true
     clip: true
@@ -286,7 +303,9 @@ Rectangle {
         radius: Math.max(0, dockBg.radius - 1)
         visible: dockBg.bgIsGlass
         antialiasing: true
-        color: Qt.rgba(1, 1, 1, 0.03)
+        color: dockBg.brightBgFactor > 0.02
+               ? Qt.rgba(0.04, 0.05, 0.08, 0.03 + (0.14 * dockBg.brightBgFactor))
+               : Qt.rgba(1, 1, 1, 0.03)
     }
 
     Rectangle {
@@ -355,8 +374,8 @@ Rectangle {
         antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.055) }
-            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.012) }
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.055 * (1.0 - (0.35 * dockBg.brightBgFactor))) }
+            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.012 * (1.0 - (0.35 * dockBg.brightBgFactor))) }
             GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
         }
     }
@@ -428,7 +447,7 @@ Rectangle {
         gradient: Gradient {
             orientation: Gradient.Vertical
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.18) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.18 + (0.10 * dockBg.brightBgFactor)) }
         }
     }
 

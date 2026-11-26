@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
+import org.kde.kirigami as Kirigami
 
-// Menu flutuante em janela separada: cliques estáveis e estética moderna Latte/Breeze no Wayland.
+// Menu de contexto flutuante integrado ao sistema (vidro translúcido + blur KWin + ícones simbólicos Breeze).
 Window {
     id: menuWin
 
@@ -27,6 +28,9 @@ Window {
     property var ctxDelegate: null
     property var ctxCustomCommands: []
     property var ctxRecentItems: []
+    property var ctxOpenWindows: []
+
+    readonly property int ctxOpenWindowsRows: (ctxIsAppItem && ctxOpenWindows && ctxOpenWindows.length >= 2) ? ctxOpenWindows.length : 0
 
     readonly property int ctxRecentCount: {
         var n = 0
@@ -46,51 +50,96 @@ Window {
     readonly property bool ctxIsTrash: ctxIsSystem && (ctxCmd.includes("trash:/") || ctxIcon === "user-trash" || ctxIcon === "user-trash-full")
     readonly property bool ctxIsGenericSystem: (ctxIsSystem || ctxIsLauncher) && !ctxIsTrash
 
-    readonly property real menuPadW: 10
-    readonly property real menuPadH: 10
-    readonly property real menuShadowPad: 16 * dock.liveScaleFactor
-    readonly property real menuFloatGap: 12 * dock.liveScaleFactor
-    readonly property real menuSideGap: 14 * dock.liveScaleFactor
-    readonly property real rowHeight: Math.round(40 * dock.liveScaleFactor)
-    readonly property real rowSpacing: 3
+    readonly property bool isLightTheme: dock.liveThemeMode === 1
+    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
 
-    readonly property int iconHeaderRows: (ctxIsAppItem || ctxIsTrash || ctxIsGenericSystem) ? 1 : 0
-    readonly property int iconVisibleRows: iconHeaderRows
-                                     + (ctxIsAppItem ? 1 : 0) // Nova janela
-                                     + ((ctxIsAppItem && ctxRecentCount > 0) ? 1 : 0) // Recentes
-                                     + ((ctxIsAppItem && !ctxIsRunning) ? 1 : 0) // Abrir
-                                     + ((ctxIsAppItem && ctxIsRunning) ? 1 : 0) // Minimizar/Restaurar
-                                     + (ctxIsAppItem ? 1 : 0) // Fixar/Desafixar
-                                     + ((ctxIsAppItem && ctxIsRunning) ? 1 : 0) // Fechar
-                                     + (ctxIsAppItem ? 2 : 0) // Regras de clique
-                                     + ((ctxIsAppItem && ctxCustomCommands.length > 0) ? 1 : 0)
-                                     + ((ctxIsAppItem && ctxCustomCommands.length > 1) ? 1 : 0)
-                                     + (ctxIsGenericSystem ? 3 : 0) // Abrir / Remover / Preferências
-                                     + (ctxIsTrash ? 2 : 0) // Abrir / Esvaziar lixeira
-                                     + (ctxIsAppItem ? 1 : 0) // Preferências da doca
+    // Fundo de vidro translúcido para o blur nativo do KWin aparecer com nitidez.
+    readonly property color panelBgColor: {
+        if (isLiquidGlassStyle) {
+            return isLightTheme ? Qt.rgba(0.96, 0.97, 0.99, 0.64) : Qt.rgba(0.08, 0.09, 0.12, 0.56)
+        }
+        return dock.themeMenuBg
+    }
+    readonly property color panelBorderColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.13) : Qt.rgba(1, 1, 1, 0.18)
+    readonly property color panelInnerRimColor: isLightTheme ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(1, 1, 1, 0.07)
+    readonly property color separatorColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.11)
+    readonly property color dangerColor: isLightTheme ? "#DC2626" : "#FF6B6B"
+    readonly property color dangerHoverBg: isLightTheme ? Qt.rgba(0.86, 0.15, 0.15, 0.12) : Qt.rgba(1.0, 0.36, 0.36, 0.18)
+    readonly property color subtlePillBg: isLightTheme ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.09)
 
-    readonly property int surfaceVisibleRows: 8
+    readonly property real menuPadW: Math.round(7 * dock.liveScaleFactor)
+    readonly property real menuPadH: Math.round(7 * dock.liveScaleFactor)
+    readonly property real menuShadowPad: Math.round(14 * dock.liveScaleFactor)
+    readonly property real menuFloatGap: Math.round(10 * dock.liveScaleFactor)
+    readonly property real menuSideGap: Math.round(12 * dock.liveScaleFactor)
+    readonly property real rowHeight: Math.round(33 * dock.liveScaleFactor)
+    readonly property real rowSpacing: 2
 
-    readonly property int visibleRows: ctxIsSurfaceMenu ? surfaceVisibleRows : iconVisibleRows
-
-    readonly property real menuContentW: Math.round(270 * dock.liveScaleFactor)
-    readonly property real menuContentH: Math.max(40, (menuPadH * 2)
-                     + (visibleRows * rowHeight)
-                     + (Math.max(0, visibleRows - 1) * rowSpacing))
+    readonly property real menuContentW: Math.round(256 * dock.liveScaleFactor)
+    readonly property real menuContentH: Math.max(44, Math.round(column.implicitHeight + (menuPadH * 2)))
 
     width: Math.round(menuContentW + (menuPadW * 2) + (menuShadowPad * 2))
     height: Math.round(menuContentH + (menuShadowPad * 2))
-    flags: Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+    // Sem Qt.Popup e com transientParent: null: a janela já é posicionada como superfície LayerShell,
+    // evitando que o QtWayland tente criar um xdg_popup anexado à doca ("Cannot attach popup of unknown type").
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    transientParent: dock
+    transientParent: null
+
+    property real lastMenuScreenX: 0
+    property real lastMenuScreenY: 0
+
+    function applyMenuBlur() {
+        if (!visible || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        if (typeof menuPanel !== "undefined" && menuPanel && menuPanel.width > 10 && menuPanel.height > 10) {
+            taskBackend.enableWindowBlur(
+                menuWin, true,
+                Math.round(menuPanel.x),
+                Math.round(menuPanel.y),
+                Math.round(menuPanel.width),
+                Math.round(menuPanel.height),
+                Math.round(menuPanel.radius)
+            )
+        }
+    }
+
+    Timer {
+        id: menuBlurSettleTimer
+        interval: 45
+        repeat: false
+        onTriggered: menuWin.applyMenuBlur()
+    }
 
     Component.onCompleted: {
         taskBackend.initLayerShellPopup(menuWin, "agildodock-contextmenu")
     }
 
+    onMenuContentHChanged: {
+        if (visible) {
+            scheduleReposition()
+            applyMenuBlur()
+            menuBlurSettleTimer.restart()
+        }
+    }
+
     onActiveChanged: {
-        if (!active && visible) {
-            closeMenu()
+        if (!active && visible && !recentSubmenuWin.active && !menuOpenGraceTimer.running) {
+            focusLossDismissTimer.restart()
+        } else if (active) {
+            focusLossDismissTimer.stop()
+        }
+    }
+
+    Timer {
+        id: focusLossDismissTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (menuWin.visible && !menuWin.active && !recentSubmenuWin.active && !menuWin.dock.active) {
+                menuWin.closeMenu()
+            }
         }
     }
 
@@ -100,6 +149,9 @@ Window {
         submenuHoverOpenTimer.stop()
         submenuCloseTimer.stop()
         menuOpenGraceTimer.stop()
+        focusLossDismissTimer.stop()
+        menuBlurSettleTimer.stop()
+        ctxOpenWindows = []
         menuWin.visible = false
     }
 
@@ -107,8 +159,6 @@ Window {
     property bool recentSubmenuAllowed: false
     property Item recentSubmenuAnchor: null
     property Item pendingSubmenuAnchor: null
-
-
 
     function openRecentSubmenu(anchorRow) {
         if (!recentSubmenuAllowed || !anchorRow || ctxRecentCount <= 0) {
@@ -152,18 +202,22 @@ Window {
         }
         var subW = recentSubmenuWin.width
         var subH = recentSubmenuWin.height
-        var gRow = recentSubmenuAnchor.mapToGlobal(0, 0)
-        var gap = Math.round(6 * dock.liveScaleFactor)
-        var targetX = Math.round(gRow.x + recentSubmenuAnchor.width + gap)
-        var targetY = Math.round(gRow.y - menuShadowPad)
+        var rowLocal = recentSubmenuAnchor.mapToItem(null, 0, 0)
+        var gap = Math.round(4 * dock.liveScaleFactor)
+        var targetX = Math.round(lastMenuScreenX + rowLocal.x + recentSubmenuAnchor.width + gap)
+        var targetY = Math.round(lastMenuScreenY + rowLocal.y - menuShadowPad)
 
-        var sc = recentSubmenuWin.screen || menuWin.screen
+        var sc = recentSubmenuWin.screen || menuWin.screen || menuWin.dock.screen
         if (sc && targetX + subW > sc.virtualX + sc.width - 4) {
-            targetX = Math.round(menuWin.x - subW - gap)
+            targetX = Math.round(lastMenuScreenX - subW - gap)
         }
         var clamped = clampToScreen(sc, targetX, targetY, subW, subH)
         targetX = clamped.x
         targetY = clamped.y
+
+        var localMarginX = sc ? Math.max(0, Math.round(targetX - sc.virtualX)) : Math.max(0, Math.round(targetX))
+        var localMarginY = sc ? Math.max(0, Math.round(targetY - sc.virtualY)) : Math.max(0, Math.round(targetY))
+        taskBackend.repositionLayerShellPopup(recentSubmenuWin, 1, localMarginX, localMarginY)
 
         recentSubmenuWin.x = targetX
         recentSubmenuWin.y = targetY
@@ -204,9 +258,11 @@ Window {
         ctxLogicalCenter = -1
         ctxCustomCommands = []
         ctxRecentItems = []
+        ctxOpenWindows = []
 
         repositionForSurface()
         menuWin.show()
+        menuWin.requestActivate()
         scheduleReposition()
     }
 
@@ -238,6 +294,9 @@ Window {
             filteredRecent.push(it)
         }
         ctxRecentItems = filteredRecent
+        ctxOpenWindows = (ctxIsAppItem && ctxIsRunning && typeof taskBackend !== "undefined" && taskBackend)
+            ? taskBackend.openWindowsForCommand(ctxCmd).slice(0, 6)
+            : []
         recentSubmenuOpen = false
         recentSubmenuAllowed = false
         recentSubmenuAnchor = null
@@ -246,6 +305,7 @@ Window {
 
         repositionAboveIcon()
         menuWin.show()
+        menuWin.requestActivate()
         scheduleReposition()
     }
 
@@ -296,6 +356,8 @@ Window {
         }
         taskBackend.repositionLayerShellPopup(menuWin, edge, marginX, marginY)
 
+        menuWin.lastMenuScreenX = clamped.x
+        menuWin.lastMenuScreenY = clamped.y
         menuWin.x = clamped.x
         menuWin.y = clamped.y
     }
@@ -348,6 +410,8 @@ Window {
         }
         taskBackend.repositionLayerShellPopup(menuWin, edge, marginX, marginY)
 
+        menuWin.lastMenuScreenX = clamped.x
+        menuWin.lastMenuScreenY = clamped.y
         menuWin.x = clamped.x
         menuWin.y = clamped.y
     }
@@ -356,7 +420,10 @@ Window {
         id: repositionTimer
         interval: 16
         repeat: false
-        onTriggered: menuWin.repositionAboveIcon()
+        onTriggered: {
+            menuWin.repositionAboveIcon()
+            menuWin.applyMenuBlur()
+        }
     }
 
     onVisibleChanged: {
@@ -368,7 +435,13 @@ Window {
             dock.lockDockForContextMenu(true, ctxIsSurfaceMenu ? -1 : ctxLogicalCenter)
             taskBackend.applyLayerShellKeyboardMode(2)
             scheduleReposition()
+            applyMenuBlur()
+            Qt.callLater(applyMenuBlur)
+            menuBlurSettleTimer.restart()
         } else {
+            if (typeof taskBackend !== "undefined" && taskBackend) {
+                taskBackend.enableWindowBlur(menuWin, false)
+            }
             dock.lockDockForContextMenu(false)
             dock.applyLayerShellFromSettings()
             recentSubmenuOpen = false
@@ -377,6 +450,7 @@ Window {
             pendingSubmenuAnchor = null
             submenuHoverOpenTimer.stop()
             menuOpenGraceTimer.stop()
+            menuBlurSettleTimer.stop()
             ctxDelegate = null
             _anchorItem = null
             ctxIsSurfaceMenu = false
@@ -416,8 +490,8 @@ Window {
     Connections {
         target: menuWin.dock
         function onActiveChanged() {
-            if (!menuWin.dock.active) {
-                menuWin.closeMenu()
+            if (menuWin.visible && !menuWin.dock.active && !menuWin.active && !recentSubmenuWin.active && !menuOpenGraceTimer.running) {
+                focusLossDismissTimer.restart()
             }
         }
     }
@@ -442,7 +516,7 @@ Window {
 
     Timer {
         id: contextLeaveDismissTimer
-        interval: 400
+        interval: 420
         repeat: false
         onTriggered: {
             if (menuWin.visible && !contextMenuHover.hovered && !menuWin.recentSubmenuOpen) {
@@ -455,21 +529,21 @@ Window {
         id: menuRoot
         anchors.fill: parent
 
-        // Painel Principal do Menu (Estilo Vidro/Latte)
+        // Painel Principal do Menu (Vidro translúcido integrado ao KWin Blur)
         Rectangle {
             id: menuPanel
             x: menuWin.menuShadowPad
             y: menuWin.menuShadowPad
             width: Math.round(menuWin.menuContentW + (menuWin.menuPadW * 2))
             height: menuWin.menuContentH
-            radius: 12 * menuWin.dock.liveScaleFactor
-            color: menuWin.dock.themeMenuBg
-            border.color: Qt.rgba(1, 1, 1, 0.18)
+            radius: Math.round(14 * menuWin.dock.liveScaleFactor)
+            color: menuWin.panelBgColor
+            border.color: menuWin.panelBorderColor
             border.width: 1
             clip: true
             z: 2
 
-            scale: menuWin.visible ? 1.0 : 0.94
+            scale: menuWin.visible ? 1.0 : 0.95
             opacity: menuWin.visible ? 1.0 : 0.0
             transformOrigin: menuWin.dock.liveDockEdge === 1 ? Item.Top
                              : menuWin.dock.liveDockEdge === 2 ? Item.Left
@@ -477,10 +551,34 @@ Window {
                              : Item.Bottom
 
             Behavior on scale {
-                NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
+                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
             }
             Behavior on opacity {
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            }
+
+            // Realce vítreo sutil no topo do menu
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.max(16, Math.round(parent.height * 0.28))
+                radius: parent.radius
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: menuWin.isLightTheme ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.075) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            // Borda interna especular de 1px
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, parent.radius - 1)
+                color: "transparent"
+                border.color: menuWin.panelInnerRimColor
+                border.width: 1
             }
 
             Column {
@@ -490,12 +588,11 @@ Window {
                 y: menuWin.menuPadH
                 spacing: menuWin.rowSpacing
 
-                // Header com Nome da App ou Item de Sistema
-                Rectangle {
+                // Cabeçalho com ícone real do app + nome + pill de estado
+                Item {
                     visible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem
                     width: column.width
-                    height: (menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem) ? Math.round(32 * menuWin.dock.liveScaleFactor) : 0
-                    color: "transparent"
+                    height: visible ? Math.round(34 * menuWin.dock.liveScaleFactor) : 0
 
                     RowLayout {
                         anchors.fill: parent
@@ -503,41 +600,182 @@ Window {
                         anchors.rightMargin: 8
                         spacing: 8
 
+                        Kirigami.Icon {
+                            visible: menuWin.ctxIcon.length > 0
+                            source: menuWin.ctxIcon
+                            implicitWidth: Math.round(20 * menuWin.dock.liveScaleFactor)
+                            implicitHeight: Math.round(20 * menuWin.dock.liveScaleFactor)
+                            smooth: true
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
                         Text {
                             text: menuWin.ctxName.length > 0 ? menuWin.ctxName : menuWin.ctxCmd
                             color: menuWin.dock.themeTextPrimary
-                            font.pixelSize: 15 * menuWin.dock.liveScaleFactor
-                            font.bold: true
+                            font.pixelSize: 13.5 * menuWin.dock.liveScaleFactor
+                            font.weight: Font.DemiBold
                             elide: Text.ElideRight
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                         }
 
                         Rectangle {
                             visible: menuWin.ctxIsRunning
-                            radius: 4
-                            color: menuWin.dock.accentFocus
-                            implicitWidth: 58 * menuWin.dock.liveScaleFactor
-                            implicitHeight: 20 * menuWin.dock.liveScaleFactor
+                            radius: height / 2
+                            color: Qt.rgba(menuWin.dock.accentFocus.r, menuWin.dock.accentFocus.g, menuWin.dock.accentFocus.b, 0.18)
+                            border.color: Qt.rgba(menuWin.dock.accentFocus.r, menuWin.dock.accentFocus.g, menuWin.dock.accentFocus.b, 0.42)
+                            border.width: 1
+                            implicitWidth: statusPillRow.implicitWidth + 14
+                            implicitHeight: Math.round(20 * menuWin.dock.liveScaleFactor)
+                            Layout.alignment: Qt.AlignVCenter
 
-                            Text {
+                            Row {
+                                id: statusPillRow
                                 anchors.centerIn: parent
-                                text: qsTr("Aberto")
-                                color: "#FFFFFF"
-                                font.pixelSize: 11 * menuWin.dock.liveScaleFactor
-                                font.bold: true
+                                spacing: 4
+
+                                Rectangle {
+                                    width: Math.round(6 * menuWin.dock.liveScaleFactor)
+                                    height: width
+                                    radius: width / 2
+                                    color: menuWin.dock.accentFocus
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: menuWin.ctxIsFocused ? qsTr("Ativo") : qsTr("Aberto")
+                                    color: menuWin.isLightTheme ? menuWin.dock.themeTextPrimary : menuWin.dock.accentFocus
+                                    font.pixelSize: 10.5 * menuWin.dock.liveScaleFactor
+                                    font.weight: Font.DemiBold
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
                             }
                         }
                     }
                 }
 
                 ContextMenuSeparator {
-                    rowVisible: menuWin.ctxIsAppItem
+                    rowVisible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem
+                }
+
+                // Subtítulo da seção de janelas abertas (quando 2+ janelas)
+                Item {
+                    visible: menuWin.ctxOpenWindowsRows > 0
+                    width: column.width
+                    height: visible ? Math.round(18 * menuWin.dock.liveScaleFactor) : 0
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("JANELAS ABERTAS (%1)").arg(menuWin.ctxOpenWindowsRows)
+                        color: menuWin.dock.themeTextSecondary
+                        font.pixelSize: 9.5 * menuWin.dock.liveScaleFactor
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.6
+                    }
+                }
+
+                // Lista direta de janelas abertas quando o app possui 2+ janelas.
+                Repeater {
+                    model: menuWin.ctxOpenWindowsRows > 0 ? menuWin.ctxOpenWindows : []
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: column.width
+                        height: menuWin.rowHeight
+                        radius: Math.round(8 * menuWin.dock.liveScaleFactor)
+                        color: winRowMouse.containsMouse ? menuWin.dock.themeMenuHover : "transparent"
+                        scale: winRowMouse.pressed ? 0.985 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: 90 } }
+                        Behavior on scale { NumberAnimation { duration: 80 } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 6
+                            spacing: 8
+
+                            Rectangle {
+                                width: Math.round(7 * menuWin.dock.liveScaleFactor)
+                                height: width
+                                radius: width / 2
+                                color: modelData.isActive ? menuWin.dock.accentFocus
+                                       : (modelData.isMinimized ? "transparent" : menuWin.dock.themeTextSecondary)
+                                border.color: modelData.isMinimized ? menuWin.dock.themeTextSecondary : "transparent"
+                                border.width: modelData.isMinimized ? 1.5 : 0
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(modelData.title || menuWin.ctxName || qsTr("Janela"))
+                                color: modelData.isMinimized ? menuWin.dock.themeTextSecondary : menuWin.dock.themeTextPrimary
+                                font.pixelSize: 12.5 * menuWin.dock.liveScaleFactor
+                                font.weight: modelData.isActive === true ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            Rectangle {
+                                implicitWidth: Math.round(22 * menuWin.dock.liveScaleFactor)
+                                implicitHeight: Math.round(22 * menuWin.dock.liveScaleFactor)
+                                radius: Math.round(6 * menuWin.dock.liveScaleFactor)
+                                color: winCloseMouse.containsMouse ? menuWin.dangerHoverBg : "transparent"
+                                opacity: (winRowMouse.containsMouse || winCloseMouse.containsMouse) ? 1.0 : 0.55
+                                Layout.alignment: Qt.AlignVCenter
+
+                                Behavior on color { ColorAnimation { duration: 90 } }
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    source: "window-close-symbolic"
+                                    implicitWidth: Math.round(13 * menuWin.dock.liveScaleFactor)
+                                    implicitHeight: Math.round(13 * menuWin.dock.liveScaleFactor)
+                                    isMask: true
+                                    color: winCloseMouse.containsMouse ? menuWin.dangerColor : menuWin.dock.themeTextSecondary
+                                }
+
+                                MouseArea {
+                                    id: winCloseMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (modelData.uuid) {
+                                            taskBackend.closeWindowById(String(modelData.uuid))
+                                        }
+                                        menuWin.closeMenu()
+                                    }
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: winRowMouse
+                            anchors.fill: parent
+                            anchors.rightMargin: Math.round(30 * menuWin.dock.liveScaleFactor)
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (modelData.uuid) {
+                                    taskBackend.focusWindowById(String(modelData.uuid))
+                                }
+                                menuWin.closeMenu()
+                            }
+                        }
+                    }
+                }
+
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxOpenWindowsRows > 0
                 }
 
                 ContextMenuRow {
-                    iconText: "✦"
+                    iconName: "window-new-symbolic"
                     label: qsTr("Nova janela")
-                    labelColor: menuWin.dock.accentIdle
+                    iconColor: menuWin.dock.accentIdle
+                    labelColor: menuWin.dock.themeTextPrimary
                     rowVisible: menuWin.ctxIsAppItem
                     onRowClicked: {
                         if (menuWin.ctxDelegate && !menuWin.ctxDelegate.isLaunching) {
@@ -549,6 +787,7 @@ Window {
 
                 ContextMenuSubmenuRow {
                     id: recentMenuRow
+                    iconName: "document-open-recent-symbolic"
                     label: qsTr("Ficheiros recentes")
                     rowVisible: menuWin.ctxIsAppItem && menuWin.ctxRecentCount > 0
                     subMenuOpen: menuWin.recentSubmenuOpen
@@ -557,37 +796,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "⚡"
-                    label: {
-                        const names = [qsTr("Padrão"), qsTr("Menu"), qsTr("Nova janela")]
-                        const idx = menuWin.dock.effectiveLeftClickAction(menuWin.ctxCmd)
-                        return qsTr("Clique esquerdo: %1").arg(names[idx] || names[0])
-                    }
-                    rowVisible: menuWin.ctxIsAppItem
-                    onRowClicked: {
-                        const cur = menuWin.dock.effectiveLeftClickAction(menuWin.ctxCmd)
-                        menuWin.dock.setAppClickRule(menuWin.ctxCmd, "leftClickAction", (cur + 1) % 3)
-                        menuWin.closeMenu()
-                    }
-                }
-
-                ContextMenuRow {
-                    iconText: "⚙"
-                    label: {
-                        const names = [qsTr("Padrão"), qsTr("Fechar"), qsTr("Nova janela"), qsTr("Minimizar")]
-                        const idx = menuWin.dock.effectiveMiddleClickAction(menuWin.ctxCmd)
-                        return qsTr("Clique do meio: %1").arg(names[idx] || names[0])
-                    }
-                    rowVisible: menuWin.ctxIsAppItem
-                    onRowClicked: {
-                        const cur = menuWin.dock.effectiveMiddleClickAction(menuWin.ctxCmd)
-                        menuWin.dock.setAppClickRule(menuWin.ctxCmd, "middleClickAction", (cur + 1) % 4)
-                        menuWin.closeMenu()
-                    }
-                }
-
-                ContextMenuRow {
-                    iconText: "▶"
+                    iconName: "media-playback-start-symbolic"
                     label: qsTr("Abrir")
                     rowVisible: menuWin.ctxIsAppItem && !menuWin.ctxIsRunning
                     onRowClicked: {
@@ -597,7 +806,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: menuWin.ctxIsFocused ? "🗕" : "🗖"
+                    iconName: menuWin.ctxIsFocused ? "window-minimize-pip" : "window-restore-pip"
                     label: menuWin.ctxIsFocused ? qsTr("Minimizar") : qsTr("Restaurar")
                     rowVisible: menuWin.ctxIsAppItem && menuWin.ctxIsRunning
                     onRowClicked: {
@@ -613,7 +822,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: menuWin.ctxIsDynamic ? "📌" : "📍"
+                    iconName: menuWin.ctxIsDynamic ? "window-pin-symbolic" : "window-unpin-symbolic"
                     label: menuWin.ctxIsDynamic ? qsTr("Fixar na doca") : qsTr("Desafixar da doca")
                     rowVisible: menuWin.ctxIsAppItem
                     onRowClicked: {
@@ -631,10 +840,60 @@ Window {
                     }
                 }
 
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxIsAppItem
+                }
+
                 ContextMenuRow {
-                    iconText: "✖"
+                    iconName: "input-mouse-click-left-symbolic"
+                    label: qsTr("Clique esquerdo")
+                    badgeText: {
+                        const names = [qsTr("Padrão"), qsTr("Menu"), qsTr("Nova janela")]
+                        const idx = menuWin.dock.effectiveLeftClickAction(menuWin.ctxCmd)
+                        return names[idx] || names[0]
+                    }
+                    rowVisible: menuWin.ctxIsAppItem
+                    onRowClicked: {
+                        const cur = menuWin.dock.effectiveLeftClickAction(menuWin.ctxCmd)
+                        menuWin.dock.setAppClickRule(menuWin.ctxCmd, "leftClickAction", (cur + 1) % 3)
+                        menuWin.closeMenu()
+                    }
+                }
+
+                ContextMenuRow {
+                    iconName: "configure-shortcuts-symbolic"
+                    label: qsTr("Clique do meio")
+                    badgeText: {
+                        const names = [qsTr("Padrão"), qsTr("Fechar"), qsTr("Nova janela"), qsTr("Minimizar")]
+                        const idx = menuWin.dock.effectiveMiddleClickAction(menuWin.ctxCmd)
+                        return names[idx] || names[0]
+                    }
+                    rowVisible: menuWin.ctxIsAppItem
+                    onRowClicked: {
+                        const cur = menuWin.dock.effectiveMiddleClickAction(menuWin.ctxCmd)
+                        menuWin.dock.setAppClickRule(menuWin.ctxCmd, "middleClickAction", (cur + 1) % 4)
+                        menuWin.closeMenu()
+                    }
+                }
+
+                ContextMenuRow {
+                    iconName: "configure"
+                    label: qsTr("Preferências da doca…")
+                    rowVisible: menuWin.ctxIsAppItem
+                    onRowClicked: {
+                        menuWin.dock.openSettingsGlobal()
+                        menuWin.closeMenu()
+                    }
+                }
+
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxIsAppItem && menuWin.ctxIsRunning
+                }
+
+                ContextMenuRow {
+                    iconName: "window-close-symbolic"
                     label: qsTr("Fechar programa")
-                    labelColor: "#FF5555"
+                    isDanger: true
                     labelBold: true
                     rowVisible: menuWin.ctxIsAppItem && menuWin.ctxIsRunning
                     onRowClicked: {
@@ -647,12 +906,9 @@ Window {
                     }
                 }
 
-                ContextMenuSeparator {
-                    rowVisible: menuWin.ctxIsAppItem
-                }
-
+                // ---- Ações de Lixeira ----
                 ContextMenuRow {
-                    iconText: "📂"
+                    iconName: "folder-open-recent-symbolic"
                     label: qsTr("Abrir Reciclagem")
                     rowVisible: menuWin.ctxIsTrash
                     onRowClicked: {
@@ -662,9 +918,9 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "🧹"
+                    iconName: "trash-empty-symbolic"
                     label: taskBackend.trashIsEmpty ? qsTr("Reciclagem vazia") : qsTr("Esvaziar Reciclagem (%1 itens)").arg(taskBackend.trashCount)
-                    labelColor: taskBackend.trashIsEmpty ? menuWin.dock.themeTextPrimary : "#FF5555"
+                    isDanger: !taskBackend.trashIsEmpty
                     labelBold: !taskBackend.trashIsEmpty
                     rowVisible: menuWin.ctxIsTrash
                     onRowClicked: {
@@ -675,8 +931,9 @@ Window {
                     }
                 }
 
+                // ---- Ações de Sistema / Launcher ----
                 ContextMenuRow {
-                    iconText: "📂"
+                    iconName: "folder-open-recent-symbolic"
                     label: qsTr("Abrir")
                     rowVisible: menuWin.ctxIsGenericSystem
                     onRowClicked: {
@@ -686,7 +943,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "📌"
+                    iconName: "list-remove-all-symbolic"
                     label: qsTr("Remover da doca")
                     rowVisible: menuWin.ctxIsGenericSystem
                     onRowClicked: {
@@ -696,7 +953,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "⚙"
+                    iconName: "configure"
                     label: qsTr("Preferências da doca…")
                     rowVisible: menuWin.ctxIsGenericSystem
                     onRowClicked: {
@@ -705,18 +962,10 @@ Window {
                     }
                 }
 
+                // ---- Menu da Superfície da Doca ----
                 ContextMenuRow {
-                    iconText: "⚙"
-                    label: qsTr("Preferências da doca…")
-                    rowVisible: menuWin.ctxIsAppItem
-                    onRowClicked: {
-                        menuWin.dock.openSettingsGlobal()
-                        menuWin.closeMenu()
-                    }
-                }
-
-                ContextMenuRow {
-                    iconText: "⚙"
+                    iconName: "configure"
+                    iconColor: menuWin.dock.accentIdle
                     label: qsTr("Preferências da doca…")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -725,8 +974,12 @@ Window {
                     }
                 }
 
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxIsSurfaceMenu
+                }
+
                 ContextMenuRow {
-                    iconText: "🧩"
+                    iconName: "preferences-desktop-plasma-theme"
                     label: qsTr("Adicionar Widgets & Atalhos…")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -736,7 +989,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "➕"
+                    iconName: "list-add-font-symbolic"
                     label: qsTr("Adicionar aplicativo à doca…")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -746,7 +999,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "🧩"
+                    iconName: "document-open-data-symbolic"
                     label: qsTr("Adicionar atalho do sistema…")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -755,8 +1008,12 @@ Window {
                     }
                 }
 
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxIsSurfaceMenu
+                }
+
                 ContextMenuRow {
-                    iconText: "🔄"
+                    iconName: "view-refresh-symbolic"
                     label: qsTr("Atualizar lista de apps")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -766,7 +1023,7 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: menuWin.dock.visible ? "👁" : "🙈"
+                    iconName: menuWin.dock.visible ? "view-hidden-symbolic" : "view-visible-off-symbolic"
                     label: menuWin.dock.visible ? qsTr("Ocultar doca") : qsTr("Mostrar doca")
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -780,9 +1037,9 @@ Window {
                 }
 
                 ContextMenuRow {
-                    iconText: "🚪"
+                    iconName: "application-exit-symbolic"
                     label: qsTr("Sair da AgildoDock")
-                    labelColor: "#FF5555"
+                    isDanger: true
                     labelBold: true
                     rowVisible: menuWin.ctxIsSurfaceMenu
                     onRowClicked: {
@@ -794,27 +1051,58 @@ Window {
         }
     }
 
-    // Submenu flutuante de recentes (estilo vidro)
+    // Submenu flutuante de recentes (vidro translúcido + blur KWin)
     Window {
         id: recentSubmenuWin
 
-        readonly property real subPadW: 10
-        readonly property real subPadH: 10
-        readonly property real subContentW: Math.round(260 * menuWin.dock.liveScaleFactor)
-        readonly property real subContentH: Math.max(28, (subPadH * 2)
-                         + (menuWin.ctxRecentCount * menuWin.rowHeight)
-                         + (Math.max(0, menuWin.ctxRecentCount - 1) * menuWin.rowSpacing))
+        readonly property real subPadW: menuWin.menuPadW
+        readonly property real subPadH: menuWin.menuPadH
+        readonly property real subContentW: Math.round(248 * menuWin.dock.liveScaleFactor)
+        readonly property real subContentH: Math.max(36, Math.round(subColumn.implicitHeight + (subPadH * 2)))
 
         width: Math.round(subContentW + (subPadW * 2) + (menuWin.menuShadowPad * 2))
         height: Math.round(subContentH + (menuWin.menuShadowPad * 2))
         visible: menuWin.recentSubmenuOpen
-        flags: Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus
         color: "transparent"
-        transientParent: menuWin
+        transientParent: null
+
+        function applySubBlur() {
+            if (!visible || typeof taskBackend === "undefined" || !taskBackend) {
+                return
+            }
+            if (subPanel.width > 10 && subPanel.height > 10) {
+                taskBackend.enableWindowBlur(
+                    recentSubmenuWin, true,
+                    Math.round(subPanel.x),
+                    Math.round(subPanel.y),
+                    Math.round(subPanel.width),
+                    Math.round(subPanel.height),
+                    Math.round(subPanel.radius)
+                )
+            }
+        }
+
+        Timer {
+            id: subBlurSettleTimer
+            interval: 45
+            repeat: false
+            onTriggered: recentSubmenuWin.applySubBlur()
+        }
+
+        Component.onCompleted: {
+            taskBackend.initLayerShellPopup(recentSubmenuWin, "agildodock-contextmenu-sub")
+        }
 
         onVisibleChanged: {
             if (visible) {
                 menuWin.repositionRecentSubmenu()
+                applySubBlur()
+                Qt.callLater(applySubBlur)
+                subBlurSettleTimer.restart()
+            } else if (typeof taskBackend !== "undefined" && taskBackend) {
+                subBlurSettleTimer.stop()
+                taskBackend.enableWindowBlur(recentSubmenuWin, false)
             }
         }
 
@@ -837,9 +1125,9 @@ Window {
                 y: menuWin.menuShadowPad
                 width: Math.round(recentSubmenuWin.subContentW + (recentSubmenuWin.subPadW * 2))
                 height: recentSubmenuWin.subContentH
-                radius: 12 * menuWin.dock.liveScaleFactor
-                color: menuWin.dock.themeMenuBg
-                border.color: Qt.rgba(1, 1, 1, 0.18)
+                radius: Math.round(14 * menuWin.dock.liveScaleFactor)
+                color: menuWin.panelBgColor
+                border.color: menuWin.panelBorderColor
                 border.width: 1
                 clip: true
 
@@ -854,9 +1142,20 @@ Window {
                     NumberAnimation { duration: 100 }
                 }
 
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: Math.max(0, parent.radius - 1)
+                    color: "transparent"
+                    border.color: menuWin.panelInnerRimColor
+                    border.width: 1
+                }
+
                 Column {
+                    id: subColumn
                     width: recentSubmenuWin.subContentW
-                    anchors.centerIn: parent
+                    x: recentSubmenuWin.subPadW
+                    y: recentSubmenuWin.subPadH
                     spacing: menuWin.rowSpacing
 
                     Repeater {
@@ -865,26 +1164,41 @@ Window {
                             required property var modelData
                             width: parent.width
                             height: menuWin.rowHeight
-                            radius: 6
+                            radius: Math.round(8 * menuWin.dock.liveScaleFactor)
                             color: itemMouse.containsMouse ? menuWin.dock.themeMenuHover : "transparent"
 
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: 90 } }
 
-                            Text {
+                            RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 10
-                                verticalAlignment: Text.AlignVCenter
-                                text: String(modelData.label || modelData.url || "")
-                                color: menuWin.dock.themeTextPrimary
-                                font.pixelSize: 14.5 * menuWin.dock.liveScaleFactor
-                                elide: Text.ElideMiddle
+                                spacing: 8
+
+                                Kirigami.Icon {
+                                    source: "document-open-data-symbolic"
+                                    implicitWidth: Math.round(15 * menuWin.dock.liveScaleFactor)
+                                    implicitHeight: Math.round(15 * menuWin.dock.liveScaleFactor)
+                                    isMask: true
+                                    color: menuWin.dock.themeTextSecondary
+                                    Layout.alignment: Qt.AlignVCenter
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: String(modelData.label || modelData.url || "")
+                                    color: menuWin.dock.themeTextPrimary
+                                    font.pixelSize: 12.5 * menuWin.dock.liveScaleFactor
+                                    elide: Text.ElideMiddle
+                                }
                             }
 
                             MouseArea {
                                 id: itemMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onEntered: menuWin.cancelRecentSubmenuClose()
                                 onClicked: menuWin.openRecentItem(String(modelData.url || ""))
                             }
@@ -898,6 +1212,7 @@ Window {
     component ContextMenuSubmenuRow: Rectangle {
         id: subRow
         required property string label
+        property string iconName: "document-open-recent-symbolic"
         property bool rowVisible: true
         property bool subMenuOpen: false
         signal rowEntered()
@@ -908,28 +1223,42 @@ Window {
         visible: rowVisible
         opacity: rowVisible ? 1 : 0
         color: (subRowMouse.containsMouse || subMenuOpen) ? menuWin.dock.themeMenuHover : "transparent"
-        radius: 6
+        radius: Math.round(8 * menuWin.dock.liveScaleFactor)
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: 90 } }
 
-        Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
+        RowLayout {
+            anchors.fill: parent
             anchors.leftMargin: 10
-            text: "📂 " + subRow.label
-            color: menuWin.dock.themeTextPrimary
-            font.pixelSize: 14.5 * menuWin.dock.liveScaleFactor
-            elide: Text.ElideRight
-            width: parent.width - 28
-        }
+            anchors.rightMargin: 8
+            spacing: 9
 
-        Text {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: 10
-            text: "›"
-            color: Qt.rgba(1, 1, 1, 0.5)
-            font.pixelSize: 16 * menuWin.dock.liveScaleFactor
+            Kirigami.Icon {
+                source: subRow.iconName
+                implicitWidth: Math.round(16 * menuWin.dock.liveScaleFactor)
+                implicitHeight: Math.round(16 * menuWin.dock.liveScaleFactor)
+                isMask: true
+                color: menuWin.dock.themeTextSecondary
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: subRow.label
+                color: menuWin.dock.themeTextPrimary
+                font.pixelSize: 13 * menuWin.dock.liveScaleFactor
+                elide: Text.ElideRight
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Kirigami.Icon {
+                source: "go-next-context-symbolic"
+                implicitWidth: Math.round(13 * menuWin.dock.liveScaleFactor)
+                implicitHeight: Math.round(13 * menuWin.dock.liveScaleFactor)
+                isMask: true
+                color: menuWin.dock.themeTextSecondary
+                Layout.alignment: Qt.AlignVCenter
+            }
         }
 
         MouseArea {
@@ -937,6 +1266,7 @@ Window {
             anchors.fill: parent
             enabled: subRow.rowVisible
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onEntered: subRow.rowEntered()
             onExited: subRow.rowExited()
         }
@@ -945,23 +1275,26 @@ Window {
     component ContextMenuSeparator: Item {
         property bool rowVisible: true
         width: column.width
-        height: rowVisible ? Math.round(8 * menuWin.dock.liveScaleFactor) : 0
+        height: rowVisible ? Math.round(9 * menuWin.dock.liveScaleFactor) : 0
         visible: rowVisible
         opacity: rowVisible ? 1 : 0
 
         Rectangle {
             anchors.centerIn: parent
-            width: parent.width - 12
+            width: parent.width - 14
             height: 1
-            color: Qt.rgba(1, 1, 1, 0.14)
+            color: menuWin.separatorColor
         }
     }
 
     component ContextMenuRow: Rectangle {
         id: row
         required property string label
-        property string iconText: ""
-        property color labelColor: menuWin.dock.themeTextPrimary
+        property string iconName: ""
+        property color iconColor: isDanger ? menuWin.dangerColor : menuWin.dock.themeTextSecondary
+        property color labelColor: isDanger ? menuWin.dangerColor : menuWin.dock.themeTextPrimary
+        property string badgeText: ""
+        property bool isDanger: false
         property bool labelBold: false
         property bool rowVisible: true
         signal rowClicked()
@@ -970,22 +1303,29 @@ Window {
         height: rowVisible ? menuWin.rowHeight : 0
         visible: rowVisible
         opacity: rowVisible ? 1 : 0
-        color: rowMouse.containsMouse ? menuWin.dock.themeMenuHover : "transparent"
-        radius: 6
+        color: rowMouse.containsMouse
+               ? (row.isDanger ? menuWin.dangerHoverBg : menuWin.dock.themeMenuHover)
+               : "transparent"
+        radius: Math.round(8 * menuWin.dock.liveScaleFactor)
+        scale: rowMouse.pressed ? 0.985 : 1.0
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: 80 } }
 
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 10
             anchors.rightMargin: 10
-            spacing: 8
+            spacing: 9
 
-            Text {
-                visible: row.iconText.length > 0
-                text: row.iconText
-                color: row.labelColor
-                font.pixelSize: 14 * menuWin.dock.liveScaleFactor
+            Kirigami.Icon {
+                visible: row.iconName.length > 0
+                source: row.iconName
+                implicitWidth: Math.round(16 * menuWin.dock.liveScaleFactor)
+                implicitHeight: Math.round(16 * menuWin.dock.liveScaleFactor)
+                isMask: true
+                color: rowMouse.containsMouse && !row.isDanger ? menuWin.dock.themeTextPrimary : row.iconColor
+                Layout.alignment: Qt.AlignVCenter
             }
 
             Text {
@@ -993,9 +1333,28 @@ Window {
                 Layout.fillWidth: true
                 text: row.label
                 color: row.labelColor
-                font.pixelSize: 14.5 * menuWin.dock.liveScaleFactor
-                font.bold: row.labelBold
+                font.pixelSize: 13 * menuWin.dock.liveScaleFactor
+                font.weight: row.labelBold ? Font.DemiBold : Font.Normal
                 elide: Text.ElideRight
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Rectangle {
+                visible: row.badgeText.length > 0
+                radius: Math.round(5 * menuWin.dock.liveScaleFactor)
+                color: menuWin.subtlePillBg
+                implicitWidth: badgeTextItem.implicitWidth + 12
+                implicitHeight: Math.round(19 * menuWin.dock.liveScaleFactor)
+                Layout.alignment: Qt.AlignVCenter
+
+                Text {
+                    id: badgeTextItem
+                    anchors.centerIn: parent
+                    text: row.badgeText
+                    color: menuWin.dock.themeTextSecondary
+                    font.pixelSize: 10.5 * menuWin.dock.liveScaleFactor
+                    font.weight: Font.Medium
+                }
             }
         }
 
@@ -1004,6 +1363,7 @@ Window {
             anchors.fill: parent
             enabled: row.rowVisible
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: row.rowClicked()
         }
     }

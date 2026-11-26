@@ -11,12 +11,12 @@ QtObject {
                 dockBorder: Qt.rgba(0.0, 0.0, 0.0, 0.18),
                 dockTopLine: Qt.rgba(0.0, 0.0, 0.0, 0.10),
                 divider: "#30000000",
-                tipBg: "#F0F6F6F8",
-                tipBorder: "#70000000",
+                tipBg: "#E0F4F6FA",
+                tipBorder: "#26000000",
                 textPrimary: "#202020",
                 textSecondary: "#4A4A4A",
-                menuBg: Qt.rgba(0.96, 0.96, 0.98, 0.99),
-                menuBorder: Qt.rgba(0.0, 0.0, 0.0, 0.14),
+                menuBg: Qt.rgba(0.95, 0.96, 0.98, 0.74),
+                menuBorder: Qt.rgba(0.0, 0.0, 0.0, 0.12),
                 menuHover: Qt.rgba(0.0, 0.0, 0.0, 0.08)
             }
         }
@@ -26,13 +26,13 @@ QtObject {
                 dockBorder: Qt.rgba(0.35, 0.60, 1.0, 0.28),
                 dockTopLine: Qt.rgba(0.55, 0.75, 1.0, 0.25),
                 divider: "#5090B8FF",
-                tipBg: "#F0121A28",
-                tipBorder: "#7090B8FF",
+                tipBg: "#DC101824",
+                tipBorder: "#4090B8FF",
                 textPrimary: "#EAF2FF",
                 textSecondary: "#BCD0EE",
-                menuBg: Qt.rgba(0.06, 0.11, 0.19, 0.98),
-                menuBorder: Qt.rgba(0.45, 0.68, 1.0, 0.24),
-                menuHover: Qt.rgba(0.45, 0.68, 1.0, 0.16)
+                menuBg: Qt.rgba(0.06, 0.10, 0.17, 0.68),
+                menuBorder: Qt.rgba(0.45, 0.68, 1.0, 0.22),
+                menuHover: Qt.rgba(0.45, 0.68, 1.0, 0.18)
             }
         }
         if (mode === 3) { // Ametista
@@ -41,13 +41,13 @@ QtObject {
                 dockBorder: Qt.rgba(0.82, 0.62, 1.0, 0.26),
                 dockTopLine: Qt.rgba(0.90, 0.74, 1.0, 0.20),
                 divider: "#60D0A0FF",
-                tipBg: "#F01A1022",
-                tipBorder: "#70C894FF",
+                tipBg: "#DC181022",
+                tipBorder: "#40C894FF",
                 textPrimary: "#F7EAFF",
                 textSecondary: "#D8C0E8",
-                menuBg: Qt.rgba(0.14, 0.08, 0.18, 0.98),
+                menuBg: Qt.rgba(0.11, 0.07, 0.15, 0.68),
                 menuBorder: Qt.rgba(0.82, 0.62, 1.0, 0.22),
-                menuHover: Qt.rgba(0.82, 0.62, 1.0, 0.16)
+                menuHover: Qt.rgba(0.82, 0.62, 1.0, 0.18)
             }
         }
         // Escuro (padrão atual)
@@ -56,13 +56,13 @@ QtObject {
             dockBorder: Qt.rgba(1.0, 1.0, 1.0, 0.15),
             dockTopLine: Qt.rgba(1.0, 1.0, 1.0, 0.12),
             divider: "#30FFFFFF",
-            tipBg: "#F0222222",
-            tipBorder: "#70FFFFFF",
+            tipBg: "#DC16181F",
+            tipBorder: "#30FFFFFF",
             textPrimary: "#FFFFFF",
             textSecondary: "#CCCCCC",
-            menuBg: Qt.rgba(0.10, 0.11, 0.13, 0.98),
-            menuBorder: Qt.rgba(1.0, 1.0, 1.0, 0.14),
-            menuHover: Qt.rgba(1.0, 1.0, 1.0, 0.08)
+            menuBg: Qt.rgba(0.09, 0.10, 0.13, 0.68),
+            menuBorder: Qt.rgba(1.0, 1.0, 1.0, 0.16),
+            menuHover: Qt.rgba(1.0, 1.0, 1.0, 0.11)
         }
     }
 

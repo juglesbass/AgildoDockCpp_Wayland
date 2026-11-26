@@ -79,10 +79,35 @@ QtObject {
     readonly property int maxUndoStackDepth: 40
 
     // ── Wave Physics & Smoothing ────────────────────────────────────────
-    readonly property real waveInertiaButteryActiveAlpha: 0.08
-    readonly property real waveInertiaButteryIdleAlpha: 0.35
-    readonly property real waveInertiaSmoothActiveAlpha: 0.22
-    readonly property real waveInertiaSmoothIdleAlpha: 0.50
+    // Constantes de tempo do filtro que faz a onda seguir o ponteiro.
+    //
+    // O suavizador antigo era por EVENTO: cada evento de ponteiro movia a onda
+    // uma fracao fixa do caminho que faltava (0.08 no perfil amanteigado, ou
+    // seja 8% por evento). Isso tem dois defeitos, e sao exatamente os dois
+    // sintomas relatados:
+    //
+    //  - Travamento. Quantos eventos chegam por segundo depende da taxa do
+    //    mouse e da carga da maquina, e o HoverHandler ainda junta os eventos
+    //    de cada passagem do laco com Qt.callLater. Com poucos eventos, a onda
+    //    anda 8% e para: a mesma passada de mouse dava velocidades diferentes.
+    //
+    //  - Camera lenta depois de parar. Um filtro exponencial nunca chega ao
+    //    alvo, so' se aproxima. Como redimensionar os icones mexe o que esta'
+    //    debaixo do cursor, o Qt Quick reentrega eventos de hover com o mouse
+    //    imovel, e cada reentrega dava mais um passo de 8%: a onda ficava a
+    //    rastejar os ultimos pixels muito depois de a mao ter parado.
+    //
+    // Agora o filtro corre uma vez por QUADRO com k = 1 - exp(-dt/tau), que e'
+    // independente da taxa de quadros e da taxa do mouse: tau e' o tempo para
+    // cobrir ~63% da distancia, igual em 60 Hz ou 144 Hz, com mouse de 125 Hz
+    // ou de 1000 Hz.
+    readonly property int waveInertiaSmoothTauMs: 35
+    readonly property int waveInertiaButteryTauMs: 70
+    // Distancia abaixo da qual a onda assenta no alvo e o relogio de quadros
+    // para. E' o corte que falta a um filtro exponencial puro: sem ele a doca
+    // ficaria a pedir quadros a 60fps indefinidamente para mover frações de
+    // pixel que ninguem ve'.
+    readonly property real waveSnapThresholdPx: 0.25
     readonly property real waveAmplitudeCutoff: 0.02
     readonly property real mouseInitializedThreshold: -100.0
     readonly property real waveExpansionMultiplier: 7.0
