@@ -31,6 +31,7 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString activeWindowUuid READ activeWindowUuid NOTIFY activeAppChanged)
     Q_PROPERTY(QString activeWindowTitle READ activeWindowTitle NOTIFY activeAppChanged)
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeAppChanged)
+    Q_PROPERTY(bool activeWindowMaximized READ activeWindowMaximized NOTIFY activeAppChanged)
     Q_PROPERTY(bool hasGlobalMenu READ hasGlobalMenu NOTIFY globalMenuChanged)
     Q_PROPERTY(QVariantList globalMenuItems READ globalMenuItems NOTIFY globalMenuChanged)
     Q_PROPERTY(QVariantList popupMenuItems READ popupMenuItems NOTIFY popupMenuChanged)
@@ -84,6 +85,7 @@ public:
     QString activeWindowUuid() const { return m_activeWindowUuid; }
     QString activeWindowTitle() const { return m_activeWindowTitle; }
     bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
+    bool activeWindowMaximized() const { return m_activeWindowMaximized; }
     bool hasGlobalMenu() const { return !m_globalMenuItems.isEmpty(); }
     QVariantList globalMenuItems() const { return m_globalMenuItems; }
     QVariantList popupMenuItems() const { return m_popupMenuItems; }
@@ -131,6 +133,15 @@ public:
                                            const QString &screenName,
                                            bool autoHide,
                                            bool reserveSpace);
+    Q_INVOKABLE void setTopBarMapped(QQuickWindow *win,
+                                     bool mapped,
+                                     bool floating,
+                                     int barHeight,
+                                     int topMargin,
+                                     int sideMargin,
+                                     const QString &screenName,
+                                     bool autoHide,
+                                     bool reserveSpace);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win,
                                          int marginLeft,
@@ -250,6 +261,7 @@ private:
     QString m_activeWindowUuid;
     QString m_activeWindowTitle;
     bool m_activeWindowFullscreen = false;
+    bool m_activeWindowMaximized = false;
 
     QString m_menuService;
     QString m_menuPath;

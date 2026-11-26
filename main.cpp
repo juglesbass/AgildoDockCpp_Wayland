@@ -143,6 +143,9 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication::setDesktopFileName(QStringLiteral("org.agildosoft.agildodock"));
     QGuiApplication app(argc, argv);
+    // Essencial para ocultar a doca e a barra superior simultaneamente em tela cheia
+    // (ou via atalho --toggle-dock) sem encerrar o processo da sessão.
+    app.setQuitOnLastWindowClosed(false);
 
     // Limita o pool global de threads para evitar criar 16+ threads ociosas em CPUs multi-core.
     if (QThreadPool *pool = QThreadPool::globalInstance()) {
@@ -256,10 +259,12 @@ int main(int argc, char *argv[]) {
     QMetaObject::invokeMethod(rootObject, "updateZone", Qt::DirectConnection);
     QMetaObject::invokeMethod(rootObject, "applyDockRetractedState", Qt::DirectConnection);
 
-    // MOSTRAMOS NOVAMENTE: Aplica o blur e a animação nativa!
-    window->show();
-    QMetaObject::invokeMethod(rootObject, "refreshPointerInputMask", Qt::QueuedConnection);
-    QMetaObject::invokeMethod(rootObject, "refreshDockBlur", Qt::QueuedConnection);
+    // MOSTRAMOS NOVAMENTE: Aplica o blur e a animação nativa (exceto se uma janela já estiver em tela cheia).
+    if (!taskBackend->isDockFullscreenHidden()) {
+        window->show();
+        QMetaObject::invokeMethod(rootObject, "refreshPointerInputMask", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(rootObject, "refreshDockBlur", Qt::QueuedConnection);
+    }
 
     // Arrancámos por causa de um atalho e não havia doca a correr: honrar o
     // pedido agora que o QML existe.

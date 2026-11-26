@@ -1,5 +1,6 @@
 #include "dock_hyprland_helper.h"
 #include "dock_browser_utils.h"
+#include "dock_window_management.h"
 
 #include <QProcess>
 #include <QJsonDocument>
@@ -289,6 +290,56 @@ bool DockHyprlandHelper::areaCoveredByWindow(const QRect &areaLogical)
     return false;
 }
 
+bool DockHyprlandHelper::hasFullscreenWindowOnScreen(const QRect &screenGeom)
+{
+    if (!isHyprlandActive()) {
+        return false;
+    }
+    const QSet<int> activos = activeWorkspaceIds();
+    const QList<HyprClient> clientes = getClients();
+    for (const HyprClient &c : clientes) {
+        if (!c.mapped || !c.visible || c.hidden) {
+            continue;
+        }
+        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+            continue;
+        }
+        if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {
+            continue;
+        }
+        if (c.fullscreen || DockWindowManagement::windowGeometryCoversScreen(c.geometry, screenGeom, 2)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool DockHyprlandHelper::hasMaximizedWindowOnScreen(const QRect &screenGeom)
+{
+    if (!isHyprlandActive()) {
+        return false;
+    }
+    const QSet<int> activos = activeWorkspaceIds();
+    const QList<HyprClient> clientes = getClients();
+    for (const HyprClient &c : clientes) {
+        if (!c.mapped || !c.visible || c.hidden) {
+            continue;
+        }
+        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+            continue;
+        }
+        if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {
+            continue;
+        }
+        if (c.fullscreen
+            || (screenGeom.isValid() && !c.geometry.isEmpty()
+                && DockWindowManagement::activeWindowProbablyCoversWorkArea(c.geometry.size(), screenGeom.size(), 0.94, 0.86))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 HyprClient DockHyprlandHelper::getActiveWindow()
 {
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
@@ -322,6 +373,17 @@ HyprClient DockHyprlandHelper::getActiveWindow()
     c.initialClass = obj.value(QStringLiteral("initialClass")).toString();
     c.title = obj.value(QStringLiteral("title")).toString();
     c.pid = obj.value(QStringLiteral("pid")).toVariant().toLongLong();
+    c.fullscreen = obj.value(QStringLiteral("fullscreen")).toInt(0) != 0;
+    const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
+    const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
+    if (at.size() == 2 && sz.size() == 2) {
+        c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(),
+                           sz.at(0).toInt(), sz.at(1).toInt());
+    }
+    c.workspaceId = obj.value(QStringLiteral("workspace"))
+                        .toObject()
+                        .value(QStringLiteral("id"))
+                        .toInt(-1);
 
     {
         QMutexLocker locker(&s_hyprMutex);

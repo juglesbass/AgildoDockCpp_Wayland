@@ -351,6 +351,11 @@ void DockTopBarBackend::initWatchersIfNeeded()
     if (m_taskBackend) {
         connect(m_taskBackend, &TaskBackend::windowsUpdated, this, &DockTopBarBackend::refreshActiveWindow);
     }
+    if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance()) {
+        if (wm->isAvailable()) {
+            connect(wm, &PlasmaWaylandManager::windowsChanged, this, &DockTopBarBackend::refreshActiveWindow);
+        }
+    }
 
     QDBusConnection session = QDBusConnection::sessionBus();
     if (session.isConnected()) {
@@ -523,6 +528,43 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win,
         }
     }
 
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::setTopBarMapped(QQuickWindow *win,
+                                        bool mapped,
+                                        bool floating,
+                                        int barHeight,
+                                        int topMargin,
+                                        int sideMargin,
+                                        const QString &screenName,
+                                        bool autoHide,
+                                        bool reserveSpace)
+{
+    if (!win) {
+        return;
+    }
+    m_topBarWindow = win;
+    if (!mapped) {
+        if (win->isVisible() && win->handle()) {
+            KWindowEffects::enableBlurBehind(win, false);
+        }
+        if (LayerShellQt::Window *lw = LayerShellQt::Window::get(win)) {
+            lw->setExclusiveZone(0);
+        }
+        if (win->isVisible()) {
+            win->hide();
+        }
+        return;
+    }
+
+    // Configura LayerShell (âncoras, camada, monitor e exclusiveZone) ANTES de mapear a superfície Wayland!
+    configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace);
+    if (!win->isVisible()) {
+        win->show();
+    }
     win->requestUpdate();
 }
 
@@ -576,7 +618,9 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
         lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
         lw->setMargins(QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0));
     }
-    win->requestUpdate();
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
 }
 
 void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int y, int w, int h, int radius)
@@ -604,7 +648,9 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     } else {
         KWindowEffects::enableBlurBehind(win, true, QRegion(x, y, rw, rh));
     }
-    win->requestUpdate();
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
 }
 
 void DockTopBarBackend::refreshActiveWindow()
@@ -612,6 +658,11 @@ void DockTopBarBackend::refreshActiveWindow()
     if (!m_enabled) {
         return;
     }
+
+    QScreen *targetScreen = (m_topBarWindow && m_topBarWindow->screen())
+        ? m_topBarWindow->screen()
+        : QGuiApplication::primaryScreen();
+    const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
 
     PlasmaWaylandManager *wm = PlasmaWaylandManager::instance();
     if (wm && wm->isAvailable()) {
@@ -623,6 +674,11 @@ void DockTopBarBackend::refreshActiveWindow()
         }
 
         const PlasmaWindowInfo active = wm->activeWindow();
+        const bool nextFull = wm->hasFullscreenWindowOnScreen(screenGeom)
+            || (!active.uuid.isEmpty() && active.isFullscreen());
+        const bool nextMax = wm->hasMaximizedWindowOnScreen(screenGeom)
+            || (!active.uuid.isEmpty() && (active.isMaximized() || active.isFullscreen()));
+
         if (!active.uuid.isEmpty()) {
             QVariantMap meta;
             if (m_taskBackend) {
@@ -636,17 +692,19 @@ void DockTopBarBackend::refreshActiveWindow()
                 : meta.value(QStringLiteral("name")).toString();
             const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
             const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
-            const bool nextFull = active.isFullscreen();
 
             if (m_activeAppName != nextName || m_activeAppIcon != nextIcon
                 || m_activeAppCmd != nextCmd || m_activeWindowUuid != active.uuid
-                || m_activeWindowTitle != active.title || m_activeWindowFullscreen != nextFull) {
+                || m_activeWindowTitle != active.title
+                || m_activeWindowFullscreen != nextFull
+                || m_activeWindowMaximized != nextMax) {
                 m_activeAppName = nextName;
                 m_activeAppIcon = nextIcon;
                 m_activeAppCmd = nextCmd;
                 m_activeWindowUuid = active.uuid;
                 m_activeWindowTitle = active.title;
                 m_activeWindowFullscreen = nextFull;
+                m_activeWindowMaximized = nextMax;
                 emit activeAppChanged();
             }
 
@@ -655,18 +713,24 @@ void DockTopBarBackend::refreshActiveWindow()
         }
 
         // Quando um popup da própria barra está aberto, preservamos o último app/menu
-        // para não piscar para "Área de Trabalho" no meio do clique no Menu Global.
-        if (m_activePopupMenuId >= 0) {
+        // para não piscar para "Área de Trabalho" — mas sempre propagamos tela cheia/maximizada!
+        if (m_activePopupMenuId >= 0 && !nextFull) {
+            if (m_activeWindowMaximized != nextMax) {
+                m_activeWindowMaximized = nextMax;
+                emit activeAppChanged();
+            }
             return;
         }
 
-        if (m_activeWindowFullscreen || !m_activeWindowUuid.isEmpty() || m_activeAppName != QLatin1String("Área de Trabalho")) {
+        if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax
+            || !m_activeWindowUuid.isEmpty() || m_activeAppName != QLatin1String("Área de Trabalho")) {
             m_activeAppName = QStringLiteral("Área de Trabalho");
             m_activeAppIcon = QStringLiteral("user-desktop");
             m_activeAppCmd.clear();
             m_activeWindowUuid.clear();
             m_activeWindowTitle.clear();
-            m_activeWindowFullscreen = false;
+            m_activeWindowFullscreen = nextFull;
+            m_activeWindowMaximized = nextMax;
             emit activeAppChanged();
         }
         bindActiveAppMenu(QString(), QString());
@@ -675,6 +739,8 @@ void DockTopBarBackend::refreshActiveWindow()
 
     if (DockHyprlandHelper::isHyprlandActive()) {
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
+        const bool nextFull = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        const bool nextMax = nextFull || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
         if (!active.address.isEmpty()) {
             QVariantMap meta;
             if (m_taskBackend) {
@@ -687,15 +753,22 @@ void DockTopBarBackend::refreshActiveWindow()
             const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
             if (m_activeAppName != nextName || m_activeAppIcon != nextIcon
                 || m_activeAppCmd != nextCmd || m_activeWindowUuid != active.address
-                || m_activeWindowTitle != active.title) {
+                || m_activeWindowTitle != active.title
+                || m_activeWindowFullscreen != nextFull
+                || m_activeWindowMaximized != nextMax) {
                 m_activeAppName = nextName;
                 m_activeAppIcon = nextIcon;
                 m_activeAppCmd = nextCmd;
                 m_activeWindowUuid = active.address;
                 m_activeWindowTitle = active.title;
-                m_activeWindowFullscreen = false;
+                m_activeWindowFullscreen = nextFull;
+                m_activeWindowMaximized = nextMax;
                 emit activeAppChanged();
             }
+        } else if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+            m_activeWindowFullscreen = nextFull;
+            m_activeWindowMaximized = nextMax;
+            emit activeAppChanged();
         }
     }
 }

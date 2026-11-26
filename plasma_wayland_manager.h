@@ -79,6 +79,10 @@ public:
                                  const QHash<QString, QVariantMap> &knownApps) const;
     /// Verifica se alguma janela visível/não minimizada intercepta a área lógica dada.
     bool areaCoveredByWindow(const QRect &areaLogical) const;
+    /// Verifica se há alguma janela visível em tela cheia (ou borderless cobrindo 100% do monitor) na área de trabalho atual.
+    bool hasFullscreenWindowOnScreen(const QRect &screenGeom) const;
+    /// Verifica se há alguma janela visível maximizada (ou cobrindo a área útil) na área de trabalho atual e monitor dado.
+    bool hasMaximizedWindowOnScreen(const QRect &screenGeom) const;
     /// Retorna se a janela identificada por uuid está marcada como ativa.
     bool isWindowActive(const QString &uuid) const;
 

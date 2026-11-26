@@ -50,6 +50,8 @@ public:
     // Coordenadas logicas do monitor. Usa a cache de getClients(), por isso
     // pode ser chamada com frequencia sem multiplicar chamadas ao compositor.
     static bool areaCoveredByWindow(const QRect &areaLogical);
+    static bool hasFullscreenWindowOnScreen(const QRect &screenGeom);
+    static bool hasMaximizedWindowOnScreen(const QRect &screenGeom);
     static HyprClient getActiveWindow();
 
     static bool clientMatchesCommand(const HyprClient &client,

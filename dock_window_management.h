@@ -3,6 +3,7 @@
 
 #include <QtGui/qwindowdefs.h>
 #include <QHash>
+#include <QRect>
 #include <QSize>
 #include <QString>
 #include <QStringView>
@@ -56,6 +57,13 @@ bool activeWindowProbablyCoversWorkArea(const QSize &windowInner,
                                         const QSize &screenPx,
                                         qreal widthRatio = 0.88,
                                         qreal heightRatio = 0.82);
+
+// Verifica se uma janela pertence ao monitor dado (centro dentro do monitor ou sobreposição >= 50%).
+// Se a geometria da janela ou do monitor for inválida, devolve true como fallback seguro.
+bool windowBelongsToScreen(const QRect &windowGeom, const QRect &screenGeom);
+
+// Verifica se a geometria cobre integralmente o monitor (tela cheia sem borda / borderless fullscreen).
+bool windowGeometryCoversScreen(const QRect &windowGeom, const QRect &screenGeom, int tolerancePx = 2);
 
 // Operações quando o identificador for x11:…
 bool activatePackedOrMinimize(const QString &packedWin,

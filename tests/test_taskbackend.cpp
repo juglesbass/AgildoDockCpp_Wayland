@@ -12,6 +12,7 @@
 
 #include "dock_hyprland_helper.h"
 #include "dock_topbar_backend.h"
+#include "dock_window_management.h"
 
 class TestTaskBackend : public QObject
 {
@@ -31,6 +32,7 @@ private slots:
     void folderDropAndRecentItems();
     void windowThumbProviderPercentEncodedAndBlankRejection();
     void topBarMenuLabelAndSniProvider();
+    void fullscreenAndMaximizedGeometryHelpers();
 };
 
 static int initAppDetails() {
@@ -262,6 +264,36 @@ void TestTaskBackend::topBarMenuLabelAndSniProvider()
     const QImage miss = sniProvider.requestImage(QStringLiteral("%3A1.999%2FStatusNotifierItem"), &sz, QSize());
     QVERIFY(miss.isNull());
     QVERIFY(!sz.isValid());
+}
+
+void TestTaskBackend::fullscreenAndMaximizedGeometryHelpers()
+{
+    const QRect primaryScreen(0, 0, 1707, 960);
+    const QRect secondaryScreen(1707, 0, 1920, 1080);
+
+    // Janela maximizada respeitando barra superior (24px) e doca (63px) NÃO é tela cheia borderless
+    const QRect maximizedBetweenBars(0, 24, 1707, 873);
+    QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(maximizedBetweenBars, primaryScreen));
+    QVERIFY(DockWindowManagement::windowBelongsToScreen(maximizedBetweenBars, primaryScreen));
+    QVERIFY(!DockWindowManagement::windowBelongsToScreen(maximizedBetweenBars, secondaryScreen));
+    QVERIFY(DockWindowManagement::activeWindowProbablyCoversWorkArea(maximizedBetweenBars.size(), primaryScreen.size(), 0.94, 0.86));
+
+    // Janela borderless fullscreen cobrindo 100% do monitor (ex.: jogo/player sem state_fullscreen)
+    const QRect borderlessFull(0, 0, 1707, 960);
+    const QRect borderlessTolerance(1, 1, 1705, 958);
+    QVERIFY(DockWindowManagement::windowGeometryCoversScreen(borderlessFull, primaryScreen));
+    QVERIFY(DockWindowManagement::windowGeometryCoversScreen(borderlessTolerance, primaryScreen));
+    QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(borderlessFull, secondaryScreen));
+
+    // Isolamento multi-monitor: tela cheia no monitor secundário não pertence ao monitor primário
+    const QRect secondaryFull(1707, 0, 1920, 1080);
+    QVERIFY(DockWindowManagement::windowBelongsToScreen(secondaryFull, secondaryScreen));
+    QVERIFY(!DockWindowManagement::windowBelongsToScreen(secondaryFull, primaryScreen));
+    QVERIFY(DockWindowManagement::windowGeometryCoversScreen(secondaryFull, secondaryScreen));
+
+    // Fallback seguro para geometria vazia
+    QVERIFY(DockWindowManagement::windowBelongsToScreen(QRect(), primaryScreen));
+    QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(QRect(), primaryScreen));
 }
 
 QTEST_MAIN(TestTaskBackend)

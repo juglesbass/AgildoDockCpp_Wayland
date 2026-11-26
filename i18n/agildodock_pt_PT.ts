@@ -1017,6 +1017,11 @@
     </message>
     <message>
         <location line="+7"/>
+        <source>Ocultar também ao maximizar janelas (revela ao encostar no topo)</source>
+        <translation>Ocultar também ao maximizar janelas (revela ao encostar ao topo)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Auto-ocultar barra superior (revela ao encostar no topo)</source>
         <translation>Auto-ocultar barra superior (revela ao encostar no topo)</translation>
     </message>

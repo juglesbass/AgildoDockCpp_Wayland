@@ -374,6 +374,7 @@ Window {
     // Cópias “live” só para a janela de configurações
     property bool liveBehaviorAutoHide: false
     property bool liveBehaviorDodgeWindows: false
+    property bool liveBehaviorHideInFullscreen: true
     property bool liveBehaviorKeepAppsFocused: false
     property bool liveBehaviorWindowOverviewOnRefocus: true
     property bool liveBehaviorShowUnpinnedApps: true
@@ -395,7 +396,66 @@ Window {
     property bool liveTopBarShowWorkspaces: true
     property bool liveTopBarShowSeconds: false
     property bool liveTopBarHideInFullscreen: true
+    property bool liveTopBarDodgeMaximized: false
     property bool liveTopBarAutoHide: false
+
+    readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
+        && typeof taskBackend !== "undefined" && taskBackend !== null
+        && taskBackend.activeWindowFullscreen
+        && !(settingsWin && settingsWin.visible)
+        && !root.isAppMenuOpen
+        && !root.isWidgetPickerOpen
+
+    function computeDesiredExclusiveZonePx() {
+        if (root.dockRetracted || root.liveBehaviorAutoHide || root.dockHiddenForFullscreen) {
+            return 0
+        }
+        var isVertical = (root.liveDockEdge === 2 || root.liveDockEdge === 3)
+        if (isVertical) {
+            return Math.round(dockBg.width + root.liveDockMargin * root.liveScaleFactor)
+        }
+        return Math.round((root.dockBarHeightPx + root.liveDockMargin) * root.liveScaleFactor)
+    }
+
+    Timer {
+        id: fullscreenRestoreSettleTimer
+        interval: 80
+        repeat: false
+        onTriggered: {
+            if (!root.dockHiddenForFullscreen) {
+                root.updateZone()
+                root.refreshPointerInputMask()
+                root.refreshDockBlur()
+            }
+        }
+    }
+
+    onDockHiddenForFullscreenChanged: {
+        if (typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        if (dockHiddenForFullscreen) {
+            fullscreenRestoreSettleTimer.stop()
+            hideDockIconTip()
+            hideWindowPreviewImmediate()
+            if (iconContextMenu && iconContextMenu.visible) {
+                iconContextMenu.closeMenu()
+            }
+            if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+                folderStackLoader.item.closeStack()
+            }
+            root.dockRetracted = true
+            taskBackend.setDockFullscreenHidden(true, 0)
+        } else {
+            applyDockRetractedState()
+            var restoreZone = computeDesiredExclusiveZonePx()
+            taskBackend.setDockFullscreenHidden(false, restoreZone)
+            updateZone()
+            refreshPointerInputMask()
+            Qt.callLater(refreshDockBlur)
+            fullscreenRestoreSettleTimer.restart()
+        }
+    }
 
     onLiveTopBarEnabledChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
@@ -589,8 +649,12 @@ Window {
 
     readonly property real dockPeekHeight: Math.round(Math.max(root.dockRevealBandPx, DockConstants.minDockPeekHeightPx) * root.liveScaleFactor)
 
-    // Deslocamento visual ao recolher (Translate no dockContainer);
-    readonly property real dockRetractSlidePixels: Math.max(0, root.dockExpandedHeight - root.dockPeekHeight)
+    // Deslocamento visual ao recolher (Translate no dockContainer); garante saída 100% fora da tela.
+    readonly property real dockRetractSlidePixels: Math.max(
+        0,
+        root.dockExpandedHeight - root.dockPeekHeight,
+        Math.round((root.dockBarHeightPx + root.liveDockMargin) * root.liveScaleFactor) + 14
+    )
 
     height: dockLayoutVertical
     ? Math.min(maxWinHeight, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(rawWinWidth / 2) * 2))
@@ -760,6 +824,7 @@ Window {
         property string dockApps: ""
         property bool behaviorAutoHide: false
         property bool behaviorDodgeWindows: false
+        property bool behaviorHideInFullscreen: true
         property bool behaviorKeepAppsFocused: false
         property bool behaviorWindowOverviewOnRefocus: true
         property bool behaviorShowUnpinnedApps: true
@@ -781,6 +846,7 @@ Window {
         property bool topBarShowWorkspaces: true
         property bool topBarShowSeconds: false
         property bool topBarHideInFullscreen: true
+        property bool topBarDodgeMaximized: false
         property bool topBarAutoHide: false
     }
 
@@ -791,30 +857,7 @@ Window {
         interval: DockConstants.zoneUpdateDebounceMs
         repeat: false
         onTriggered: {
-            var espacoTotal = 0
-            // Com o auto-ocultar LIGADO a doca nunca reserva espaco: fica por
-            // cima das janelas, como no macOS.
-            //
-            // Antes, revelar reclamava ~63px de zona exclusiva e o compositor
-            // reorganizava todas as janelas ladrilhadas para caber. Duas coisas
-            // mas: a janela saltava para cima so' por passares o rato na borda
-            // (media aqui: 1034 -> 971 px de altura), e esse reflow acontecia a
-            // MEIO da animacao de subida, competindo com ela.
-            //
-            // Com o auto-ocultar desligado a doca esta' sempre visivel e ai' sim
-            // faz sentido reservar: as janelas maximizadas param por cima dela,
-            // que e' o que o macOS tambem faz nesse modo.
-            if (!root.dockRetracted && !root.liveBehaviorAutoHide) {
-                var isVertical = (root.liveDockEdge === 2 || root.liveDockEdge === 3)
-                if (isVertical) {
-                    // Zona exclusiva lateral = largura da barra + margem
-                    espacoTotal = (dockBg.width + root.liveDockMargin * root.liveScaleFactor)
-                } else {
-                    // Zona exclusiva superior/inferior = altura da barra + margem
-                    espacoTotal = ((root.dockBarHeightPx + root.liveDockMargin) * root.liveScaleFactor)
-                }
-            }
-            taskBackend.updateExclusiveZone(Math.round(espacoTotal))
+            taskBackend.updateExclusiveZone(root.computeDesiredExclusiveZonePx())
         }
     }
 
@@ -898,6 +941,9 @@ Window {
             Qt.callLater(syncMinimizedZoneGeometry)
         }
         function onActiveWindowCoversWorkAreaChanged() {
+            applyDockRetractedState()
+        }
+        function onActiveWindowFullscreenChanged() {
             applyDockRetractedState()
         }
         function onSystemPrefersDarkChanged() {
@@ -988,6 +1034,7 @@ Window {
 
         root.liveBehaviorAutoHide = dockSettings.behaviorAutoHide
         root.liveBehaviorDodgeWindows = dockSettings.behaviorDodgeWindows
+        root.liveBehaviorHideInFullscreen = dockSettings.behaviorHideInFullscreen !== undefined ? dockSettings.behaviorHideInFullscreen : true
         root.liveBehaviorKeepAppsFocused = dockSettings.behaviorKeepAppsFocused
         root.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
         root.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
@@ -1009,6 +1056,7 @@ Window {
         root.liveTopBarShowWorkspaces = dockSettings.topBarShowWorkspaces !== undefined ? dockSettings.topBarShowWorkspaces : true
         root.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
         root.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
+        root.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
         root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu

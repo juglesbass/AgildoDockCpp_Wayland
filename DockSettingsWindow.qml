@@ -416,6 +416,7 @@ Window {
 
         dock.liveBehaviorAutoHide = dock.appSettings.behaviorAutoHide
         dock.liveBehaviorDodgeWindows = dock.appSettings.behaviorDodgeWindows
+        dock.liveBehaviorHideInFullscreen = dock.appSettings.behaviorHideInFullscreen !== undefined ? dock.appSettings.behaviorHideInFullscreen : true
         dock.liveBehaviorKeepAppsFocused = dock.appSettings.behaviorKeepAppsFocused
         dock.liveBehaviorWindowOverviewOnRefocus = dock.appSettings.behaviorWindowOverviewOnRefocus
         dock.liveBehaviorShowUnpinnedApps = dock.appSettings.behaviorShowUnpinnedApps
@@ -437,6 +438,7 @@ Window {
         dock.liveTopBarShowWorkspaces = dock.appSettings.topBarShowWorkspaces !== undefined ? dock.appSettings.topBarShowWorkspaces : true
         dock.liveTopBarShowSeconds = dock.appSettings.topBarShowSeconds === true
         dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
+        dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized === true
         dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
@@ -507,6 +509,7 @@ Window {
 
             dock.appSettings.behaviorAutoHide = dock.liveBehaviorAutoHide
             dock.appSettings.behaviorDodgeWindows = dock.liveBehaviorDodgeWindows
+            dock.appSettings.behaviorHideInFullscreen = dock.liveBehaviorHideInFullscreen
             dock.appSettings.behaviorKeepAppsFocused = dock.liveBehaviorKeepAppsFocused
             dock.appSettings.behaviorWindowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             dock.appSettings.behaviorShowUnpinnedApps = dock.liveBehaviorShowUnpinnedApps
@@ -528,6 +531,7 @@ Window {
             dock.appSettings.topBarShowWorkspaces = dock.liveTopBarShowWorkspaces
             dock.appSettings.topBarShowSeconds = dock.liveTopBarShowSeconds
             dock.appSettings.topBarHideInFullscreen = dock.liveTopBarHideInFullscreen
+            dock.appSettings.topBarDodgeMaximized = dock.liveTopBarDodgeMaximized
             dock.appSettings.topBarAutoHide = dock.liveTopBarAutoHide
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
@@ -1019,7 +1023,7 @@ Window {
                         implicitHeight: visCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
                         // Filtro da busca: o card some quando o texto procurado nao bate.
-                        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada mostrar")
+                        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada tela cheia fullscreen mostrar")
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
 
@@ -1079,6 +1083,13 @@ Window {
                                         return qsTr("Fica recolhida e volta ao aproximar o rato da borda. Não reserva espaço às janelas.")
                                     return qsTr("Sempre à vista. Reserva espaço no ecrã: as janelas param antes de a alcançar.")
                                 }
+                            }
+
+                            CheckBox {
+                                text: qsTr("Ocultar automaticamente em janelas em tela cheia")
+                                checked: dock.liveBehaviorHideInFullscreen
+                                onToggled: dock.liveBehaviorHideInFullscreen = checked
+                                palette.text: settingsWin.uiTextPrimary
                             }
                         }
                     }
@@ -2158,7 +2169,7 @@ Window {
                 // ================= TAB 3: TOP BAR (BARRA SUPERIOR LIQUID GLASS) =================
                 ColumnLayout {
                     visible: settingsWin.searching
-                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia painel kde")
+                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde")
                              : settingsWin.activeTab === 3
                     Layout.fillWidth: true
                     spacing: 16
@@ -2351,6 +2362,13 @@ Window {
                                 text: qsTr("Ocultar automaticamente em janelas em tela cheia")
                                 checked: dock.liveTopBarHideInFullscreen
                                 onToggled: dock.liveTopBarHideInFullscreen = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Ocultar também ao maximizar janelas (revela ao encostar no topo)")
+                                checked: dock.liveTopBarDodgeMaximized
+                                onToggled: dock.liveTopBarDodgeMaximized = checked
                                 palette.text: settingsWin.uiTextPrimary
                             }
 

@@ -257,6 +257,11 @@ QtObject {
             dockRoot.updateZone()
             return
         }
+        if (dockRoot.dockHiddenForFullscreen) {
+            dockRetracted = true
+            dockRoot.updateZone()
+            return
+        }
         if (dockHovered) {
             dockRetracted = false
             dockRoot.updateZone()

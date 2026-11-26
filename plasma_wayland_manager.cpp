@@ -42,6 +42,16 @@ static bool isOwnDockWindow(const PlasmaWindowInfo &w)
     return cls.contains(QLatin1String("agildodock"));
 }
 
+static bool isDesktopShellWindow(const PlasmaWindowInfo &w)
+{
+    const QString cls = w.combinedClassLower();
+    return cls.contains(QLatin1String("plasmashell"))
+        || cls.contains(QLatin1String("org.kde.plasmashell"))
+        || cls.contains(QLatin1String("kwin"))
+        || cls.contains(QLatin1String("kdesktop"))
+        || cls.contains(QLatin1String("latte-dock"));
+}
+
 static bool isManageableWindow(const PlasmaWindowInfo &w)
 {
     if (!w.initialStateDone || w.skipTaskbar() || isOwnDockWindow(w)) {
@@ -1208,6 +1218,63 @@ bool PlasmaWaylandManager::areaCoveredByWindow(const QRect &areaLogical) const
             continue;
         }
         if (w.geometry.intersects(areaLogical)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PlasmaWaylandManager::hasFullscreenWindowOnScreen(const QRect &screenGeom) const
+{
+    if (!d) {
+        return false;
+    }
+    QMutexLocker locker(&d->snapshotMutex);
+    for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
+        if (!isManageableWindow(w) || w.isMinimized() || w.isShaded()) {
+            continue;
+        }
+        if (!Private::windowOnCurrentDesktop(w, /*filterEnabled=*/true, d->activeDesktopIdsSnapshot)) {
+            continue;
+        }
+        if (!DockWindowManagement::windowBelongsToScreen(w.geometry, screenGeom)) {
+            continue;
+        }
+        if (w.isFullscreen()) {
+            return true;
+        }
+        // Suporte a jogos / players em tela cheia sem borda (borderless fullscreen) que cobrem 100% do monitor
+        // sem definir state_fullscreen — exclui janelas maximizadas normais e o papel de parede do Plasma.
+        if (!w.isMaximized()
+            && !isDesktopShellWindow(w)
+            && DockWindowManagement::windowGeometryCoversScreen(w.geometry, screenGeom, 2)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PlasmaWaylandManager::hasMaximizedWindowOnScreen(const QRect &screenGeom) const
+{
+    if (!d) {
+        return false;
+    }
+    QMutexLocker locker(&d->snapshotMutex);
+    for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
+        if (!isManageableWindow(w) || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
+            continue;
+        }
+        if (!Private::windowOnCurrentDesktop(w, /*filterEnabled=*/true, d->activeDesktopIdsSnapshot)) {
+            continue;
+        }
+        if (!DockWindowManagement::windowBelongsToScreen(w.geometry, screenGeom)) {
+            continue;
+        }
+        if (w.isMaximized() || w.isFullscreen()) {
+            return true;
+        }
+        if (screenGeom.isValid() && !w.geometry.isEmpty()
+            && DockWindowManagement::activeWindowProbablyCoversWorkArea(w.geometry.size(), screenGeom.size(), 0.94, 0.86)) {
             return true;
         }
     }

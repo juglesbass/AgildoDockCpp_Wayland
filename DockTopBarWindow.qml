@@ -26,8 +26,11 @@ Window {
         || (calLoader.active && calLoader.item && calLoader.item.visible)
 
     readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
+    readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
+    readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive
     property bool autoHideRevealed: false
-    readonly property bool barRetracted: hiddenForFullscreen || (dock.liveTopBarAutoHide && !autoHideRevealed && !anyPopupOpen)
+    readonly property bool barRetracted: hiddenForFullscreen || (autoRevealMode && !autoHideRevealed && !anyPopupOpen)
+    readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
     readonly property color barBgTop: {
@@ -122,10 +125,11 @@ Window {
         }
     }
 
-    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura reage ao modo retraído
+    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura reage ao modo retraído (auto-hide/maximizada).
+    // A visibilidade é gerida via syncLayerShellAndBlur() para configurar LayerShell ANTES de mapear a superfície.
     width: (dock && dock.screen) ? (dock.screen.width - (isFloating ? floatingSideMargin * 2 : 0)) : 1920
-    height: barRetracted ? (hiddenForFullscreen ? 1 : 4) : effectiveBarHeight
-    visible: layerReady && dock.liveTopBarEnabled && !hiddenForFullscreen
+    height: (!hiddenForFullscreen && barRetracted) ? 4 : effectiveBarHeight
+    visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     transientParent: null
@@ -138,21 +142,11 @@ Window {
         clockText = datePart + "   " + timePart
     }
 
-    function syncLayerShellAndBlur() {
-        if (typeof topBarBackend === "undefined" || !topBarBackend) {
+    function syncTopBarBlurOnly() {
+        if (typeof topBarBackend === "undefined" || !topBarBackend || !topBarWin.visible) {
             return
         }
-        topBarBackend.configureTopBarWindow(
-            topBarWin,
-            isFloating,
-            effectiveBarHeight,
-            floatingTopMargin,
-            floatingSideMargin,
-            dock.liveDockScreenName,
-            dock.liveTopBarAutoHide,
-            dock.liveTopBarEnabled && !hiddenForFullscreen
-        )
-        if (visible && !barRetracted && barSurface.width > 10 && barSurface.height > 10) {
+        if (!barRetracted && barSurface.width > 10 && barSurface.height > 10) {
             topBarBackend.setTopBarBlur(
                 topBarWin,
                 dock.liveBg3dStyle !== 0,
@@ -164,6 +158,59 @@ Window {
         } else {
             topBarBackend.setTopBarBlur(topBarWin, false)
         }
+    }
+
+    function syncLayerShellAndBlur() {
+        if (typeof topBarBackend === "undefined" || !topBarBackend) {
+            return
+        }
+        var shouldBeMapped = layerReady && dock.liveTopBarEnabled && !hiddenForFullscreen
+        if (!shouldBeMapped) {
+            blurSettleTimer.stop()
+            closeAllPopups()
+            topBarBackend.setTopBarMapped(
+                topBarWin,
+                false,
+                isFloating,
+                effectiveBarHeight,
+                floatingTopMargin,
+                floatingSideMargin,
+                dock.liveDockScreenName,
+                autoRevealMode,
+                false
+            )
+            return
+        }
+
+        if (!topBarWin.visible) {
+            topBarBackend.setTopBarMapped(
+                topBarWin,
+                true,
+                isFloating,
+                effectiveBarHeight,
+                floatingTopMargin,
+                floatingSideMargin,
+                dock.liveDockScreenName,
+                autoRevealMode,
+                shouldReserveSpace
+            )
+            updateClockText()
+            Qt.callLater(syncTopBarBlurOnly)
+            blurSettleTimer.restart()
+            return
+        }
+
+        topBarBackend.configureTopBarWindow(
+            topBarWin,
+            isFloating,
+            effectiveBarHeight,
+            floatingTopMargin,
+            floatingSideMargin,
+            dock.liveDockScreenName,
+            autoRevealMode,
+            shouldReserveSpace
+        )
+        syncTopBarBlurOnly()
     }
 
     function popupTopOffset() {
@@ -280,7 +327,7 @@ Window {
         interval: 650
         repeat: false
         onTriggered: {
-            if (!barHoverHandler.hovered && !topBarWin.anyPopupOpen) {
+            if (topBarWin.autoRevealMode && !barHoverHandler.hovered && !topBarWin.anyPopupOpen) {
                 topBarWin.autoHideRevealed = false
             }
         }
@@ -301,9 +348,11 @@ Window {
 
     Connections {
         target: dock
+        function onLiveTopBarEnabledChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarStyleChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHeightChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarAutoHideChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
+        function onLiveTopBarDodgeMaximizedChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHideInFullscreenChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarShowSecondsChanged() { updateClockText() }
         function onLiveDockScreenNameChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
@@ -311,21 +360,29 @@ Window {
         function onLiveDockRadiusChanged() { blurSettleTimer.restart() }
     }
 
-    onVisibleChanged: {
-        if (visible) {
-            updateClockText()
-            syncLayerShellAndBlur()
-            Qt.callLater(syncLayerShellAndBlur)
-            blurSettleTimer.restart()
-        } else {
-            closeAllPopups()
-            syncLayerShellAndBlur()
+    onHiddenForFullscreenChanged: {
+        syncLayerShellAndBlur()
+    }
+
+    onAutoRevealModeChanged: {
+        if (!autoRevealMode) {
+            autoHideLeaveTimer.stop()
+            autoHideRevealed = false
+        }
+        syncLayerShellAndBlur()
+    }
+
+    onAnyPopupOpenChanged: {
+        if (!anyPopupOpen && autoRevealMode && !barHoverHandler.hovered) {
+            autoHideLeaveTimer.restart()
         }
     }
 
     onBarRetractedChanged: {
         syncLayerShellAndBlur()
-        blurSettleTimer.restart()
+        if (visible && !barRetracted) {
+            blurSettleTimer.restart()
+        }
     }
 
     onWidthChanged: if (visible) blurSettleTimer.restart()
@@ -335,10 +392,8 @@ Window {
         updateClockText()
         syncTrayListModel()
         // Configura âncoras LayerShellQt ANTES de mapear a superfície Wayland!
-        syncLayerShellAndBlur()
         layerReady = true
-        Qt.callLater(syncLayerShellAndBlur)
-        blurSettleTimer.restart()
+        syncLayerShellAndBlur()
     }
 
     HoverHandler {
@@ -346,10 +401,10 @@ Window {
         onHoveredChanged: {
             if (hovered) {
                 autoHideLeaveTimer.stop()
-                if (dock.liveTopBarAutoHide) {
+                if (topBarWin.autoRevealMode) {
                     topBarWin.autoHideRevealed = true
                 }
-            } else if (dock.liveTopBarAutoHide && !topBarWin.anyPopupOpen) {
+            } else if (topBarWin.autoRevealMode && !topBarWin.anyPopupOpen) {
                 autoHideLeaveTimer.restart()
             }
         }

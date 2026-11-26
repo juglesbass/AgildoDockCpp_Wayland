@@ -30,6 +30,7 @@ class TaskBackend : public QObject
     Q_OBJECT
     friend class DockAppLauncher;
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
+    Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
     Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY windowOverviewOnRefocusChanged)
@@ -47,6 +48,8 @@ public:
     void setMainWindow(QWindow *win);
 
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
+    bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
+    bool isDockFullscreenHidden() const { return m_dockFullscreenHidden; }
     bool windowManagementAvailable() const;
     bool screencastAvailable() const;
     bool isPlasmaWaylandNativeActive() const;
@@ -65,6 +68,8 @@ public:
                                    const QString &rawAppId) const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
+    /// Oculta/restaura a superfície LayerShell da doca de forma limpa durante tela cheia.
+    Q_INVOKABLE void setDockFullscreenHidden(bool hidden, int restoreExclusiveZone = -1);
     /// 0 = None, 1 = Exclusive, 2 = OnDemand (LayerShellQt::Window::KeyboardInteractivity).
     Q_INVOKABLE void applyLayerShellKeyboardMode(int keyboardMode);
     /// Se false, a doca não pede ativação ao aparecer (menos interferência nas outras janelas).
@@ -154,6 +159,7 @@ public:
 signals:
     void windowsUpdated();
     void activeWindowCoversWorkAreaChanged();
+    void activeWindowFullscreenChanged();
     void windowOverviewOnRefocusChanged();
     void notificationBadgesChanged();
     void launcherProgressChanged();
@@ -238,6 +244,8 @@ private:
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;
+    bool m_activeWindowFullscreen = false;
+    bool m_dockFullscreenHidden = false;
 
     /// Evita filas de escaneamentos /proc sobrepostos em máquinas lentas.
     bool m_procScanRunning = false;

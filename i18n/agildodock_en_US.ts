@@ -1017,6 +1017,11 @@
     </message>
     <message>
         <location line="+7"/>
+        <source>Ocultar também ao maximizar janelas (revela ao encostar no topo)</source>
+        <translation>Also hide when windows are maximized (reveals at top edge)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Auto-ocultar barra superior (revela ao encostar no topo)</source>
         <translation>Auto-hide top bar (reveals when pointer reaches top edge)</translation>
     </message>

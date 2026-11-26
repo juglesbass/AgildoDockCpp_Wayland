@@ -677,6 +677,7 @@ void TaskBackend::notifyExternalWindowsChanged()
                 return;
             }
             alvo->m_externalWindowRefreshRunning = false;
+            alvo->pollActiveForegroundHints();
             alvo->emitWindowsUpdatedCoalesced();
         });
     });
@@ -888,16 +889,29 @@ void TaskBackend::syncFromPlasmaWayland()
     if (!isPlasmaWaylandNativeActive()) {
         return;
     }
+    QScreen *targetScreen = (m_mainWindow && m_mainWindow->screen())
+        ? m_mainWindow->screen()
+        : QGuiApplication::primaryScreen();
+    const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
+
     const PlasmaWindowInfo active = m_waylandManager->activeWindow();
+    const bool fullscreen = m_waylandManager->hasFullscreenWindowOnScreen(screenGeom)
+        || (!active.uuid.isEmpty() && active.isFullscreen());
+
+    if (fullscreen != m_activeWindowFullscreen) {
+        m_activeWindowFullscreen = fullscreen;
+        emit activeWindowFullscreenChanged();
+    }
+
     if (!active.uuid.isEmpty()) {
         m_activeAppClass = active.combinedClassLower();
         m_activeAppTitle = active.title.toLower();
 
-        bool covers = active.isFullscreen() || active.isMaximized();
-        if (!covers && active.geometry.isValid() && m_mainWindow && m_mainWindow->screen()) {
-            const QRect sg = m_mainWindow->screen()->geometry();
+        bool covers = fullscreen || active.isFullscreen() || active.isMaximized()
+            || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
+        if (!covers && active.geometry.isValid() && screenGeom.isValid()) {
             covers = DockWindowManagement::activeWindowProbablyCoversWorkArea(
-                active.geometry.size(), QSize(sg.width(), sg.height()));
+                active.geometry.size(), screenGeom.size());
         }
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
@@ -906,8 +920,9 @@ void TaskBackend::syncFromPlasmaWayland()
     } else {
         m_activeAppClass.clear();
         m_activeAppTitle.clear();
-        if (m_activeWindowCoversWorkArea) {
-            m_activeWindowCoversWorkArea = false;
+        const bool covers = fullscreen || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
+        if (covers != m_activeWindowCoversWorkArea) {
+            m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();
         }
     }
@@ -917,7 +932,21 @@ void TaskBackend::syncFromPlasmaWayland()
 void TaskBackend::pollActiveForegroundHints()
 {
     if (DockHyprlandHelper::isHyprlandActive()) {
+        QScreen *targetScreen = (m_mainWindow && m_mainWindow->screen())
+            ? m_mainWindow->screen()
+            : QGuiApplication::primaryScreen();
+        const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
+        const bool fullscreen = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        if (fullscreen != m_activeWindowFullscreen) {
+            m_activeWindowFullscreen = fullscreen;
+            emit activeWindowFullscreenChanged();
+        }
+        const bool covers = fullscreen || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
+        if (covers != m_activeWindowCoversWorkArea) {
+            m_activeWindowCoversWorkArea = covers;
+            emit activeWindowCoversWorkAreaChanged();
+        }
         if (!active.address.isEmpty()) {
             const QString clsLower = active.cls.toLower();
             const QString titleLower = active.title.toLower();
@@ -1078,12 +1107,51 @@ void TaskBackend::updateExclusiveZone(int size)
         return;
     }
 
+    const int effectiveSize = m_dockFullscreenHidden ? 0 : size;
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
     if (layerWindow) {
-        if (layerWindow->exclusionZone() == size) {
+        if (layerWindow->exclusionZone() == effectiveSize) {
             return;
         }
-        layerWindow->setExclusiveZone(size);
+        layerWindow->setExclusiveZone(effectiveSize);
+        if (m_mainWindow->isVisible()) {
+            m_mainWindow->requestUpdate();
+        }
+    }
+}
+
+void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
+{
+    if (m_dockFullscreenHidden == hidden) {
+        return;
+    }
+    m_dockFullscreenHidden = hidden;
+
+    if (!m_mainWindow) {
+        return;
+    }
+
+    LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
+    if (hidden) {
+        clearBlurRegion();
+        if (layerWindow) {
+            layerWindow->setExclusiveZone(0);
+        }
+        if (m_mainWindow->isVisible()) {
+            m_mainWindow->hide();
+        }
+    } else {
+        if (layerWindow) {
+            layerWindow->setLayer(LayerShellQt::Window::LayerTop);
+            layerWindow->setCloseOnDismissed(false);
+            if (restoreExclusiveZone >= 0) {
+                layerWindow->setExclusiveZone(restoreExclusiveZone);
+            }
+        }
+        m_hasLastBlur = false;
+        if (!m_mainWindow->isVisible()) {
+            m_mainWindow->show();
+        }
         m_mainWindow->requestUpdate();
     }
 }
@@ -1168,7 +1236,7 @@ void TaskBackend::setBlurRegion(int x, int y, int w, int h, int radius, bool imm
 void TaskBackend::flushBlurRegion()
 {
     m_blurFlushPending = false;
-    if (!m_mainWindow) {
+    if (m_dockFullscreenHidden || !m_mainWindow || !m_mainWindow->isVisible()) {
         return;
     }
 

@@ -321,6 +321,38 @@ bool activeWindowProbablyCoversWorkArea(const QSize &windowInner,
     return covers;
 }
 
+bool windowBelongsToScreen(const QRect &windowGeom, const QRect &screenGeom)
+{
+    if (!screenGeom.isValid() || screenGeom.isEmpty() || !windowGeom.isValid() || windowGeom.isEmpty()) {
+        return true;
+    }
+    if (screenGeom.contains(windowGeom.center())) {
+        return true;
+    }
+    const QRect inter = windowGeom.intersected(screenGeom);
+    if (inter.isEmpty()) {
+        return false;
+    }
+    const qint64 interArea = static_cast<qint64>(inter.width()) * static_cast<qint64>(inter.height());
+    const qint64 winArea = static_cast<qint64>(windowGeom.width()) * static_cast<qint64>(windowGeom.height());
+    const qint64 scrArea = static_cast<qint64>(screenGeom.width()) * static_cast<qint64>(screenGeom.height());
+    return (winArea > 0 && interArea * 2 >= winArea)
+        || (scrArea > 0 && interArea * 2 >= scrArea);
+}
+
+bool windowGeometryCoversScreen(const QRect &windowGeom, const QRect &screenGeom, int tolerancePx)
+{
+    if (!windowGeom.isValid() || windowGeom.isEmpty()
+        || !screenGeom.isValid() || screenGeom.width() < 100 || screenGeom.height() < 100) {
+        return false;
+    }
+    const int tol = qMax(0, tolerancePx);
+    return windowGeom.x() <= screenGeom.x() + tol
+        && windowGeom.y() <= screenGeom.y() + tol
+        && windowGeom.right() >= screenGeom.right() - tol
+        && windowGeom.bottom() >= screenGeom.bottom() - tol;
+}
+
 bool activatePackedOrMinimize(const QString &packedWin,
                               bool minimizeIfFocused,
                               const QString &commandForHints,
