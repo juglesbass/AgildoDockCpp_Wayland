@@ -343,9 +343,9 @@ Item {
             dock.showDockIconTip(
                 cardFrame,
                 String(model.title || model.name),
-                "● " + qsTr("Minimizada"),
+                "",
                 dock.accentIdle,
-                qsTr("Clique para restaurar · Botão direito fecha")
+                ""
             )
         }
     }

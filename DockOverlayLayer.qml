@@ -135,18 +135,19 @@ Item {
         Rectangle {
             id: globalTipBox
             visible: true
+            readonly property bool isSingleLine: overlayRoot.tipStatus.length === 0 && overlayRoot.tipHint.length === 0
             property real tipInnerWidth: Math.min(
-                DockConstants.maxTooltipWidthPx,
+                isSingleLine ? 260 : DockConstants.maxTooltipWidthPx,
                 Math.max(
                     globalTipName.implicitWidth,
                     globalTipStatus.visible ? globalTipStatus.implicitWidth : 0,
                     globalTipHint.visible ? globalTipHint.implicitWidth : 0,
-                    DockConstants.minTooltipWidthPx
+                    isSingleLine ? 44 : DockConstants.minTooltipWidthPx
                 )
             )
-            width: tipInnerWidth + 24
-            height: globalTipColumn.implicitHeight + 12
-            radius: Math.round(10 * overlayRoot.scaleFactor)
+            width: tipInnerWidth + (isSingleLine ? 22 : 24)
+            height: globalTipColumn.implicitHeight + (isSingleLine ? 10 : 12)
+            radius: isSingleLine ? Math.round(9 * overlayRoot.scaleFactor) : Math.round(10 * overlayRoot.scaleFactor)
             color: overlayRoot.themeColors.tipBg
             border.color: overlayRoot.themeColors.tipBorder
             border.width: 1
@@ -183,8 +184,8 @@ Item {
 
             Column {
                 id: globalTipColumn
-                x: 12
-                y: 6
+                x: globalTipBox.isSingleLine ? 11 : 12
+                y: globalTipBox.isSingleLine ? 5 : 6
                 spacing: 3
                 width: globalTipBox.tipInnerWidth
 
@@ -192,7 +193,7 @@ Item {
                     id: globalTipName
                     width: globalTipBox.tipInnerWidth
                     text: overlayRoot.tipName
-                    font.bold: true
+                    font.weight: globalTipBox.isSingleLine ? Font.Medium : Font.DemiBold
                     font.pixelSize: DockConstants.tooltipTitleFontSizePx
                     color: overlayRoot.themeColors.textPrimary
                     horizontalAlignment: Text.AlignHCenter
