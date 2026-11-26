@@ -203,6 +203,7 @@ Window {
     function clearGhostApps() { return modelsStore.clearGhostApps() }
     function clearDynamicModel() { return modelsStore.clearDynamicModel() }
     function clearMinimizedModel() { return modelsStore.clearMinimizedModel() }
+    function finalizeMinimizedRemove(uuid) { return modelsStore.finalizeMinimizedRemove(uuid) }
     function updateMinimizedWindows() { return modelsStore.updateMinimizedWindows() }
     function reloadCustomWidgets() { return modelsStore.reloadCustomWidgets() }
     function isCommandPinned(cmd) { return modelsStore.isCommandPinned(cmd) }
@@ -460,8 +461,8 @@ Window {
     property real dividerWidth: baseStride * DockConstants.dividerWidthRatio
     property int div1Count: dynamicModel.count > 0 ? 1 : 0
     property int div2Count: systemModel.count > 0 ? 1 : 0
-    property int leftMinCount: liveMinimizedWindowsPosition === 1 ? minimizedModel.count : 0
-    property int rightMinCount: liveMinimizedWindowsPosition === 2 ? minimizedModel.count : 0
+    property int leftMinCount: liveMinimizedWindowsPosition === 1 ? modelsStore.activeMinimizedCount : 0
+    property int rightMinCount: liveMinimizedWindowsPosition === 2 ? modelsStore.activeMinimizedCount : 0
     property int leftMinDivCount: leftMinCount > 0 ? 1 : 0
     property int rightMinDivCount: rightMinCount > 0 ? 1 : 0
     property real leftMinOffsetPx: (leftMinCount * baseStride) + (leftMinDivCount * dividerWidth)
@@ -469,6 +470,23 @@ Window {
 
     property int totalItemsCount: modelsStore.totalItemsCount
     property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount - 1) * baseSpacing) + dividersWidth
+    property real animatedBaseRowWidth: baseRowWidth
+    readonly property bool rowSpanAnimating: baseRowSpanAnim.running
+
+    Behavior on animatedBaseRowWidth {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            id: baseRowSpanAnim
+            duration: root.animationDuration(280)
+            easing.type: Easing.OutCubic
+            onRunningChanged: {
+                if (!running) {
+                    dockBg.syncBlurAfterStyleChange()
+                    Qt.callLater(function() { root.syncMinimizedZoneGeometry(true) })
+                }
+            }
+        }
+    }
 
     readonly property alias mainRowRef: dockContainer.mainRowRef
     readonly property alias mainColumnRef: dockContainer.mainColumnRef
@@ -500,7 +518,7 @@ Window {
         root.baseStride * DockConstants.strideSlopRatio
     )
 
-    property real rawWinWidth: baseRowWidth + maxIconsExpansion + (winEdgeSlopPx * 2)
+    property real rawWinWidth: Math.max(baseRowWidth, animatedBaseRowWidth) + maxIconsExpansion + (winEdgeSlopPx * 2)
     width: dockLayoutVertical
     ? Math.min(maxWinWidth, Math.max(DockConstants.minVerticalDockWidthPx, Math.round((dockBarHeightPx + liveDockMargin * 2) * liveScaleFactor + dockIconTopOverflowPx + DockConstants.verticalDockWidthPaddingPx)))
     : Math.min(maxWinWidth, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(rawWinWidth / 2) * 2))

@@ -12,6 +12,8 @@ Item {
 
     property int itemIndex: index
     property int localThumbRev: model.thumbRev || 0
+    property bool scheduledRemove: model.removing === true
+    property real slotProgress: 0.0
 
     readonly property bool isValid: Boolean(model && model.uuid && String(model.uuid).length > 0)
     readonly property bool hasThumb: localThumbRev > 0
@@ -47,11 +49,22 @@ Item {
         return minSize + ((maxSize - minSize) * factor * effAmp)
     }
 
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (targetIconSize + Math.round(15 * dock.liveScaleFactor))) : 0
-    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + Math.round(15 * dock.liveScaleFactor)) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    readonly property real fullSpanPx: targetIconSize + Math.round(15 * dock.liveScaleFactor)
+    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : Math.round(fullSpanPx * slotProgress)) : 0
+    height: isValid ? (dock.dockLayoutVertical ? Math.round(fullSpanPx * slotProgress) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
     implicitWidth: width
     implicitHeight: height
-    visible: isValid
+    visible: isValid && (dock.dockLayoutVertical ? height > 0.5 : width > 0.5)
+
+    onScheduledRemoveChanged: {
+        if (scheduledRemove) {
+            entryAnim.stop()
+            exitAnim.start()
+        } else {
+            exitAnim.stop()
+            entryAnim.start()
+        }
+    }
 
     function syncGeometryToCompositor() {
         if (!isValid || dock.waveBlurAnimating || typeof taskBackend === "undefined" || !taskBackend) {
@@ -115,27 +128,62 @@ Item {
     Item {
         id: visualItem
         anchors.fill: parent
-        scale: 0.0
+        scale: 0.35
         opacity: 0.0
 
         ParallelAnimation {
             id: entryAnim
             NumberAnimation {
+                target: minRoot
+                property: "slotProgress"
+                to: 1.0
+                duration: dock.animationDuration(280)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
                 target: visualItem
                 property: "scale"
-                from: 0.25
                 to: 1.0
-                duration: 280
-                easing.type: Easing.OutBack
-                easing.overshoot: 1.15
+                duration: dock.animationDuration(280)
+                easing.type: Easing.OutCubic
             }
             NumberAnimation {
                 target: visualItem
                 property: "opacity"
-                from: 0.0
                 to: 1.0
-                duration: 200
+                duration: dock.animationDuration(210)
                 easing.type: Easing.OutCubic
+            }
+            onFinished: Qt.callLater(minRoot.syncGeometryToCompositor)
+        }
+
+        ParallelAnimation {
+            id: exitAnim
+            NumberAnimation {
+                target: minRoot
+                property: "slotProgress"
+                to: 0.0
+                duration: dock.animationDuration(240)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: visualItem
+                property: "scale"
+                to: 0.35
+                duration: dock.animationDuration(220)
+                easing.type: Easing.InCubic
+            }
+            NumberAnimation {
+                target: visualItem
+                property: "opacity"
+                to: 0.0
+                duration: dock.animationDuration(180)
+                easing.type: Easing.InCubic
+            }
+            onFinished: {
+                if (minRoot.scheduledRemove && minRoot.isValid) {
+                    dock.finalizeMinimizedRemove(String(model.uuid))
+                }
             }
         }
 

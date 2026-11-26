@@ -231,9 +231,17 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.dividerWidth
+                    width: containerRoot.dockRoot.leftMinDivCount > 0 ? containerRoot.dockRoot.dividerWidth : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: containerRoot.dockRoot.leftMinDivCount > 0
+                    visible: width > 0.5
+                    opacity: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
+
+                    Behavior on width {
+                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on opacity {
+                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(200); easing.type: Easing.OutCubic }
+                    }
 
                     Rectangle {
                         width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
@@ -292,9 +300,17 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.dividerWidth
+                    width: containerRoot.dockRoot.rightMinDivCount > 0 ? containerRoot.dockRoot.dividerWidth : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: containerRoot.dockRoot.rightMinDivCount > 0
+                    visible: width > 0.5
+                    opacity: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
+
+                    Behavior on width {
+                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on opacity {
+                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(200); easing.type: Easing.OutCubic }
+                    }
 
                     Rectangle {
                         width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))

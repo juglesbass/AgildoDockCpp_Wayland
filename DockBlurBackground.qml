@@ -48,7 +48,7 @@ Rectangle {
         return 0.15 + (0.85 * Math.sin(norm * (Math.PI / 2)))
     }
 
-    readonly property real rawBgSpan: dockRoot.baseRowWidth + sidePad + (maxWaveExtraWidth * edgeContractFactor * dockRoot.waveAmplitude)
+    readonly property real rawBgSpan: dockRoot.animatedBaseRowWidth + sidePad + (maxWaveExtraWidth * edgeContractFactor * dockRoot.waveAmplitude)
     readonly property int dockSpanEvenPx: {
         var w = Math.round(rawBgSpan)
         if ((w & 1) !== 0)
@@ -252,19 +252,29 @@ Rectangle {
         blurLastSentX = bx
         blurLastSentY = by
         blurLastSentRadius = radius
-        taskBackend.setBlurRegion(bx, by, bw, bh, radius, immediate || waveBlurAnimating)
+        taskBackend.setBlurRegion(bx, by, bw, bh, radius, immediate || waveBlurAnimating || dockRoot.rowSpanAnimating)
     }
 
-    onXChanged: requestBlurUpdate()
-    onYChanged: requestBlurUpdate()
+    onXChanged: {
+        if (dockRoot.rowSpanAnimating)
+            updateBlurNative(true)
+        else
+            requestBlurUpdate()
+    }
+    onYChanged: {
+        if (dockRoot.rowSpanAnimating)
+            updateBlurNative(true)
+        else
+            requestBlurUpdate()
+    }
     onWidthChanged: {
-        if (waveBlurAnimating)
+        if (waveBlurAnimating || dockRoot.rowSpanAnimating)
             updateBlurNative(true)
         else
             requestBlurUpdate()
     }
     onHeightChanged: {
-        if (waveBlurAnimating)
+        if (waveBlurAnimating || dockRoot.rowSpanAnimating)
             updateBlurNative(true)
         else
             requestBlurUpdate()

@@ -20,8 +20,21 @@ QtObject {
     readonly property ListModel minimizedModel: ListModel {}
     readonly property ListModel systemModel: ListModel {}
 
+    property int activeMinimizedCount: 0
+
+    function recountActiveMinimized() {
+        let c = 0
+        for (let i = 0; i < minimizedModel.count; i++) {
+            const row = minimizedModel.get(i)
+            if (row && row.removing !== true) {
+                c++
+            }
+        }
+        activeMinimizedCount = c
+    }
+
     // Ponto de acoplamento único e explícito para a física e layout
-    readonly property int totalItemsCount: launcherModel.count + appModel.count + dynamicModel.count + minimizedModel.count + systemModel.count
+    readonly property int totalItemsCount: launcherModel.count + appModel.count + dynamicModel.count + activeMinimizedCount + systemModel.count
 
     // Timers de manutenção dos modelos
     property var ghostClearTimer: Timer {
@@ -128,6 +141,18 @@ QtObject {
     function clearMinimizedModel() {
         for (let i = minimizedModel.count - 1; i >= 0; i--)
             minimizedModel.remove(i)
+        activeMinimizedCount = 0
+    }
+
+    function finalizeMinimizedRemove(uuid) {
+        for (let i = minimizedModel.count - 1; i >= 0; i--) {
+            let e = minimizedModel.get(i)
+            if (e && e.uuid === uuid && e.removing === true) {
+                minimizedModel.remove(i)
+                break
+            }
+        }
+        recountActiveMinimized()
     }
 
     function updateMinimizedWindows() {
@@ -142,9 +167,10 @@ QtObject {
         }
         const raw = taskBackend.minimizedWindows() || []
 
-        // Remove janelas que foram restauradas ou fechadas
+        // Marca para saída suave as janelas restauradas ou fechadas (estilo macOS)
         for (let i = minimizedModel.count - 1; i >= 0; i--) {
-            const curUuid = minimizedModel.get(i).uuid
+            const row = minimizedModel.get(i)
+            const curUuid = row.uuid
             let stillMin = false
             for (let j = 0; j < raw.length; j++) {
                 if (raw[j] && raw[j].uuid === curUuid) {
@@ -152,8 +178,8 @@ QtObject {
                     break
                 }
             }
-            if (!stillMin) {
-                minimizedModel.remove(i)
+            if (!stillMin && row.removing !== true) {
+                minimizedModel.setProperty(i, "removing", true)
             }
         }
 
@@ -176,6 +202,7 @@ QtObject {
 
             if (foundIdx >= 0) {
                 const row = minimizedModel.get(foundIdx)
+                if (row.removing === true) minimizedModel.setProperty(foundIdx, "removing", false)
                 if (row.title !== tTitle) minimizedModel.setProperty(foundIdx, "title", tTitle)
                 if (row.icon !== tIcon) minimizedModel.setProperty(foundIdx, "icon", tIcon)
                 if (row.thumbRev !== tRev) minimizedModel.setProperty(foundIdx, "thumbRev", tRev)
@@ -186,10 +213,12 @@ QtObject {
                     name: tName,
                     icon: tIcon,
                     cmd: tCmd,
-                    thumbRev: tRev
+                    thumbRev: tRev,
+                    removing: false
                 })
             }
         }
+        recountActiveMinimized()
     }
 
     function reloadCustomWidgets() {
