@@ -162,6 +162,7 @@ struct PlasmaWaylandManager::Private {
     QStringList stackingOrderSnapshot;
     QStringList minimizedOrderSnapshot;
     QSet<QString> activeDesktopIdsSnapshot;
+    QVariantList virtualDesktopsSnapshot;
     bool filterCurrentDesktopSnapshot = false;
 
     QTimer *notifyTimer = nullptr;
@@ -214,11 +215,49 @@ struct PlasmaWaylandManager::Private {
                 list.append(it.value()->info);
             }
         }
+        struct DeskEntry {
+            QString id;
+            QString name;
+            uint32_t pos = 0;
+            bool active = false;
+        };
+        QList<DeskEntry> desks;
+        desks.reserve(trackedDesktops.size());
+        for (auto it = trackedDesktops.cbegin(), end = trackedDesktops.cend(); it != end; ++it) {
+            if (it.value()) {
+                DeskEntry e;
+                e.id = it.value()->desktopId();
+                e.name = it.value()->desktopName();
+                e.pos = it.value()->desktopPosition();
+                e.active = activeDesktopIds.contains(e.id);
+                desks.append(e);
+            }
+        }
+        std::sort(desks.begin(), desks.end(), [](const DeskEntry &a, const DeskEntry &b) {
+            if (a.pos != b.pos) {
+                return a.pos < b.pos;
+            }
+            return a.id < b.id;
+        });
+        QVariantList desksList;
+        desksList.reserve(desks.size());
+        for (int i = 0; i < desks.size(); ++i) {
+            const DeskEntry &e = desks.at(i);
+            QVariantMap m;
+            m.insert(QStringLiteral("id"), e.id);
+            m.insert(QStringLiteral("name"), e.name.isEmpty() ? QString::number(i + 1) : e.name);
+            m.insert(QStringLiteral("position"), static_cast<int>(e.pos));
+            m.insert(QStringLiteral("index"), i + 1);
+            m.insert(QStringLiteral("active"), e.active);
+            desksList.append(m);
+        }
+
         QMutexLocker locker(&snapshotMutex);
         windowsSnapshot = std::move(list);
         stackingOrderSnapshot = stackingOrder;
         minimizedOrderSnapshot = minimizedOrder;
         activeDesktopIdsSnapshot = activeDesktopIds;
+        virtualDesktopsSnapshot = std::move(desksList);
         filterCurrentDesktopSnapshot = filterCurrentDesktop;
     }
 
@@ -455,6 +494,18 @@ struct PlasmaWaylandManager::Private {
             }
         }
 
+        void org_kde_plasma_window_application_menu(const QString &service_name, const QString &object_path) override
+        {
+            if (info.appMenuServiceName == service_name && info.appMenuObjectPath == object_path) {
+                return;
+            }
+            info.appMenuServiceName = service_name;
+            info.appMenuObjectPath = object_path;
+            if (info.initialStateDone) {
+                m_owner->scheduleNotify(false);
+            }
+        }
+
         void org_kde_plasma_window_initial_state() override
         {
             info.initialStateDone = true;
@@ -663,10 +714,11 @@ struct PlasmaWaylandManager::Private {
 
     class TrackedDesktop final : public QtWayland::org_kde_plasma_virtual_desktop {
     public:
-        TrackedDesktop(Private *owner, const QString &id, struct ::org_kde_plasma_virtual_desktop *obj)
+        TrackedDesktop(Private *owner, const QString &id, uint32_t initialPosition, struct ::org_kde_plasma_virtual_desktop *obj)
             : QtWayland::org_kde_plasma_virtual_desktop(obj)
             , m_owner(owner)
             , m_id(id)
+            , m_position(initialPosition)
         {
         }
 
@@ -677,7 +729,33 @@ struct PlasmaWaylandManager::Private {
             }
         }
 
+        QString desktopId() const { return m_id; }
+        QString desktopName() const { return m_name; }
+        uint32_t desktopPosition() const { return m_position; }
+
     protected:
+        void org_kde_plasma_virtual_desktop_name(const QString &name) override
+        {
+            if (m_name == name) {
+                return;
+            }
+            m_name = name;
+            if (m_owner) {
+                m_owner->scheduleNotify(false);
+            }
+        }
+
+        void org_kde_plasma_virtual_desktop_position(uint32_t index) override
+        {
+            if (m_position == index) {
+                return;
+            }
+            m_position = index;
+            if (m_owner) {
+                m_owner->scheduleNotify(false);
+            }
+        }
+
         void org_kde_plasma_virtual_desktop_activated() override
         {
             if (m_owner && !m_owner->activeDesktopIds.contains(m_id)) {
@@ -711,6 +789,8 @@ struct PlasmaWaylandManager::Private {
     private:
         Private *m_owner = nullptr;
         QString m_id;
+        QString m_name;
+        uint32_t m_position = 0;
     };
 
     class VirtualDesktopManager final : public QtWayland::org_kde_plasma_virtual_desktop_management {
@@ -731,7 +811,6 @@ struct PlasmaWaylandManager::Private {
     protected:
         void org_kde_plasma_virtual_desktop_management_desktop_created(const QString &desktop_id, uint32_t position) override
         {
-            Q_UNUSED(position);
             if (!m_owner || desktop_id.isEmpty() || m_owner->trackedDesktops.contains(desktop_id)) {
                 return;
             }
@@ -739,7 +818,8 @@ struct PlasmaWaylandManager::Private {
             if (!rawDesk) {
                 return;
             }
-            m_owner->trackedDesktops.insert(desktop_id, new TrackedDesktop(m_owner, desktop_id, rawDesk));
+            m_owner->trackedDesktops.insert(desktop_id, new TrackedDesktop(m_owner, desktop_id, position, rawDesk));
+            m_owner->scheduleNotify(false);
         }
 
         void org_kde_plasma_virtual_desktop_management_desktop_removed(const QString &desktop_id) override
@@ -928,6 +1008,31 @@ void PlasmaWaylandManager::setFilterByCurrentDesktop(bool enabled)
     }
     d->filterCurrentDesktop = enabled;
     d->scheduleNotify(false);
+}
+
+QVariantList PlasmaWaylandManager::virtualDesktops() const
+{
+    if (!d) {
+        return {};
+    }
+    QMutexLocker locker(&d->snapshotMutex);
+    return d->virtualDesktopsSnapshot;
+}
+
+void PlasmaWaylandManager::activateVirtualDesktop(const QString &desktopId)
+{
+    if (!d || desktopId.isEmpty()) {
+        return;
+    }
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, desktopId]() { activateVirtualDesktop(desktopId); }, Qt::QueuedConnection);
+        return;
+    }
+    auto it = d->trackedDesktops.constFind(desktopId);
+    if (it != d->trackedDesktops.cend() && it.value() && it.value()->isInitialized()) {
+        it.value()->request_activate();
+        d->flushDisplay();
+    }
 }
 
 QList<PlasmaWindowInfo> PlasmaWaylandManager::windows() const

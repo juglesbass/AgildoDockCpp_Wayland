@@ -18,6 +18,7 @@
 #include "dock_global_shortcuts.h"
 #include "dock_hyprland_helper.h"
 #include "dock_ipc_server.h"
+#include "dock_topbar_backend.h"
 #include "dock_wallpaper_source.h"
 
 namespace {
@@ -161,6 +162,11 @@ int main(int argc, char *argv[]) {
     TaskBackend *taskBackend = new TaskBackend(&app);
     engine.rootContext()->setContextProperty("taskBackend", taskBackend);
     engine.addImageProvider(QStringLiteral("windowthumb"), new DockWindowThumbProvider(taskBackend));
+
+    // Backend da Barra Superior (Menu Global, Bandeja SNI, Centro de Controle, MPRIS2).
+    DockTopBarBackend *topBarBackend = new DockTopBarBackend(taskBackend, &app);
+    engine.rootContext()->setContextProperty("topBarBackend", topBarBackend);
+    engine.addImageProvider(QStringLiteral("sniicon"), new DockSniIconProvider(topBarBackend));
 
     // Fonte do wallpaper para a lente de vidro e cor de destaque dinâmica.
     DockWallpaperSource *wallpaperSource = new DockWallpaperSource(&app);

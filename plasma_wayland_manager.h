@@ -15,6 +15,8 @@ struct PlasmaWindowInfo {
     QString resourceName;
     QString title;
     QString procCmdlineLower;
+    QString appMenuServiceName;
+    QString appMenuObjectPath;
     QStringList virtualDesktops;
     QRect geometry;
     quint32 pid = 0;
@@ -54,6 +56,11 @@ public:
     bool isScreencastAvailable() const;
     bool filterByCurrentDesktop() const;
     void setFilterByCurrentDesktop(bool enabled);
+
+    /// Lista ordenada de áreas de trabalho virtuais ({id, name, position, active}).
+    QVariantList virtualDesktops() const;
+    /// Ativa uma área de trabalho virtual pelo ID Wayland.
+    void activateVirtualDesktop(const QString &desktopId);
 
     /// Snapshot thread-safe das janelas atualmente rastreadas pelo protocolo Wayland.
     QList<PlasmaWindowInfo> windows() const;

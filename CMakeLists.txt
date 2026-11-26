@@ -72,6 +72,7 @@ add_library(agildodock_core STATIC
     dock_hyprland_helper.cpp
     dock_wallpaper_source.cpp
     dock_ipc_server.cpp
+    dock_topbar_backend.cpp
     kwin_dbus_helper.cpp
     plasma_wayland_manager.cpp
 )
@@ -138,6 +139,10 @@ qt6_add_qml_module(agildodock
         DockPhysicsState.qml
         DockContainer.qml
         DockGlassLens.qml
+        DockTopBarWindow.qml
+        DockTopBarMenuPopup.qml
+        DockTopBarControlCenter.qml
+        DockTopBarCalendarPopup.qml
     )
 
 # Lente de vidro: o shader que refracta o wallpaper no rebordo da doca.
@@ -172,6 +177,10 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTheme.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockWidgetPickerWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockWindowPreviewTooltip.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarMenuPopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarControlCenter.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarCalendarPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/LatteSliderRow.qml"
 )
 

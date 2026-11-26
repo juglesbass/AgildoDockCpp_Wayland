@@ -59,6 +59,10 @@ public:
     Q_INVOKABLE QVariantList defaultFirstRunApps() const;
     Q_INVOKABLE bool isLocalDirectory(const QString &urlOrPath) const;
     Q_INVOKABLE QVariantMap parseFolderDropInfo(const QString &urlOrPath) const;
+    QVariantMap resolveAppMetadata(const QString &combinedClassLower,
+                                   const QString &titleLower,
+                                   const QString &procCmdLower,
+                                   const QString &rawAppId) const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
     /// 0 = None, 1 = Exclusive, 2 = OnDemand (LayerShellQt::Window::KeyboardInteractivity).

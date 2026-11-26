@@ -1,0 +1,329 @@
+#ifndef DOCK_TOPBAR_BACKEND_H
+#define DOCK_TOPBAR_BACKEND_H
+
+#include <QHash>
+#include <QImage>
+#include <QMutex>
+#include <QObject>
+#include <QPointer>
+#include <QQuickImageProvider>
+#include <QQuickWindow>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+class QDBusMessage;
+class TaskBackend;
+
+class DockTopBarBackend : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+
+    // Janela ativa & Menu Global (com.canonical.dbusmenu)
+    Q_PROPERTY(QString activeAppName READ activeAppName NOTIFY activeAppChanged)
+    Q_PROPERTY(QString activeAppIcon READ activeAppIcon NOTIFY activeAppChanged)
+    Q_PROPERTY(QString activeAppCmd READ activeAppCmd NOTIFY activeAppChanged)
+    Q_PROPERTY(QString activeWindowUuid READ activeWindowUuid NOTIFY activeAppChanged)
+    Q_PROPERTY(QString activeWindowTitle READ activeWindowTitle NOTIFY activeAppChanged)
+    Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeAppChanged)
+    Q_PROPERTY(bool hasGlobalMenu READ hasGlobalMenu NOTIFY globalMenuChanged)
+    Q_PROPERTY(QVariantList globalMenuItems READ globalMenuItems NOTIFY globalMenuChanged)
+    Q_PROPERTY(QVariantList popupMenuItems READ popupMenuItems NOTIFY popupMenuChanged)
+    Q_PROPERTY(int activePopupMenuId READ activePopupMenuId NOTIFY popupMenuChanged)
+
+    // Áreas de trabalho virtuais
+    Q_PROPERTY(QVariantList virtualDesktops READ virtualDesktops NOTIFY virtualDesktopsChanged)
+
+    // Bandeja do sistema (SNI / StatusNotifierWatcher)
+    Q_PROPERTY(QVariantList trayItems READ trayItems NOTIFY trayItemsChanged)
+
+    // Centro de Controle: Áudio, Brilho, Rede, Bluetooth, Mídia, Bateria
+    Q_PROPERTY(int volumePercent READ volumePercent NOTIFY audioChanged)
+    Q_PROPERTY(bool volumeMuted READ volumeMuted NOTIFY audioChanged)
+    Q_PROPERTY(bool hasBrightness READ hasBrightness NOTIFY brightnessChanged)
+    Q_PROPERTY(int brightnessPercent READ brightnessPercent NOTIFY brightnessChanged)
+    Q_PROPERTY(bool networkConnected READ networkConnected NOTIFY networkChanged)
+    Q_PROPERTY(QString networkType READ networkType NOTIFY networkChanged)
+    Q_PROPERTY(QString networkName READ networkName NOTIFY networkChanged)
+    Q_PROPERTY(QString networkIcon READ networkIcon NOTIFY networkChanged)
+    Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY bluetoothChanged)
+    Q_PROPERTY(bool bluetoothPowered READ bluetoothPowered NOTIFY bluetoothChanged)
+    Q_PROPERTY(bool mediaActive READ mediaActive NOTIFY mediaChanged)
+    Q_PROPERTY(bool mediaPlaying READ mediaPlaying NOTIFY mediaChanged)
+    Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY mediaChanged)
+    Q_PROPERTY(QString mediaArtist READ mediaArtist NOTIFY mediaChanged)
+    Q_PROPERTY(QString mediaArtUrl READ mediaArtUrl NOTIFY mediaChanged)
+    Q_PROPERTY(QString mediaPlayerName READ mediaPlayerName NOTIFY mediaChanged)
+    Q_PROPERTY(bool hasBattery READ hasBattery NOTIFY batteryChanged)
+    Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY batteryChanged)
+    Q_PROPERTY(bool batteryCharging READ batteryCharging NOTIFY batteryChanged)
+
+    // Informações do sistema (para o menu da distro)
+    Q_PROPERTY(QString distroPrettyName READ distroPrettyName CONSTANT)
+    Q_PROPERTY(QString kernelVersion READ kernelVersion CONSTANT)
+    Q_PROPERTY(QString cpuSummary READ cpuSummary CONSTANT)
+    Q_PROPERTY(QString memorySummary READ memorySummary CONSTANT)
+
+public:
+    explicit DockTopBarBackend(TaskBackend *taskBackend, QObject *parent = nullptr);
+    ~DockTopBarBackend() override;
+
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool on);
+
+    QString activeAppName() const { return m_activeAppName; }
+    QString activeAppIcon() const { return m_activeAppIcon; }
+    QString activeAppCmd() const { return m_activeAppCmd; }
+    QString activeWindowUuid() const { return m_activeWindowUuid; }
+    QString activeWindowTitle() const { return m_activeWindowTitle; }
+    bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
+    bool hasGlobalMenu() const { return !m_globalMenuItems.isEmpty(); }
+    QVariantList globalMenuItems() const { return m_globalMenuItems; }
+    QVariantList popupMenuItems() const { return m_popupMenuItems; }
+    int activePopupMenuId() const { return m_activePopupMenuId; }
+
+    QVariantList virtualDesktops() const { return m_virtualDesktops; }
+    QVariantList trayItems() const { return m_trayItems; }
+
+    int volumePercent() const { return m_volumePercent; }
+    bool volumeMuted() const { return m_volumeMuted; }
+    bool hasBrightness() const { return m_hasBrightness; }
+    int brightnessPercent() const { return m_brightnessPercent; }
+    bool networkConnected() const { return m_networkConnected; }
+    QString networkType() const { return m_networkType; }
+    QString networkName() const { return m_networkName; }
+    QString networkIcon() const { return m_networkIcon; }
+    bool bluetoothAvailable() const { return m_bluetoothAvailable; }
+    bool bluetoothPowered() const { return m_bluetoothPowered; }
+    bool mediaActive() const { return m_mediaActive; }
+    bool mediaPlaying() const { return m_mediaPlaying; }
+    QString mediaTitle() const { return m_mediaTitle; }
+    QString mediaArtist() const { return m_mediaArtist; }
+    QString mediaArtUrl() const { return m_mediaArtUrl; }
+    QString mediaPlayerName() const { return m_mediaPlayerName; }
+    bool hasBattery() const { return m_hasBattery; }
+    int batteryPercent() const { return m_batteryPercent; }
+    bool batteryCharging() const { return m_batteryCharging; }
+
+    QString distroPrettyName() const { return m_distroPrettyName; }
+    QString kernelVersion() const { return m_kernelVersion; }
+    QString cpuSummary() const { return m_cpuSummary; }
+    QString memorySummary() const { return m_memorySummary; }
+
+    QImage sniPixmapForKey(const QString &key) const;
+
+    // Utilitário puro testável para labels com mnemónicos dbusmenu ("_Arquivo" -> "Arquivo").
+    static QString cleanMenuLabel(const QString &raw);
+
+    // LayerShell e blur da barra superior e seus popups
+    Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
+                                           bool floating,
+                                           int barHeight,
+                                           int topMargin,
+                                           int sideMargin,
+                                           const QString &screenName,
+                                           bool autoHide,
+                                           bool reserveSpace);
+    Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName);
+    Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win,
+                                         int marginLeft,
+                                         int marginTop,
+                                         bool anchorRight = false,
+                                         int marginRight = 0);
+    Q_INVOKABLE void setTopBarBlur(QQuickWindow *win,
+                                   bool enable,
+                                   int x = 0,
+                                   int y = 0,
+                                   int w = 0,
+                                   int h = 0,
+                                   int radius = 0);
+
+    // Menu Global & Janela ativa
+    Q_INVOKABLE void refreshActiveWindow();
+    Q_INVOKABLE void requestGlobalMenuPopup(int menuId);
+    Q_INVOKABLE void requestDbusMenuPopup(const QString &service, const QString &menuPath, int parentId = 0);
+    Q_INVOKABLE void triggerActivePopupItem(int itemId);
+    Q_INVOKABLE void closeActivePopupMenu();
+    Q_INVOKABLE void minimizeActiveWindow();
+    Q_INVOKABLE void closeActiveWindow();
+    Q_INVOKABLE void newWindowForActiveApp();
+
+    // Workspaces
+    Q_INVOKABLE void activateVirtualDesktop(const QString &desktopId);
+
+    // Bandeja do sistema (SNI)
+    Q_INVOKABLE void refreshTrayItems();
+    Q_INVOKABLE void activateTrayItem(const QString &service, const QString &path, int x, int y);
+    Q_INVOKABLE void secondaryActivateTrayItem(const QString &service, const QString &path, int x, int y);
+    Q_INVOKABLE void openTrayContextMenu(const QString &service, const QString &path, int x, int y);
+
+    // Centro de controle & sistema
+    Q_INVOKABLE void refreshControlCenter();
+    Q_INVOKABLE void setVolumePercent(int percent);
+    Q_INVOKABLE void adjustVolumeStep(int deltaSteps);
+    Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void setBrightnessPercent(int percent);
+    Q_INVOKABLE void toggleBluetooth();
+    Q_INVOKABLE void mediaPlayPause();
+    Q_INVOKABLE void mediaNext();
+    Q_INVOKABLE void mediaPrevious();
+
+    // Ações do menu da distro
+    Q_INVOKABLE void lockScreen();
+    Q_INVOKABLE void suspendSystem();
+    Q_INVOKABLE void rebootSystem();
+    Q_INVOKABLE void shutdownSystem();
+    Q_INVOKABLE void logoutSession();
+    Q_INVOKABLE void openSystemSettings(const QString &module = QString());
+    Q_INVOKABLE void openAboutSystem();
+    Q_INVOKABLE void openSystemMonitor();
+
+Q_SIGNALS:
+    void enabledChanged();
+    void activeAppChanged();
+    void globalMenuChanged();
+    void popupMenuChanged();
+    void trayMenuReady(const QString &service, const QString &menuPath);
+    void virtualDesktopsChanged();
+    void trayItemsChanged();
+    void audioChanged();
+    void brightnessChanged();
+    void networkChanged();
+    void bluetoothChanged();
+    void mediaChanged();
+    void batteryChanged();
+
+private Q_SLOTS:
+    void onSniItemRegistered(const QString &serviceAndPath);
+    void onSniItemUnregistered(const QString &serviceAndPath);
+    void onSniItemUpdated(const QDBusMessage &msg);
+    void onDbusNameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
+    void onMprisPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void onActiveMenuLayoutUpdated(uint revision, int parentId);
+    void onNetworkStateChanged();
+    void onBluetoothPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+
+private:
+    void initWatchersIfNeeded();
+    void loadStaticSystemInfo();
+
+    // Global menu internals
+    void bindActiveAppMenu(const QString &service, const QString &path);
+    void fetchTopLevelMenuItems(const QString &service, const QString &path);
+    void fetchDbusMenuSubtree(const QString &service, const QString &path, int parentId, bool isTrayPopup);
+
+    // SNI internals
+    void fetchSingleSniItem(const QString &serviceAndPath);
+    void rebuildTrayItemsList();
+
+    // Status internals
+    void refreshAudio();
+    void refreshBrightness();
+    void refreshNetwork();
+    void refreshBluetooth();
+    void refreshMprisPlayers();
+    void queryMprisPlayer(const QString &serviceName);
+    void refreshBattery();
+
+    QPointer<TaskBackend> m_taskBackend;
+    QPointer<QQuickWindow> m_topBarWindow;
+    bool m_enabled = false;
+    bool m_watchersInitialized = false;
+
+    // Active window + app menu state
+    QString m_activeAppName;
+    QString m_activeAppIcon;
+    QString m_activeAppCmd;
+    QString m_activeWindowUuid;
+    QString m_activeWindowTitle;
+    bool m_activeWindowFullscreen = false;
+
+    QString m_menuService;
+    QString m_menuPath;
+    quint64 m_topLevelFetchSeq = 0;
+    quint64 m_popupFetchSeq = 0;
+    QVariantList m_globalMenuItems;
+    QVariantList m_popupMenuItems;
+    int m_activePopupMenuId = -1;
+    QString m_activePopupService;
+    QString m_activePopupPath;
+
+    // Virtual desktops
+    QVariantList m_virtualDesktops;
+
+    // SNI tray
+    struct SniEntry {
+        QString key;
+        QString service;
+        QString path;
+        QString id;
+        QString title;
+        QString status;
+        QString iconName;
+        QString menuPath;
+        bool itemIsMenu = false;
+        bool hasPixmap = false;
+        int pixmapRev = 0;
+    };
+    QHash<QString, SniEntry> m_sniEntries;
+    QStringList m_sniOrder;
+    QVariantList m_trayItems;
+    mutable QMutex m_sniPixmapMutex;
+    QHash<QString, QImage> m_sniPixmaps;
+    QTimer *m_trayRebuildTimer = nullptr;
+
+    // Audio / Brightness / Network / Bluetooth / MPRIS / Battery
+    int m_volumePercent = 100;
+    bool m_volumeMuted = false;
+    bool m_audioRefreshPending = false;
+
+    bool m_hasBrightness = false;
+    int m_brightnessPercent = 100;
+    int m_brightnessMax = 0;
+
+    bool m_networkConnected = false;
+    QString m_networkType = QStringLiteral("offline");
+    QString m_networkName;
+    QString m_networkIcon = QStringLiteral("network-offline-symbolic");
+
+    bool m_bluetoothAvailable = false;
+    bool m_bluetoothPowered = false;
+    QString m_bluetoothAdapterPath;
+
+    QStringList m_mprisServices;
+    QString m_activeMprisService;
+    bool m_mediaActive = false;
+    bool m_mediaPlaying = false;
+    QString m_mediaTitle;
+    QString m_mediaArtist;
+    QString m_mediaArtUrl;
+    QString m_mediaPlayerName;
+
+    bool m_hasBattery = false;
+    int m_batteryPercent = 100;
+    bool m_batteryCharging = false;
+    QTimer *m_batteryTimer = nullptr;
+
+    QString m_distroPrettyName;
+    QString m_kernelVersion;
+    QString m_cpuSummary;
+    QString m_memorySummary;
+
+    QString m_appliedBarScreenName;
+};
+
+class DockSniIconProvider : public QQuickImageProvider
+{
+public:
+    explicit DockSniIconProvider(DockTopBarBackend *backend);
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+
+private:
+    QPointer<DockTopBarBackend> m_backend;
+};
+
+#endif // DOCK_TOPBAR_BACKEND_H

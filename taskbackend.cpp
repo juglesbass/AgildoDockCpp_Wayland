@@ -1940,6 +1940,43 @@ void TaskBackend::closeWindowById(const QString &winId)
     }
 }
 
+QVariantMap TaskBackend::resolveAppMetadata(const QString &combinedClassLower,
+                                            const QString &titleLower,
+                                            const QString &procCmdLower,
+                                            const QString &rawAppId) const
+{
+    QVariantMap out;
+    for (auto it = knownApps.cbegin(), end = knownApps.cend(); it != end; ++it) {
+        const QString &cmd = it.key();
+        if (DockWindowManagement::commandMatchesForegroundHints(cmd, combinedClassLower, titleLower, knownApps)) {
+            out.insert(QStringLiteral("cmd"), cmd);
+            out.insert(QStringLiteral("name"), it.value().value(QStringLiteral("name")).toString());
+            out.insert(QStringLiteral("icon"), it.value().value(QStringLiteral("icon")).toString());
+            return out;
+        }
+    }
+    if (!procCmdLower.isEmpty()) {
+        const QVariantMap m = matchRunningLineToApp(procCmdLower);
+        if (!m.isEmpty()) {
+            out.insert(QStringLiteral("cmd"), m.value(QStringLiteral("cmd")).toString());
+            out.insert(QStringLiteral("name"), m.value(QStringLiteral("name")).toString());
+            out.insert(QStringLiteral("icon"), m.value(QStringLiteral("icon")).toString());
+            return out;
+        }
+    }
+    QString fallbackName = rawAppId;
+    if (fallbackName.contains(QLatin1Char('.'))) {
+        fallbackName = fallbackName.section(QLatin1Char('.'), -1);
+    }
+    if (!fallbackName.isEmpty()) {
+        fallbackName[0] = fallbackName[0].toUpper();
+    }
+    out.insert(QStringLiteral("cmd"), rawAppId);
+    out.insert(QStringLiteral("name"), fallbackName.isEmpty() ? QStringLiteral("Janela") : fallbackName);
+    out.insert(QStringLiteral("icon"), rawAppId.isEmpty() ? QStringLiteral("preferences-system-windows") : rawAppId.toLower());
+    return out;
+}
+
 QVariantList TaskBackend::minimizedWindows() const
 {
     QVariantList result;

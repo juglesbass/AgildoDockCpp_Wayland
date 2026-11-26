@@ -1,0 +1,1796 @@
+#include "dock_topbar_backend.h"
+#include "dock_hyprland_helper.h"
+#include "plasma_wayland_manager.h"
+#include "taskbackend.h"
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QMutexLocker>
+#include <QPainterPath>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QSysInfo>
+#include <QTextStream>
+#include <QUrl>
+
+#include <KWindowEffects>
+#include <LayerShellQt/Window>
+
+namespace {
+
+static QString formatShortcutVariant(const QVariant &v)
+{
+    if (!v.isValid() || !v.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QDBusArgument outer = v.value<QDBusArgument>();
+    QStringList combos;
+    outer.beginArray();
+    while (!outer.atEnd()) {
+        QStringList keys;
+        outer >> keys;
+        if (!keys.isEmpty()) {
+            combos.append(keys.join(QLatin1Char('+')));
+        }
+    }
+    outer.endArray();
+    return combos.isEmpty() ? QString() : combos.first();
+}
+
+static QVariantMap parseDbusMenuNode(const QDBusArgument &arg, int depth)
+{
+    int id = 0;
+    QVariantMap props;
+    QVariantList children;
+
+    arg.beginStructure();
+    arg >> id;
+    arg >> props;
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        QDBusVariant childVar;
+        arg >> childVar;
+        const QVariant inner = childVar.variant();
+        if (depth < 3 && inner.canConvert<QDBusArgument>()) {
+            const QVariantMap childMap = parseDbusMenuNode(inner.value<QDBusArgument>(), depth + 1);
+            if (!childMap.isEmpty()) {
+                children.append(childMap);
+            }
+        }
+    }
+    arg.endArray();
+    arg.endStructure();
+
+    const bool visible = props.contains(QStringLiteral("visible")) ? props.value(QStringLiteral("visible")).toBool() : true;
+    if (!visible) {
+        return {};
+    }
+
+    const QString typeStr = props.value(QStringLiteral("type")).toString();
+    const bool isSeparator = (typeStr == QLatin1String("separator"));
+    const QString rawLabel = props.value(QStringLiteral("label")).toString();
+    const QString cleanLabel = DockTopBarBackend::cleanMenuLabel(rawLabel);
+    const bool enabled = props.contains(QStringLiteral("enabled")) ? props.value(QStringLiteral("enabled")).toBool() : true;
+    const QString iconName = props.value(QStringLiteral("icon-name")).toString();
+    const QString toggleType = props.value(QStringLiteral("toggle-type")).toString();
+    const int toggleState = props.value(QStringLiteral("toggle-state"), -1).toInt();
+    const QString shortcut = formatShortcutVariant(props.value(QStringLiteral("shortcut")));
+    const bool hasChildren = !children.isEmpty()
+        || props.value(QStringLiteral("children-display")).toString() == QLatin1String("submenu");
+
+    QVariantMap item;
+    item.insert(QStringLiteral("id"), id);
+    item.insert(QStringLiteral("label"), cleanLabel);
+    item.insert(QStringLiteral("enabled"), enabled);
+    item.insert(QStringLiteral("isSeparator"), isSeparator);
+    item.insert(QStringLiteral("iconName"), iconName);
+    item.insert(QStringLiteral("toggleType"), toggleType);
+    item.insert(QStringLiteral("toggleState"), toggleState);
+    item.insert(QStringLiteral("shortcut"), shortcut);
+    item.insert(QStringLiteral("hasChildren"), hasChildren);
+    item.insert(QStringLiteral("children"), children);
+    return item;
+}
+
+static QVariantList extractDbusMenuChildren(const QDBusMessage &reply)
+{
+    if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().size() < 2) {
+        return {};
+    }
+    const QVariant layoutVar = reply.arguments().at(1);
+    if (!layoutVar.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QVariantMap rootNode = parseDbusMenuNode(layoutVar.value<QDBusArgument>(), 0);
+    return rootNode.value(QStringLiteral("children")).toList();
+}
+
+static QImage decodeSniIconPixmap(const QVariant &v)
+{
+    if (!v.isValid() || !v.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QDBusArgument arg = v.value<QDBusArgument>();
+    QImage best;
+    int bestScore = -1;
+
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        int w = 0;
+        int h = 0;
+        QByteArray bytes;
+        arg.beginStructure();
+        arg >> w >> h >> bytes;
+        arg.endStructure();
+
+        if (w > 0 && h > 0 && w <= 512 && h <= 512 && bytes.size() >= w * h * 4) {
+            QImage img(w, h, QImage::Format_ARGB32);
+            const auto *src = reinterpret_cast<const uchar *>(bytes.constData());
+            for (int y = 0; y < h; ++y) {
+                auto *dst = reinterpret_cast<QRgb *>(img.scanLine(y));
+                for (int x = 0; x < w; ++x) {
+                    const int offset = (y * w + x) * 4;
+                    // Spec StatusNotifierItem: pixels em ARGB32 network byte order (big-endian)
+                    dst[x] = qRgba(src[offset + 1], src[offset + 2], src[offset + 3], src[offset]);
+                }
+            }
+            const int score = (w >= 20 && w <= 64) ? (1000 + w) : w;
+            if (score > bestScore) {
+                bestScore = score;
+                best = std::move(img);
+            }
+        }
+    }
+    arg.endArray();
+    return best;
+}
+
+static QImage loadIconFromThemePath(const QString &themePath, const QString &iconName)
+{
+    if (themePath.isEmpty() || iconName.isEmpty()) {
+        return {};
+    }
+    const QStringList exts = {QStringLiteral(".png"), QStringLiteral(".svg"), QStringLiteral("")};
+    for (const QString &ext : exts) {
+        const QString direct = themePath + QLatin1Char('/') + iconName + ext;
+        if (QFileInfo::exists(direct)) {
+            QImage img(direct);
+            if (!img.isNull()) {
+                return img;
+            }
+        }
+    }
+    return {};
+}
+
+static QString readFirstLineFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return {};
+    }
+    return QString::fromUtf8(f.readLine()).trimmed();
+}
+
+static void startDetachedClean(const QString &program, const QStringList &args)
+{
+    QProcess proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    proc.setProcessEnvironment(env);
+    proc.setProgram(program);
+    proc.setArguments(args);
+    proc.startDetached();
+}
+
+static QScreen *resolveScreenByName(const QString &screenName)
+{
+    const QString desired = screenName.trimmed();
+    if (!desired.isEmpty() && desired != QLatin1String("__active__")) {
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        for (QScreen *sc : screens) {
+            if (sc && sc->name() == desired) {
+                return sc;
+            }
+        }
+    }
+    return QGuiApplication::primaryScreen();
+}
+
+} // namespace
+
+QString DockTopBarBackend::cleanMenuLabel(const QString &raw)
+{
+    QString out;
+    out.reserve(raw.size());
+    for (int i = 0; i < raw.size(); ++i) {
+        if (raw[i] == QLatin1Char('_')) {
+            if (i + 1 < raw.size() && raw[i + 1] == QLatin1Char('_')) {
+                out.append(QLatin1Char('_'));
+                ++i;
+            }
+            continue;
+        }
+        out.append(raw[i]);
+    }
+    return out.trimmed();
+}
+
+DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
+    : QObject(parent)
+    , m_taskBackend(taskBackend)
+    , m_activeAppName(QStringLiteral("Área de Trabalho"))
+{
+    loadStaticSystemInfo();
+
+    m_trayRebuildTimer = new QTimer(this);
+    m_trayRebuildTimer->setSingleShot(true);
+    m_trayRebuildTimer->setInterval(45);
+    connect(m_trayRebuildTimer, &QTimer::timeout, this, &DockTopBarBackend::rebuildTrayItemsList);
+
+    m_batteryTimer = new QTimer(this);
+    m_batteryTimer->setInterval(30000);
+    connect(m_batteryTimer, &QTimer::timeout, this, &DockTopBarBackend::refreshBattery);
+}
+
+DockTopBarBackend::~DockTopBarBackend() = default;
+
+void DockTopBarBackend::setEnabled(bool on)
+{
+    if (m_enabled == on) {
+        return;
+    }
+    m_enabled = on;
+    if (m_enabled) {
+        initWatchersIfNeeded();
+        refreshActiveWindow();
+        refreshTrayItems();
+        refreshControlCenter();
+    } else if (m_batteryTimer) {
+        m_batteryTimer->stop();
+    }
+    emit enabledChanged();
+}
+
+void DockTopBarBackend::initWatchersIfNeeded()
+{
+    if (m_watchersInitialized) {
+        return;
+    }
+    m_watchersInitialized = true;
+
+    if (m_taskBackend) {
+        connect(m_taskBackend, &TaskBackend::windowsUpdated, this, &DockTopBarBackend::refreshActiveWindow);
+    }
+
+    QDBusConnection session = QDBusConnection::sessionBus();
+    if (session.isConnected()) {
+        // Bandeja do sistema (StatusNotifierWatcher)
+        session.connect(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                        QStringLiteral("/StatusNotifierWatcher"),
+                        QStringLiteral("org.kde.StatusNotifierWatcher"),
+                        QStringLiteral("StatusNotifierItemRegistered"),
+                        this,
+                        SLOT(onSniItemRegistered(QString)));
+        session.connect(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                        QStringLiteral("/StatusNotifierWatcher"),
+                        QStringLiteral("org.kde.StatusNotifierWatcher"),
+                        QStringLiteral("StatusNotifierItemUnregistered"),
+                        this,
+                        SLOT(onSniItemUnregistered(QString)));
+
+        // Monitora entrada/saída de players MPRIS2 sem polling
+        session.connect(QStringLiteral("org.freedesktop.DBus"),
+                        QStringLiteral("/org/freedesktop/DBus"),
+                        QStringLiteral("org.freedesktop.DBus"),
+                        QStringLiteral("NameOwnerChanged"),
+                        this,
+                        SLOT(onDbusNameOwnerChanged(QString,QString,QString)));
+    }
+
+    QDBusConnection system = QDBusConnection::systemBus();
+    if (system.isConnected()) {
+        system.connect(QStringLiteral("org.freedesktop.NetworkManager"),
+                       QStringLiteral("/org/freedesktop/NetworkManager"),
+                       QStringLiteral("org.freedesktop.NetworkManager"),
+                       QStringLiteral("StateChanged"),
+                       this,
+                       SLOT(onNetworkStateChanged()));
+        system.connect(QStringLiteral("org.freedesktop.NetworkManager"),
+                       QStringLiteral("/org/freedesktop/NetworkManager"),
+                       QStringLiteral("org.freedesktop.DBus.Properties"),
+                       QStringLiteral("PropertiesChanged"),
+                       this,
+                       SLOT(onNetworkStateChanged()));
+    }
+
+    refreshBattery();
+    if (m_hasBattery && m_batteryTimer) {
+        m_batteryTimer->start();
+    }
+}
+
+void DockTopBarBackend::loadStaticSystemInfo()
+{
+    // Distro Pretty Name
+    const QStringList osPaths = {QStringLiteral("/etc/os-release"), QStringLiteral("/usr/lib/os-release")};
+    for (const QString &p : osPaths) {
+        QFile f(p);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            continue;
+        }
+        QTextStream in(&f);
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (line.startsWith(QLatin1String("PRETTY_NAME="))) {
+                QString val = line.mid(12).trimmed();
+                if (val.size() >= 2 && val.startsWith(QLatin1Char('"')) && val.endsWith(QLatin1Char('"'))) {
+                    val = val.mid(1, val.size() - 2);
+                }
+                m_distroPrettyName = val;
+                break;
+            }
+        }
+        if (!m_distroPrettyName.isEmpty()) {
+            break;
+        }
+    }
+    if (m_distroPrettyName.isEmpty()) {
+        m_distroPrettyName = QSysInfo::prettyProductName();
+    }
+
+    m_kernelVersion = QSysInfo::kernelVersion();
+
+    // CPU model
+    QFile cpuFile(QStringLiteral("/proc/cpuinfo"));
+    if (cpuFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QByteArray raw = cpuFile.read(16384);
+        const QList<QByteArray> lines = raw.split('\n');
+        for (const QByteArray &line : lines) {
+            if (line.startsWith("model name")) {
+                const int colon = line.indexOf(':');
+                if (colon >= 0) {
+                    m_cpuSummary = QString::fromUtf8(line.mid(colon + 1)).trimmed();
+                    break;
+                }
+            }
+        }
+    }
+
+    // RAM total
+    QFile memFile(QStringLiteral("/proc/meminfo"));
+    if (memFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QString first = QString::fromUtf8(memFile.readLine());
+        static const QRegularExpression re(QStringLiteral(R"((\d+))"));
+        const QRegularExpressionMatch m = re.match(first);
+        if (m.hasMatch()) {
+            const double gb = m.captured(1).toDouble() / (1024.0 * 1024.0);
+            m_memorySummary = QString::number(gb, 'f', gb >= 10.0 ? 0 : 1) + QStringLiteral(" GiB RAM");
+        }
+    }
+}
+
+void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win,
+                                              bool floating,
+                                              int barHeight,
+                                              int topMargin,
+                                              int sideMargin,
+                                              const QString &screenName,
+                                              bool autoHide,
+                                              bool reserveSpace)
+{
+    if (!win) {
+        return;
+    }
+    m_topBarWindow = win;
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+
+    lw->setScope(QStringLiteral("agildodock-topbar"));
+    lw->setLayer(LayerShellQt::Window::LayerTop);
+    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    lw->setActivateOnShow(false);
+    lw->setCloseOnDismissed(false);
+
+    const LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop)
+        | LayerShellQt::Window::AnchorLeft
+        | LayerShellQt::Window::AnchorRight;
+    lw->setAnchors(anchors);
+
+    const int safeHeight = qBound(22, barHeight, 48);
+    const int safeTop = floating ? qBound(2, topMargin, 24) : 0;
+    const int safeSide = floating ? qBound(4, sideMargin, 64) : 0;
+    lw->setMargins(QMargins(safeSide, safeTop, safeSide, 0));
+
+    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop);
+    lw->setExclusiveZone(exZone);
+
+    // Sincroniza monitor alvo com o da doca
+    const QString desired = screenName.trimmed();
+    const bool wantActive = (desired == QLatin1String("__active__"));
+    if (wantActive) {
+        if (m_appliedBarScreenName != desired || !lw->wantsToBeOnActiveScreen()) {
+            const bool wasVis = win->isVisible();
+            if (wasVis) win->hide();
+            lw->setWantsToBeOnActiveScreen(true);
+            m_appliedBarScreenName = desired;
+            if (wasVis) win->show();
+        }
+    } else {
+        QScreen *target = resolveScreenByName(desired);
+        if (target) {
+            const QString resolved = target->name();
+            if (lw->wantsToBeOnActiveScreen() || lw->screen() != target || win->screen() != target || m_appliedBarScreenName != resolved) {
+                const bool wasVis = win->isVisible();
+                if (wasVis) win->hide();
+                lw->setWantsToBeOnActiveScreen(false);
+                lw->setScreen(target);
+                win->setScreen(target);
+                m_appliedBarScreenName = resolved;
+                if (wasVis) win->show();
+            }
+        }
+    }
+
+    win->requestUpdate();
+}
+
+void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeName)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+    lw->setScope(scopeName);
+    lw->setLayer(LayerShellQt::Window::LayerOverlay);
+    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    lw->setCloseOnDismissed(true);
+    lw->setExclusiveZone(-1);
+    lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+    if (m_topBarWindow && m_topBarWindow->screen()) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+}
+
+void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
+                                            int marginLeft,
+                                            int marginTop,
+                                            bool anchorRight,
+                                            int marginRight)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+    if (m_topBarWindow && m_topBarWindow->screen() && (!win->isVisible() || win->screen() != m_topBarWindow->screen())) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+
+    if (anchorRight) {
+        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorRight);
+        lw->setMargins(QMargins(0, qMax(0, marginTop), qMax(0, marginRight), 0));
+    } else {
+        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+        lw->setMargins(QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0));
+    }
+    win->requestUpdate();
+}
+
+void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int y, int w, int h, int radius)
+{
+    if (!win || !win->isVisible() || !win->handle()) {
+        return;
+    }
+    if (!enable) {
+        KWindowEffects::enableBlurBehind(win, false);
+        win->requestUpdate();
+        return;
+    }
+    const int rw = (w > 0) ? w : win->width();
+    const int rh = (h > 0) ? h : win->height();
+    if (rw < 8 || rh < 8) {
+        return;
+    }
+    if (radius > 0) {
+        QPainterPath path;
+        path.addRoundedRect(QRectF(x, y, rw, rh), radius, radius);
+        const QPolygon poly = path.toFillPolygon().toPolygon();
+        if (!poly.isEmpty()) {
+            KWindowEffects::enableBlurBehind(win, true, QRegion(poly));
+        }
+    } else {
+        KWindowEffects::enableBlurBehind(win, true, QRegion(x, y, rw, rh));
+    }
+    win->requestUpdate();
+}
+
+void DockTopBarBackend::refreshActiveWindow()
+{
+    if (!m_enabled) {
+        return;
+    }
+
+    PlasmaWaylandManager *wm = PlasmaWaylandManager::instance();
+    if (wm && wm->isAvailable()) {
+        // Atualiza lista de áreas de trabalho virtuais
+        const QVariantList nextDesks = wm->virtualDesktops();
+        if (nextDesks != m_virtualDesktops) {
+            m_virtualDesktops = nextDesks;
+            emit virtualDesktopsChanged();
+        }
+
+        const PlasmaWindowInfo active = wm->activeWindow();
+        if (!active.uuid.isEmpty()) {
+            QVariantMap meta;
+            if (m_taskBackend) {
+                meta = m_taskBackend->resolveAppMetadata(active.combinedClassLower(),
+                                                         active.title.toLower(),
+                                                         active.procCmdlineLower,
+                                                         active.appId);
+            }
+            const QString nextName = meta.value(QStringLiteral("name")).toString().isEmpty()
+                ? (active.appId.isEmpty() ? QStringLiteral("Área de Trabalho") : active.appId)
+                : meta.value(QStringLiteral("name")).toString();
+            const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
+            const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
+            const bool nextFull = active.isFullscreen();
+
+            if (m_activeAppName != nextName || m_activeAppIcon != nextIcon
+                || m_activeAppCmd != nextCmd || m_activeWindowUuid != active.uuid
+                || m_activeWindowTitle != active.title || m_activeWindowFullscreen != nextFull) {
+                m_activeAppName = nextName;
+                m_activeAppIcon = nextIcon;
+                m_activeAppCmd = nextCmd;
+                m_activeWindowUuid = active.uuid;
+                m_activeWindowTitle = active.title;
+                m_activeWindowFullscreen = nextFull;
+                emit activeAppChanged();
+            }
+
+            bindActiveAppMenu(active.appMenuServiceName, active.appMenuObjectPath);
+            return;
+        }
+
+        // Quando um popup da própria barra está aberto, preservamos o último app/menu
+        // para não piscar para "Área de Trabalho" no meio do clique no Menu Global.
+        if (m_activePopupMenuId >= 0) {
+            return;
+        }
+
+        if (m_activeWindowFullscreen || !m_activeWindowUuid.isEmpty() || m_activeAppName != QLatin1String("Área de Trabalho")) {
+            m_activeAppName = QStringLiteral("Área de Trabalho");
+            m_activeAppIcon = QStringLiteral("user-desktop");
+            m_activeAppCmd.clear();
+            m_activeWindowUuid.clear();
+            m_activeWindowTitle.clear();
+            m_activeWindowFullscreen = false;
+            emit activeAppChanged();
+        }
+        bindActiveAppMenu(QString(), QString());
+        return;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const HyprClient active = DockHyprlandHelper::getActiveWindow();
+        if (!active.address.isEmpty()) {
+            QVariantMap meta;
+            if (m_taskBackend) {
+                meta = m_taskBackend->resolveAppMetadata(active.cls.toLower(), active.title.toLower(), QString(), active.cls);
+            }
+            const QString nextName = meta.value(QStringLiteral("name")).toString().isEmpty()
+                ? active.cls
+                : meta.value(QStringLiteral("name")).toString();
+            const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
+            const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
+            if (m_activeAppName != nextName || m_activeAppIcon != nextIcon
+                || m_activeAppCmd != nextCmd || m_activeWindowUuid != active.address
+                || m_activeWindowTitle != active.title) {
+                m_activeAppName = nextName;
+                m_activeAppIcon = nextIcon;
+                m_activeAppCmd = nextCmd;
+                m_activeWindowUuid = active.address;
+                m_activeWindowTitle = active.title;
+                m_activeWindowFullscreen = false;
+                emit activeAppChanged();
+            }
+        }
+    }
+}
+
+void DockTopBarBackend::bindActiveAppMenu(const QString &service, const QString &path)
+{
+    if (m_menuService == service && m_menuPath == path) {
+        return;
+    }
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!m_menuService.isEmpty() && !m_menuPath.isEmpty() && bus.isConnected()) {
+        bus.disconnect(m_menuService,
+                       m_menuPath,
+                       QStringLiteral("com.canonical.dbusmenu"),
+                       QStringLiteral("LayoutUpdated"),
+                       this,
+                       SLOT(onActiveMenuLayoutUpdated(uint,int)));
+    }
+
+    m_menuService = service;
+    m_menuPath = path;
+
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty()) {
+        if (!m_globalMenuItems.isEmpty()) {
+            m_globalMenuItems.clear();
+            emit globalMenuChanged();
+        }
+        return;
+    }
+
+    if (bus.isConnected()) {
+        bus.connect(m_menuService,
+                    m_menuPath,
+                    QStringLiteral("com.canonical.dbusmenu"),
+                    QStringLiteral("LayoutUpdated"),
+                    this,
+                    SLOT(onActiveMenuLayoutUpdated(uint,int)));
+    }
+    fetchTopLevelMenuItems(m_menuService, m_menuPath);
+}
+
+void DockTopBarBackend::onActiveMenuLayoutUpdated(uint revision, int parentId)
+{
+    Q_UNUSED(revision);
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty()) {
+        return;
+    }
+    if (parentId == 0) {
+        fetchTopLevelMenuItems(m_menuService, m_menuPath);
+    } else if (parentId == m_activePopupMenuId && m_activePopupService == m_menuService && m_activePopupPath == m_menuPath) {
+        fetchDbusMenuSubtree(m_menuService, m_menuPath, parentId, false);
+    }
+}
+
+void DockTopBarBackend::fetchTopLevelMenuItems(const QString &service, const QString &path)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || service.isEmpty() || path.isEmpty()) {
+        return;
+    }
+
+    const quint64 seq = ++m_topLevelFetchSeq;
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("com.canonical.dbusmenu"),
+                                                      QStringLiteral("GetLayout"));
+    msg << static_cast<int>(0) << static_cast<int>(1) << QStringList();
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, seq, service, path]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (seq != m_topLevelFetchSeq || service != m_menuService || path != m_menuPath) {
+            return;
+        }
+        const QVariantList raw = extractDbusMenuChildren(reply);
+        QVariantList filtered;
+        filtered.reserve(raw.size());
+        for (const QVariant &v : raw) {
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("isSeparator")).toBool()
+                && !m.value(QStringLiteral("label")).toString().isEmpty()) {
+                filtered.append(m);
+            }
+        }
+        if (filtered != m_globalMenuItems) {
+            m_globalMenuItems = std::move(filtered);
+            emit globalMenuChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::requestGlobalMenuPopup(int menuId)
+{
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty() || menuId < 0) {
+        return;
+    }
+    requestDbusMenuPopup(m_menuService, m_menuPath, menuId);
+}
+
+void DockTopBarBackend::requestDbusMenuPopup(const QString &service, const QString &menuPath, int parentId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || service.isEmpty() || menuPath.isEmpty()) {
+        return;
+    }
+
+    m_activePopupService = service;
+    m_activePopupPath = menuPath;
+    m_activePopupMenuId = parentId;
+
+    // Notifica AboutToShow para apps que populam submenus sob demanda (Qt/KDE/GTK).
+    QDBusMessage aboutMsg = QDBusMessage::createMethodCall(service,
+                                                           menuPath,
+                                                           QStringLiteral("com.canonical.dbusmenu"),
+                                                           QStringLiteral("AboutToShow"));
+    aboutMsg << parentId;
+
+    const quint64 seq = ++m_popupFetchSeq;
+    const bool isTray = (service != m_menuService || menuPath != m_menuPath);
+    auto *aboutWatcher = new QDBusPendingCallWatcher(bus.asyncCall(aboutMsg, 600), this);
+    connect(aboutWatcher, &QDBusPendingCallWatcher::finished, this, [this, aboutWatcher, seq, service, menuPath, parentId, isTray]() {
+        aboutWatcher->deleteLater();
+        if (seq != m_popupFetchSeq) {
+            return;
+        }
+        fetchDbusMenuSubtree(service, menuPath, parentId, isTray);
+    });
+}
+
+void DockTopBarBackend::fetchDbusMenuSubtree(const QString &service, const QString &path, int parentId, bool isTrayPopup)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    const quint64 seq = m_popupFetchSeq;
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("com.canonical.dbusmenu"),
+                                                      QStringLiteral("GetLayout"));
+    msg << parentId << static_cast<int>(2) << QStringList();
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, seq, service, path, isTrayPopup]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (seq != m_popupFetchSeq) {
+            return;
+        }
+        m_popupMenuItems = extractDbusMenuChildren(reply);
+        emit popupMenuChanged();
+        if (isTrayPopup && !m_popupMenuItems.isEmpty()) {
+            emit trayMenuReady(service, path);
+        }
+    });
+}
+
+void DockTopBarBackend::triggerActivePopupItem(int itemId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || m_activePopupService.isEmpty() || m_activePopupPath.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activePopupService,
+                                                      m_activePopupPath,
+                                                      QStringLiteral("com.canonical.dbusmenu"),
+                                                      QStringLiteral("Event"));
+    msg << itemId
+        << QStringLiteral("clicked")
+        << QVariant::fromValue(QDBusVariant(QVariant(0)))
+        << static_cast<uint>(QDateTime::currentSecsSinceEpoch());
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::closeActivePopupMenu()
+{
+    m_activePopupMenuId = -1;
+    m_activePopupService.clear();
+    m_activePopupPath.clear();
+    if (!m_popupMenuItems.isEmpty()) {
+        m_popupMenuItems.clear();
+    }
+    emit popupMenuChanged();
+}
+
+void DockTopBarBackend::minimizeActiveWindow()
+{
+    if (m_activeWindowUuid.isEmpty()) {
+        return;
+    }
+    if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance(); wm && wm->isAvailable()) {
+        wm->minimizeWindow(m_activeWindowUuid);
+    }
+}
+
+void DockTopBarBackend::closeActiveWindow()
+{
+    if (m_activeWindowUuid.isEmpty()) {
+        return;
+    }
+    if (m_taskBackend) {
+        m_taskBackend->closeWindowById(m_activeWindowUuid);
+    }
+}
+
+void DockTopBarBackend::newWindowForActiveApp()
+{
+    if (m_taskBackend && !m_activeAppCmd.isEmpty()) {
+        m_taskBackend->forceLaunchApp(m_activeAppCmd);
+    }
+}
+
+void DockTopBarBackend::activateVirtualDesktop(const QString &desktopId)
+{
+    if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance(); wm && wm->isAvailable()) {
+        wm->activateVirtualDesktop(desktopId);
+    }
+}
+
+// ────────────────────────── Bandeja do Sistema (SNI) ──────────────────────────
+
+void DockTopBarBackend::refreshTrayItems()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                                                      QStringLiteral("/StatusNotifierWatcher"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Get"));
+    msg << QStringLiteral("org.kde.StatusNotifierWatcher")
+        << QStringLiteral("RegisteredStatusNotifierItems");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusPendingReply<QDBusVariant> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            return;
+        }
+        const QStringList items = reply.value().variant().toStringList();
+        const QSet<QString> currentSet(items.cbegin(), items.cend());
+
+        // Remove itens que saíram
+        for (int i = m_sniOrder.size() - 1; i >= 0; --i) {
+            const QString key = m_sniOrder.at(i);
+            if (!currentSet.contains(key)) {
+                m_sniOrder.removeAt(i);
+                m_sniEntries.remove(key);
+                QMutexLocker locker(&m_sniPixmapMutex);
+                m_sniPixmaps.remove(key);
+            }
+        }
+
+        for (const QString &item : items) {
+            if (!m_sniOrder.contains(item)) {
+                m_sniOrder.append(item);
+            }
+            fetchSingleSniItem(item);
+        }
+        m_trayRebuildTimer->start();
+    });
+}
+
+void DockTopBarBackend::onSniItemRegistered(const QString &serviceAndPath)
+{
+    if (!m_enabled || serviceAndPath.isEmpty()) {
+        return;
+    }
+    if (!m_sniOrder.contains(serviceAndPath)) {
+        m_sniOrder.append(serviceAndPath);
+    }
+    fetchSingleSniItem(serviceAndPath);
+}
+
+void DockTopBarBackend::onSniItemUnregistered(const QString &serviceAndPath)
+{
+    m_sniOrder.removeAll(serviceAndPath);
+    m_sniEntries.remove(serviceAndPath);
+    {
+        QMutexLocker locker(&m_sniPixmapMutex);
+        m_sniPixmaps.remove(serviceAndPath);
+    }
+    m_trayRebuildTimer->start();
+}
+
+void DockTopBarBackend::onSniItemUpdated(const QDBusMessage &msg)
+{
+    if (!m_enabled) {
+        return;
+    }
+    const QString senderSvc = msg.service();
+    const QString senderPath = msg.path();
+    const QString directKey = senderSvc + senderPath;
+    if (m_sniEntries.contains(directKey)) {
+        fetchSingleSniItem(directKey);
+        return;
+    }
+    for (auto it = m_sniEntries.cbegin(), end = m_sniEntries.cend(); it != end; ++it) {
+        if (it.value().path == senderPath) {
+            fetchSingleSniItem(it.key());
+            return;
+        }
+    }
+    refreshTrayItems();
+}
+
+void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
+{
+    const int slash = serviceAndPath.indexOf(QLatin1Char('/'));
+    if (slash <= 0) {
+        return;
+    }
+    const QString service = serviceAndPath.left(slash);
+    const QString path = serviceAndPath.mid(slash);
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.kde.StatusNotifierItem");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, serviceAndPath, service, path]() {
+        const QDBusPendingReply<QVariantMap> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            return;
+        }
+        const QVariantMap props = reply.value();
+        const QString id = props.value(QStringLiteral("Id")).toString();
+        if (id.contains(QLatin1String("agildodock"), Qt::CaseInsensitive)) {
+            return;
+        }
+
+        SniEntry entry = m_sniEntries.value(serviceAndPath);
+        const bool isNew = entry.key.isEmpty();
+        entry.key = serviceAndPath;
+        entry.service = service;
+        entry.path = path;
+        entry.id = id;
+        entry.title = props.value(QStringLiteral("Title")).toString();
+        if (entry.title.isEmpty()) {
+            entry.title = id.isEmpty() ? service : id;
+        }
+        entry.status = props.value(QStringLiteral("Status")).toString();
+        entry.iconName = props.value(QStringLiteral("IconName")).toString();
+        entry.itemIsMenu = props.value(QStringLiteral("ItemIsMenu")).toBool();
+
+        const QVariant menuVar = props.value(QStringLiteral("Menu"));
+        if (menuVar.canConvert<QDBusObjectPath>()) {
+            entry.menuPath = menuVar.value<QDBusObjectPath>().path();
+        } else {
+            entry.menuPath = menuVar.toString();
+        }
+
+        QImage pixmap = decodeSniIconPixmap(props.value(QStringLiteral("IconPixmap")));
+        if (pixmap.isNull()) {
+            const QString themePath = props.value(QStringLiteral("IconThemePath")).toString();
+            pixmap = loadIconFromThemePath(themePath, entry.iconName);
+        }
+
+        if (!pixmap.isNull()) {
+            QMutexLocker locker(&m_sniPixmapMutex);
+            m_sniPixmaps.insert(serviceAndPath, pixmap);
+            entry.hasPixmap = true;
+            entry.pixmapRev += 1;
+        } else {
+            entry.hasPixmap = false;
+        }
+
+        m_sniEntries.insert(serviceAndPath, entry);
+
+        if (isNew) {
+            QDBusConnection sbus = QDBusConnection::sessionBus();
+            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewIcon"), this, SLOT(onSniItemUpdated(QDBusMessage)));
+            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewTitle"), this, SLOT(onSniItemUpdated(QDBusMessage)));
+            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewStatus"), this, SLOT(onSniItemUpdated(QDBusMessage)));
+        }
+
+        m_trayRebuildTimer->start();
+    });
+}
+
+void DockTopBarBackend::rebuildTrayItemsList()
+{
+    QVariantList list;
+    list.reserve(m_sniOrder.size());
+    for (const QString &key : std::as_const(m_sniOrder)) {
+        const auto it = m_sniEntries.constFind(key);
+        if (it == m_sniEntries.cend()) {
+            continue;
+        }
+        const SniEntry &e = it.value();
+        if (e.status.compare(QLatin1String("Passive"), Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        QVariantMap row;
+        row.insert(QStringLiteral("key"), e.key);
+        row.insert(QStringLiteral("service"), e.service);
+        row.insert(QStringLiteral("path"), e.path);
+        row.insert(QStringLiteral("id"), e.id);
+        row.insert(QStringLiteral("title"), e.title);
+        row.insert(QStringLiteral("iconName"), e.iconName.isEmpty() ? QStringLiteral("application-x-executable") : e.iconName);
+        row.insert(QStringLiteral("hasPixmap"), e.hasPixmap);
+        row.insert(QStringLiteral("pixmapRev"), e.pixmapRev);
+        row.insert(QStringLiteral("itemIsMenu"), e.itemIsMenu);
+        row.insert(QStringLiteral("menuPath"), e.menuPath);
+        row.insert(QStringLiteral("attention"), e.status.compare(QLatin1String("NeedsAttention"), Qt::CaseInsensitive) == 0);
+        list.append(row);
+    }
+    if (list != m_trayItems) {
+        m_trayItems = std::move(list);
+        emit trayItemsChanged();
+    }
+}
+
+void DockTopBarBackend::activateTrayItem(const QString &service, const QString &path, int x, int y)
+{
+    const QString key = service + path;
+    const SniEntry entry = m_sniEntries.value(key);
+    if (entry.itemIsMenu && !entry.menuPath.isEmpty()) {
+        requestDbusMenuPopup(service, entry.menuPath, 0);
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("org.kde.StatusNotifierItem"),
+                                                      QStringLiteral("Activate"));
+    msg << x << y;
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::secondaryActivateTrayItem(const QString &service, const QString &path, int x, int y)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("org.kde.StatusNotifierItem"),
+                                                      QStringLiteral("SecondaryActivate"));
+    msg << x << y;
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::openTrayContextMenu(const QString &service, const QString &path, int x, int y)
+{
+    const QString key = service + path;
+    const SniEntry entry = m_sniEntries.value(key);
+    if (!entry.menuPath.isEmpty() && entry.menuPath != QLatin1String("/NO_DBUSMENU")) {
+        requestDbusMenuPopup(service, entry.menuPath, 0);
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(service,
+                                                      path,
+                                                      QStringLiteral("org.kde.StatusNotifierItem"),
+                                                      QStringLiteral("ContextMenu"));
+    msg << x << y;
+    bus.asyncCall(msg);
+}
+
+QImage DockTopBarBackend::sniPixmapForKey(const QString &key) const
+{
+    QMutexLocker locker(&m_sniPixmapMutex);
+    return m_sniPixmaps.value(key);
+}
+
+// ────────────────────────── Centro de Controle ──────────────────────────
+
+void DockTopBarBackend::refreshControlCenter()
+{
+    refreshAudio();
+    refreshBrightness();
+    refreshNetwork();
+    refreshBluetooth();
+    refreshMprisPlayers();
+    refreshBattery();
+}
+
+void DockTopBarBackend::refreshAudio()
+{
+    if (m_audioRefreshPending) {
+        return;
+    }
+    if (QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
+        return;
+    }
+    m_audioRefreshPending = true;
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus) {
+        m_audioRefreshPending = false;
+        const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+        proc->deleteLater();
+        if (exitCode != 0 || out.isEmpty()) {
+            return;
+        }
+        static const QRegularExpression re(QStringLiteral(R"(Volume:\s*([0-9]+(?:\.[0-9]+)?))"));
+        const QRegularExpressionMatch m = re.match(out);
+        if (!m.hasMatch()) {
+            return;
+        }
+        const int nextPct = qBound(0, qRound(m.captured(1).toDouble() * 100.0), 150);
+        const bool nextMuted = out.contains(QLatin1String("MUTED"), Qt::CaseInsensitive);
+        if (nextPct != m_volumePercent || nextMuted != m_volumeMuted) {
+            m_volumePercent = nextPct;
+            m_volumeMuted = nextMuted;
+            emit audioChanged();
+        }
+    });
+    proc->start(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
+}
+
+void DockTopBarBackend::setVolumePercent(int percent)
+{
+    const int clamped = qBound(0, percent, 150);
+    if (m_volumePercent != clamped || (clamped > 0 && m_volumeMuted)) {
+        m_volumePercent = clamped;
+        if (clamped > 0) {
+            m_volumeMuted = false;
+        }
+        emit audioChanged();
+    }
+    const QString pctArg = QString::number(clamped) + QLatin1Char('%');
+    if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("wpctl"),
+                                {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("0")});
+        QProcess::startDetached(QStringLiteral("wpctl"),
+                                {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), pctArg});
+    } else if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("pactl"),
+                                {QStringLiteral("set-sink-volume"), QStringLiteral("@DEFAULT_SINK@"), pctArg});
+    }
+}
+
+void DockTopBarBackend::adjustVolumeStep(int deltaSteps)
+{
+    if (deltaSteps == 0) {
+        return;
+    }
+    setVolumePercent(m_volumePercent + deltaSteps * 5);
+}
+
+void DockTopBarBackend::toggleMute()
+{
+    m_volumeMuted = !m_volumeMuted;
+    emit audioChanged();
+    if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("wpctl"),
+                                {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")});
+        QTimer::singleShot(150, this, &DockTopBarBackend::refreshAudio);
+    } else if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("pactl"),
+                                {QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")});
+    }
+}
+
+void DockTopBarBackend::refreshBrightness()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.Solid.PowerManagement"),
+        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 800), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusPendingReply<QVariantMap> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            if (m_hasBrightness) {
+                m_hasBrightness = false;
+                emit brightnessChanged();
+            }
+            return;
+        }
+        const QVariantMap props = reply.value();
+        const int maxVal = props.value(QStringLiteral("brightnessMax")).toInt();
+        const int curVal = props.value(QStringLiteral("brightness")).toInt();
+        const bool avail = (maxVal > 0);
+        const int pct = avail ? qBound(0, qRound((curVal * 100.0) / maxVal), 100) : 100;
+        m_brightnessMax = maxVal;
+        if (avail != m_hasBrightness || pct != m_brightnessPercent) {
+            m_hasBrightness = avail;
+            m_brightnessPercent = pct;
+            emit brightnessChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::setBrightnessPercent(int percent)
+{
+    const int clamped = qBound(5, percent, 100);
+    if (m_brightnessPercent != clamped) {
+        m_brightnessPercent = clamped;
+        emit brightnessChanged();
+    }
+    if (!m_hasBrightness || m_brightnessMax <= 0) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    const int rawTarget = qBound(1, qRound((clamped / 100.0) * m_brightnessMax), m_brightnessMax);
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.Solid.PowerManagement"),
+        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+        QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+        QStringLiteral("setBrightness"));
+    msg << rawTarget;
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::onNetworkStateChanged()
+{
+    if (m_enabled) {
+        refreshNetwork();
+    }
+}
+
+void DockTopBarBackend::refreshNetwork()
+{
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.NetworkManager"),
+                                                      QStringLiteral("/org/freedesktop/NetworkManager"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Get"));
+    msg << QStringLiteral("org.freedesktop.NetworkManager") << QStringLiteral("PrimaryConnection");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusPendingReply<QDBusVariant> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            return;
+        }
+        const QString connPath = reply.value().variant().value<QDBusObjectPath>().path();
+        if (connPath.isEmpty() || connPath == QLatin1String("/")) {
+            if (m_networkConnected || m_networkType != QLatin1String("offline")) {
+                m_networkConnected = false;
+                m_networkType = QStringLiteral("offline");
+                m_networkName.clear();
+                m_networkIcon = QStringLiteral("network-offline-symbolic");
+                emit networkChanged();
+            }
+            return;
+        }
+
+        QDBusMessage connMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.NetworkManager"),
+            connPath,
+            QStringLiteral("org.freedesktop.DBus.Properties"),
+            QStringLiteral("GetAll"));
+        connMsg << QStringLiteral("org.freedesktop.NetworkManager.Connection.Active");
+
+        auto *cw = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(connMsg, 1000), this);
+        connect(cw, &QDBusPendingCallWatcher::finished, this, [this, cw]() {
+            const QDBusPendingReply<QVariantMap> crep = *cw;
+            cw->deleteLater();
+            if (crep.isError()) {
+                return;
+            }
+            const QVariantMap props = crep.value();
+            const QString rawType = props.value(QStringLiteral("Type")).toString();
+            const QString id = props.value(QStringLiteral("Id")).toString();
+            const bool isWifi = rawType.contains(QLatin1String("wireless"), Qt::CaseInsensitive);
+            const QString nextType = isWifi ? QStringLiteral("wifi") : QStringLiteral("ethernet");
+            const QString nextIcon = isWifi
+                ? QStringLiteral("network-wireless-signal-excellent-symbolic")
+                : QStringLiteral("network-wired-symbolic");
+
+            if (!m_networkConnected || m_networkType != nextType || m_networkName != id || m_networkIcon != nextIcon) {
+                m_networkConnected = true;
+                m_networkType = nextType;
+                m_networkName = id;
+                m_networkIcon = nextIcon;
+                emit networkChanged();
+            }
+        });
+    });
+}
+
+void DockTopBarBackend::refreshBluetooth()
+{
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.bluez"),
+                                                      QStringLiteral("/"),
+                                                      QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+                                                      QStringLiteral("GetManagedObjects"));
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 800), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().isEmpty()) {
+            if (m_bluetoothAvailable) {
+                m_bluetoothAvailable = false;
+                m_bluetoothPowered = false;
+                m_bluetoothAdapterPath.clear();
+                emit bluetoothChanged();
+            }
+            return;
+        }
+        // Parse a{oa{sa{sv}}} procurando org.bluez.Adapter1
+        const QDBusArgument top = reply.arguments().first().value<QDBusArgument>();
+        QString foundPath;
+        bool powered = false;
+        top.beginMap();
+        while (!top.atEnd()) {
+            QDBusObjectPath objPath;
+            QVariantMap ifaces;
+            top.beginMapEntry();
+            top >> objPath >> ifaces;
+            top.endMapEntry();
+            if (ifaces.contains(QStringLiteral("org.bluez.Adapter1"))) {
+                foundPath = objPath.path();
+                const QVariant adapterVar = ifaces.value(QStringLiteral("org.bluez.Adapter1"));
+                if (adapterVar.canConvert<QDBusArgument>()) {
+                    QVariantMap adapterProps;
+                    adapterVar.value<QDBusArgument>() >> adapterProps;
+                    powered = adapterProps.value(QStringLiteral("Powered")).toBool();
+                }
+                break;
+            }
+        }
+        top.endMap();
+
+        const bool avail = !foundPath.isEmpty();
+        if (avail && foundPath != m_bluetoothAdapterPath) {
+            QDBusConnection::systemBus().connect(
+                QStringLiteral("org.bluez"),
+                foundPath,
+                QStringLiteral("org.freedesktop.DBus.Properties"),
+                QStringLiteral("PropertiesChanged"),
+                this,
+                SLOT(onBluetoothPropertiesChanged(QString,QVariantMap,QStringList)));
+        }
+        if (avail != m_bluetoothAvailable || powered != m_bluetoothPowered || foundPath != m_bluetoothAdapterPath) {
+            m_bluetoothAvailable = avail;
+            m_bluetoothPowered = powered;
+            m_bluetoothAdapterPath = foundPath;
+            emit bluetoothChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::onBluetoothPropertiesChanged(const QString &iface,
+                                                     const QVariantMap &changed,
+                                                     const QStringList &invalidated)
+{
+    Q_UNUSED(invalidated);
+    if (iface == QLatin1String("org.bluez.Adapter1") && changed.contains(QStringLiteral("Powered"))) {
+        const bool next = changed.value(QStringLiteral("Powered")).toBool();
+        if (next != m_bluetoothPowered) {
+            m_bluetoothPowered = next;
+            emit bluetoothChanged();
+        }
+    }
+}
+
+void DockTopBarBackend::toggleBluetooth()
+{
+    if (!m_bluetoothAvailable || m_bluetoothAdapterPath.isEmpty()) {
+        return;
+    }
+    const bool next = !m_bluetoothPowered;
+    m_bluetoothPowered = next;
+    emit bluetoothChanged();
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.bluez"),
+                                                      m_bluetoothAdapterPath,
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Set"));
+    msg << QStringLiteral("org.bluez.Adapter1")
+        << QStringLiteral("Powered")
+        << QVariant::fromValue(QDBusVariant(next));
+    QDBusConnection::systemBus().asyncCall(msg);
+}
+
+// ────────────────────────── MPRIS2 Media ──────────────────────────
+
+void DockTopBarBackend::onDbusNameOwnerChanged(const QString &name,
+                                               const QString &oldOwner,
+                                               const QString &newOwner)
+{
+    Q_UNUSED(oldOwner);
+    Q_UNUSED(newOwner);
+    if (!m_enabled) {
+        return;
+    }
+    if (name.startsWith(QLatin1String("org.mpris.MediaPlayer2."))) {
+        refreshMprisPlayers();
+    }
+}
+
+void DockTopBarBackend::onMprisPropertiesChanged(const QString &iface,
+                                                 const QVariantMap &changed,
+                                                 const QStringList &invalidated)
+{
+    Q_UNUSED(changed);
+    Q_UNUSED(invalidated);
+    if (!m_enabled || iface != QLatin1String("org.mpris.MediaPlayer2.Player")) {
+        return;
+    }
+    if (!m_activeMprisService.isEmpty()) {
+        queryMprisPlayer(m_activeMprisService);
+    }
+}
+
+void DockTopBarBackend::refreshMprisPlayers()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
+                                                      QStringLiteral("/org/freedesktop/DBus"),
+                                                      QStringLiteral("org.freedesktop.DBus"),
+                                                      QStringLiteral("ListNames"));
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusPendingReply<QStringList> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            return;
+        }
+        QStringList players;
+        for (const QString &svc : reply.value()) {
+            if (svc.startsWith(QLatin1String("org.mpris.MediaPlayer2."))) {
+                players.append(svc);
+            }
+        }
+        m_mprisServices = players;
+
+        if (players.isEmpty()) {
+            if (m_mediaActive || m_mediaPlaying || !m_mediaTitle.isEmpty()) {
+                m_activeMprisService.clear();
+                m_mediaActive = false;
+                m_mediaPlaying = false;
+                m_mediaTitle.clear();
+                m_mediaArtist.clear();
+                m_mediaArtUrl.clear();
+                m_mediaPlayerName.clear();
+                emit mediaChanged();
+            }
+            return;
+        }
+
+        const QString target = players.contains(m_activeMprisService) ? m_activeMprisService : players.first();
+        if (target != m_activeMprisService) {
+            QDBusConnection sbus = QDBusConnection::sessionBus();
+            if (!m_activeMprisService.isEmpty()) {
+                sbus.disconnect(m_activeMprisService,
+                                QStringLiteral("/org/mpris/MediaPlayer2"),
+                                QStringLiteral("org.freedesktop.DBus.Properties"),
+                                QStringLiteral("PropertiesChanged"),
+                                this,
+                                SLOT(onMprisPropertiesChanged(QString,QVariantMap,QStringList)));
+            }
+            m_activeMprisService = target;
+            sbus.connect(m_activeMprisService,
+                         QStringLiteral("/org/mpris/MediaPlayer2"),
+                         QStringLiteral("org.freedesktop.DBus.Properties"),
+                         QStringLiteral("PropertiesChanged"),
+                         this,
+                         SLOT(onMprisPropertiesChanged(QString,QVariantMap,QStringList)));
+        }
+        queryMprisPlayer(m_activeMprisService);
+    });
+}
+
+void DockTopBarBackend::queryMprisPlayer(const QString &serviceName)
+{
+    if (serviceName.isEmpty()) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(serviceName,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.mpris.MediaPlayer2.Player");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, serviceName]() {
+        const QDBusPendingReply<QVariantMap> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError() || serviceName != m_activeMprisService) {
+            return;
+        }
+        const QVariantMap props = reply.value();
+        const QString status = props.value(QStringLiteral("PlaybackStatus")).toString();
+        const bool playing = (status == QLatin1String("Playing"));
+
+        QVariantMap meta;
+        const QVariant metaVar = props.value(QStringLiteral("Metadata"));
+        if (metaVar.canConvert<QDBusArgument>()) {
+            metaVar.value<QDBusArgument>() >> meta;
+        } else {
+            meta = metaVar.toMap();
+        }
+
+        const QString title = meta.value(QStringLiteral("xesam:title")).toString().trimmed();
+        const QStringList artists = meta.value(QStringLiteral("xesam:artist")).toStringList();
+        const QString artist = artists.join(QStringLiteral(", ")).trimmed();
+        const QString artUrl = meta.value(QStringLiteral("mpris:artUrl")).toString().trimmed();
+
+        QString playerNice = serviceName.mid(23).section(QLatin1Char('.'), 0, 0);
+        if (!playerNice.isEmpty()) {
+            playerNice[0] = playerNice[0].toUpper();
+        }
+
+        const bool active = !title.isEmpty() || playing || status == QLatin1String("Paused");
+        if (active != m_mediaActive || playing != m_mediaPlaying || title != m_mediaTitle
+            || artist != m_mediaArtist || artUrl != m_mediaArtUrl || playerNice != m_mediaPlayerName) {
+            m_mediaActive = active;
+            m_mediaPlaying = playing;
+            m_mediaTitle = title;
+            m_mediaArtist = artist;
+            m_mediaArtUrl = artUrl;
+            m_mediaPlayerName = playerNice;
+            emit mediaChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::mediaPlayPause()
+{
+    if (m_activeMprisService.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activeMprisService,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.mpris.MediaPlayer2.Player"),
+                                                      QStringLiteral("PlayPause"));
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void DockTopBarBackend::mediaNext()
+{
+    if (m_activeMprisService.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activeMprisService,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.mpris.MediaPlayer2.Player"),
+                                                      QStringLiteral("Next"));
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void DockTopBarBackend::mediaPrevious()
+{
+    if (m_activeMprisService.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activeMprisService,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.mpris.MediaPlayer2.Player"),
+                                                      QStringLiteral("Previous"));
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void DockTopBarBackend::refreshBattery()
+{
+    QDir psDir(QStringLiteral("/sys/class/power_supply"));
+    bool found = false;
+    int pct = 100;
+    bool charging = false;
+
+    const QStringList entries = psDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &name : entries) {
+        const QString base = psDir.filePath(name);
+        const QString type = readFirstLineFile(base + QStringLiteral("/type"));
+        if (type.compare(QLatin1String("Battery"), Qt::CaseInsensitive) != 0) {
+            continue;
+        }
+        // Ignora baterias de periféricos (mouse/teclado HID) — exibe apenas bateria principal do sistema.
+        const QString scope = readFirstLineFile(base + QStringLiteral("/scope"));
+        if (scope.compare(QLatin1String("Device"), Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        const QString capStr = readFirstLineFile(base + QStringLiteral("/capacity"));
+        if (capStr.isEmpty()) {
+            continue;
+        }
+        found = true;
+        pct = qBound(0, capStr.toInt(), 100);
+        const QString st = readFirstLineFile(base + QStringLiteral("/status"));
+        charging = (st.compare(QLatin1String("Charging"), Qt::CaseInsensitive) == 0
+                    || st.compare(QLatin1String("Full"), Qt::CaseInsensitive) == 0);
+        break;
+    }
+
+    if (found != m_hasBattery || pct != m_batteryPercent || charging != m_batteryCharging) {
+        m_hasBattery = found;
+        m_batteryPercent = pct;
+        m_batteryCharging = charging;
+        emit batteryChanged();
+    }
+}
+
+// ────────────────────────── Ações do Menu da Distro ──────────────────────────
+
+void DockTopBarBackend::lockScreen()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.ScreenSaver"),
+                                                          QStringLiteral("/ScreenSaver"),
+                                                          QStringLiteral("org.freedesktop.ScreenSaver"),
+                                                          QStringLiteral("Lock"));
+        bus.asyncCall(msg);
+        return;
+    }
+    startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("lock-session")});
+}
+
+void DockTopBarBackend::suspendSystem()
+{
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (sys.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"),
+                                                          QStringLiteral("/org/freedesktop/login1"),
+                                                          QStringLiteral("org.freedesktop.login1.Manager"),
+                                                          QStringLiteral("Suspend"));
+        msg << true;
+        sys.asyncCall(msg);
+        return;
+    }
+    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("suspend")});
+}
+
+void DockTopBarBackend::rebootSystem()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("/Shutdown"),
+                                                          QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("logoutAndReboot"));
+        bus.asyncCall(msg);
+        return;
+    }
+    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
+}
+
+void DockTopBarBackend::shutdownSystem()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("/Shutdown"),
+                                                          QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("logoutAndShutdown"));
+        bus.asyncCall(msg);
+        return;
+    }
+    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("poweroff")});
+}
+
+void DockTopBarBackend::logoutSession()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("/Shutdown"),
+                                                          QStringLiteral("org.kde.Shutdown"),
+                                                          QStringLiteral("logout"));
+        bus.asyncCall(msg);
+        return;
+    }
+    startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("terminate-user"), qEnvironmentVariable("USER")});
+}
+
+void DockTopBarBackend::openSystemSettings(const QString &module)
+{
+    if (!module.isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("kcmshell6")).isEmpty()) {
+        startDetachedClean(QStringLiteral("kcmshell6"), {module});
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("systemsettings")).isEmpty()) {
+        startDetachedClean(QStringLiteral("systemsettings"), module.isEmpty() ? QStringList{} : QStringList{module});
+    }
+}
+
+void DockTopBarBackend::openAboutSystem()
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("kinfocenter")).isEmpty()) {
+        startDetachedClean(QStringLiteral("kinfocenter"), {});
+        return;
+    }
+    openSystemSettings(QStringLiteral("kcm_about-distro"));
+}
+
+void DockTopBarBackend::openSystemMonitor()
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("plasma-systemmonitor")).isEmpty()) {
+        startDetachedClean(QStringLiteral("plasma-systemmonitor"), {});
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("ksysguard")).isEmpty()) {
+        startDetachedClean(QStringLiteral("ksysguard"), {});
+    }
+}
+
+// ────────────────────────── DockSniIconProvider ──────────────────────────
+
+DockSniIconProvider::DockSniIconProvider(DockTopBarBackend *backend)
+    : QQuickImageProvider(QQuickImageProvider::Image)
+    , m_backend(backend)
+{
+}
+
+QImage DockSniIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
+{
+    QString key = id;
+    const int qPos = key.indexOf(QLatin1Char('?'));
+    if (qPos >= 0) {
+        key = key.left(qPos);
+    }
+    key = QUrl::fromPercentEncoding(key.toUtf8());
+
+    QImage img = m_backend ? m_backend->sniPixmapForKey(key) : QImage();
+    if (img.isNull()) {
+        if (size) {
+            *size = QSize();
+        }
+        return {};
+    }
+    if (requestedSize.isValid() && requestedSize.width() > 0 && requestedSize.height() > 0
+        && (img.width() > requestedSize.width() || img.height() > requestedSize.height())) {
+        img = img.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    if (size) {
+        *size = img.size();
+    }
+    return img;
+}
