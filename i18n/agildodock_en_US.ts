@@ -116,14 +116,6 @@
         <translation>Settings — AgildoDock</translation>
     </message>
     <message>
-        <source>O executável «kdotool» não está no PATH. Minimizar, focar ou fechar janelas pela doca e o modo «desviar» ficam limitados.</source>
-        <translation type="vanished">The «kdotool» executable is not on PATH. Minimize, focus, or close windows from the dock and the &quot;dodge&quot; mode are limited.</translation>
-    </message>
-    <message>
-        <source>Gestão de janelas de outras aplicações indisponível: instala «kdotool» (recomendado no Plasma/Wayland) ou corre a própria AgildoDock numa sessão Qt X11 com KWinStack ativo.</source>
-        <translation type="vanished">Window management for other applications is unavailable: install «kdotool» (recommended on Plasma/Wayland) or run AgildoDock on a Qt X11 session with KWin stacking active.</translation>
-    </message>
-    <message>
         <location line="+290"/>
         <source>Ajustes da doca</source>
         <translation>Dock settings</translation>
@@ -161,14 +153,6 @@
         <translation type="vanished">Dodge when the active window covers almost the full screen</translation>
     </message>
     <message>
-        <source>Usa o tamanho da janela ativa (heurística): «kdotool» no Plasma/Wayland ou só KWinStack quando a própria doca está numa sessão Qt X11.</source>
-        <translation type="vanished">Uses the active-window size (heuristic): «kdotool» on Plasma/Wayland, or only KWin stacking when the dock itself runs on a Qt X11 session.</translation>
-    </message>
-    <message>
-        <source>Usa kdotool e a geometria da janela ativa (heurística). Passe o rato na margem inferior para mostrar a doca.</source>
-        <translation type="vanished">Uses kdotool and the active window geometry (heuristic). Move the pointer along the bottom edge to show the dock.</translation>
-    </message>
-    <message>
         <source>Prioridade de teclado nas outras janelas (a doca não rouba o foco)</source>
         <translation type="vanished">Keyboard priority for other windows (the dock does not steal focus)</translation>
     </message>
@@ -190,8 +174,8 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>Gestão de janelas indisponível: instala «kdotool» no Plasma/Wayland.</source>
-        <translation>Window management unavailable: install «kdotool» on Plasma/Wayland.</translation>
+        <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
+        <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
     </message>
     <message>
         <location line="+25"/>
@@ -390,8 +374,8 @@
     </message>
     <message>
         <location line="+8"/>
-        <source>Usa heurística da janela ativa com kdotool.</source>
-        <translation>Uses active window heuristic with kdotool.</translation>
+        <source>Usa geometria nativa da janela ativa do compositor.</source>
+        <translation>Uses native active window geometry from the compositor.</translation>
     </message>
     <message>
         <location line="+8"/>

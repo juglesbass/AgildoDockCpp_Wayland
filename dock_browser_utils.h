@@ -18,7 +18,7 @@ QStringList geckoConfigRoots();
 
 QString browserFamilyForCommand(const QString &command);
 
-// Compara comando .desktop / exec com classe WM activa (kdotool/KWin).
+// Compara comando .desktop / exec com classe WM / app_id da janela ativa (KWin/Wayland/Hyprland).
 bool commandMatchesWmClass(const QString &command, const QString &wmClassLower);
 
 // Diz se um processo roda o executável `execBase`, a partir do binário que o

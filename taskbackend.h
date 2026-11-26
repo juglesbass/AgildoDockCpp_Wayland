@@ -26,7 +26,6 @@ class TaskBackend : public QObject
     Q_OBJECT
     friend class DockAppLauncher;
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
-    Q_PROPERTY(bool kdotoolAvailable READ kdotoolAvailable CONSTANT)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY windowOverviewOnRefocusChanged)
     Q_PROPERTY(QVariantMap notificationBadges READ notificationBadges NOTIFY notificationBadgesChanged)
@@ -40,7 +39,6 @@ public:
     void setMainWindow(QWindow *win);
 
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
-    bool kdotoolAvailable() const { return m_kdotoolAvailable; }
     bool windowManagementAvailable() const;
     bool isPlasmaWaylandNativeActive() const;
 
@@ -163,10 +161,7 @@ private:
     bool lactHasVisibleWindow(const QString &command) const;
 
     static QString readProcCmdlineFile(const QString &path);
-    
     static bool isDolphinScopedCommand(const QString &commandLower);
-    static QString firstScopedDolphinWindowId(const QString &commandLower, bool kdotoolAvailable);
-    static QStringList allScopedDolphinWindowIds(const QString &commandLower, bool kdotoolAvailable);
 
     void emitWindowsUpdatedCoalesced();
     void setupNotificationBadgeWatcher();
@@ -202,10 +197,9 @@ private:
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;
 
-    bool m_kdotoolAvailable = false;
     /// Evita filas de escaneamentos /proc sobrepostos em máquinas lentas.
     bool m_procScanRunning = false;
-    /// Evita polls de janela ativa sobrepostos quando o kdotool demora.
+    /// Evita polls de janela ativa sobrepostos.
     bool m_foregroundPollRunning = false;
     /// Evita varreduras SNI D-Bus sobrepostas.
     bool m_sniBadgeRefreshRunning = false;

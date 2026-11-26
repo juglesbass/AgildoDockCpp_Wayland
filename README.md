@@ -1,13 +1,13 @@
 # AgildoDock
 
-Doca de aplicações para **Plasma (KDE) em Wayland**, com Layer Shell, blur KWin, efeito de onda e integração com janelas: **preferencialmente «kdotool»** no Plasma/Wayland, ou **KX11Extras/KWindowInfo** quando a sessão Qt corre em **X11**.
+Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
 Versão actual: **1.6.3** (ver `CHANGELOG.md`).
 
 ## Requisitos
 
-- Qt 6 (Quick, Sql), KF6 (KWindowSystem, Kirigami, KGlobalAccel), LayerShellQt  
-- **kdotool** no `PATH` — habitual no Plasma/Wayland para focar, minimizar, fechar e medir geometria  
+- Qt 6 (Quick, Sql, WaylandClient), KF6 (KWindowSystem, Kirigami, KGlobalAccel), LayerShellQt  
+- Protocolo Wayland `plasma-window-management` (nativo no KDE Plasma 6) ou Hyprland  
 - Testado em **Plasma 6 + Wayland**; outros compositores podem diferir em blur, região de input e layer-shell  
 
 ## Funcionalidades principais
@@ -22,7 +22,7 @@ Versão actual: **1.6.3** (ver `CHANGELOG.md`).
 
 ## Comportamento de processos
 
-O estado «em execução» usa leitura periódica de **`/proc/*/cmdline`** (thread de trabalho). A janela activa (classe WM, título, geometria) vem de **KX11Extras** ou **kdotool**. O sinal `windowsUpdated` dispara após cada varredura.
+No Plasma/Wayland a lista de janelas, foco, minimizar, fechar e geometria são orientados a eventos via protocolo nativo **`org_kde_plasma_window_management`** (zero processos externos). Em fallback/complemento, o estado «em execução» também verifica **`/proc/*/cmdline`** numa thread de trabalho. O sinal `windowsUpdated` é coalescido após cada atualização.
 
 ## Atalhos
 

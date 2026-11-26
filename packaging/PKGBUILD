@@ -24,10 +24,7 @@ depends=(
   "qt6-shadertools"
   "qt6-wayland"
 )
-makedepends=("cmake" "ninja" "extra-cmake-modules")
-optdepends=(
-  'kdotool: focar, minimizar e fechar janelas na sessão Wayland Plasma'
-)
+makedepends=("cmake" "ninja" "extra-cmake-modules" "plasma-wayland-protocols")
 source=("agildodock-${pkgver}.tar.gz")
 sha256sums=("SKIP")
 

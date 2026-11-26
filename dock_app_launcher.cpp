@@ -9,10 +9,6 @@
 #include <QMetaObject>
 #include <algorithm>
 
-namespace {
-    constexpr int kKdotoolTimeoutMs = 400;
-}
-
 DockAppLauncher::DockAppLauncher(TaskBackend *backend)
     : m_backend(backend)
 {
@@ -128,21 +124,6 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
             }
             return;
         }
-
-        if (dockItemMatchesForeground) {
-            if (tryShowAppWindowOverview(command)) {
-                m_backend->emitWindowsUpdatedCoalesced();
-                return;
-            }
-            QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowminimize"), winToken});
-            m_backend->m_activeAppClass.clear();
-            m_backend->m_activeAppTitle.clear();
-            m_backend->emitWindowsUpdatedCoalesced();
-        } else {
-            QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowactivate"), winToken});
-            m_backend->m_activeAppClass = DockBrowserUtils::execBasenameFromCommand(command);
-            m_backend->emitWindowsUpdatedCoalesced();
-        }
     } else {
         forceLaunchApp(command);
     }
@@ -172,27 +153,6 @@ void DockAppLauncher::launchApp(const QString &command)
                 DockHyprlandHelper::focusWindow(existingWin);
                 return;
             }
-            forceLaunchApp(command);
-            return;
-        }
-
-        if (m_backend->isAppFocused(command) && m_backend->m_kdotoolAvailable) {
-            if (tryShowAppWindowOverview(command)) {
-                m_backend->emitWindowsUpdatedCoalesced();
-                return;
-            }
-            QProcess::startDetached(QStringLiteral("kdotool"),
-                                    {QStringLiteral("getactivewindow"), QStringLiteral("windowminimize")});
-            m_backend->m_activeAppClass.clear();
-            m_backend->m_activeAppTitle.clear();
-            m_backend->emitWindowsUpdatedCoalesced();
-            return;
-        }
-        const QString existingWin = TaskBackend::firstScopedDolphinWindowId(scopedLower, m_backend->m_kdotoolAvailable);
-        if (!existingWin.isEmpty() && m_backend->m_kdotoolAvailable) {
-            QProcess::startDetached(QStringLiteral("kdotool"),
-                                    {QStringLiteral("windowactivate"), existingWin});
-            return;
         }
         forceLaunchApp(command);
         return;
@@ -212,9 +172,8 @@ void DockAppLauncher::launchApp(const QString &command)
     const quint64 seq = ++m_backend->m_launchSeq[cmdCopy];
     const QHash<QString, QVariantMap> currentKnownApps = m_backend->knownApps;
     TaskBackend *backend = m_backend;
-    const bool kdotoolAvailable = m_backend->m_kdotoolAvailable;
-    (void)QtConcurrent::run([backend, cmdCopy, seq, currentKnownApps, kdotoolAvailable]() {
-        const QString winId = DockWindowManagement::resolveWindowHandleForLaunch(cmdCopy, currentKnownApps, kdotoolAvailable, kKdotoolTimeoutMs);
+    (void)QtConcurrent::run([backend, cmdCopy, seq, currentKnownApps]() {
+        const QString winId = DockWindowManagement::resolveWindowHandleForLaunch(cmdCopy, currentKnownApps);
         QMetaObject::invokeMethod(
             backend,
             [backend, cmdCopy, winId, seq]() {
@@ -240,12 +199,9 @@ void DockAppLauncher::completeCloseApp(const QString &command, const QString &wi
             return;
         }
         if (winToken.startsWith(QLatin1String("x11:"))) {
-            DockWindowManagement::closePackedWindow(winToken, m_backend->m_kdotoolAvailable);
+            DockWindowManagement::closePackedWindow(winToken);
             return;
         }
-        QProcess::startDetached(QStringLiteral("kdotool"),
-                                {QStringLiteral("windowclose"), winToken});
-        return;
     }
 }
 
@@ -275,9 +231,8 @@ void DockAppLauncher::closeApp(const QString &command)
     const quint64 seq = ++m_backend->m_closeSeq[cmdCopy];
     const QHash<QString, QVariantMap> currentKnownApps = m_backend->knownApps;
     TaskBackend *backend = m_backend;
-    const bool kdotoolAvailable = m_backend->m_kdotoolAvailable;
-    (void)QtConcurrent::run([backend, cmdCopy, seq, currentKnownApps, kdotoolAvailable]() {
-        const QString winId = DockWindowManagement::resolveWindowHandleForLaunch(cmdCopy, currentKnownApps, kdotoolAvailable, kKdotoolTimeoutMs);
+    (void)QtConcurrent::run([backend, cmdCopy, seq, currentKnownApps]() {
+        const QString winId = DockWindowManagement::resolveWindowHandleForLaunch(cmdCopy, currentKnownApps);
         QMetaObject::invokeMethod(
             backend,
             [backend, cmdCopy, winId, seq]() {
@@ -316,10 +271,10 @@ void DockAppLauncher::cycleAppWindows(const QString &command, int direction)
         m_backend->m_waylandManager->activateWindow(handles.at(idx));
         return;
     }
-    if (!m_backend->m_kdotoolAvailable && !DockHyprlandHelper::isHyprlandActive()) {
+    if (!DockHyprlandHelper::isHyprlandActive()) {
         return;
     }
-    
+
     const QHash<QString, QVariantMap> currentKnownApps = m_backend->knownApps;
     TaskBackend *backend = m_backend;
     (void)QtConcurrent::run([backend, command, direction, currentKnownApps]() {
@@ -328,37 +283,17 @@ void DockAppLauncher::cycleAppWindows(const QString &command, int direction)
             return;
         }
         if (handles.size() == 1) {
-            if (DockHyprlandHelper::isHyprlandActive()) {
-                DockHyprlandHelper::focusWindow(handles.first());
-            } else {
-                QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowactivate"), handles.first()});
-            }
+            DockHyprlandHelper::focusWindow(handles.first());
             return;
         }
 
-        QString activeHandle;
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            activeHandle = DockHyprlandHelper::getActiveWindow().address;
-        } else {
-            QProcess activeP;
-            activeP.start(QStringLiteral("kdotool"), {QStringLiteral("getactivewindow")});
-            if (activeP.waitForFinished(kKdotoolTimeoutMs)) {
-                activeHandle = QString::fromUtf8(activeP.readAllStandardOutput()).trimmed();
-            }
-        }
-
+        const QString activeHandle = DockHyprlandHelper::getActiveWindow().address;
         int idx = handles.indexOf(activeHandle);
         if (idx < 0) {
             idx = 0;
         } else {
             idx = (idx + direction + handles.size()) % handles.size();
         }
-
-        const QString targetWin = handles.at(idx);
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            DockHyprlandHelper::focusWindow(targetWin);
-        } else {
-            QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowactivate"), targetWin});
-        }
+        DockHyprlandHelper::focusWindow(handles.at(idx));
     });
 }

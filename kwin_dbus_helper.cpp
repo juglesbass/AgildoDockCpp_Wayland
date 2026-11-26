@@ -100,8 +100,8 @@ void KWinDBusHelper::initialize()
         // entao o script injetado sempre falhava com `registerDBusCall is not
         // defined`, travava a GUI thread no arranque com kpackagetool6 +
         // kwriteconfig + reconfigure sincronos e deixava erros no journalctl.
-        // No Plasma/Wayland o controlo de janelas usa kdotool + PlasmaWaylandManager
-        // e no Hyprland usa DockHyprlandHelper.
+        // No Plasma/Wayland o controlo de janelas usa PlasmaWaylandManager
+        // (org_kde_plasma_window_management) e no Hyprland usa DockHyprlandHelper.
         m_available = false;
     });
 }

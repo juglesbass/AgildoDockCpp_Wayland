@@ -69,7 +69,7 @@ public:
     /// Retorna se a janela identificada por uuid está marcada como ativa.
     bool isWindowActive(const QString &uuid) const;
 
-    /// Ações nativas via protocolo Wayland (sem fork de kdotool).
+    /// Ações nativas via protocolo Wayland (sem processos externos).
     bool activateWindow(const QString &uuid);
     bool minimizeWindow(const QString &uuid);
     bool closeWindow(const QString &uuid);

@@ -10,8 +10,8 @@
 
 /*!
  * Helpers para localizar janelas e aplicar operações típicas de doca —
- * usando KWinStacking/X quando a sessão é X11 nativa e, em Wayland Plasma,
- * repassando para o fluxo já existente com kdotool.
+ * usando KWinStacking/X quando a sessão é X11 nativa, além de utilitários
+ * partilhados com Plasma Wayland e Hyprland.
  */
 namespace DockWindowManagement {
 
@@ -20,56 +20,50 @@ bool nativeX11ClientUsable();
 
 /*!
  * Compara comando da doca contra metadados de janela em primeiro plano
- * (usado por isAppFocused e pela varredura X11/Wayland-heurísticas).
+ * (usado por isAppFocused e pela varredura X11/Wayland).
  */
 bool commandMatchesForegroundHints(const QString &command,
                                    QStringView wmCombinedClassLower,
                                    QStringView captionLower,
                                    const QHash<QString, QVariantMap> &knownApps);
 
-// true se temos pelo menos uma via completa para focar/minimizar/fechar janelas alheias.
-bool fullForeignWindowCtlAvailable(bool kdotoolOnPath);
+// true se temos pelo menos uma via nativa para focar/minimizar/fechar janelas alheias.
+bool fullForeignWindowCtlAvailable();
 
 // Codifica/deserializa um WId do X para passar através da pilha atual (QString compatível).
 QString encodeX11WId(WId wid);
 bool decodeX11WId(const QString &packed, WId *out);
 
-// Resolve janela alvo: primeiro X11 cliente; opcionalmente cadeia declarativa com kdotool.
+// Resolve janela alvo em sessões X11 nativas.
 QString resolveWindowHandleForLaunch(const QString &command,
-                                     const QHash<QString, QVariantMap> &knownApps,
-                                     bool kdotoolAvailable,
-                                     int kdotoolTimeoutMs);
+                                     const QHash<QString, QVariantMap> &knownApps);
 
-QString runFirstKdotoolSearchHit(const QStringList &args, int timeoutMs);
-
-// Todas as janelas que batem com a cadeia de busca (primeiro filtro com resultado).
+// Todas as janelas pertencentes ao comando em sessões X11 nativas.
 QStringList resolveAllWindowHandlesForLaunch(const QString &command,
-                                             const QHash<QString, QVariantMap> &knownApps,
-                                             bool kdotoolAvailable,
-                                             int kdotoolTimeoutMs);
+                                             const QHash<QString, QVariantMap> &knownApps);
 
-// Window View do KWin (estilo Exposé por app) — handles no formato kdotool/KWin uuid.
+// Window View do KWin (estilo Exposé por app) — handles no formato UUID do KWin/Wayland.
 bool activateKWinWindowView(const QStringList &handles);
 
-// Atualiza texto de classe+título WM da janela ativa; retorna false se só kdotool puder fazê‑lo.
+// Atualiza texto de classe+título WM da janela ativa em sessões X11 nativas.
 bool fillActiveHintsFromNativeStacking(QString &outClassLower,
                                        QString &outTitleLower,
                                        QSize *outInnerSizeOpt,
                                        QSize *screenSizeOpt);
 
-// Heurística «janela cobre área»: usa geometria já obtida quando possível (evita kdotool getwindowgeometry).
+// Heurística «janela cobre área» a partir da geometria obtida do compositor.
 bool activeWindowProbablyCoversWorkArea(const QSize &windowInner,
                                         const QSize &screenPx,
                                         qreal widthRatio = 0.88,
                                         qreal heightRatio = 0.82);
 
-// operações quando o identificador for x11:…
+// Operações quando o identificador for x11:…
 bool activatePackedOrMinimize(const QString &packedWin,
                               bool minimizeIfFocused,
                               const QString &commandForHints,
                               QString &outActiveAppClassGuess);
 
-bool closePackedWindow(const QString &packedWin, bool kdotoolAvailable);
+bool closePackedWindow(const QString &packedWin);
 
 } // namespace DockWindowManagement
 

@@ -6,8 +6,8 @@
   <summary>Dock de aplicativos para KDE Plasma (Wayland/X11)</summary>
   <description>
     <p>
-      Doca com Qt 6, Kirigami, Layer Shell, efeito de onda e integração com janelas
-      (kdotool no Wayland ou KWindowSystem em sessões X11 quando aplicável).
+      Doca com Qt 6, Kirigami, Layer Shell, efeito de onda e integração nativa com janelas
+      (protocolo Wayland Plasma Window Management, Hyprland IPC ou KWindowSystem em X11).
     </p>
   </description>
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>

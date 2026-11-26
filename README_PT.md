@@ -21,11 +21,10 @@ Doca de aplicações para **Plasma (KDE) em Wayland**, com Layer Shell, blur KWi
 
 ### Requisitos
 
-- **Qt 6** (Quick, Sql)
+- **Qt 6** (Quick, Sql, Wayland)
 - **KF6** (KWindowSystem, Kirigami, KGlobalAccel)
 - **LayerShellQt**
-- **kdotool** (recomendado para Plasma/Wayland)
-- Testado em **Plasma 6 + Wayland**
+- Testado em **Plasma 6 + Wayland** (gestão nativa via `org_kde_plasma_window_management`, sem dependências externas) e **Hyprland**
 
 ### Instalação Rápida (Arch/CachyOS)
 
@@ -66,7 +65,7 @@ makepkg -sic
 sudo pacman -S --needed \
   base-devel cmake ninja extra-cmake-modules \
   kglobalaccel kirigami kwindowsystem layer-shell-qt \
-  qt6-base qt6-declarative qt6-shadertools qt6-wayland kdotool
+  qt6-base qt6-declarative qt6-shadertools qt6-wayland plasma-wayland-protocols
 ```
 
 **Fedora/RHEL:**
@@ -187,9 +186,8 @@ git checkout backup/pre-melhorias-2026-05-30
 ### A dock não aparece
 
 ```bash
-# Verificar se kdotool está disponível
-which kdotool
-echo $?  # Deve ser 0
+# Verificar sessão Wayland ativa
+echo "$WAYLAND_DISPLAY"
 
 # Forçar modo debug
 AGILDO_DOCK_DEBUG=1 agildodock

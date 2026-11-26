@@ -865,7 +865,7 @@ Window {
 
                 Label {
                     visible: !taskBackend.windowManagementAvailable
-                    text: qsTr("⚠️ Gestão de janelas indisponível: instala «kdotool» no Plasma/Wayland para suporte total.")
+                    text: qsTr("⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).")
                     wrapMode: Text.WordWrap
                     font.pixelSize: settingsWin.fsHint
                     color: "#F59E0B"

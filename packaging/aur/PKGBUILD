@@ -32,9 +32,7 @@ depends=(
   "qt6-shadertools"
   "qt6-wayland"
 )
-makedepends=("cmake" "ninja" "extra-cmake-modules")
-
-optdepends=("kdotool: focar, minimizar e fechar janelas em sessão Plasma Wayland")
+makedepends=("cmake" "ninja" "extra-cmake-modules" "plasma-wayland-protocols")
 
 install="${pkgname}.install"
 

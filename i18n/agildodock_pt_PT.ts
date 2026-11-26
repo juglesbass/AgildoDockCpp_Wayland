@@ -116,14 +116,6 @@
         <translation>Configurações — AgildoDock</translation>
     </message>
     <message>
-        <source>O executável «kdotool» não está no PATH. Minimizar, focar ou fechar janelas pela doca e o modo «desviar» ficam limitados.</source>
-        <translation type="vanished">O executável «kdotool» não está no PATH. Minimizar, focar ou fechar janelas pela doca e o modo «desviar» ficam limitados.</translation>
-    </message>
-    <message>
-        <source>Gestão de janelas de outras aplicações indisponível: instala «kdotool» (recomendado no Plasma/Wayland) ou corre a própria AgildoDock numa sessão Qt X11 com KWinStack ativo.</source>
-        <translation type="vanished">Gestão de janelas de outras aplicações indisponível: instale «kdotool» (recomendado no Plasma/Wayland) ou execute a AgildoDock numa sessão Qt X11 com KWinStack activo.</translation>
-    </message>
-    <message>
         <location line="+290"/>
         <source>Ajustes da doca</source>
         <translation>Ajustes da doca</translation>
@@ -161,14 +153,6 @@
         <translation type="vanished">Desviar quando a janela ativa cobre quase o ecrã inteiro</translation>
     </message>
     <message>
-        <source>Usa o tamanho da janela ativa (heurística): «kdotool» no Plasma/Wayland ou só KWinStack quando a própria doca está numa sessão Qt X11.</source>
-        <translation type="vanished">Utiliza o tamanho da janela activa (heurística): «kdotool» no Plasma/Wayland ou só KWinStack quando a própria doca está numa sessão Qt X11.</translation>
-    </message>
-    <message>
-        <source>Usa kdotool e a geometria da janela ativa (heurística). Passe o rato na margem inferior para mostrar a doca.</source>
-        <translation type="vanished">Usa kdotool e a geometria da janela ativa (heurística). Passe o rato na margem inferior para mostrar a doca.</translation>
-    </message>
-    <message>
         <source>Prioridade de teclado nas outras janelas (a doca não rouba o foco)</source>
         <translation type="vanished">Prioridade de teclado nas outras janelas (a doca não rouba o foco)</translation>
     </message>
@@ -190,8 +174,8 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>Gestão de janelas indisponível: instala «kdotool» no Plasma/Wayland.</source>
-        <translation>Gestão de janelas indisponível: instale «kdotool» no Plasma/Wayland.</translation>
+        <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
+        <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
         <location line="+25"/>
@@ -390,8 +374,8 @@
     </message>
     <message>
         <location line="+8"/>
-        <source>Usa heurística da janela ativa com kdotool.</source>
-        <translation>Usa heurística da janela activa com kdotool.</translation>
+        <source>Usa geometria nativa da janela ativa do compositor.</source>
+        <translation>Usa geometria nativa da janela activa do compositor.</translation>
     </message>
     <message>
         <location line="+8"/>

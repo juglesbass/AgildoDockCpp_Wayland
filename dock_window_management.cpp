@@ -6,10 +6,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QtGui/qguiapplication_platform.h>
-#include <QProcess>
 #include <QStringList>
-#include <QDir>
-#include <QFile>
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -23,8 +20,6 @@
 
 namespace {
 
-// --- Declarativo para kdotool search (--class / --name) ---
-
 enum class AppType { Generic, AgildoMonitor, Zen, Faugus, Lact, Chromium };
 static AppType identifyApp(const QString &execNameLower) {
     if (execNameLower.contains(QLatin1String("agildomonitor"))) return AppType::AgildoMonitor;
@@ -35,88 +30,9 @@ static AppType identifyApp(const QString &execNameLower) {
     return AppType::Generic;
 }
 
-struct KdotoolSearchFilter {
-    bool byName = false; // false ⇒ --class; true ⇒ --name
-    QString needle;
-};
-
 static QString strippedExecBasename(const QString &command)
 {
     return DockBrowserUtils::execBasenameFromCommand(command);
-}
-
-static QVector<KdotoolSearchFilter>
-buildKdotoolSearchChain(const QString &command,
-                        const QString &exeLower,
-                        const QString &desktopWmClass,
-                        const QString &desktopAppName,
-                        QString *outAppId)
-{
-    QVector<KdotoolSearchFilter> chain;
-
-    if (outAppId) {
-        outAppId->clear();
-    }
-
-    if (command.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
-        QString appId;
-        const QStringList parts = command.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        for (const QString &part : parts) {
-            if (part.startsWith(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
-                appId = part.mid(9);
-                appId.remove(QLatin1Char('"')).remove(QLatin1Char('\''));
-                break;
-            }
-        }
-        if (!appId.isEmpty()) {
-            if (outAppId)
-                *outAppId = appId.toLower();
-            chain.push_back(KdotoolSearchFilter{false, QStringLiteral("crx_") + appId});
-            chain.push_back(KdotoolSearchFilter{false, QStringLiteral("chrome-") + appId});
-            if (!desktopAppName.trimmed().isEmpty()) {
-                chain.push_back(KdotoolSearchFilter{true, desktopAppName});
-            }
-        }
-        return chain;
-    }
-
-    switch (identifyApp(exeLower)) {
-    case AppType::AgildoMonitor:
-        chain.push_back(KdotoolSearchFilter{true, QStringLiteral("Agildo Monitor")});
-        return chain;
-    case AppType::Zen:
-        chain.push_back(KdotoolSearchFilter{false, QStringLiteral("zen")});
-        return chain;
-    case AppType::Faugus:
-        chain.push_back(KdotoolSearchFilter{false, QStringLiteral("faugus-launcher")});
-        return chain;
-    case AppType::Lact:
-        if (!desktopAppName.trimmed().isEmpty()) {
-            chain.push_back(KdotoolSearchFilter{true, desktopAppName});
-        }
-        return chain;
-    case AppType::Chromium:
-        chain.push_back(KdotoolSearchFilter{false, QStringLiteral("chromium")});
-        chain.push_back(KdotoolSearchFilter{false, QStringLiteral("Chromium")});
-        chain.push_back(KdotoolSearchFilter{false, QStringLiteral("google-chrome")});
-        return chain;
-    case AppType::Generic:
-    default:
-        break;
-    }
-
-    const bool isBrowserWide = DockBrowserUtils::commandLooksLikeBrowser(exeLower);
-
-    if (!desktopWmClass.isEmpty()) {
-        chain.push_back(KdotoolSearchFilter{false, desktopWmClass});
-    }
-    if (!desktopAppName.isEmpty()) {
-        chain.push_back(KdotoolSearchFilter{true, desktopAppName});
-    }
-    if (!isBrowserWide) {
-        chain.push_back(KdotoolSearchFilter{false, exeLower});
-    }
-    return chain;
 }
 
 #if defined(KWINDOWSYSTEM_HAVE_X11) && QT_CONFIG(xcb)
@@ -172,16 +88,12 @@ bool nativeX11ClientUsable()
 #endif
 }
 
-bool fullForeignWindowCtlAvailable(bool kdotoolOnPath)
+bool fullForeignWindowCtlAvailable()
 {
-    // Sob Hyprland a via completa existe e e' o DockHyprlandHelper (hyprctl
-    // dispatch focuswindow/closewindow/movetoworkspace). Responder cedo aqui
-    // evita cair no KWinDBusHelper, que sob Hyprland tem custo real -- ver
-    // KWinDBusHelper::initialize().
     if (DockHyprlandHelper::isHyprlandActive()) {
         return true;
     }
-    return nativeX11ClientUsable() || kdotoolOnPath || KWinDBusHelper::instance()->isAvailable();
+    return nativeX11ClientUsable() || KWinDBusHelper::instance()->isAvailable();
 }
 
 bool commandMatchesForegroundHints(const QString &command,
@@ -306,131 +218,8 @@ bool decodeX11WId(const QString &packed, WId *out)
     return true;
 }
 
-QString runFirstKdotoolSearchHit(const QStringList &args, int timeoutMs)
-{
-    if (KWinDBusHelper::instance()->isAvailable()) {
-        QString query = args.size() > 2 ? args.last() : QString();
-        bool exact = args.contains(QStringLiteral("--exact"));
-        QStringList res = KWinDBusHelper::instance()->searchWindows(query, exact);
-        if (!res.isEmpty()) return res.first();
-        return {};
-    }
-    QProcess p;
-    p.start(QStringLiteral("kdotool"), args);
-    if (!p.waitForFinished(timeoutMs)) {
-        qWarning() << "AgildoDock kdotool: timeout" << args;
-        p.kill();
-        return {};
-    }
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
-        const QString err = QString::fromUtf8(p.readAllStandardError()).trimmed();
-        if (err.contains(QLatin1String("No such object path")) || err.contains(QLatin1String("Scripting"))) {
-            // kdotool script cache stale after KWin reload — clean /tmp/kdotool*
-            QDir tmpDir(QDir::tempPath());
-            const QStringList staleFiles = tmpDir.entryList({QStringLiteral("kdotool*")}, QDir::Files);
-            for (const QString &f : staleFiles) {
-                QFile::remove(tmpDir.filePath(f));
-            }
-            QProcess retryP;
-            retryP.start(QStringLiteral("kdotool"), args);
-            if (retryP.waitForFinished(timeoutMs) && retryP.exitCode() == 0) {
-                return QString::fromUtf8(retryP.readAllStandardOutput()).trimmed().split(QLatin1Char('\n')).value(0).trimmed();
-            }
-        }
-        qWarning() << "AgildoDock kdotool:" << args.join(QLatin1Char(' '))
-                   << "exit" << p.exitCode() << err;
-    }
-    return QString::fromUtf8(p.readAllStandardOutput()).trimmed().split(QLatin1Char('\n')).value(0).trimmed();
-}
-
-static QStringList runAllKdotoolSearchHits(const QStringList &args, int timeoutMs)
-{
-    if (KWinDBusHelper::instance()->isAvailable()) {
-        QString query = args.size() > 2 ? args.last() : QString();
-        bool exact = args.contains(QStringLiteral("--exact"));
-        return KWinDBusHelper::instance()->searchWindows(query, exact);
-    }
-    QProcess p;
-    p.start(QStringLiteral("kdotool"), args);
-    if (!p.waitForFinished(timeoutMs)) {
-        qWarning() << "AgildoDock kdotool: timeout" << args;
-        p.kill();
-        return {};
-    }
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
-        const QString err = QString::fromUtf8(p.readAllStandardError()).trimmed();
-        if (err.contains(QLatin1String("No such object path")) || err.contains(QLatin1String("Scripting"))) {
-            QDir tmpDir(QDir::tempPath());
-            const QStringList staleFiles = tmpDir.entryList({QStringLiteral("kdotool*")}, QDir::Files);
-            for (const QString &f : staleFiles) {
-                QFile::remove(tmpDir.filePath(f));
-            }
-            QProcess retryP;
-            retryP.start(QStringLiteral("kdotool"), args);
-            if (retryP.waitForFinished(timeoutMs) && retryP.exitCode() == 0) {
-                const QString retryOut = QString::fromUtf8(retryP.readAllStandardOutput()).trimmed();
-                if (!retryOut.isEmpty()) {
-                    return retryOut.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-                }
-            }
-        }
-        qWarning() << "AgildoDock kdotool:" << args.join(QLatin1Char(' '))
-                   << "exit" << p.exitCode() << err;
-    }
-    const QString out = QString::fromUtf8(p.readAllStandardOutput()).trimmed();
-    if (out.isEmpty()) {
-        return {};
-    }
-    QStringList lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (QString &line : lines) {
-        line = line.trimmed();
-    }
-    lines.removeDuplicates();
-    return lines;
-}
-
-static QStringList filterKdotoolHandlesForCommand(const QStringList &handles,
-                                                  const QString &command,
-                                                  const QHash<QString, QVariantMap> &knownApps,
-                                                  int timeoutMs)
-{
-    QStringList filtered;
-    for (const QString &id : handles) {
-        if (id.isEmpty()) {
-            continue;
-        }
-        QString clsLower, nameLower;
-        if (KWinDBusHelper::instance()->isAvailable()) {
-            QString info = KWinDBusHelper::instance()->getWindowInfo(id);
-            QStringList lines = info.split(QLatin1Char('\n'));
-            if (lines.size() >= 2) {
-                clsLower = lines[0].trimmed().toLower();
-                nameLower = lines[1].trimmed().toLower();
-            }
-        } else {
-            QProcess clsP;
-            clsP.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowclassname"), id});
-            if (clsP.waitForFinished(timeoutMs)) {
-                clsLower = QString::fromUtf8(clsP.readAllStandardOutput()).trimmed().toLower();
-            }
-            
-            QProcess nameP;
-            nameP.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowname"), id});
-            if (nameP.waitForFinished(timeoutMs)) {
-                nameLower = QString::fromUtf8(nameP.readAllStandardOutput()).trimmed().toLower();
-            }
-        }
-        if (commandMatchesForegroundHints(command, clsLower, nameLower, knownApps)) {
-            filtered << id;
-        }
-    }
-    return filtered;
-}
-
 QString resolveWindowHandleForLaunch(const QString &command,
-                                     const QHash<QString, QVariantMap> &knownApps,
-                                     bool kdotoolAvailable,
-                                     int kdotoolTimeoutMs)
+                                     const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return {};
@@ -446,39 +235,11 @@ QString resolveWindowHandleForLaunch(const QString &command,
 #else
     Q_UNUSED(knownApps);
 #endif
-
-    QString wmDesk = knownApps.value(command)[QStringLiteral("wmclass")].toString().toLower();
-    QString nameDesk = knownApps.value(command)[QStringLiteral("name")].toString();
-
-    QString appIdDummy;
-    const QVector<KdotoolSearchFilter> chain =
-        buildKdotoolSearchChain(command, strippedExecBasename(command), wmDesk, nameDesk, &appIdDummy);
-    Q_UNUSED(appIdDummy);
-
-    if (!kdotoolAvailable && !KWinDBusHelper::instance()->isAvailable()) {
-        return {};
-    }
-
-    for (const KdotoolSearchFilter &f : chain) {
-        QStringList args{QStringLiteral("search")};
-        if (f.byName) {
-            args << QStringLiteral("--name") << f.needle;
-        } else {
-            args << QStringLiteral("--class") << f.needle;
-        }
-
-        const QString hit = runFirstKdotoolSearchHit(args, kdotoolTimeoutMs);
-        if (!hit.isEmpty()) {
-            return hit;
-        }
-    }
     return {};
 }
 
 QStringList resolveAllWindowHandlesForLaunch(const QString &command,
-                                             const QHash<QString, QVariantMap> &knownApps,
-                                             bool kdotoolAvailable,
-                                             int kdotoolTimeoutMs)
+                                             const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return {};
@@ -491,36 +252,9 @@ QStringList resolveAllWindowHandlesForLaunch(const QString &command,
             return x11Packed;
         }
     }
+#else
+    Q_UNUSED(knownApps);
 #endif
-
-    QString wmDesk = knownApps.value(command)[QStringLiteral("wmclass")].toString().toLower();
-    QString nameDesk = knownApps.value(command)[QStringLiteral("name")].toString();
-
-    QString appIdDummy;
-    const QVector<KdotoolSearchFilter> chain =
-        buildKdotoolSearchChain(command, strippedExecBasename(command), wmDesk, nameDesk, &appIdDummy);
-    Q_UNUSED(appIdDummy);
-
-    if (!kdotoolAvailable && !KWinDBusHelper::instance()->isAvailable()) {
-        return {};
-    }
-
-    for (const KdotoolSearchFilter &f : chain) {
-        QStringList args{QStringLiteral("search")};
-        if (f.byName) {
-            args << QStringLiteral("--name") << f.needle;
-        } else {
-            args << QStringLiteral("--class") << f.needle;
-        }
-
-        const QStringList hits = runAllKdotoolSearchHits(args, kdotoolTimeoutMs);
-        if (hits.isEmpty()) {
-            continue;
-        }
-
-        const QStringList filtered = filterKdotoolHandlesForCommand(hits, command, knownApps, kdotoolTimeoutMs);
-        return filtered.isEmpty() ? hits : filtered;
-    }
     return {};
 }
 
@@ -559,7 +293,6 @@ bool fillActiveHintsFromNativeStacking(QString &outClassLower,
     }
     const QString vn = iw.visibleName();
     outTitleLower = vn.toLower();
-    // Primeira parcela WM_CLASS (paridade com primeira linha do kdotool getwindowclassname)
     outClassLower = QString::fromUtf8(iw.windowClassName()).toLower();
 
 
@@ -619,7 +352,7 @@ bool activatePackedOrMinimize(const QString &packedWin,
 #endif
 }
 
-bool closePackedWindow(const QString &packedWin, bool kdotoolAvailable)
+bool closePackedWindow(const QString &packedWin)
 {
     WId wid = 0;
     if (!decodeX11WId(packedWin, &wid))
@@ -638,12 +371,6 @@ bool closePackedWindow(const QString &packedWin, bool kdotoolAvailable)
 
     if (KWinDBusHelper::instance()->isAvailable()) {
         return KWinDBusHelper::instance()->closeWindow(QString::number(wid));
-    }
-    
-    if (kdotoolAvailable) {
-        QProcess::startDetached(QStringLiteral("kdotool"),
-                                {QStringLiteral("windowclose"), QString::number(wid)});
-        return true;
     }
     return false;
 }

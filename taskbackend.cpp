@@ -59,9 +59,6 @@
 #endif
 
 namespace {
-    constexpr int kKdotoolTimeoutMs = 400;
-    constexpr int kKdotoolGeometryKillMs = 800;
-    constexpr int kKdotoolActiveWindowKillMs = 900;
     /// Intervalo do timer: escaneamento /proc é pesado em máquinas com muitos processos.
     constexpr int kSystemPollIntervalMs = 1400;
     /// No Plasma Wayland nativo (event-driven), /proc serve apenas como rede de segurança leve.
@@ -184,129 +181,8 @@ namespace {
         }
         return titleLooksLikeDownloads(activeTitleLower);
     }
-
-    // Cache de janelas Dolphin por ciclo de poll: evita múltiplas chamadas kdotool bloqueantes
-    // quando há vários ícones Dolphin scoped (Downloads + Lixeira) no mesmo ciclo de 1,4 s.
-    struct DolphinWindowCache {
-        QStringList ids;
-        QStringList titlesLower;
-        bool valid = false;
-        qint64 timestampMs = 0;
-    };
-    static DolphinWindowCache s_dolphinCache;
-    static QMutex s_dolphinCacheMutex;
-    constexpr qint64 kDolphinWindowCacheTtlMs = 1800;
-
-    // Preenche/renova o cache de IDs+títulos Dolphin se necessário.
-    static DolphinWindowCache fetchDolphinWindowCache(bool kdotoolAvailable)
-    {
-        DolphinWindowCache cache;
-        qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            const QList<HyprClient> clients = DockHyprlandHelper::getClients();
-            for (const HyprClient &c : clients) {
-                if (c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-                    || c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)) {
-                    cache.ids << c.address;
-                    cache.titlesLower << c.title.toLower();
-                }
-            }
-            cache.valid = true;
-            cache.timestampMs = nowMs;
-            return cache;
-        }
-
-        if (KWinDBusHelper::instance()->isAvailable()) {
-            QStringList rawIds = KWinDBusHelper::instance()->searchWindows(QStringLiteral("dolphin"), false);
-            for (const QString &id : rawIds) {
-                if (id.isEmpty()) continue;
-                QString info = KWinDBusHelper::instance()->getWindowInfo(id);
-                QStringList lines = info.split(QLatin1Char('\n'));
-                if (lines.size() >= 2) {
-                    cache.ids << id;
-                    cache.titlesLower << lines[1].trimmed().toLower();
-                }
-            }
-            cache.valid = true;
-            cache.timestampMs = nowMs;
-            return cache;
-        }
-
-        if (!kdotoolAvailable) {
-            return cache;
-        }
-
-        QProcess search;
-        search.start(QStringLiteral("kdotool"),
-                     {QStringLiteral("search"), QStringLiteral("--class"), QStringLiteral("dolphin")});
-        if (!search.waitForFinished(220)) {
-            search.kill();
-            return cache;
-        }
-
-        const QString out = QString::fromUtf8(search.readAllStandardOutput()).trimmed();
-        if (!out.isEmpty()) {
-            const QStringList rawIds = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-            for (const QString &idRaw : rawIds) {
-                const QString id = idRaw.trimmed();
-                if (id.isEmpty()) {
-                    continue;
-                }
-                QProcess nameP;
-                nameP.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowname"), id});
-                if (!nameP.waitForFinished(120)) {
-                    nameP.kill();
-                    continue;
-                }
-                const QString title = QString::fromUtf8(nameP.readAllStandardOutput()).trimmed().toLower();
-                cache.ids << id;
-                cache.titlesLower << title;
-            }
-        }
-        
-        cache.valid = true;
-        cache.timestampMs = nowMs;
-        return cache;
-    }
-
-    static bool anyDolphinWindowMatchesScopedTarget(const QString &commandLower,
-                                                    bool kdotoolAvailable)
-    {
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            return DockHyprlandHelper::anyDolphinWindowMatchesScopedTarget(commandLower);
-        }
-
-        if (!kdotoolAvailable) {
-            return false;
-        }
-
-        QMutexLocker locker(&s_dolphinCacheMutex);
-        const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
-        for (const QString &title : std::as_const(s_dolphinCache.titlesLower)) {
-            if (title.isEmpty()) {
-                continue;
-            }
-            if (isTrash ? titleLooksLikeTrash(title) : titleLooksLikeDownloads(title)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static bool anyDolphinWindowExists(bool kdotoolAvailable)
-    {
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            return DockHyprlandHelper::anyDolphinWindowExists();
-        }
-
-        if (!kdotoolAvailable) {
-            return false;
-        }
-        QMutexLocker locker(&s_dolphinCacheMutex);
-        return !s_dolphinCache.ids.isEmpty();
-    }
 } // namespace
-        
+
 bool TaskBackend::isDolphinScopedCommand(const QString &commandLower)
 {
     if (!commandLower.startsWith(QStringLiteral("dolphin"))) {
@@ -317,73 +193,16 @@ bool TaskBackend::isDolphinScopedCommand(const QString &commandLower)
         || commandLower.contains(QStringLiteral("/downloads"));
 }
 
-QString TaskBackend::firstScopedDolphinWindowId(const QString &commandLower,
-                                          bool kdotoolAvailable)
-{
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            return DockHyprlandHelper::firstScopedDolphinWindowId(commandLower);
-        }
-
-        if (!kdotoolAvailable) {
-            return {};
-        }
-
-        QMutexLocker locker(&s_dolphinCacheMutex);
-        const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
-        for (int i = 0; i < s_dolphinCache.ids.size(); ++i) {
-            const QString &title = s_dolphinCache.titlesLower.value(i);
-            if (title.isEmpty()) {
-                continue;
-            }
-            if (isTrash ? titleLooksLikeTrash(title) : titleLooksLikeDownloads(title)) {
-                return s_dolphinCache.ids.at(i);
-            }
-        }
-        return {};
-    }
-
-QStringList TaskBackend::allScopedDolphinWindowIds(const QString &commandLower,
-                                              bool kdotoolAvailable)
-{
-        if (DockHyprlandHelper::isHyprlandActive()) {
-            return DockHyprlandHelper::allScopedDolphinWindowIds(commandLower);
-        }
-
-        if (!kdotoolAvailable) {
-            return {};
-        }
-
-        QMutexLocker locker(&s_dolphinCacheMutex);
-        QStringList ids;
-        const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
-        for (int i = 0; i < s_dolphinCache.ids.size(); ++i) {
-            const QString &title = s_dolphinCache.titlesLower.value(i);
-            if (title.isEmpty()) {
-                continue;
-            }
-            if (isTrash ? titleLooksLikeTrash(title) : titleLooksLikeDownloads(title)) {
-                ids << s_dolphinCache.ids.at(i);
-            }
-        }
-        return ids;
-    }
-
-
-
 QString TaskBackend::readProcCmdlineFile(const QString &path)
 {
     return DockProcessScanner::readProcCmdlineFile(path);
 }
-
 
 TaskBackend::TaskBackend(QObject *parent)
 : QObject(parent)
 {
     m_debugLogsEnabled = debugEnabledFromEnv();
     const bool isHypr = DockHyprlandHelper::isHyprlandActive();
-    m_kdotoolAvailable = !isHypr
-        && !QStandardPaths::findExecutable(QStringLiteral("kdotool")).isEmpty()
-        && (qgetenv("XDG_CURRENT_DESKTOP").toLower().contains("kde") || KWinDBusHelper::instance()->isAvailable());
 
     if (isHypr && m_debugLogsEnabled) {
         qInfo() << "AgildoDock[hyprland]: Compositor Hyprland detectado e ativo.";
@@ -400,7 +219,7 @@ TaskBackend::TaskBackend(QObject *parent)
 #endif
 
     if (!windowManagementAvailable()) {
-        qWarning() << "AgildoDock: sem kdotool, Hyprland nem integração Wayland/X11 disponível nesta sessão Qt.";
+        qWarning() << "AgildoDock: sem integração nativa de janelas (Plasma Wayland, Hyprland ou X11) disponível nesta sessão.";
     }
     if (m_debugLogsEnabled) {
         qInfo() << "AgildoDock[debug]: logs de debug ativos (AGILDO_DOCK_DEBUG)";
@@ -454,7 +273,7 @@ bool TaskBackend::windowManagementAvailable() const
 {
     return DockHyprlandHelper::isHyprlandActive()
         || isPlasmaWaylandNativeActive()
-        || DockWindowManagement::fullForeignWindowCtlAvailable(m_kdotoolAvailable);
+        || DockWindowManagement::fullForeignWindowCtlAvailable();
 }
 
 void TaskBackend::setMainWindow(QWindow *win)
@@ -784,62 +603,6 @@ void TaskBackend::pollActiveForegroundHints()
         });
         return;
     }
-
-    if (!m_kdotoolAvailable) {
-        return;
-    }
-
-    m_foregroundPollRunning = true;
-    QPointer<TaskBackend> guard = this;
-    (void)QtConcurrent::run([guard]() {
-        // Encadeia os 4 subcomandos num unico processo kdotool (~4ms) em vez de 4 forks.
-        QProcess proc;
-        proc.start(QStringLiteral("kdotool"),
-                   {QStringLiteral("getactivewindow"),
-                    QStringLiteral("getwindowclassname"),
-                    QStringLiteral("getwindowname"),
-                    QStringLiteral("getwindowgeometry")});
-
-        bool valid = false;
-        QString classLower;
-        QString titleLower;
-        QSize windowSize;
-
-        if (proc.waitForFinished(kKdotoolTimeoutMs) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
-            const QString out = QString::fromUtf8(proc.readAllStandardOutput());
-            const QStringList lines = out.split(QLatin1Char('\n'));
-            if (lines.size() >= 2) {
-                classLower = lines[0].trimmed().toLower();
-                titleLower = lines[1].trimmed().toLower();
-                static const QRegularExpression geomRe(QStringLiteral("Geometry:\\s*(\\d+)x(\\d+)"));
-                const auto m = geomRe.match(out);
-                if (m.hasMatch()) {
-                    windowSize = QSize(m.captured(1).toInt(), m.captured(2).toInt());
-                }
-                valid = !classLower.isEmpty() || !titleLower.isEmpty();
-            }
-        } else {
-            proc.kill();
-        }
-
-        TaskBackend *self = guard.data();
-        if (!self) {
-            return;
-        }
-        QMetaObject::invokeMethod(
-            self,
-            [guard, valid, classLower, titleLower, windowSize]() {
-                TaskBackend *alvo = guard.data();
-                if (!alvo) {
-                    return;
-                }
-                alvo->m_foregroundPollRunning = false;
-                if (valid && alvo->applyActiveWindowHints(classLower, titleLower, windowSize)) {
-                    alvo->emitWindowsUpdatedCoalesced();
-                }
-            },
-            Qt::QueuedConnection);
-    });
 }
 
 bool TaskBackend::applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize)
@@ -867,10 +630,9 @@ void TaskBackend::updateSystemState()
     }
     m_procScanRunning = true;
 
-    const bool kdotoolAvail = m_kdotoolAvailable;
     const bool plasmaNative = isPlasmaWaylandNativeActive();
     QPointer<TaskBackend> guard = this;
-    (void)QtConcurrent::run([guard, kdotoolAvail, plasmaNative]() {
+    (void)QtConcurrent::run([guard, plasmaNative]() {
         QSet<QString> next;
         DIR *dir = opendir("/proc");
         if (dir) {
@@ -887,40 +649,19 @@ void TaskBackend::updateSystemState()
             closedir(dir);
         }
 
-        DolphinWindowCache newDolphinWindowCache;
-        if (!plasmaNative) {
-            bool hasDolphinProcess = false;
-            for (const QString &cmd : std::as_const(next)) {
-                if (cmd.startsWith(QStringLiteral("dolphin")) || cmd.contains(QStringLiteral("/dolphin"))) {
-                    hasDolphinProcess = true;
-                    break;
-                }
-            }
-            if (hasDolphinProcess || DockHyprlandHelper::isHyprlandActive()) {
-                newDolphinWindowCache = fetchDolphinWindowCache(kdotoolAvail);
-            }
-        }
-
         TaskBackend *self = guard.data();
         if (!self) {
             return;
         }
         QMetaObject::invokeMethod(
             self,
-            [guard, next, newDolphinWindowCache, plasmaNative]() {
+            [guard, next, plasmaNative]() {
                 TaskBackend *alvo = guard.data();
                 if (!alvo) {
                     return;
                 }
-                bool dolphinChanged = false;
-                if (!plasmaNative) {
-                    QMutexLocker locker(&s_dolphinCacheMutex);
-                    dolphinChanged = (s_dolphinCache.ids != newDolphinWindowCache.ids
-                                      || s_dolphinCache.titlesLower != newDolphinWindowCache.titlesLower);
-                    s_dolphinCache = newDolphinWindowCache;
-                }
                 alvo->m_procScanRunning = false;
-                if (alvo->m_runningCmdLines != next || dolphinChanged || DockHyprlandHelper::isHyprlandActive()) {
+                if (alvo->m_runningCmdLines != next || DockHyprlandHelper::isHyprlandActive()) {
                     alvo->m_runningCmdLines = next;
                     alvo->emitWindowsUpdatedCoalesced();
                 }
@@ -930,9 +671,7 @@ void TaskBackend::updateSystemState()
                     return;
                 }
 
-                // Ordem IMPORTA: isHyprlandActive() vem primeiro para o
-                // curto-circuito do || nos proteger.
-                if (DockHyprlandHelper::isHyprlandActive() || DockWindowManagement::fullForeignWindowCtlAvailable(alvo->m_kdotoolAvailable)) {
+                if (DockHyprlandHelper::isHyprlandActive() || DockWindowManagement::fullForeignWindowCtlAvailable()) {
                     alvo->pollActiveForegroundHints();
                 }
             },
@@ -1361,11 +1100,6 @@ bool TaskBackend::lactHasVisibleWindow(const QString &command) const
     if (isPlasmaWaylandNativeActive()) {
         return !m_waylandManager->windowUuidsForCommand(lactCmd, knownApps).isEmpty();
     }
-    if (!m_kdotoolAvailable) {
-        return false;
-    }
-    
-    // Usa o const_cast para aproveitar a função assíncrona appWindowCount
     return const_cast<TaskBackend*>(this)->appWindowCount(lactCmd) > 0;
 }
 
@@ -1390,13 +1124,7 @@ QStringList TaskBackend::windowHandlesForCommand(const QString &command, const Q
     if (isPlasmaWaylandNativeActive()) {
         return m_waylandManager->windowUuidsForCommand(command, apps);
     }
-    if (isDolphinScopedCommand(command.toLower())) {
-        return allScopedDolphinWindowIds(command.toLower(), m_kdotoolAvailable);
-    }
-    return DockWindowManagement::resolveAllWindowHandlesForLaunch(command,
-                                                                  apps,
-                                                                  m_kdotoolAvailable,
-                                                                  kKdotoolTimeoutMs);
+    return DockWindowManagement::resolveAllWindowHandlesForLaunch(command, apps);
 }
 
 void TaskBackend::completeLaunchApp(const QString &command, const QString &winToken)
@@ -1597,19 +1325,15 @@ bool TaskBackend::isAppRunning(const QString &command)
     }
 
     // Downloads/Lixeira não devem acender com "qualquer Dolphin" aberto.
-    // Considera ativo quando existe janela do alvo específico (mesmo minimizada).
     if (isDolphinScopedCommand(cmdLower)) {
-        return anyDolphinWindowMatchesScopedTarget(cmdLower, m_kdotoolAvailable);
+        return false;
     }
 
     QString execName = command.split(' ').first().split('/').last().toLower();
     execName.remove('"').remove('\'');
 
-    // Evita falso positivo: o processo do Dolphin pode continuar vivo sem janela aberta no KDE; no Hyprland verifica execução.
+    // Fallback por /proc (sessões sem protocolo nativo de janelas).
     if (execName == QStringLiteral("dolphin") || execName.contains(QStringLiteral("dolphin"))) {
-        if (m_kdotoolAvailable) {
-            return anyDolphinWindowExists(m_kdotoolAvailable);
-        }
         for (const QString &r : std::as_const(m_runningCmdLines)) {
             if (r.startsWith(QStringLiteral("dolphin")) || r.contains(QStringLiteral("/dolphin")) || r.contains(QStringLiteral("org.kde.dolphin"))) {
                 return true;
@@ -1801,9 +1525,6 @@ void TaskBackend::focusWindowById(const QString &winId)
         m_waylandManager->activateWindow(winId);
         return;
     }
-    if (m_kdotoolAvailable) {
-        QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowactivate"), winId});
-    }
 }
 
 void TaskBackend::closeWindowById(const QString &winId)
@@ -1818,9 +1539,6 @@ void TaskBackend::closeWindowById(const QString &winId)
     if (isPlasmaWaylandNativeActive()) {
         m_waylandManager->closeWindow(winId);
         return;
-    }
-    if (m_kdotoolAvailable) {
-        QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowclose"), winId});
     }
 }
 
