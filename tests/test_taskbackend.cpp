@@ -247,6 +247,8 @@ void TestTaskBackend::windowThumbProviderPercentEncodedAndBlankRejection()
 void TestTaskBackend::topBarMenuLabelAndSniProvider()
 {
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("_Arquivo")), QStringLiteral("Arquivo"));
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("&Editar")), QStringLiteral("Editar"));
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Buscar & Substituir")), QStringLiteral("Buscar & Substituir"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Salvar _Como…")), QStringLiteral("Salvar Como…"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Foo__Bar")), QStringLiteral("Foo_Bar"));
 

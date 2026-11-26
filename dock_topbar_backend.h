@@ -22,6 +22,7 @@ class DockTopBarBackend : public QObject
     Q_OBJECT
 
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(bool globalMenuEnabled READ globalMenuEnabled WRITE setGlobalMenuEnabled NOTIFY globalMenuEnabledChanged)
 
     // Janela ativa & Menu Global (com.canonical.dbusmenu)
     Q_PROPERTY(QString activeAppName READ activeAppName NOTIFY activeAppChanged)
@@ -74,6 +75,8 @@ public:
 
     bool enabled() const { return m_enabled; }
     void setEnabled(bool on);
+    bool globalMenuEnabled() const { return m_globalMenuEnabled; }
+    void setGlobalMenuEnabled(bool on);
 
     QString activeAppName() const { return m_activeAppName; }
     QString activeAppIcon() const { return m_activeAppIcon; }
@@ -146,6 +149,7 @@ public:
     Q_INVOKABLE void refreshActiveWindow();
     Q_INVOKABLE void requestGlobalMenuPopup(int menuId);
     Q_INVOKABLE void requestDbusMenuPopup(const QString &service, const QString &menuPath, int parentId = 0);
+    Q_INVOKABLE void requestNestedSubmenu(int submenuId);
     Q_INVOKABLE void triggerActivePopupItem(int itemId);
     Q_INVOKABLE void closeActivePopupMenu();
     Q_INVOKABLE void minimizeActiveWindow();
@@ -184,9 +188,11 @@ public:
 
 Q_SIGNALS:
     void enabledChanged();
+    void globalMenuEnabledChanged();
     void activeAppChanged();
     void globalMenuChanged();
     void popupMenuChanged();
+    void nestedSubmenuReady(int submenuId, const QVariantList &items);
     void trayMenuReady(const QString &service, const QString &menuPath);
     void virtualDesktopsChanged();
     void trayItemsChanged();
@@ -209,6 +215,7 @@ private Q_SLOTS:
 
 private:
     void initWatchersIfNeeded();
+    void syncAppMenuViewRegistration();
     void loadStaticSystemInfo();
 
     // Global menu internals
@@ -232,6 +239,8 @@ private:
     QPointer<TaskBackend> m_taskBackend;
     QPointer<QQuickWindow> m_topBarWindow;
     bool m_enabled = false;
+    bool m_globalMenuEnabled = true;
+    bool m_appMenuViewRegistered = false;
     bool m_watchersInitialized = false;
 
     // Active window + app menu state

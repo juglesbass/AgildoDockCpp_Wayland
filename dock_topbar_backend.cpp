@@ -227,6 +227,18 @@ QString DockTopBarBackend::cleanMenuLabel(const QString &raw)
             }
             continue;
         }
+        if (raw[i] == QLatin1Char('&')) {
+            if (i + 1 < raw.size() && raw[i + 1] == QLatin1Char('&')) {
+                out.append(QLatin1Char('&'));
+                ++i;
+                continue;
+            }
+            // Preserva "&" literal quando cercado de espaços (ex.: "Buscar & Substituir"),
+            // removendo apenas mnemónicos colados a letra (ex.: "&Arquivo").
+            if (i + 1 < raw.size() && raw[i + 1].isLetterOrNumber()) {
+                continue;
+            }
+        }
         out.append(raw[i]);
     }
     return out.trimmed();
@@ -249,7 +261,16 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     connect(m_batteryTimer, &QTimer::timeout, this, &DockTopBarBackend::refreshBattery);
 }
 
-DockTopBarBackend::~DockTopBarBackend() = default;
+DockTopBarBackend::~DockTopBarBackend()
+{
+    if (m_appMenuViewRegistered) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (bus.isConnected() && bus.interface()) {
+            bus.interface()->unregisterService(QStringLiteral("org.kde.kappmenuview"));
+        }
+        m_appMenuViewRegistered = false;
+    }
+}
 
 void DockTopBarBackend::setEnabled(bool on)
 {
@@ -257,6 +278,7 @@ void DockTopBarBackend::setEnabled(bool on)
         return;
     }
     m_enabled = on;
+    syncAppMenuViewRegistration();
     if (m_enabled) {
         initWatchersIfNeeded();
         refreshActiveWindow();
@@ -266,6 +288,57 @@ void DockTopBarBackend::setEnabled(bool on)
         m_batteryTimer->stop();
     }
     emit enabledChanged();
+}
+
+void DockTopBarBackend::setGlobalMenuEnabled(bool on)
+{
+    if (m_globalMenuEnabled == on) {
+        return;
+    }
+    m_globalMenuEnabled = on;
+    syncAppMenuViewRegistration();
+    if (m_enabled && m_globalMenuEnabled) {
+        refreshActiveWindow();
+    } else if (!m_globalMenuEnabled && !m_globalMenuItems.isEmpty()) {
+        m_globalMenuItems.clear();
+        emit globalMenuChanged();
+    }
+    emit globalMenuEnabledChanged();
+}
+
+void DockTopBarBackend::syncAppMenuViewRegistration()
+{
+    const bool shouldRegister = m_enabled && m_globalMenuEnabled;
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return;
+    }
+
+    if (shouldRegister && !m_appMenuViewRegistered) {
+        // Anuncia ao módulo appmenu do kded6 que existe uma barra com Menu Global ativa.
+        // Isso faz o kded6 ativar com.canonical.AppMenu.Registrar para todos os apps Qt/KDE/GTK/Electron!
+        bus.interface()->registerService(QStringLiteral("org.kde.kappmenuview"),
+                                         QDBusConnectionInterface::QueueService,
+                                         QDBusConnectionInterface::DontAllowReplacement);
+        m_appMenuViewRegistered = true;
+
+        // Garante que o módulo kded6 "appmenu" esteja carregado e reconfigurado.
+        QDBusMessage loadMsg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kded6"),
+                                                              QStringLiteral("/kded"),
+                                                              QStringLiteral("org.kde.kded6"),
+                                                              QStringLiteral("loadModule"));
+        loadMsg << QStringLiteral("appmenu");
+        bus.asyncCall(loadMsg);
+
+        QDBusMessage reconfMsg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kappmenu"),
+                                                                QStringLiteral("/KAppMenu"),
+                                                                QStringLiteral("org.kde.kappmenu"),
+                                                                QStringLiteral("reconfigure"));
+        bus.asyncCall(reconfMsg);
+    } else if (!shouldRegister && m_appMenuViewRegistered) {
+        bus.interface()->unregisterService(QStringLiteral("org.kde.kappmenuview"));
+        m_appMenuViewRegistered = false;
+    }
 }
 
 void DockTopBarBackend::initWatchersIfNeeded()
@@ -780,6 +853,46 @@ void DockTopBarBackend::fetchDbusMenuSubtree(const QString &service, const QStri
         if (isTrayPopup && !m_popupMenuItems.isEmpty()) {
             emit trayMenuReady(service, path);
         }
+    });
+}
+
+void DockTopBarBackend::requestNestedSubmenu(int submenuId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || m_activePopupService.isEmpty() || m_activePopupPath.isEmpty() || submenuId <= 0) {
+        return;
+    }
+
+    const QString service = m_activePopupService;
+    const QString path = m_activePopupPath;
+
+    QDBusMessage aboutMsg = QDBusMessage::createMethodCall(service,
+                                                           path,
+                                                           QStringLiteral("com.canonical.dbusmenu"),
+                                                           QStringLiteral("AboutToShow"));
+    aboutMsg << submenuId;
+
+    auto *aboutWatcher = new QDBusPendingCallWatcher(bus.asyncCall(aboutMsg, 600), this);
+    connect(aboutWatcher, &QDBusPendingCallWatcher::finished, this, [this, aboutWatcher, service, path, submenuId]() {
+        aboutWatcher->deleteLater();
+        if (service != m_activePopupService || path != m_activePopupPath) {
+            return;
+        }
+        QDBusMessage layoutMsg = QDBusMessage::createMethodCall(service,
+                                                                path,
+                                                                QStringLiteral("com.canonical.dbusmenu"),
+                                                                QStringLiteral("GetLayout"));
+        layoutMsg << submenuId << static_cast<int>(2) << QStringList();
+        auto *layoutWatcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(layoutMsg, 1200), this);
+        connect(layoutWatcher, &QDBusPendingCallWatcher::finished, this, [this, layoutWatcher, service, path, submenuId]() {
+            const QDBusMessage reply = layoutWatcher->reply();
+            layoutWatcher->deleteLater();
+            if (service != m_activePopupService || path != m_activePopupPath) {
+                return;
+            }
+            const QVariantList items = extractDbusMenuChildren(reply);
+            emit nestedSubmenuReady(submenuId, items);
+        });
     });
 }
 

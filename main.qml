@@ -402,6 +402,11 @@ Window {
             topBarBackend.enabled = liveTopBarEnabled
         }
     }
+    onLiveTopBarShowGlobalMenuChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.globalMenuEnabled = liveTopBarShowGlobalMenu
+        }
+    }
 
     onLiveFollowSystemThemeChanged: syncThemeWithSystem()
     onLiveBehaviorFilterCurrentDesktopChanged: {
@@ -1006,6 +1011,7 @@ Window {
         root.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
         root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
             topBarBackend.enabled = root.liveTopBarEnabled
         }
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus

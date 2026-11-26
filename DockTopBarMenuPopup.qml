@@ -16,6 +16,8 @@ Window {
     property int openTopMenuId: -1
     property var submenuStack: [] // para submenus aninhados no dbusmenu
     property string submenuTitle: ""
+    property int pendingNestedSubmenuId: -1
+    property string pendingNestedSubmenuTitle: ""
     property real anchorMarginLeft: 8
     property real anchorMarginTop: 34
     property bool anchorToRight: false
@@ -115,6 +117,20 @@ Window {
     Component.onCompleted: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.initTopBarPopup(popupWin, "agildodock-topbar-menu")
+        }
+    }
+
+    Connections {
+        target: topBarBackend
+        function onNestedSubmenuReady(submenuId, items) {
+            if (popupWin.visible && popupWin.menuMode === "dbusmenu" && submenuId === popupWin.pendingNestedSubmenuId) {
+                var title = popupWin.pendingNestedSubmenuTitle
+                popupWin.pendingNestedSubmenuId = -1
+                popupWin.pendingNestedSubmenuTitle = ""
+                if (items && items.length > 0) {
+                    popupWin.pushSubmenu(title, items)
+                }
+            }
         }
     }
 
@@ -495,16 +511,29 @@ Window {
                             required property var modelData
                             readonly property bool isSep: modelData.isSeparator === true
                             readonly property bool isEnabled: modelData.enabled !== false
-                            readonly property bool hasSub: modelData.hasChildren === true && modelData.children && modelData.children.length > 0
+                            readonly property bool hasSub: modelData.hasChildren === true
+                            readonly property bool hasInlineChildren: modelData.children && modelData.children.length > 0
                             width: dbusList.width
-                            height: isSep ? 9 : popupWin.rowH
+                            height: isSep ? (String(modelData.label || "").length > 0 ? 22 : 9) : popupWin.rowH
 
                             Rectangle {
-                                visible: isSep
+                                visible: isSep && String(modelData.label || "").length === 0
                                 anchors.centerIn: parent
                                 width: parent.width - 14
                                 height: 1
                                 color: popupWin.separatorColor
+                            }
+
+                            Text {
+                                visible: isSep && String(modelData.label || "").length > 0
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: String(modelData.label || "").toUpperCase()
+                                color: dock.themeTextSecondary
+                                font.pixelSize: 10
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.5
                             }
 
                             Rectangle {
@@ -590,7 +619,13 @@ Window {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (hasSub) {
-                                            popupWin.pushSubmenu(String(modelData.label || ""), modelData.children)
+                                            if (hasInlineChildren) {
+                                                popupWin.pushSubmenu(String(modelData.label || ""), modelData.children)
+                                            } else {
+                                                popupWin.pendingNestedSubmenuId = Number(modelData.id)
+                                                popupWin.pendingNestedSubmenuTitle = String(modelData.label || "")
+                                                topBarBackend.requestNestedSubmenu(Number(modelData.id))
+                                            }
                                         } else {
                                             topBarBackend.triggerActivePopupItem(Number(modelData.id))
                                             popupWin.closePopup()
