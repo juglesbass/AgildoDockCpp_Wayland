@@ -132,6 +132,7 @@ QString resolveWallpaperFile(QString raw)
 
 struct WallpaperAnalysisResult {
     qreal bottomLuminance = 0.35;
+    qreal topLuminance = 0.35;
     QColor accentIdle = QColor(QStringLiteral("#00E5FF"));
     QColor accentFocus = QColor(QStringLiteral("#00FFCC"));
     bool valid = false;
@@ -166,9 +167,12 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
     const int w = rgb.width();
     const int h = rgb.height();
     const int stripY0 = qMax(0, static_cast<int>(std::floor(h * 0.80)));
+    const int topY1 = qMax(1, static_cast<int>(std::ceil(h * 0.12)));
 
     double lumSum = 0.0;
     int lumCount = 0;
+    double topLumSum = 0.0;
+    int topLumCount = 0;
 
     constexpr int kHueBins = 24;
     std::array<double, kHueBins> binWeight{};
@@ -184,9 +188,14 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
             const double g = c.greenF();
             const double b = c.blueF();
 
+            const double pixelLum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
             if (y >= stripY0) {
-                lumSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                lumSum += pixelLum;
                 ++lumCount;
+            }
+            if (y < topY1) {
+                topLumSum += pixelLum;
+                ++topLumCount;
             }
 
             float hf = 0.0f, sf = 0.0f, lf = 0.0f;
@@ -208,6 +217,9 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
 
     if (lumCount > 0) {
         out.bottomLuminance = qBound(0.0, lumSum / static_cast<double>(lumCount), 1.0);
+    }
+    if (topLumCount > 0) {
+        out.topLuminance = qBound(0.0, topLumSum / static_cast<double>(topLumCount), 1.0);
     }
 
     int bestBin = -1;
@@ -672,9 +684,11 @@ void DockWallpaperSource::analyzeWallpaperAsync(const QString &path, int rev)
                     return;
                 }
                 const bool changed = !qFuzzyCompare(alvo->m_dockStripLuminance + 1.0, res.bottomLuminance + 1.0)
+                    || !qFuzzyCompare(alvo->m_topStripLuminance + 1.0, res.topLuminance + 1.0)
                     || alvo->m_accentColor != res.accentIdle
                     || alvo->m_accentFocusColor != res.accentFocus;
                 alvo->m_dockStripLuminance = res.bottomLuminance;
+                alvo->m_topStripLuminance = res.topLuminance;
                 alvo->m_accentColor = res.accentIdle;
                 alvo->m_accentFocusColor = res.accentFocus;
                 if (changed) {

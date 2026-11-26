@@ -24,6 +24,7 @@ class DockWallpaperSource : public QObject
     Q_PROPERTY(QString outputName READ outputName WRITE setOutputName NOTIFY outputNameChanged)
     Q_PROPERTY(bool active READ isActive WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(qreal dockStripLuminance READ dockStripLuminance NOTIFY analysisChanged)
+    Q_PROPERTY(qreal topStripLuminance READ topStripLuminance NOTIFY analysisChanged)
     Q_PROPERTY(QColor accentColor READ accentColor NOTIFY analysisChanged)
     Q_PROPERTY(QColor accentFocusColor READ accentFocusColor NOTIFY analysisChanged)
 
@@ -49,6 +50,7 @@ public:
     void setActive(bool on);
 
     qreal dockStripLuminance() const { return m_dockStripLuminance; }
+    qreal topStripLuminance() const { return m_topStripLuminance; }
     QColor accentColor() const { return m_accentColor; }
     QColor accentFocusColor() const { return m_accentFocusColor; }
 
@@ -82,6 +84,7 @@ private:
     bool m_active = false;
     bool m_plasmaDbusConnected = false;
     qreal m_dockStripLuminance = 0.35;
+    qreal m_topStripLuminance = 0.35;
     QColor m_accentColor = QColor(QStringLiteral("#00E5FF"));
     QColor m_accentFocusColor = QColor(QStringLiteral("#00FFCC"));
     QFileSystemWatcher *m_watcher = nullptr;

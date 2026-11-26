@@ -48,9 +48,14 @@ class DockTopBarBackend : public QObject
     // Centro de Controle: Áudio, Brilho, Energia, Bloqueio de Tela, Rede, Bluetooth, Mídia, Bateria, Notificações
     Q_PROPERTY(int volumePercent READ volumePercent NOTIFY audioChanged)
     Q_PROPERTY(bool volumeMuted READ volumeMuted NOTIFY audioChanged)
+    Q_PROPERTY(QVariantList audioOutputs READ audioOutputs NOTIFY audioOutputsChanged)
+    Q_PROPERTY(QString defaultAudioOutputName READ defaultAudioOutputName NOTIFY audioOutputsChanged)
     Q_PROPERTY(bool hasBrightness READ hasBrightness NOTIFY brightnessChanged)
     Q_PROPERTY(int brightnessPercent READ brightnessPercent NOTIFY brightnessChanged)
     Q_PROPERTY(QString brightnessDisplayLabel READ brightnessDisplayLabel NOTIFY brightnessChanged)
+    Q_PROPERTY(bool nightLightAvailable READ nightLightAvailable NOTIFY nightLightChanged)
+    Q_PROPERTY(bool nightLightActive READ nightLightActive NOTIFY nightLightChanged)
+    Q_PROPERTY(int nightLightTemperature READ nightLightTemperature NOTIFY nightLightChanged)
     Q_PROPERTY(bool hasPowerProfiles READ hasPowerProfiles NOTIFY powerProfileChanged)
     Q_PROPERTY(QString powerProfile READ powerProfile NOTIFY powerProfileChanged)
     Q_PROPERTY(QStringList powerProfileChoices READ powerProfileChoices NOTIFY powerProfileChanged)
@@ -72,6 +77,11 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString mediaArtist READ mediaArtist NOTIFY mediaChanged)
     Q_PROPERTY(QString mediaArtUrl READ mediaArtUrl NOTIFY mediaChanged)
     Q_PROPERTY(QString mediaPlayerName READ mediaPlayerName NOTIFY mediaChanged)
+    Q_PROPERTY(qint64 mediaLengthUs READ mediaLengthUs NOTIFY mediaChanged)
+    Q_PROPERTY(qint64 mediaPositionUs READ mediaPositionUs NOTIFY mediaPositionChanged)
+    Q_PROPERTY(bool mediaCanSeek READ mediaCanSeek NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantList mediaPlayers READ mediaPlayers NOTIFY mediaChanged)
+    Q_PROPERTY(QString activeMediaPlayerService READ activeMediaPlayerService NOTIFY mediaChanged)
     Q_PROPERTY(bool hasBattery READ hasBattery NOTIFY batteryChanged)
     Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY batteryChanged)
     Q_PROPERTY(bool batteryCharging READ batteryCharging NOTIFY batteryChanged)
@@ -108,9 +118,14 @@ public:
 
     int volumePercent() const { return m_volumePercent; }
     bool volumeMuted() const { return m_volumeMuted; }
+    QVariantList audioOutputs() const { return m_audioOutputs; }
+    QString defaultAudioOutputName() const { return m_defaultAudioOutputName; }
     bool hasBrightness() const { return m_hasBrightness; }
     int brightnessPercent() const { return m_brightnessPercent; }
     QString brightnessDisplayLabel() const { return m_brightnessDisplayLabel; }
+    bool nightLightAvailable() const { return m_nightLightAvailable; }
+    bool nightLightActive() const { return m_nightLightActive; }
+    int nightLightTemperature() const { return m_nightLightTemperature; }
     bool hasPowerProfiles() const { return !m_powerProfileChoices.isEmpty(); }
     QString powerProfile() const { return m_powerProfile; }
     QStringList powerProfileChoices() const { return m_powerProfileChoices; }
@@ -133,6 +148,11 @@ public:
     QString mediaArtist() const { return m_mediaArtist; }
     QString mediaArtUrl() const { return m_mediaArtUrl; }
     QString mediaPlayerName() const { return m_mediaPlayerName; }
+    qint64 mediaLengthUs() const { return m_mediaLengthUs; }
+    qint64 mediaPositionUs() const { return m_mediaPositionUs; }
+    bool mediaCanSeek() const { return m_mediaCanSeek; }
+    QVariantList mediaPlayers() const { return m_mediaPlayers; }
+    QString activeMediaPlayerService() const { return m_activeMprisService; }
     bool hasBattery() const { return m_hasBattery; }
     int batteryPercent() const { return m_batteryPercent; }
     bool batteryCharging() const { return m_batteryCharging; }
@@ -148,6 +168,8 @@ public:
     static QString cleanMenuLabel(const QString &raw);
     // Utilitário puro testável para limpar marcação HTML simples em corpos de notificação FreeDesktop.
     static QString stripNotificationMarkup(const QString &raw);
+    // Utilitário puro testável para extrair saídas de áudio do JSON do `pactl -f json list sinks`.
+    static QVariantList parsePactlSinksJson(const QByteArray &jsonData, const QString &defaultSinkName);
 
     // LayerShell e blur da barra superior e seus popups
     Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
@@ -193,8 +215,12 @@ public:
     Q_INVOKABLE void closeActiveWindow();
     Q_INVOKABLE void newWindowForActiveApp();
 
-    // Workspaces
+    // Workspaces & Gestos da Barra
     Q_INVOKABLE void activateVirtualDesktop(const QString &desktopId);
+    Q_INVOKABLE void switchVirtualDesktopDelta(int delta);
+    Q_INVOKABLE void triggerWindowOverview();
+    Q_INVOKABLE void openSearch();
+    Q_INVOKABLE void takeScreenshot(const QString &mode = QStringLiteral("region"));
 
     // Bandeja do sistema (SNI)
     Q_INVOKABLE void refreshTrayItems();
@@ -207,7 +233,11 @@ public:
     Q_INVOKABLE void setVolumePercent(int percent);
     Q_INVOKABLE void adjustVolumeStep(int deltaSteps);
     Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void refreshAudioOutputs();
+    Q_INVOKABLE void setDefaultAudioOutput(const QString &sinkName);
     Q_INVOKABLE void setBrightnessPercent(int percent);
+    Q_INVOKABLE void toggleNightLight();
+    Q_INVOKABLE void setNightLightTemperature(int kelvin);
     Q_INVOKABLE void setPowerProfile(const QString &profile);
     Q_INVOKABLE void setScreenLockInhibited(bool inhibited);
     Q_INVOKABLE void toggleScreenLockInhibited();
@@ -222,6 +252,9 @@ public:
     Q_INVOKABLE void mediaPlayPause();
     Q_INVOKABLE void mediaNext();
     Q_INVOKABLE void mediaPrevious();
+    Q_INVOKABLE void selectMediaPlayer(const QString &serviceName);
+    Q_INVOKABLE void seekMediaToRatio(double ratio);
+    Q_INVOKABLE void refreshMediaPosition();
 
     // Ações do menu da distro
     Q_INVOKABLE void lockScreen();
@@ -244,7 +277,9 @@ Q_SIGNALS:
     void virtualDesktopsChanged();
     void trayItemsChanged();
     void audioChanged();
+    void audioOutputsChanged();
     void brightnessChanged();
+    void nightLightChanged();
     void powerProfileChanged();
     void screenLockInhibitedChanged();
     void notificationsChanged();
@@ -252,6 +287,7 @@ Q_SIGNALS:
     void networkChanged();
     void bluetoothChanged();
     void mediaChanged();
+    void mediaPositionChanged();
     void batteryChanged();
 
 private Q_SLOTS:
@@ -267,7 +303,9 @@ private Q_SLOTS:
     void onScreenBrightnessRangeChanged(const QString &displayName, int maxBrightness, int brightness);
     void onPowerProfileChanged(const QString &profile);
     void onUPowerProfilesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void onNightLightPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
     void flushPendingBrightness();
+    void commitPendingNightLightTemp();
 
 private:
     friend class DockNotificationAdaptor;
@@ -285,6 +323,7 @@ private:
                                     int expireTimeout);
     void handleCloseNotification(uint id, uint reason);
     void refreshBrightnessLegacy();
+    void refreshNightLight();
     void refreshPowerProfile();
     void refreshPowerProfileUPower();
     void releaseInhibitions();
@@ -361,6 +400,15 @@ private:
     int m_volumePercent = 100;
     bool m_volumeMuted = false;
     bool m_audioRefreshPending = false;
+    bool m_audioOutputsPending = false;
+    QVariantList m_audioOutputs;
+    QString m_defaultAudioOutputName;
+
+    bool m_nightLightAvailable = false;
+    bool m_nightLightActive = false;
+    int m_nightLightTemperature = 4200;
+    int m_pendingNightLightTemp = -1;
+    QTimer *m_nightLightTempTimer = nullptr;
 
     bool m_hasBrightness = false;
     int m_brightnessPercent = 100;
@@ -406,6 +454,11 @@ private:
     QString m_mediaArtist;
     QString m_mediaArtUrl;
     QString m_mediaPlayerName;
+    QString m_mediaTrackId;
+    qint64 m_mediaLengthUs = 0;
+    qint64 m_mediaPositionUs = 0;
+    bool m_mediaCanSeek = false;
+    QVariantList m_mediaPlayers;
 
     bool m_hasBattery = false;
     int m_batteryPercent = 100;

@@ -440,6 +440,10 @@ Window {
         dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
         dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized === true
         dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
+        dock.liveTopBarShowSearch = dock.appSettings.topBarShowSearch !== undefined ? dock.appSettings.topBarShowSearch : true
+        dock.liveTopBarShowNotifications = dock.appSettings.topBarShowNotifications !== undefined ? dock.appSettings.topBarShowNotifications : true
+        dock.liveTopBarAdaptiveContrast = dock.appSettings.topBarAdaptiveContrast !== undefined ? dock.appSettings.topBarAdaptiveContrast : true
+        dock.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dock.appSettings.topBarRevealDelayMs !== undefined ? dock.appSettings.topBarRevealDelayMs : 180))
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -533,6 +537,10 @@ Window {
             dock.appSettings.topBarHideInFullscreen = dock.liveTopBarHideInFullscreen
             dock.appSettings.topBarDodgeMaximized = dock.liveTopBarDodgeMaximized
             dock.appSettings.topBarAutoHide = dock.liveTopBarAutoHide
+            dock.appSettings.topBarShowSearch = dock.liveTopBarShowSearch
+            dock.appSettings.topBarShowNotifications = dock.liveTopBarShowNotifications
+            dock.appSettings.topBarAdaptiveContrast = dock.liveTopBarAdaptiveContrast
+            dock.appSettings.topBarRevealDelayMs = dock.liveTopBarRevealDelayMs
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -2169,7 +2177,7 @@ Window {
                 // ================= TAB 3: TOP BAR (BARRA SUPERIOR LIQUID GLASS) =================
                 ColumnLayout {
                     visible: settingsWin.searching
-                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde")
+                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna")
                              : settingsWin.activeTab === 3
                     Layout.fillWidth: true
                     spacing: 16
@@ -2351,6 +2359,27 @@ Window {
                                 palette.text: settingsWin.uiTextPrimary
                             }
 
+                            CheckBox {
+                                text: qsTr("Botão de busca rápida (Spotlight / KRunner)")
+                                checked: dock.liveTopBarShowSearch
+                                onToggled: dock.liveTopBarShowSearch = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Sino e Central de Notificações")
+                                checked: dock.liveTopBarShowNotifications
+                                onToggled: dock.liveTopBarShowNotifications = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Contraste adaptativo pelo papel de parede")
+                                checked: dock.liveTopBarAdaptiveContrast
+                                onToggled: dock.liveTopBarAdaptiveContrast = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
                             Rectangle {
                                 Layout.fillWidth: true
                                 height: 1
@@ -2377,6 +2406,20 @@ Window {
                                 checked: dock.liveTopBarAutoHide
                                 onToggled: dock.liveTopBarAutoHide = checked
                                 palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            LatteSliderRow {
+                                visible: dock.liveTopBarAutoHide || dock.liveTopBarDodgeMaximized
+                                labelText: qsTr("Atraso ao encostar no topo")
+                                valueText: Math.round(dock.liveTopBarRevealDelayMs) + " ms"
+                                fromValue: 0
+                                toValue: 400
+                                stepValue: 20
+                                currentValue: dock.liveTopBarRevealDelayMs
+                                uiTextPrimary: settingsWin.uiTextPrimary
+                                uiAccent: settingsWin.uiAccent
+                                settingsDark: settingsWin.settingsDark
+                                onMoved: (val) => dock.liveTopBarRevealDelayMs = Math.round(val)
                             }
                         }
                     }

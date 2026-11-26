@@ -29,9 +29,12 @@ Window {
     readonly property real shadowPad: 10
     readonly property real panelW: 336
     readonly property real panelH: Math.round(mainCol.implicitHeight + 24)
+    property bool audioOutputsExpanded: false
 
     width: Math.round(panelW + shadowPad * 2)
     height: Math.round(panelH + shadowPad * 2)
+    minimumWidth: width
+    minimumHeight: height
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
@@ -103,6 +106,7 @@ Window {
         } else {
             ccBlurSettle.stop()
             ccFocusDismiss.stop()
+            ccWin.audioOutputsExpanded = false
             topBarBackend.setTopBarBlur(ccWin, false)
         }
     }
@@ -127,6 +131,7 @@ Window {
     function closePanel() {
         ccFocusDismiss.stop()
         ccBlurSettle.stop()
+        ccWin.audioOutputsExpanded = false
         ccWin.visible = false
     }
 
@@ -361,17 +366,21 @@ Window {
                     }
                 }
 
-                // ─────── CARTÃO DE SOM (VOLUME) ───────
+                // ─────── CARTÃO DE SOM (VOLUME + SELETOR DE SAÍDA DE ÁUDIO) ───────
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 62
+                    implicitHeight: Math.round(somCol.implicitHeight + 20)
                     radius: 13
                     color: ccWin.tileBgColor
                     border.color: ccWin.panelBorderColor
                     border.width: 1
+                    clip: true
 
                     ColumnLayout {
-                        anchors.fill: parent
+                        id: somCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                         anchors.margins: 10
                         spacing: 6
 
@@ -384,6 +393,63 @@ Window {
                                 color: dock.themeTextPrimary
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
+                            }
+
+                            // Botão expansível mostrando a saída ativa (ex.: Beyond TV, Fones)
+                            Rectangle {
+                                visible: topBarBackend.audioOutputs && topBarBackend.audioOutputs.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: 20
+                                radius: 6
+                                color: outToggleMa.containsMouse ? ccWin.tileHoverColor : "transparent"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 4
+                                    anchors.rightMargin: 4
+                                    spacing: 4
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: {
+                                            var list = topBarBackend.audioOutputs || []
+                                            for (var i = 0; i < list.length; ++i) {
+                                                if (list[i] && list[i].active === true) return String(list[i].label || "")
+                                            }
+                                            return list.length > 0 ? String(list[0].label || "") : ""
+                                        }
+                                        color: dock.themeTextSecondary
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                        Layout.alignment: Qt.AlignVCenter
+                                    }
+
+                                    Kirigami.Icon {
+                                        source: ccWin.audioOutputsExpanded ? "go-up-symbolic" : "go-down-symbolic"
+                                        implicitWidth: 11
+                                        implicitHeight: 11
+                                        isMask: true
+                                        color: ccWin.audioOutputsExpanded ? dock.accentFocus : dock.themeTextSecondary
+                                        Layout.alignment: Qt.AlignVCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: outToggleMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        ccWin.audioOutputsExpanded = !ccWin.audioOutputsExpanded
+                                        if (ccWin.audioOutputsExpanded) {
+                                            topBarBackend.refreshAudioOutputs()
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item {
+                                visible: !(topBarBackend.audioOutputs && topBarBackend.audioOutputs.length > 0)
                                 Layout.fillWidth: true
                             }
 
@@ -455,6 +521,87 @@ Window {
                                 onSliderMoved: (val) => topBarBackend.setVolumePercent(Math.round(val))
                             }
                         }
+
+                        // Lista expansível de dispositivos de saída de áudio (PipeWire / PulseAudio)
+                        ColumnLayout {
+                            visible: ccWin.audioOutputsExpanded && topBarBackend.audioOutputs && topBarBackend.audioOutputs.length > 0
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            spacing: 3
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 1
+                                color: ccWin.panelBorderColor
+                                opacity: 0.7
+                            }
+
+                            Text {
+                                Layout.topMargin: 2
+                                text: qsTr("Saída de Áudio")
+                                color: dock.themeTextSecondary
+                                font.pixelSize: 10
+                                font.weight: Font.DemiBold
+                            }
+
+                            Repeater {
+                                model: ccWin.audioOutputsExpanded ? topBarBackend.audioOutputs : []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    readonly property bool isSelected: modelData.active === true
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    radius: 8
+                                    color: isSelected
+                                           ? Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.16)
+                                           : (outRowMa.containsMouse ? ccWin.tileHoverColor : "transparent")
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 8
+
+                                        Kirigami.Icon {
+                                            source: String(modelData.iconName || "audio-speakers-symbolic")
+                                            implicitWidth: 14
+                                            implicitHeight: 14
+                                            isMask: true
+                                            color: isSelected ? dock.accentFocus : dock.themeTextSecondary
+                                            Layout.alignment: Qt.AlignVCenter
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: String(modelData.label || modelData.name || "")
+                                            color: dock.themeTextPrimary
+                                            font.pixelSize: 12
+                                            font.weight: isSelected ? Font.DemiBold : Font.Normal
+                                            elide: Text.ElideRight
+                                            Layout.alignment: Qt.AlignVCenter
+                                        }
+
+                                        Kirigami.Icon {
+                                            visible: isSelected
+                                            source: "checkmark-symbolic"
+                                            implicitWidth: 13
+                                            implicitHeight: 13
+                                            isMask: true
+                                            color: dock.accentFocus
+                                            Layout.alignment: Qt.AlignVCenter
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: outRowMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: topBarBackend.setDefaultAudioOutput(String(modelData.name || ""))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -510,6 +657,128 @@ Window {
                                 value: topBarBackend.brightnessPercent
                                 maxValue: 100
                                 onSliderMoved: (val) => topBarBackend.setBrightnessPercent(Math.round(val))
+                            }
+                        }
+                    }
+                }
+
+                // ─────── CARTÃO DE LUZ NOTURNA (NIGHT SHIFT / KWin NightLight) ───────
+                Rectangle {
+                    visible: topBarBackend.nightLightAvailable
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(nightCol.implicitHeight + 18)
+                    radius: 13
+                    color: ccWin.tileBgColor
+                    border.color: topBarBackend.nightLightActive
+                                  ? Qt.rgba(0.96, 0.62, 0.04, 0.42)
+                                  : ccWin.panelBorderColor
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: nightCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 9
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 9
+
+                            Rectangle {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: 14
+                                color: topBarBackend.nightLightActive ? "#F59E0B" : ccWin.trackBgColor
+                                Layout.alignment: Qt.AlignVCenter
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    source: "redshift-status-on-symbolic"
+                                    implicitWidth: 14
+                                    implicitHeight: 14
+                                    isMask: true
+                                    color: topBarBackend.nightLightActive ? "#12141A" : dock.themeTextPrimary
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Layout.alignment: Qt.AlignVCenter
+
+                                Text {
+                                    text: qsTr("Luz Noturna")
+                                    color: dock.themeTextPrimary
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Text {
+                                    text: topBarBackend.nightLightActive
+                                          ? qsTr("Ativa · %1 K").arg(topBarBackend.nightLightTemperature)
+                                          : qsTr("Desativada")
+                                    color: dock.themeTextSecondary
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            // Pill switch compacto estilo macOS
+                            Rectangle {
+                                implicitWidth: 38
+                                implicitHeight: 22
+                                radius: 11
+                                color: topBarBackend.nightLightActive ? "#F59E0B" : ccWin.trackBgColor
+                                Layout.alignment: Qt.AlignVCenter
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Rectangle {
+                                    width: 16
+                                    height: 16
+                                    radius: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: topBarBackend.nightLightActive ? (parent.width - width - 3) : 3
+                                    color: "#FFFFFF"
+                                    Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: topBarBackend.toggleNightLight()
+                                }
+                            }
+                        }
+
+                        // Controle deslizante de temperatura de cor (2500 K quente .. 5500 K neutro) quando ativa
+                        RowLayout {
+                            visible: topBarBackend.nightLightActive
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                text: qsTr("Quente")
+                                color: dock.themeTextSecondary
+                                font.pixelSize: 10
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            GlassSlider {
+                                Layout.fillWidth: true
+                                minValue: 2500
+                                maxValue: 5500
+                                value: topBarBackend.nightLightTemperature
+                                fillColor: "#F59E0B"
+                                onSliderMoved: (val) => topBarBackend.setNightLightTemperature(Math.round(val / 50) * 50)
+                            }
+
+                            Text {
+                                text: qsTr("Suave")
+                                color: dock.themeTextSecondary
+                                font.pixelSize: 10
+                                Layout.alignment: Qt.AlignVCenter
                             }
                         }
                     }
@@ -638,6 +907,36 @@ Window {
                                 dock.appSettings.followSystemTheme = false
                                 dock.appSettings.themeMode = dock.liveThemeMode
                                 if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                            }
+                        }
+                    }
+
+                    // Captura rápida de tela (Spectacle / grim)
+                    Rectangle {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        radius: 9
+                        color: shotQuickMa.containsMouse ? ccWin.tileHoverColor : ccWin.tileBgColor
+                        border.color: ccWin.panelBorderColor
+                        border.width: 1
+
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            source: "camera-photo-symbolic"
+                            implicitWidth: 15
+                            implicitHeight: 15
+                            isMask: true
+                            color: dock.themeTextPrimary
+                        }
+
+                        MouseArea {
+                            id: shotQuickMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ccWin.closePanel()
+                                topBarBackend.takeScreenshot("region")
                             }
                         }
                     }
@@ -843,7 +1142,11 @@ Window {
     component GlassSlider: Item {
         id: gs
         property real value: 50
+        property real minValue: 0
         property real maxValue: 100
+        property color fillColor: dock.accentFocus
+        readonly property real span: Math.max(1, gs.maxValue - gs.minValue)
+        readonly property real normVal: Math.max(0, Math.min(1, (gs.value - gs.minValue) / span))
         signal sliderMoved(real newValue)
 
         implicitHeight: 20
@@ -857,15 +1160,15 @@ Window {
             color: ccWin.trackBgColor
 
             Rectangle {
-                width: Math.max(height, Math.round(parent.width * Math.max(0, Math.min(1, gs.value / Math.max(1, gs.maxValue)))))
+                width: Math.max(height, Math.round(parent.width * gs.normVal))
                 height: parent.height
                 radius: parent.radius
-                color: dock.accentFocus
+                color: gs.fillColor
             }
         }
 
         Rectangle {
-            x: Math.max(0, Math.min(gs.width - width, Math.round((gs.value / Math.max(1, gs.maxValue)) * gs.width) - width / 2))
+            x: Math.max(0, Math.min(gs.width - width, Math.round(gs.normVal * gs.width) - width / 2))
             anchors.verticalCenter: parent.verticalCenter
             width: 16
             height: 16
@@ -880,7 +1183,7 @@ Window {
             cursorShape: Qt.PointingHandCursor
             function updateFromX(mx) {
                 var ratio = Math.max(0, Math.min(1, mx / Math.max(1, width)))
-                gs.sliderMoved(ratio * gs.maxValue)
+                gs.sliderMoved(gs.minValue + ratio * gs.span)
             }
             onPressed: (mouse) => updateFromX(mouse.x)
             onPositionChanged: (mouse) => { if (pressed) updateFromX(mouse.x) }

@@ -478,7 +478,7 @@
         <translation type="vanished">Opacidade do fundo: %1%</translation>
     </message>
     <message>
-        <location line="+781"/>
+        <location line="+789"/>
         <source>Comportamento</source>
         <translation>Comportamento</translation>
     </message>
@@ -625,12 +625,12 @@
     </message>
     <message>
         <location line="+17"/>
-        <location line="+507"/>
+        <location line="+542"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-538"/>
         <source>Salvar</source>
         <translation>Salvar</translation>
     </message>
@@ -1012,7 +1012,7 @@
     </message>
     <message>
         <location line="-1259"/>
-        <location line="+1273"/>
+        <location line="+1294"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Ocultar automaticamente em janelas em tela cheia</translation>
     </message>
@@ -1027,7 +1027,7 @@
         <translation>Auto-ocultar barra superior (revela ao encostar no topo)</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+37"/>
         <source>Dica: removendo o painel superior antigo do KDE</source>
         <translation>Dica: removendo o painel superior antigo do KDE</translation>
     </message>
@@ -1058,7 +1058,7 @@
         <translation type="vanished">Indicador</translation>
     </message>
     <message>
-        <location line="-715"/>
+        <location line="-750"/>
         <source>Ponto</source>
         <translation>Ponto</translation>
     </message>
@@ -1166,7 +1166,7 @@
         <translation>Ação clique esquerdo</translation>
     </message>
     <message>
-        <location line="-910"/>
+        <location line="-918"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1201,7 +1201,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+359"/>
+        <location line="+367"/>
         <source>Avançado</source>
         <translation>Avançado</translation>
     </message>
@@ -1559,7 +1559,27 @@
         <translation>Relógio</translation>
     </message>
     <message>
-        <location line="+305"/>
+        <location line="+221"/>
+        <source>Botão de busca rápida (Spotlight / KRunner)</source>
+        <translation>Botão de busca rápida (Spotlight / KRunner)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Sino e Central de Notificações</source>
+        <translation>Sino e Central de Notificações</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Contraste adaptativo pelo papel de parede</source>
+        <translation>Contraste adaptativo pelo papel de parede</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Atraso ao encostar no topo</source>
+        <translation>Atraso ao encostar no topo</translation>
+    </message>
+    <message>
+        <location line="+69"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1657,7 +1677,7 @@
 <context>
     <name>DockTopBarControlCenter</name>
     <message>
-        <location filename="../DockTopBarControlCenter.qml" line="+194"/>
+        <location filename="../DockTopBarControlCenter.qml" line="+199"/>
         <source>Wi-Fi</source>
         <translation>Wi-Fi</translation>
     </message>
@@ -1777,17 +1797,22 @@
         <translation type="vanished">Auto-ocultar Doca</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+144"/>
         <source>Som</source>
         <translation>Som</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+65"/>
         <source>Mudo</source>
         <translation>Mudo</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+84"/>
+        <source>Saída de Áudio</source>
+        <translation>Saída de Áudio</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Brilho · %1</source>
         <translation>Brilho · %1</translation>
     </message>
@@ -1797,14 +1822,47 @@
         <translation>Brilho da Tela</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+85"/>
+        <source>Luz Noturna</source>
+        <translation>Luz Noturna</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Ativa · %1 K</source>
+        <translation>Ativa · %1 K</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Desativada</source>
+        <translation>Desativada</translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Quente</source>
+        <translation>Quente</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Suave</source>
+        <translation>Suave</translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Mídia</source>
         <translation>Mídia</translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+163"/>
         <source>Preferências da AgildoDock…</source>
         <translation>Preferências da AgildoDock…</translation>
+    </message>
+</context>
+<context>
+    <name>DockTopBarMediaPopup</name>
+    <message>
+        <location filename="../DockTopBarMediaPopup.qml" line="+271"/>
+        <source>Tocando Agora</source>
+        <translation>Tocando Agora</translation>
     </message>
 </context>
 <context>
@@ -1828,6 +1886,11 @@
         <location line="+6"/>
         <source>Monitor do Sistema</source>
         <translation>Monitor do Sistema</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Capturar Tela (Região)</source>
+        <translation>Capturar Tela (Região)</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -2152,12 +2215,12 @@
         <translation type="vanished">Dock de aplicativos na borda inferior da tela.</translation>
     </message>
     <message>
-        <location filename="../main.qml" line="+707"/>
+        <location filename="../main.qml" line="+711"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
     </message>
     <message>
-        <location line="+409"/>
+        <location line="+417"/>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>

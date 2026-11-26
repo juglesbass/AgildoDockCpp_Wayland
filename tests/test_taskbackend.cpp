@@ -259,6 +259,36 @@ void TestTaskBackend::topBarMenuLabelAndSniProvider()
     QCOMPARE(DockTopBarBackend::stripNotificationMarkup(QStringLiteral("Texto simples   com  espaços")),
              QStringLiteral("Texto simples com espaços"));
 
+    const QByteArray sampleSinks = R"([
+        {
+            "name": "alsa_output.pci-0000_03_00.1.hdmi-stereo",
+            "description": "Navi 21/23 HDMI/DP Audio Controller Digital Stereo",
+            "properties": {
+                "node.nick": "Beyond TV",
+                "device.icon_name": "audio-card-pci"
+            }
+        },
+        {
+            "name": "bluez_output.AA_BB_CC_DD_EE_FF.1",
+            "description": "Galaxy Buds Pro",
+            "properties": {
+                "device.icon_name": "audio-headphones-bluetooth",
+                "device.bus": "bluetooth"
+            }
+        }
+    ])";
+    const QVariantList sinks = DockTopBarBackend::parsePactlSinksJson(
+        sampleSinks,
+        QStringLiteral("alsa_output.pci-0000_03_00.1.hdmi-stereo"));
+    QCOMPARE(sinks.size(), 2);
+    QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Beyond TV"));
+    QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("iconName")).toString(), QStringLiteral("audio-speakers-symbolic"));
+    QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Galaxy Buds Pro"));
+    QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("iconName")).toString(), QStringLiteral("audio-headphones-symbolic"));
+    QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("active")).toBool(), false);
+    QVERIFY(DockTopBarBackend::parsePactlSinksJson(QByteArray("{invalid"), QString()).isEmpty());
+
     TaskBackend taskBackend;
     DockTopBarBackend topBar(&taskBackend);
     QVERIFY(!topBar.distroPrettyName().isEmpty());

@@ -18,6 +18,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMutexLocker>
 #include <QPainterPath>
 #include <QProcess>
@@ -28,6 +31,8 @@
 #include <QSysInfo>
 #include <QTextStream>
 #include <QUrl>
+
+#include <functional>
 
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
@@ -268,6 +273,56 @@ QString DockTopBarBackend::stripNotificationMarkup(const QString &raw)
     return s.trimmed();
 }
 
+QVariantList DockTopBarBackend::parsePactlSinksJson(const QByteArray &jsonData, const QString &defaultSinkName)
+{
+    QVariantList out;
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonData, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) {
+        return out;
+    }
+    const QJsonArray arr = doc.array();
+    out.reserve(arr.size());
+    const QString defTrim = defaultSinkName.trimmed();
+    for (const QJsonValue &val : arr) {
+        if (!val.isObject()) {
+            continue;
+        }
+        const QJsonObject obj = val.toObject();
+        const QString name = obj.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty()) {
+            continue;
+        }
+        const QJsonObject props = obj.value(QStringLiteral("properties")).toObject();
+        QString label = props.value(QStringLiteral("node.nick")).toString().trimmed();
+        if (label.isEmpty()) {
+            label = obj.value(QStringLiteral("description")).toString().trimmed();
+        }
+        if (label.isEmpty()) {
+            label = name;
+        }
+        const QString lowerAll = (name + QLatin1Char(' ') + label + QLatin1Char(' ')
+                                  + props.value(QStringLiteral("device.icon_name")).toString()
+                                  + QLatin1Char(' ') + props.value(QStringLiteral("device.bus")).toString()).toLower();
+        QString icon = QStringLiteral("audio-speakers-symbolic");
+        if (lowerAll.contains(QLatin1String("headphone"))
+            || lowerAll.contains(QLatin1String("headset"))
+            || lowerAll.contains(QLatin1String("bluetooth"))
+            || lowerAll.contains(QLatin1String("bluez"))
+            || lowerAll.contains(QLatin1String("earbud"))
+            || lowerAll.contains(QLatin1String("airpod"))) {
+            icon = QStringLiteral("audio-headphones-symbolic");
+        }
+        QVariantMap entry;
+        entry.insert(QStringLiteral("name"), name);
+        entry.insert(QStringLiteral("label"), label);
+        entry.insert(QStringLiteral("iconName"), icon);
+        entry.insert(QStringLiteral("active"), !defTrim.isEmpty() && name == defTrim);
+        out.append(entry);
+    }
+    return out;
+}
+
 DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     : QObject(parent)
     , m_taskBackend(taskBackend)
@@ -288,6 +343,11 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     m_brightnessApplyTimer->setSingleShot(true);
     m_brightnessApplyTimer->setInterval(45);
     connect(m_brightnessApplyTimer, &QTimer::timeout, this, &DockTopBarBackend::flushPendingBrightness);
+
+    m_nightLightTempTimer = new QTimer(this);
+    m_nightLightTempTimer->setSingleShot(true);
+    m_nightLightTempTimer->setInterval(200);
+    connect(m_nightLightTempTimer, &QTimer::timeout, this, &DockTopBarBackend::commitPendingNightLightTemp);
 
     m_toastHideTimer = new QTimer(this);
     m_toastHideTimer->setSingleShot(true);
@@ -500,6 +560,14 @@ void DockTopBarBackend::initWatchersIfNeeded()
                         QStringLiteral("currentProfileChanged"),
                         this,
                         SLOT(onPowerProfileChanged(QString)));
+
+        // Luz Noturna (KWin NightLight)
+        session.connect(QStringLiteral("org.kde.KWin"),
+                        QStringLiteral("/org/kde/KWin/NightLight"),
+                        QStringLiteral("org.freedesktop.DBus.Properties"),
+                        QStringLiteral("PropertiesChanged"),
+                        this,
+                        SLOT(onNightLightPropertiesChanged(QString,QVariantMap,QStringList)));
     }
 
     QDBusConnection system = QDBusConnection::systemBus();
@@ -1472,7 +1540,9 @@ QImage DockTopBarBackend::sniPixmapForKey(const QString &key) const
 void DockTopBarBackend::refreshControlCenter()
 {
     refreshAudio();
+    refreshAudioOutputs();
     refreshBrightness();
+    refreshNightLight();
     refreshPowerProfile();
     refreshNetwork();
     refreshBluetooth();
@@ -1555,6 +1625,313 @@ void DockTopBarBackend::toggleMute()
         QProcess::startDetached(QStringLiteral("pactl"),
                                 {QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")});
     }
+}
+
+void DockTopBarBackend::refreshAudioOutputs()
+{
+    if (m_audioOutputsPending) {
+        return;
+    }
+    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
+    if (pactlExe.isEmpty()) {
+        return;
+    }
+    m_audioOutputsPending = true;
+
+    auto *defProc = new QProcess(this);
+    connect(defProc, &QProcess::finished, this, [this, defProc, pactlExe](int exitCode, QProcess::ExitStatus) {
+        const QString defaultSink = (exitCode == 0)
+            ? QString::fromUtf8(defProc->readAllStandardOutput()).trimmed()
+            : QString();
+        defProc->deleteLater();
+
+        auto *listProc = new QProcess(this);
+        connect(listProc, &QProcess::finished, this, [this, listProc, defaultSink](int listExit, QProcess::ExitStatus) {
+            m_audioOutputsPending = false;
+            const QByteArray rawJson = (listExit == 0) ? listProc->readAllStandardOutput() : QByteArray();
+            listProc->deleteLater();
+            if (rawJson.isEmpty()) {
+                return;
+            }
+            const QVariantList nextOutputs = parsePactlSinksJson(rawJson, defaultSink);
+            if (nextOutputs != m_audioOutputs || defaultSink != m_defaultAudioOutputName) {
+                m_defaultAudioOutputName = defaultSink;
+                m_audioOutputs = nextOutputs;
+                emit audioOutputsChanged();
+            }
+        });
+        connect(listProc, &QProcess::errorOccurred, this, [this, listProc](QProcess::ProcessError) {
+            m_audioOutputsPending = false;
+            listProc->deleteLater();
+        });
+        listProc->start(pactlExe, {QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), QStringLiteral("sinks")});
+    });
+    connect(defProc, &QProcess::errorOccurred, this, [this, defProc](QProcess::ProcessError) {
+        m_audioOutputsPending = false;
+        defProc->deleteLater();
+    });
+    defProc->start(pactlExe, {QStringLiteral("get-default-sink")});
+}
+
+void DockTopBarBackend::setDefaultAudioOutput(const QString &sinkName)
+{
+    const QString target = sinkName.trimmed();
+    if (target.isEmpty()) {
+        return;
+    }
+    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
+    if (pactlExe.isEmpty()) {
+        return;
+    }
+
+    m_defaultAudioOutputName = target;
+    for (int i = 0; i < m_audioOutputs.size(); ++i) {
+        QVariantMap item = m_audioOutputs.at(i).toMap();
+        item.insert(QStringLiteral("active"), item.value(QStringLiteral("name")).toString() == target);
+        m_audioOutputs[i] = item;
+    }
+    emit audioOutputsChanged();
+
+    QProcess::startDetached(pactlExe, {QStringLiteral("set-default-sink"), target});
+    QTimer::singleShot(220, this, [this]() {
+        refreshAudio();
+        refreshAudioOutputs();
+    });
+}
+
+// ────────────────────────── Luz Noturna (KWin NightLight) ──────────────────────────
+
+namespace {
+
+void runKWriteConfigChain(QObject *ctx, const QList<QStringList> &argBatches, const std::function<void()> &onDone)
+{
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
+    if (exe.isEmpty()) {
+        exe = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig5"));
+    }
+    if (exe.isEmpty() || argBatches.isEmpty()) {
+        if (onDone) {
+            onDone();
+        }
+        return;
+    }
+    auto *proc = new QProcess(ctx);
+    const QStringList current = argBatches.first();
+    const QList<QStringList> remaining = argBatches.mid(1);
+    QObject::connect(proc, &QProcess::finished, ctx, [ctx, proc, remaining, onDone](int, QProcess::ExitStatus) {
+        proc->deleteLater();
+        runKWriteConfigChain(ctx, remaining, onDone);
+    });
+    QObject::connect(proc, &QProcess::errorOccurred, ctx, [proc, onDone](QProcess::ProcessError) {
+        proc->deleteLater();
+        if (onDone) {
+            onDone();
+        }
+    });
+    proc->start(exe, current);
+}
+
+void reconfigureKWinAsync()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"),
+        QStringLiteral("/KWin"),
+        QStringLiteral("org.kde.KWin"),
+        QStringLiteral("reconfigure"));
+    bus.asyncCall(msg);
+}
+
+int readSavedNightLightTempFromKwinrc(int fallbackKelvin)
+{
+    const QString kwinrcPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/kwinrc");
+    QFile f(kwinrcPath);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return fallbackKelvin;
+    }
+    bool inNightGroup = false;
+    QTextStream in(&f);
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inNightGroup = (line == QLatin1String("[NightColor]"));
+            continue;
+        }
+        if (inNightGroup && line.startsWith(QLatin1String("NightTemperature="))) {
+            bool ok = false;
+            const int v = line.mid(17).trimmed().toInt(&ok);
+            if (ok && v >= 2000 && v <= 6000) {
+                return v;
+            }
+        }
+    }
+    return fallbackKelvin;
+}
+
+} // namespace
+
+void DockTopBarBackend::refreshNightLight()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"),
+        QStringLiteral("/org/kde/KWin/NightLight"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.kde.KWin.NightLight");
+
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 800), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+        const QDBusPendingReply<QVariantMap> rep = *w;
+        w->deleteLater();
+        if (rep.isError()) {
+            if (m_nightLightAvailable) {
+                m_nightLightAvailable = false;
+                m_nightLightActive = false;
+                emit nightLightChanged();
+            }
+            return;
+        }
+        const QVariantMap props = rep.value();
+        const bool avail = props.value(QStringLiteral("available"), true).toBool();
+        const bool active = props.value(QStringLiteral("enabled")).toBool()
+            || props.value(QStringLiteral("running")).toBool();
+        int temp = m_nightLightTemperature;
+        if (active) {
+            const int targetT = props.value(QStringLiteral("targetTemperature")).toInt();
+            const int curT = props.value(QStringLiteral("currentTemperature")).toInt();
+            const int chosen = (targetT >= 2000 && targetT <= 6000) ? targetT : curT;
+            if (chosen >= 2000 && chosen <= 6000) {
+                temp = qBound(2500, chosen, 5500);
+            }
+        } else {
+            temp = qBound(2500, readSavedNightLightTempFromKwinrc(m_nightLightTemperature), 5500);
+        }
+
+        if (avail != m_nightLightAvailable || active != m_nightLightActive || temp != m_nightLightTemperature) {
+            m_nightLightAvailable = avail;
+            m_nightLightActive = active;
+            m_nightLightTemperature = temp;
+            emit nightLightChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::onNightLightPropertiesChanged(const QString &iface,
+                                                      const QVariantMap &changed,
+                                                      const QStringList &invalidated)
+{
+    Q_UNUSED(changed);
+    Q_UNUSED(invalidated);
+    if (!m_enabled || iface != QLatin1String("org.kde.KWin.NightLight")) {
+        return;
+    }
+    refreshNightLight();
+}
+
+void DockTopBarBackend::toggleNightLight()
+{
+    if (!m_nightLightAvailable) {
+        return;
+    }
+    const bool nextActive = !m_nightLightActive;
+    m_nightLightActive = nextActive;
+    emit nightLightChanged();
+
+    QList<QStringList> batches;
+    if (nextActive) {
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("Mode"), QStringLiteral("Constant")});
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("NightTemperature"),
+                        QString::number(qBound(2500, m_nightLightTemperature, 5500))});
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("true")});
+    } else {
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("false")});
+    }
+    runKWriteConfigChain(this, batches, [this]() {
+        reconfigureKWinAsync();
+        QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
+    });
+}
+
+void DockTopBarBackend::setNightLightTemperature(int kelvin)
+{
+    if (!m_nightLightAvailable) {
+        return;
+    }
+    const int clamped = qBound(2500, kelvin, 5500);
+    if (clamped != m_nightLightTemperature) {
+        m_nightLightTemperature = clamped;
+        emit nightLightChanged();
+    }
+
+    // Pré-visualização instantânea em tempo real enquanto arrasta o controle
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage prevMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.KWin"),
+            QStringLiteral("/org/kde/KWin/NightLight"),
+            QStringLiteral("org.kde.KWin.NightLight"),
+            QStringLiteral("preview"));
+        prevMsg << static_cast<uint>(clamped);
+        bus.asyncCall(prevMsg);
+    }
+
+    m_pendingNightLightTemp = clamped;
+    if (m_nightLightTempTimer) {
+        m_nightLightTempTimer->start();
+    }
+}
+
+void DockTopBarBackend::commitPendingNightLightTemp()
+{
+    if (m_pendingNightLightTemp < 0) {
+        return;
+    }
+    const int kelvin = qBound(2500, m_pendingNightLightTemp, 5500);
+    m_pendingNightLightTemp = -1;
+
+    QList<QStringList> batches;
+    batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                    QStringLiteral("--group"), QStringLiteral("NightColor"),
+                    QStringLiteral("--key"), QStringLiteral("NightTemperature"),
+                    QString::number(kelvin)});
+    if (m_nightLightActive) {
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("Mode"), QStringLiteral("Constant")});
+        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
+                        QStringLiteral("--group"), QStringLiteral("NightColor"),
+                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("true")});
+    }
+
+    runKWriteConfigChain(this, batches, [this]() {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (bus.isConnected()) {
+            QDBusMessage stopMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.kde.KWin"),
+                QStringLiteral("/org/kde/KWin/NightLight"),
+                QStringLiteral("org.kde.KWin.NightLight"),
+                QStringLiteral("stopPreview"));
+            bus.asyncCall(stopMsg);
+        }
+        reconfigureKWinAsync();
+        QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
+    });
 }
 
 void DockTopBarBackend::refreshBrightness()
@@ -2453,7 +2830,7 @@ void DockTopBarBackend::refreshMprisPlayers()
         m_mprisServices = players;
 
         if (players.isEmpty()) {
-            if (m_mediaActive || m_mediaPlaying || !m_mediaTitle.isEmpty()) {
+            if (m_mediaActive || m_mediaPlaying || !m_mediaTitle.isEmpty() || !m_mediaPlayers.isEmpty()) {
                 m_activeMprisService.clear();
                 m_mediaActive = false;
                 m_mediaPlaying = false;
@@ -2461,12 +2838,34 @@ void DockTopBarBackend::refreshMprisPlayers()
                 m_mediaArtist.clear();
                 m_mediaArtUrl.clear();
                 m_mediaPlayerName.clear();
+                m_mediaTrackId.clear();
+                m_mediaLengthUs = 0;
+                m_mediaPositionUs = 0;
+                m_mediaCanSeek = false;
+                m_mediaPlayers.clear();
                 emit mediaChanged();
+                emit mediaPositionChanged();
             }
             return;
         }
 
         const QString target = players.contains(m_activeMprisService) ? m_activeMprisService : players.first();
+        QVariantList playersList;
+        playersList.reserve(players.size());
+        for (const QString &svc : players) {
+            QString nice = svc.mid(23).section(QLatin1Char('.'), 0, 0);
+            if (!nice.isEmpty()) {
+                nice[0] = nice[0].toUpper();
+            }
+            QVariantMap p;
+            p.insert(QStringLiteral("service"), svc);
+            p.insert(QStringLiteral("label"), nice);
+            p.insert(QStringLiteral("active"), svc == target);
+            playersList.append(p);
+        }
+        const bool listChanged = (playersList != m_mediaPlayers);
+        m_mediaPlayers = playersList;
+
         if (target != m_activeMprisService) {
             QDBusConnection sbus = QDBusConnection::sessionBus();
             if (!m_activeMprisService.isEmpty()) {
@@ -2484,6 +2883,9 @@ void DockTopBarBackend::refreshMprisPlayers()
                          QStringLiteral("PropertiesChanged"),
                          this,
                          SLOT(onMprisPropertiesChanged(QString,QVariantMap,QStringList)));
+        }
+        if (listChanged) {
+            emit mediaChanged();
         }
         queryMprisPlayer(m_activeMprisService);
     });
@@ -2527,6 +2929,17 @@ void DockTopBarBackend::queryMprisPlayer(const QString &serviceName)
         const QStringList artists = meta.value(QStringLiteral("xesam:artist")).toStringList();
         const QString artist = artists.join(QStringLiteral(", ")).trimmed();
         const QString artUrl = meta.value(QStringLiteral("mpris:artUrl")).toString().trimmed();
+        const qint64 lengthUs = meta.value(QStringLiteral("mpris:length")).toLongLong();
+        const qint64 posUs = props.value(QStringLiteral("Position")).toLongLong();
+        const bool canSeek = props.value(QStringLiteral("CanSeek")).toBool() && lengthUs > 0;
+
+        QString trackId;
+        const QVariant tidVar = meta.value(QStringLiteral("mpris:trackid"));
+        if (tidVar.canConvert<QDBusObjectPath>()) {
+            trackId = tidVar.value<QDBusObjectPath>().path();
+        } else {
+            trackId = tidVar.toString();
+        }
 
         QString playerNice = serviceName.mid(23).section(QLatin1Char('.'), 0, 0);
         if (!playerNice.isEmpty()) {
@@ -2534,15 +2947,103 @@ void DockTopBarBackend::queryMprisPlayer(const QString &serviceName)
         }
 
         const bool active = !title.isEmpty() || playing || status == QLatin1String("Paused");
+        const bool posChanged = (posUs != m_mediaPositionUs);
+        m_mediaTrackId = trackId;
+        m_mediaPositionUs = qMax<qint64>(0, posUs);
+
         if (active != m_mediaActive || playing != m_mediaPlaying || title != m_mediaTitle
-            || artist != m_mediaArtist || artUrl != m_mediaArtUrl || playerNice != m_mediaPlayerName) {
+            || artist != m_mediaArtist || artUrl != m_mediaArtUrl || playerNice != m_mediaPlayerName
+            || lengthUs != m_mediaLengthUs || canSeek != m_mediaCanSeek) {
             m_mediaActive = active;
             m_mediaPlaying = playing;
             m_mediaTitle = title;
             m_mediaArtist = artist;
             m_mediaArtUrl = artUrl;
             m_mediaPlayerName = playerNice;
+            m_mediaLengthUs = qMax<qint64>(0, lengthUs);
+            m_mediaCanSeek = canSeek;
             emit mediaChanged();
+        }
+        if (posChanged) {
+            emit mediaPositionChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::selectMediaPlayer(const QString &serviceName)
+{
+    if (serviceName.isEmpty() || !m_mprisServices.contains(serviceName) || serviceName == m_activeMprisService) {
+        return;
+    }
+    QDBusConnection sbus = QDBusConnection::sessionBus();
+    if (!m_activeMprisService.isEmpty()) {
+        sbus.disconnect(m_activeMprisService,
+                        QStringLiteral("/org/mpris/MediaPlayer2"),
+                        QStringLiteral("org.freedesktop.DBus.Properties"),
+                        QStringLiteral("PropertiesChanged"),
+                        this,
+                        SLOT(onMprisPropertiesChanged(QString,QVariantMap,QStringList)));
+    }
+    m_activeMprisService = serviceName;
+    sbus.connect(m_activeMprisService,
+                 QStringLiteral("/org/mpris/MediaPlayer2"),
+                 QStringLiteral("org.freedesktop.DBus.Properties"),
+                 QStringLiteral("PropertiesChanged"),
+                 this,
+                 SLOT(onMprisPropertiesChanged(QString,QVariantMap,QStringList)));
+    for (int i = 0; i < m_mediaPlayers.size(); ++i) {
+        QVariantMap p = m_mediaPlayers.at(i).toMap();
+        p.insert(QStringLiteral("active"), p.value(QStringLiteral("service")).toString() == serviceName);
+        m_mediaPlayers[i] = p;
+    }
+    emit mediaChanged();
+    queryMprisPlayer(m_activeMprisService);
+}
+
+void DockTopBarBackend::seekMediaToRatio(double ratio)
+{
+    if (m_activeMprisService.isEmpty() || !m_mediaCanSeek || m_mediaLengthUs <= 0 || m_mediaTrackId.isEmpty()) {
+        return;
+    }
+    const double clamped = qBound(0.0, ratio, 1.0);
+    const qint64 targetUs = static_cast<qint64>(clamped * static_cast<double>(m_mediaLengthUs));
+    m_mediaPositionUs = targetUs;
+    emit mediaPositionChanged();
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activeMprisService,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.mpris.MediaPlayer2.Player"),
+                                                      QStringLiteral("SetPosition"));
+    msg << QVariant::fromValue(QDBusObjectPath(m_mediaTrackId)) << targetUs;
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void DockTopBarBackend::refreshMediaPosition()
+{
+    if (m_activeMprisService.isEmpty() || !m_mediaActive) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_activeMprisService,
+                                                      QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Get"));
+    msg << QStringLiteral("org.mpris.MediaPlayer2.Player") << QStringLiteral("Position");
+    const QString svc = m_activeMprisService;
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 600), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, svc]() {
+        const QDBusPendingReply<QDBusVariant> rep = *w;
+        w->deleteLater();
+        if (rep.isError() || svc != m_activeMprisService) {
+            return;
+        }
+        const qint64 posUs = qMax<qint64>(0, rep.value().variant().toLongLong());
+        if (posUs != m_mediaPositionUs) {
+            m_mediaPositionUs = posUs;
+            emit mediaPositionChanged();
         }
     });
 }
@@ -2724,6 +3225,104 @@ void DockTopBarBackend::openSystemMonitor()
     if (!QStandardPaths::findExecutable(QStringLiteral("ksysguard")).isEmpty()) {
         startDetachedClean(QStringLiteral("ksysguard"), {});
     }
+}
+
+void DockTopBarBackend::openSearch()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.krunner"),
+            QStringLiteral("/App"),
+            QStringLiteral("org.kde.krunner.App"),
+            QStringLiteral("toggleDisplay"));
+        // Chama KRunner (ativa automaticamente via D-Bus no KDE Plasma)
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [w]() {
+            const bool err = w->isError();
+            w->deleteLater();
+            if (err) {
+                if (!QStandardPaths::findExecutable(QStringLiteral("rofi")).isEmpty()) {
+                    startDetachedClean(QStringLiteral("rofi"), {QStringLiteral("-show"), QStringLiteral("drun")});
+                } else if (!QStandardPaths::findExecutable(QStringLiteral("wofi")).isEmpty()) {
+                    startDetachedClean(QStringLiteral("wofi"), {QStringLiteral("--show"), QStringLiteral("drun")});
+                }
+            }
+        });
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("rofi")).isEmpty()) {
+        startDetachedClean(QStringLiteral("rofi"), {QStringLiteral("-show"), QStringLiteral("drun")});
+    }
+}
+
+void DockTopBarBackend::triggerWindowOverview()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.kglobalaccel"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.kglobalaccel"),
+            QStringLiteral("/component/kwin"),
+            QStringLiteral("org.kde.kglobalaccel.Component"),
+            QStringLiteral("invokeShortcut"));
+        msg << QStringLiteral("Overview");
+        bus.asyncCall(msg);
+        return;
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        startDetachedClean(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("overview:toggle")});
+    }
+}
+
+void DockTopBarBackend::switchVirtualDesktopDelta(int delta)
+{
+    if (delta == 0 || m_virtualDesktops.size() < 2) {
+        return;
+    }
+    int curIdx = -1;
+    for (int i = 0; i < m_virtualDesktops.size(); ++i) {
+        if (m_virtualDesktops.at(i).toMap().value(QStringLiteral("active")).toBool()) {
+            curIdx = i;
+            break;
+        }
+    }
+    if (curIdx < 0) {
+        curIdx = 0;
+    }
+    const int nextIdx = qBound(0, curIdx + (delta > 0 ? 1 : -1), static_cast<int>(m_virtualDesktops.size()) - 1);
+    if (nextIdx == curIdx) {
+        return;
+    }
+    const QString nextId = m_virtualDesktops.at(nextIdx).toMap().value(QStringLiteral("id")).toString();
+    if (!nextId.isEmpty()) {
+        activateVirtualDesktop(nextId);
+    }
+}
+
+void DockTopBarBackend::takeScreenshot(const QString &mode)
+{
+    const QString m = mode.trimmed().toLower();
+    // Pequeno atraso para que popups/menus da barra fechem completamente antes de congelar a tela.
+    QTimer::singleShot(180, this, [m]() {
+        if (!QStandardPaths::findExecutable(QStringLiteral("spectacle")).isEmpty()) {
+            QStringList args;
+            if (m == QLatin1String("fullscreen")) {
+                args << QStringLiteral("-f");
+            } else if (m == QLatin1String("window")) {
+                args << QStringLiteral("-a");
+            } else {
+                args << QStringLiteral("-r");
+            }
+            startDetachedClean(QStringLiteral("spectacle"), args);
+            return;
+        }
+        if (!QStandardPaths::findExecutable(QStringLiteral("grim")).isEmpty()) {
+            const QString outFile = QDir::homePath() + QStringLiteral("/Pictures/Screenshot_")
+                + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")) + QStringLiteral(".png");
+            QDir().mkpath(QFileInfo(outFile).absolutePath());
+            startDetachedClean(QStringLiteral("grim"), {outFile});
+        }
+    });
 }
 
 // ────────────────────────── DockNotificationAdaptor ──────────────────────────

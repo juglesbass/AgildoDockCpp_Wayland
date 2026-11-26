@@ -175,12 +175,13 @@ Rectangle {
         return dockBg.mapToItem(null, 0, 0).y
     }
 
-    // A leitura do wallpaper ativa para a lente Liquid Glass ou cor de destaque dinâmica.
+    // A leitura do wallpaper ativa para a lente Liquid Glass, cor de destaque dinâmica ou contraste adaptativo da barra superior.
     Binding {
         target: wallpaperSource
         property: "active"
         value: (dockBg.bgIsGlass && dockRoot.liveGlassLens && dockRoot.livePresetName === "Liquid Glass")
                || dockRoot.liveAccentMode === 5
+               || (dockRoot.liveTopBarEnabled && dockRoot.liveTopBarAdaptiveContrast)
     }
     Binding {
         target: wallpaperSource

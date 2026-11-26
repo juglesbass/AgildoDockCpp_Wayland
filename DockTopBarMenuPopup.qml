@@ -342,6 +342,12 @@ Window {
                     label: qsTr("Monitor do Sistema")
                     onRowClicked: { topBarBackend.openSystemMonitor(); popupWin.closePopup() }
                 }
+                MenuRow {
+                    rowVisible: popupWin.menuMode === "system"
+                    iconName: "camera-photo-symbolic"
+                    label: qsTr("Capturar Tela (Região)")
+                    onRowClicked: { popupWin.closePopup(); topBarBackend.takeScreenshot("region") }
+                }
 
                 MenuSep { rowVisible: popupWin.menuMode === "system" }
 

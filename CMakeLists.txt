@@ -145,6 +145,7 @@ qt6_add_qml_module(agildodock
         DockTopBarCalendarPopup.qml
         DockTopBarNotificationsPopup.qml
         DockTopBarNotificationToast.qml
+        DockTopBarMediaPopup.qml
     )
 
 # Lente de vidro: o shader que refracta o wallpaper no rebordo da doca.
@@ -185,6 +186,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarCalendarPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarNotificationsPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarNotificationToast.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarMediaPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/LatteSliderRow.qml"
 )
 

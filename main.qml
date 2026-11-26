@@ -399,6 +399,10 @@ Window {
     property bool liveTopBarDodgeMaximized: false
     property bool liveTopBarAutoHide: false
     property bool liveTopBarDoNotDisturb: false
+    property bool liveTopBarShowSearch: true
+    property bool liveTopBarShowNotifications: true
+    property bool liveTopBarAdaptiveContrast: true
+    property int liveTopBarRevealDelayMs: 180
 
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
         && typeof taskBackend !== "undefined" && taskBackend !== null
@@ -860,6 +864,10 @@ Window {
         property bool topBarDodgeMaximized: false
         property bool topBarAutoHide: false
         property bool topBarDoNotDisturb: false
+        property bool topBarShowSearch: true
+        property bool topBarShowNotifications: true
+        property bool topBarAdaptiveContrast: true
+        property int topBarRevealDelayMs: 180
     }
 
     property alias appSettings: dockSettings
@@ -1075,6 +1083,10 @@ Window {
         root.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
         root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
         root.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
+        root.liveTopBarShowSearch = dockSettings.topBarShowSearch !== undefined ? dockSettings.topBarShowSearch : true
+        root.liveTopBarShowNotifications = dockSettings.topBarShowNotifications !== undefined ? dockSettings.topBarShowNotifications : true
+        root.liveTopBarAdaptiveContrast = dockSettings.topBarAdaptiveContrast !== undefined ? dockSettings.topBarAdaptiveContrast : true
+        root.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dockSettings.topBarRevealDelayMs !== undefined ? dockSettings.topBarRevealDelayMs : 180))
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
             topBarBackend.doNotDisturb = root.liveTopBarDoNotDisturb

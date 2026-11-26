@@ -25,6 +25,7 @@ Window {
         || (ccLoader.active && ccLoader.item && ccLoader.item.visible)
         || (calLoader.active && calLoader.item && calLoader.item.visible)
         || (notifLoader.active && notifLoader.item && notifLoader.item.visible)
+        || (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible)
 
     readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
     readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
@@ -37,7 +38,22 @@ Window {
     readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
+
+    // Contraste adaptativo estilo macOS Tahoe: analisa a luminosidade real dos 12% superiores do papel de parede.
+    property real adaptiveTopWallLum: (dock.liveTopBarAdaptiveContrast && typeof wallpaperSource !== "undefined" && wallpaperSource)
+                                      ? wallpaperSource.topStripLuminance
+                                      : 0.35
+    Behavior on adaptiveTopWallLum { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
+    readonly property bool adaptiveDarkInk: !isLightTheme && dock.liveTopBarAdaptiveContrast
+                                            && !topBarBackend.activeWindowMaximized
+                                            && effectiveOpacity <= 0.45 && adaptiveTopWallLum >= 0.68
+    readonly property color barTextPrimary: adaptiveDarkInk ? "#14161A" : dock.themeTextPrimary
+    readonly property color barTextSecondary: adaptiveDarkInk ? "#3B404D" : dock.themeTextSecondary
+
     readonly property color barBgTop: {
+        if (adaptiveDarkInk) {
+            return Qt.rgba(0.95, 0.96, 0.99, Math.min(0.46, effectiveOpacity + 0.14))
+        }
         if (isLiquidGlassStyle) {
             return isLightTheme
                    ? Qt.rgba(0.96, 0.97, 0.99, Math.min(0.84, effectiveOpacity + 0.10))
@@ -49,6 +65,9 @@ Window {
                        effectiveOpacity)
     }
     readonly property color barBgBottom: {
+        if (adaptiveDarkInk) {
+            return Qt.rgba(0.91, 0.93, 0.97, Math.min(0.42, effectiveOpacity + 0.10))
+        }
         if (isLiquidGlassStyle) {
             return isLightTheme
                    ? Qt.rgba(0.92, 0.94, 0.98, Math.min(0.80, effectiveOpacity + 0.06))
@@ -59,11 +78,11 @@ Window {
                        Qt.color(dock.liveGradientColorC).b,
                        Math.min(0.96, effectiveOpacity + 0.05))
     }
-    readonly property color barBorderColor: isLightTheme
+    readonly property color barBorderColor: (isLightTheme || adaptiveDarkInk)
         ? Qt.rgba(0, 0, 0, isFloating ? 0.14 : 0.11)
         : Qt.rgba(1, 1, 1, isFloating ? Math.max(0.16, dock.liveBorderGlow * 0.55) : 0.14)
-    readonly property color pillHoverColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.13)
-    readonly property color pillActiveColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.21)
+    readonly property color pillHoverColor: (isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.13)
+    readonly property color pillActiveColor: (isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.21)
 
     property string clockText: ""
     property real pendingTrayPopupX: 0
@@ -243,6 +262,7 @@ Window {
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
         if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
     }
 
     function openSystemMenu(btnItem) {
@@ -275,6 +295,7 @@ Window {
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
         if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
 
         var pt = btnItem.mapToItem(null, 0, 0)
         var leftX = (isFloating ? floatingSideMargin : 0) + pt.x
@@ -293,6 +314,7 @@ Window {
         if (menuPopup.visible) menuPopup.closePopup()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
         if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
         if (ccLoader.active && ccLoader.item) {
             if (ccLoader.item.visible) {
                 ccLoader.item.closePanel()
@@ -309,6 +331,7 @@ Window {
         if (menuPopup.visible) menuPopup.closePopup()
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
         if (notifLoader.active && notifLoader.item) {
             if (notifLoader.item.visible) {
                 notifLoader.item.closePanel()
@@ -320,11 +343,33 @@ Window {
         notifLoader.active = true
     }
 
+    function toggleMediaPopup() {
+        mediaUnloadTimer.stop()
+        if (menuPopup.visible) menuPopup.closePopup()
+        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
+        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+
+        var screenW = (dock && dock.screen) ? dock.screen.width : topBarWin.width
+        var leftX = Math.max(8, Math.round((screenW - 344) / 2))
+        if (mediaLoader.active && mediaLoader.item) {
+            if (mediaLoader.item.visible) {
+                mediaLoader.item.closePanel()
+            } else {
+                mediaLoader.item.openAt(leftX, popupTopOffset())
+            }
+            return
+        }
+        _pendingMediaLeftX = leftX
+        mediaLoader.active = true
+    }
+
     function toggleCalendar(clockBtn) {
         calUnloadTimer.stop()
         if (menuPopup.visible) menuPopup.closePopup()
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
 
         var anchorRight = dock.liveTopBarClockPosition === 0
         var leftX = 0
@@ -347,6 +392,13 @@ Window {
     }
 
     property var _pendingCalArgs: null
+    property real _pendingMediaLeftX: 0
+
+    Timer {
+        id: wsWheelCooldown
+        interval: 180
+        repeat: false
+    }
 
     Timer {
         id: clockTimer
@@ -365,8 +417,8 @@ Window {
 
     Timer {
         id: autoHideRevealTimer
-        // Pequeno atraso anti-acidente (estilo macOS): evita abrir a barra ao passar rápido rumo ao botão Fechar (X).
-        interval: 180
+        // Pequeno atraso anti-acidente configurável (estilo macOS): evita abrir a barra ao passar rápido rumo ao botão Fechar (X).
+        interval: Math.max(0, Math.min(500, Math.round(dock.liveTopBarRevealDelayMs)))
         repeat: false
         onTriggered: {
             if (topBarWin.autoRevealMode && barHoverHandler.hovered && barHoverHandler.point.position.y <= 1.5) {
@@ -394,6 +446,8 @@ Window {
         function onTrayMenuReady(service, menuPath) {
             if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
             if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+            if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
+            if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
             var rightEdge = Math.max(8, (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + (topBarWin.width - topBarWin.pendingTrayPopupX) - 120)
             menuPopup.openAt("dbusmenu", 0, topBarWin.popupTopOffset(), true, Math.max(8, rightEdge), -2)
         }
@@ -548,7 +602,7 @@ Window {
             radius: parent.radius
             gradient: Gradient {
                 orientation: Gradient.Vertical
-                GradientStop { position: 0.0; color: topBarWin.isLightTheme ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.11) }
+                GradientStop { position: 0.0; color: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.11) }
                 GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
             }
         }
@@ -563,11 +617,38 @@ Window {
             color: topBarWin.barBorderColor
         }
 
-        // Clique direito na área vazia da barra
+        // Gestos na área vazia da barra: clique direito = menu rápido; duplo clique esquerdo = Visão Geral (Overview); scroll = trocar área de trabalho.
         MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: (mouse) => topBarWin.openBarContextMenu(mouse.x)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: (mouse) => {
+                if (mouse.button === Qt.RightButton) {
+                    topBarWin.openBarContextMenu(mouse.x)
+                }
+            }
+            onDoubleClicked: (mouse) => {
+                if (mouse.button === Qt.LeftButton) {
+                    topBarWin.closeAllPopups()
+                    topBarBackend.triggerWindowOverview()
+                }
+            }
+
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                enabled: topBarBackend.virtualDesktops && topBarBackend.virtualDesktops.length > 1
+                onWheel: (ev) => {
+                    if (wsWheelCooldown.running) {
+                        ev.accepted = true
+                        return
+                    }
+                    var d = ev.angleDelta.y !== 0 ? ev.angleDelta.y : (ev.angleDelta.x !== 0 ? ev.angleDelta.x : ev.pixelDelta.y)
+                    if (d !== 0) {
+                        wsWheelCooldown.restart()
+                        topBarBackend.switchVirtualDesktopDelta(d > 0 ? -1 : 1)
+                        ev.accepted = true
+                    }
+                }
+            }
         }
 
         // ────────── ZONA ESQUERDA: Logo Distro + App em Foco + Menu Global + Workspaces ──────────
@@ -600,7 +681,7 @@ Window {
 
                 Text {
                     text: topBarBackend.activeAppName
-                    color: dock.themeTextPrimary
+                    color: topBarWin.barTextPrimary
                     font.pixelSize: 13
                     font.weight: Font.Bold
                     elide: Text.ElideRight
@@ -632,7 +713,7 @@ Window {
 
                         Text {
                             text: String(modelData.label || "")
-                            color: dock.themeTextPrimary
+                            color: topBarWin.barTextPrimary
                             font.pixelSize: 13
                             font.weight: Font.Normal
                         }
@@ -650,12 +731,28 @@ Window {
                 Layout.rightMargin: 4
             }
 
-            // Indicador de Áreas de Trabalho Virtuais (opcional)
+            // Indicador de Áreas de Trabalho Virtuais (opcional, com scroll direto!)
             Row {
                 id: workspacesRow
                 visible: dock.liveTopBarShowWorkspaces && topBarBackend.virtualDesktops && topBarBackend.virtualDesktops.length > 1
                 spacing: 3
                 Layout.alignment: Qt.AlignVCenter
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: (ev) => {
+                        if (wsWheelCooldown.running) {
+                            ev.accepted = true
+                            return
+                        }
+                        var d = ev.angleDelta.y !== 0 ? ev.angleDelta.y : (ev.angleDelta.x !== 0 ? ev.angleDelta.x : ev.pixelDelta.y)
+                        if (d !== 0) {
+                            wsWheelCooldown.restart()
+                            topBarBackend.switchVirtualDesktopDelta(d > 0 ? -1 : 1)
+                            ev.accepted = true
+                        }
+                    }
+                }
 
                 Repeater {
                     model: workspacesRow.visible ? topBarBackend.virtualDesktops : []
@@ -667,7 +764,7 @@ Window {
                         radius: 9
                         color: isActive
                                ? dock.accentFocus
-                               : (wsMa.containsMouse ? topBarWin.pillHoverColor : Qt.rgba(dock.themeTextSecondary.r, dock.themeTextSecondary.g, dock.themeTextSecondary.b, 0.16))
+                               : (wsMa.containsMouse ? topBarWin.pillHoverColor : Qt.rgba(topBarWin.barTextSecondary.r, topBarWin.barTextSecondary.g, topBarWin.barTextSecondary.b, 0.16))
 
                         Behavior on implicitWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 120 } }
@@ -676,7 +773,7 @@ Window {
                             id: wsTxt
                             anchors.centerIn: parent
                             text: String(modelData.index || "")
-                            color: isActive ? "#12141A" : dock.themeTextSecondary
+                            color: isActive ? "#12141A" : topBarWin.barTextSecondary
                             font.pixelSize: 11
                             font.weight: isActive ? Font.Bold : Font.Medium
                         }
@@ -710,18 +807,19 @@ Window {
 
                 Text {
                     text: topBarWin.clockText
-                    color: dock.themeTextPrimary
+                    color: topBarWin.barTextPrimary
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                 }
             }
 
-            // Pill de Mídia ao vivo (quando relógio está à direita estilo macOS)
+            // Pill de Mídia ao vivo (clique abre popup dedicado "Tocando Agora"; clique do meio Play/Pause)
             BarPillButton {
                 anchors.centerIn: parent
                 visible: dock.liveTopBarClockPosition === 0 && dock.liveTopBarShowMedia && topBarBackend.mediaActive
+                active: mediaLoader.active && mediaLoader.item && mediaLoader.item.visible
                 maxContentWidth: parent.width - 12
-                onClicked: topBarWin.toggleControlCenter()
+                onClicked: topBarWin.toggleMediaPopup()
                 onMiddleClicked: topBarBackend.mediaPlayPause()
 
                 Row {
@@ -731,12 +829,12 @@ Window {
                         implicitWidth: 12
                         implicitHeight: 12
                         isMask: true
-                        color: topBarBackend.mediaPlaying ? dock.accentFocus : dock.themeTextSecondary
+                        color: topBarBackend.mediaPlaying ? dock.accentFocus : topBarWin.barTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
                         text: topBarBackend.mediaTitle + (topBarBackend.mediaArtist ? (" — " + topBarBackend.mediaArtist) : "")
-                        color: dock.themeTextPrimary
+                        color: topBarWin.barTextPrimary
                         font.pixelSize: 12
                         font.weight: Font.Medium
                         elide: Text.ElideRight
@@ -860,7 +958,7 @@ Window {
                     implicitWidth: 15
                     implicitHeight: 15
                     isMask: true
-                    color: topBarBackend.networkConnected ? dock.themeTextPrimary : dock.themeTextSecondary
+                    color: topBarBackend.networkConnected ? topBarWin.barTextPrimary : topBarWin.barTextSecondary
                 }
             }
 
@@ -888,7 +986,7 @@ Window {
                     implicitWidth: 15
                     implicitHeight: 15
                     isMask: true
-                    color: topBarBackend.volumeMuted ? dock.themeTextSecondary : dock.themeTextPrimary
+                    color: topBarBackend.volumeMuted ? topBarWin.barTextSecondary : topBarWin.barTextPrimary
                 }
             }
 
@@ -905,16 +1003,34 @@ Window {
                         implicitWidth: 15
                         implicitHeight: 15
                         isMask: true
-                        color: topBarBackend.batteryPercent <= 15 && !topBarBackend.batteryCharging ? "#FF6B6B" : dock.themeTextPrimary
+                        color: topBarBackend.batteryPercent <= 15 && !topBarBackend.batteryCharging ? "#FF6B6B" : topBarWin.barTextPrimary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
                         text: topBarBackend.batteryPercent + "%"
-                        color: dock.themeTextPrimary
+                        color: topBarWin.barTextPrimary
                         font.pixelSize: 12
                         font.weight: Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
+                }
+            }
+
+            // Lupa Spotlight (abre busca rápida KRunner / Rofi)
+            BarPillButton {
+                visible: dock.liveTopBarShowSearch
+                horizontalPadding: 6
+                onClicked: {
+                    topBarWin.closeAllPopups()
+                    topBarBackend.openSearch()
+                }
+
+                Kirigami.Icon {
+                    source: "edit-find-symbolic"
+                    implicitWidth: 14
+                    implicitHeight: 14
+                    isMask: true
+                    color: topBarWin.barTextPrimary
                 }
             }
 
@@ -933,12 +1049,12 @@ Window {
                         x: 0; y: 1
                         width: 15; height: 5.5; radius: 2.75
                         color: "transparent"
-                        border.color: dock.themeTextPrimary
+                        border.color: topBarWin.barTextPrimary
                         border.width: 1.2
                         Rectangle {
                             x: 1.2; anchors.verticalCenter: parent.verticalCenter
                             width: 3.4; height: 3.4; radius: 1.7
-                            color: dock.themeTextPrimary
+                            color: topBarWin.barTextPrimary
                         }
                     }
                     // Pill inferior (knob à direita)
@@ -946,12 +1062,12 @@ Window {
                         x: 0; y: 7.5
                         width: 15; height: 5.5; radius: 2.75
                         color: "transparent"
-                        border.color: dock.themeTextPrimary
+                        border.color: topBarWin.barTextPrimary
                         border.width: 1.2
                         Rectangle {
                             x: parent.width - width - 1.2; anchors.verticalCenter: parent.verticalCenter
                             width: 3.4; height: 3.4; radius: 1.7
-                            color: dock.themeTextPrimary
+                            color: topBarWin.barTextPrimary
                         }
                     }
                 }
@@ -959,6 +1075,7 @@ Window {
 
             // Sino de Notificações (clique abre Central de Notificações; clique direito/meio alterna Não Perturbe)
             BarPillButton {
+                visible: dock.liveTopBarShowNotifications
                 horizontalPadding: 6
                 active: notifLoader.active && notifLoader.item && notifLoader.item.visible
                 onClicked: topBarWin.toggleNotifications()
@@ -986,8 +1103,8 @@ Window {
                         implicitHeight: 15
                         isMask: true
                         color: topBarBackend.doNotDisturb
-                               ? dock.themeTextSecondary
-                               : (topBarBackend.unreadNotificationCount > 0 ? dock.accentFocus : dock.themeTextPrimary)
+                               ? topBarWin.barTextSecondary
+                               : (topBarBackend.unreadNotificationCount > 0 ? dock.accentFocus : topBarWin.barTextPrimary)
                     }
 
                     Rectangle {
@@ -1011,7 +1128,7 @@ Window {
 
                 Text {
                     text: topBarWin.clockText
-                    color: dock.themeTextPrimary
+                    color: topBarWin.barTextPrimary
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                 }
@@ -1128,6 +1245,37 @@ Window {
         sourceComponent: DockTopBarNotificationToast {
             dock: topBarWin.dock
             topBar: topBarWin
+        }
+    }
+
+    Timer {
+        id: mediaUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (mediaLoader.active && (!mediaLoader.item || !mediaLoader.item.visible)) {
+                mediaLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Loader {
+        id: mediaLoader
+        active: false
+        sourceComponent: DockTopBarMediaPopup {
+            dock: topBarWin.dock
+            topBar: topBarWin
+            onVisibleChanged: {
+                if (visible) mediaUnloadTimer.stop()
+                else mediaUnloadTimer.restart()
+            }
+        }
+        onLoaded: {
+            if (item) {
+                item.openAt(topBarWin._pendingMediaLeftX, topBarWin.popupTopOffset())
+            }
         }
     }
 
