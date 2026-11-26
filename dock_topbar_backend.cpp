@@ -755,6 +755,13 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
         lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
         lw->setMargins(QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0));
     }
+    // Blindagem Wayland LayerShell: superfícies ancoradas em apenas um eixo não podem mapear com largura/altura 0.
+    const int safeW = qMax(1, win->width());
+    const int safeH = qMax(1, win->height());
+    if (win->width() != safeW || win->height() != safeH) {
+        win->resize(safeW, safeH);
+    }
+    lw->setDesiredSize(QSize(safeW, safeH));
     if (win->isVisible()) {
         win->requestUpdate();
     }

@@ -30,8 +30,10 @@ Window {
     readonly property real toastW: 324
     readonly property real toastH: Math.max(66, Math.round(toastContent.implicitHeight + 20))
 
-    width: Math.round(toastW + shadowPad * 2)
-    height: Math.round(toastH + shadowPad * 2)
+    width: 340
+    height: Math.max(82, Math.round(toastH + shadowPad * 2))
+    minimumWidth: 340
+    minimumHeight: 82
     visible: false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     color: "transparent"
@@ -70,6 +72,8 @@ Window {
         }
         var topOff = topBar ? topBar.popupTopOffset() : 30
         var rightOff = (topBar && topBar.isFloating) ? topBar.floatingSideMargin : 10
+        if (toastWin.width < 100) toastWin.width = 340
+        if (toastWin.height < 60) toastWin.height = 82
         topBarBackend.positionTopBarPopup(
             toastWin,
             0,
@@ -87,8 +91,8 @@ Window {
 
     Component.onCompleted: {
         topBarBackend.initTopBarPopup(toastWin, "agildodock-topbar-toast", true)
-        // Toast nunca rouba foco do teclado enquanto o usuário está digitando
-        syncPositionAndVisibility()
+        // Aguarda avaliação completa da geometria QML antes de mapear a superfície LayerShell!
+        Qt.callLater(syncPositionAndVisibility)
     }
 
     onHasToastChanged: syncPositionAndVisibility()
