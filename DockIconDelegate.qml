@@ -33,7 +33,25 @@ Item {
     property string downloadProgressIcon: ""
     property string downloadProgressFileName: ""
     readonly property bool isDownloadsSystemItem: isSystemItem && model.icon === "folder-downloads"
+    readonly property bool isFolderStackItem: isSystemItem && model.isFolderStack === true
     readonly property bool isTrashSystemItem: isSystemItem && (model.icon === "user-trash" || model.icon === "user-trash-full" || (model.cmd && String(model.cmd).includes("trash:/")))
+    readonly property real reorderShiftPx: {
+        if (!isPinned || reorderDragging) {
+            return 0
+        }
+        const from = dock.draggingPinnedIndex
+        const to = dock.draggingTargetIndex
+        if (from < 0 || to < 0 || from === to) {
+            return 0
+        }
+        if (from < to && itemIndex > from && itemIndex <= to) {
+            return -dock.baseStride
+        }
+        if (from > to && itemIndex >= to && itemIndex < from) {
+            return dock.baseStride
+        }
+        return 0
+    }
     readonly property bool showDownloadFileIcon: downloadProgressVisible
         && dock.liveDownloadProgressDisplayMode === 2
         && downloadProgressFileName.length > 0
@@ -51,6 +69,9 @@ Item {
             isLauncher: isLauncherItem,
             isSeparator: false,
             isSystem: isSystemItem,
+            isWidget: model.isWidget === true,
+            isDownloads: isDownloadsSystemItem,
+            isFolderStack: isFolderStackItem,
             isDynamic: isDynamicItem,
             isRunning: delegateRoot.isRunning,
             isFocused: delegateRoot.isFocused,
@@ -255,6 +276,13 @@ Item {
         }
     }
 
+    Component.onDestruction: {
+        if (delegateRoot.reorderDragging && dock) {
+            dock.draggingPinnedIndex = -1
+            dock.draggingTargetIndex = -1
+        }
+    }
+
     function syncWaylandGeometry() {
         if (delegateRoot.isRunning && delegateRoot.isValid && !dock.waveBlurAnimating) {
             if (dock.liveMinimizedWindowsPosition !== 0) {
@@ -316,6 +344,19 @@ Item {
         scale: 0.0
 
         transform: [
+            Translate {
+                id: reorderPartingTranslate
+                x: dock.dockLayoutVertical ? 0 : delegateRoot.reorderShiftPx
+                y: dock.dockLayoutVertical ? delegateRoot.reorderShiftPx : 0
+                Behavior on x {
+                    enabled: dock.draggingPinnedIndex >= 0 && !delegateRoot.reorderDragging && dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: dock.animationDuration(170); easing.type: Easing.OutCubic }
+                }
+                Behavior on y {
+                    enabled: dock.draggingPinnedIndex >= 0 && !delegateRoot.reorderDragging && dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: dock.animationDuration(170); easing.type: Easing.OutCubic }
+                }
+            },
             Translate {
                 id: visualEntrySlide
                 y: 0
@@ -883,14 +924,18 @@ Item {
                     }
                     if (drag.hasUrls && drag.urls.length > 0) {
                         var allDesktop = true
+                        var allDirs = true
                         for (var i = 0; i < drag.urls.length; ++i) {
-                            var u = drag.urls[i].toString().toLowerCase()
+                            var rawUrl = drag.urls[i].toString()
+                            var u = rawUrl.toLowerCase()
                             if (!u.endsWith(".desktop") && u.indexOf("org.kde.plasma.") < 0) {
                                 allDesktop = false
-                                break
+                            }
+                            if (!taskBackend.isLocalDirectory(rawUrl)) {
+                                allDirs = false
                             }
                         }
-                        if (allDesktop) {
+                        if (allDesktop || (allDirs && delegateRoot.isSystemItem)) {
                             drag.accepted = false
                             return
                         }
@@ -1066,6 +1111,8 @@ Item {
 
                 if (!delegateRoot.reorderDragging && (Math.abs(delta) >= reorderDragThreshold || pullAway >= reorderDragThreshold * 1.4)) {
                     delegateRoot.reorderDragging = true
+                    dock.draggingPinnedIndex = reorderStartIndex
+                    dock.draggingTargetIndex = reorderStartIndex
                     dock.hideDockIconTip()
                     dock.waveAmplitude = 0
                 }
@@ -1079,6 +1126,12 @@ Item {
                     } else {
                         visualItem.x = delta
                         visualItem.y = pullAway > 18 ? (dock.liveDockEdge === 1 ? clampedPull : -clampedPull) : 0
+                    }
+                    if (willUnpin) {
+                        dock.draggingTargetIndex = reorderStartIndex
+                    } else {
+                        const liveStep = Math.round(delta / Math.max(1, dock.baseStride))
+                        dock.draggingTargetIndex = Math.max(0, Math.min(dock.appModel.count - 1, reorderStartIndex + liveStep))
                     }
                 }
             }
@@ -1115,6 +1168,8 @@ Item {
                 visualItem.y = 0
                 delegateRoot.dragWillUnpin = false
                 delegateRoot.reorderDragging = false
+                dock.draggingPinnedIndex = -1
+                dock.draggingTargetIndex = -1
 
                 if (shouldUnpin && startIdx >= 0) {
                     dock.unpinApp(startIdx)
@@ -1132,6 +1187,20 @@ Item {
             if (visualItem.x !== 0 || visualItem.y !== 0) {
                 visualItem.x = 0
                 visualItem.y = 0
+            }
+        }
+
+        onCanceled: {
+            if (delegateRoot.reorderDragging) {
+                visualItem.x = 0
+                visualItem.y = 0
+                delegateRoot.dragWillUnpin = false
+                delegateRoot.reorderDragging = false
+                dock.draggingPinnedIndex = -1
+                dock.draggingTargetIndex = -1
+                if (dock.dockHovered) {
+                    dock.waveAmplitude = 1.0
+                }
             }
         }
 
@@ -1166,9 +1235,12 @@ Item {
                 dock.toggleAppMenu(appIcon, gPos.x, gPos.y)
                 return
             }
-            if (delegateRoot.isDownloadsSystemItem) {
+            if (delegateRoot.isDownloadsSystemItem || delegateRoot.isFolderStackItem) {
                 ripple.play()
-                dock.toggleFolderStack(appIcon, model.name, model.cmd)
+                const stackTarget = (model.folderPath && String(model.folderPath).length > 0)
+                    ? String(model.folderPath)
+                    : model.cmd
+                dock.toggleFolderStack(appIcon, model.name, stackTarget, model.icon)
                 return
             }
             if (delegateRoot.isLaunching) {

@@ -10,9 +10,18 @@ QtObject {
     readonly property ListModel launcherModel: ListModel {
         ListElement {
             name: qsTr("Menu de Aplicativos")
-            icon: "/home/agildo/.local/share/icons/arch-logo.svg"
+            icon: "start-here-kde"
             cmd: "qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu"
             isLauncher: true
+        }
+    }
+
+    Component.onCompleted: {
+        if (typeof taskBackend !== "undefined" && taskBackend && launcherModel.count > 0) {
+            const detected = taskBackend.detectDistroLogoIcon()
+            if (detected && detected.length > 0) {
+                launcherModel.setProperty(0, "icon", detected)
+            }
         }
     }
     readonly property ListModel appModel: ListModel {}
@@ -235,10 +244,12 @@ QtObject {
                 if (!w || !w.name || !w.cmd) continue
                 systemModel.append({
                     name: w.name,
-                    icon: w.icon || "applications-system",
+                    icon: w.icon || (w.isFolderStack === true ? "folder" : "applications-system"),
                     cmd: w.cmd,
                     isSystem: true,
-                    isWidget: true
+                    isWidget: true,
+                    isFolderStack: w.isFolderStack === true,
+                    folderPath: String(w.folderPath || "")
                 })
             }
         } catch (e) {
@@ -413,6 +424,48 @@ QtObject {
     function addWidgetShortcutFromDesktopUrl(urlStr) {
         const info = taskBackend.parseDropInfo(urlStr)
         return addWidgetShortcutFromDesktopUrlInfo(info)
+    }
+
+    function addFolderStackFromUrl(urlStr) {
+        if (typeof taskBackend === "undefined" || !taskBackend) {
+            return false
+        }
+        const info = taskBackend.parseFolderDropInfo(urlStr)
+        if (!info || !info.folderPath || !info.cmd) {
+            return false
+        }
+        const targetPath = String(info.folderPath)
+        for (let i = 0; i < systemModel.count; i++) {
+            const item = systemModel.get(i)
+            if (!item) continue
+            if ((item.folderPath && item.folderPath === targetPath) || item.cmd === info.cmd) {
+                return false
+            }
+        }
+        let arr = []
+        try {
+            arr = JSON.parse(dockRoot.liveWidgetsJson || "[]")
+        } catch (e) {
+            arr = []
+        }
+        if (!Array.isArray(arr)) {
+            arr = []
+        }
+        arr.push({
+            name: info.name,
+            icon: info.icon || "folder",
+            cmd: info.cmd,
+            folderPath: targetPath,
+            isFolderStack: true
+        })
+        dockRoot.liveWidgetsJson = JSON.stringify(arr)
+        dockSettings.userWidgetsJson = dockRoot.liveWidgetsJson
+        if (typeof dockSettings.sync === "function") {
+            dockSettings.sync()
+        }
+        taskBackend.writeUserJsonFile("widgets.json", dockRoot.liveWidgetsJson)
+        reloadCustomWidgets()
+        return true
     }
 
     function addPlasmoidFromDropInfo(info) {

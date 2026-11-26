@@ -74,9 +74,13 @@ Window {
     property int liveWaveInertia: 1 // 0: Rápida/macOS, 1: Suave (Padrão), 2: Amanteigada
     property real liveLaunchBounceIntensity: 1.0
     property bool liveAutoThemeByActiveApp: false
+    property bool liveFollowSystemTheme: false
     property bool liveDockEditMode: false
     property int liveDockEdge: 0 // 0 baixo, 1 topo, 2 esquerda, 3 direita
+    property string liveDockScreenName: "" // "" = Principal, "__active__" = Monitor ativo, ou nome do output
     readonly property bool dockLayoutVertical: liveDockEdge === 2 || liveDockEdge === 3
+    property int draggingPinnedIndex: -1
+    property int draggingTargetIndex: -1
     property real liveDockOffsetX: 0
     property real liveDockOffsetY: 0
     property int liveLeftClickAction: 0 // 0 padrao, 1 menu, 2 nova janela
@@ -213,6 +217,7 @@ Window {
     function addPinnedAppFromDesktopUrl(urlStr) { return modelsStore.addPinnedAppFromDesktopUrl(urlStr) }
     function addWidgetShortcutFromDesktopUrlInfo(info) { return modelsStore.addWidgetShortcutFromDesktopUrlInfo(info) }
     function addWidgetShortcutFromDesktopUrl(urlStr) { return modelsStore.addWidgetShortcutFromDesktopUrl(urlStr) }
+    function addFolderStackFromUrl(urlStr) { return modelsStore.addFolderStackFromUrl(urlStr) }
     function addPlasmoidFromDropInfo(info) { return modelsStore.addPlasmoidFromDropInfo(info) }
     function isItemInDock(info) { return modelsStore.isItemInDock(info) }
     function removeAppOrWidget(info) { return modelsStore.removeAppOrWidget(info) }
@@ -343,10 +348,27 @@ Window {
     }
 
     function applyScheduledThemeByClock() {
+        if (liveFollowSystemTheme) {
+            syncThemeWithSystem()
+            return
+        }
         if (!liveScheduleThemeEnabled) return
             const hour = (new Date()).getHours()
             const isNight = (hour >= liveNightStartHour || hour < liveDayStartHour)
             liveThemeMode = isNight ? liveNightThemeMode : liveDayThemeMode
+    }
+
+    function syncThemeWithSystem() {
+        if (!liveFollowSystemTheme || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        if (taskBackend.systemPrefersDark) {
+            if (liveThemeMode === 1) {
+                liveThemeMode = (liveNightThemeMode === 1) ? 0 : liveNightThemeMode
+            }
+        } else {
+            liveThemeMode = 1
+        }
     }
 
     // Cópias “live” só para a janela de configurações
@@ -356,9 +378,19 @@ Window {
     property bool liveBehaviorWindowOverviewOnRefocus: true
     property bool liveBehaviorShowUnpinnedApps: true
     property bool liveBehaviorRememberRecentApps: false
+    property bool liveBehaviorFilterCurrentDesktop: false
     property int liveBehaviorAutoHideDelayMs: 900
     property int liveMinimizedWindowsPosition: 2 // 0 = desativado, 1 = esquerda, 2 = direita (macOS)
     property bool liveShowWindowPreviews: false
+
+    onLiveFollowSystemThemeChanged: syncThemeWithSystem()
+    onLiveBehaviorFilterCurrentDesktopChanged: {
+        if (typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.filterByCurrentDesktop = liveBehaviorFilterCurrentDesktop
+        }
+        updateDynamicApps()
+        updateMinimizedWindows()
+    }
 
     onLiveBehaviorKeepAppsFocusedChanged: applyLayerShellFromSettings()
     onLiveBehaviorDodgeWindowsChanged: applyDockRetractedState()
@@ -402,8 +434,9 @@ Window {
     }
 
     function setDockEdge(edge) {
-        liveDockEdge = 0
-        dockSettings.dockEdge = 0
+        var clamped = Math.max(0, Math.min(3, edge))
+        liveDockEdge = clamped
+        dockSettings.dockEdge = clamped
         if (typeof dockSettings.sync === "function")
             dockSettings.sync()
         updateZone()
@@ -627,6 +660,11 @@ Window {
 
 
     onLiveDockEdgeChanged: taskBackend.applyLayerShellEdge(root.liveDockEdge)
+    onLiveDockScreenNameChanged: {
+        taskBackend.applyLayerShellScreen(root.liveDockScreenName)
+        updateZone()
+        Qt.callLater(refreshDockBlur)
+    }
     onLiveDownloadProgressDisplayModeChanged: taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
 
     function applyLayerShellFromSettings() {
@@ -634,6 +672,7 @@ Window {
         taskBackend.applyLayerShellKeyboardMode(mode)
         taskBackend.setLayerShellActivateOnShow(!root.liveBehaviorKeepAppsFocused)
         taskBackend.applyLayerShellEdge(root.liveDockEdge)
+        taskBackend.applyLayerShellScreen(root.liveDockScreenName)
     }
 
 
@@ -672,8 +711,10 @@ Window {
         property int waveInertia: 1
         property real launchBounceIntensity: 1.0
         property bool autoThemeByActiveApp: false
+        property bool followSystemTheme: false
         property bool dockEditMode: false
         property int dockEdge: 0
+        property string dockScreenName: ""
         property real dockOffsetX: 0
         property real dockOffsetY: 0
         property int leftClickAction: 0
@@ -698,6 +739,7 @@ Window {
         property bool behaviorWindowOverviewOnRefocus: true
         property bool behaviorShowUnpinnedApps: true
         property bool behaviorRememberRecentApps: false
+        property bool behaviorFilterCurrentDesktop: false
         property int behaviorAutoHideDelayMs: 900
         property int scrollWheelAction: 0
         property int downloadProgressDisplayMode: 2
@@ -821,6 +863,13 @@ Window {
         function onActiveWindowCoversWorkAreaChanged() {
             applyDockRetractedState()
         }
+        function onSystemPrefersDarkChanged() {
+            root.syncThemeWithSystem()
+        }
+        function onScreensChanged() {
+            root.updateZone()
+            Qt.callLater(root.refreshDockBlur)
+        }
     }
 
     Component.onCompleted: {
@@ -857,8 +906,10 @@ Window {
         root.liveWaveInertia = dockSettings.waveInertia !== undefined ? dockSettings.waveInertia : 1
         root.liveLaunchBounceIntensity = dockSettings.launchBounceIntensity
         root.liveAutoThemeByActiveApp = dockSettings.autoThemeByActiveApp
+        root.liveFollowSystemTheme = dockSettings.followSystemTheme === true
         root.liveDockEditMode = dockSettings.dockEditMode
-        root.liveDockEdge = 0
+        root.liveDockEdge = Math.max(0, Math.min(3, dockSettings.dockEdge !== undefined ? dockSettings.dockEdge : 0))
+        root.liveDockScreenName = dockSettings.dockScreenName !== undefined ? String(dockSettings.dockScreenName) : ""
         root.liveDockOffsetX = dockSettings.dockOffsetX
         root.liveDockOffsetY = dockSettings.dockOffsetY
         root.liveLeftClickAction = dockSettings.leftClickAction
@@ -904,16 +955,19 @@ Window {
         root.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
         root.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
         root.liveBehaviorRememberRecentApps = dockSettings.behaviorRememberRecentApps
+        root.liveBehaviorFilterCurrentDesktop = dockSettings.behaviorFilterCurrentDesktop === true
         root.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs
         root.liveScrollWheelAction = dockSettings.scrollWheelAction
         root.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
         root.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
         root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus
+        taskBackend.filterByCurrentDesktop = root.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
         syncGlobalShortcuts()
 
         applyScheduledThemeByClock()
+        syncThemeWithSystem()
         updateZone()
         let savedData = dockSettings.dockApps
         let success = populatePinnedAppsFromJson(savedData)
@@ -927,9 +981,21 @@ Window {
         }
 
         if (appModel.count === 0) {
-            appModel.append({name: qsTr("Terminal"), icon: "konsole", cmd: "konsole"})
-            appModel.append({name: qsTr("Ficheiros"), icon: "system-file-manager", cmd: "dolphin"})
-            appModel.append({name: qsTr("Steam"), icon: "steam", cmd: "steam"})
+            const defaults = taskBackend.defaultFirstRunApps() || []
+            for (let di = 0; di < defaults.length; ++di) {
+                const defApp = defaults[di]
+                if (defApp && defApp.name && defApp.cmd) {
+                    appModel.append({
+                        name: defApp.name,
+                        icon: defApp.icon || "application-x-executable",
+                        cmd: defApp.cmd
+                    })
+                }
+            }
+            if (appModel.count === 0) {
+                appModel.append({name: qsTr("Ficheiros"), icon: "system-file-manager", cmd: "dolphin"})
+                appModel.append({name: qsTr("Terminal"), icon: "utilities-terminal", cmd: "konsole"})
+            }
             saveApps()
         } else {
             taskBackend.saveDockAppsSnapshot(dockSettings.dockApps)
@@ -1006,12 +1072,12 @@ Window {
             if (item && root._pendingStackArgs) {
                 var a = root._pendingStackArgs
                 root._pendingStackArgs = null
-                item.openForIcon(a.anchor, a.title, a.cmd)
+                item.openForIcon(a.anchor, a.title, a.cmd, a.iconName)
             }
         }
     }
 
-    function toggleFolderStack(anchorItem, title, cmd) {
+    function toggleFolderStack(anchorItem, title, cmd, iconName) {
         hideWindowPreviewImmediate()
         folderStackUnloadTimer.stop()
         if (iconContextMenu && iconContextMenu.visible) {
@@ -1021,14 +1087,14 @@ Window {
             appMenuWindow.closeMenu()
         }
         if (folderStackLoader.active && folderStackLoader.item) {
-            if (folderStackLoader.item.visible) {
+            if (folderStackLoader.item.visible && folderStackLoader.item.folderCmd === cmd) {
                 folderStackLoader.item.closeStack()
             } else {
-                folderStackLoader.item.openForIcon(anchorItem, title, cmd)
+                folderStackLoader.item.openForIcon(anchorItem, title, cmd, iconName)
             }
             return
         }
-        _pendingStackArgs = { anchor: anchorItem, title: title, cmd: cmd }
+        _pendingStackArgs = { anchor: anchorItem, title: title, cmd: cmd, iconName: iconName || "folder-downloads" }
         folderStackLoader.active = true
     }
 
@@ -1307,6 +1373,11 @@ Window {
                             continue
                         }
                     }
+
+                    if (taskBackend.isLocalDirectory(urlStr)) {
+                        root.addFolderStackFromUrl(urlStr)
+                        continue
+                    }
                     
                     root.addPinnedAppFromDesktopUrl(urlStr)
                 }
@@ -1318,7 +1389,11 @@ Window {
                 for (var j = 0; j < textLines.length; j++) {
                     var line = textLines[j].trim()
                     if (line.length > 0) {
-                        root.addPinnedAppFromDesktopUrl(line)
+                        if (taskBackend.isLocalDirectory(line)) {
+                            root.addFolderStackFromUrl(line)
+                        } else {
+                            root.addPinnedAppFromDesktopUrl(line)
+                        }
                     }
                 }
             }
@@ -1347,8 +1422,18 @@ Window {
         onAccepted: root.addWidgetShortcutFromDesktopUrl(selectedFile.toString())
     }
 
+    FolderDialog {
+        id: folderStackPicker
+        title: qsTr("Escolher pasta para adicionar como pilha na doca")
+        onAccepted: root.addFolderStackFromUrl(selectedFolder.toString())
+    }
+
     function openPinnedAppPicker() {
         pinnedAppPicker.open()
+    }
+
+    function openFolderStackPicker() {
+        folderStackPicker.open()
     }
 
     function openSystemShortcutPicker() {

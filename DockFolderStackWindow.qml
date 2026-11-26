@@ -12,6 +12,7 @@ Window {
 
     property string folderTitle: qsTr("Downloads")
     property string folderCmd: "dolphin ~/Downloads"
+    property string folderIcon: "folder-downloads"
     property var folderItems: []
     property Item _anchorItem: null
 
@@ -120,10 +121,11 @@ Window {
         onActivated: stackWin.closeStack()
     }
 
-    function openForIcon(anchorItem, title, cmd) {
+    function openForIcon(anchorItem, title, cmd, iconName) {
         _anchorItem = anchorItem
         folderTitle = (title && title.length > 0) ? title : qsTr("Downloads")
         folderCmd = (cmd && cmd.length > 0) ? cmd : "dolphin ~/Downloads"
+        folderIcon = (iconName && iconName.length > 0) ? iconName : "folder-downloads"
         folderItems = taskBackend.listRecentFolderItems(folderCmd, 15)
         repositionAboveIcon()
         stackWin.show()
@@ -250,7 +252,7 @@ Window {
                     spacing: 8
 
                     Kirigami.Icon {
-                        source: "folder-downloads"
+                        source: stackWin.folderIcon
                         implicitWidth: Math.round(20 * dock.liveScaleFactor)
                         implicitHeight: Math.round(20 * dock.liveScaleFactor)
                         Layout.alignment: Qt.AlignVCenter

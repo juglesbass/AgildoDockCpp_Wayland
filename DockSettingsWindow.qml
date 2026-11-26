@@ -343,6 +343,22 @@ Window {
         }
     }
 
+    readonly property var screenOptionsModel: {
+        var opts = [
+            { value: "", label: qsTr("Monitor Principal (Automático)") },
+            { value: "__active__", label: qsTr("Seguir Monitor Ativo") }
+        ]
+        var list = (typeof taskBackend !== "undefined" && taskBackend && taskBackend.availableScreens) ? taskBackend.availableScreens : []
+        for (var i = 0; i < list.length; ++i) {
+            var sc = list[i]
+            if (!sc || !sc.name) continue
+            var res = (sc.width > 0 && sc.height > 0) ? (" (" + sc.width + "×" + sc.height + ")") : ""
+            var prim = sc.primary === true ? (" — " + qsTr("Principal")) : ""
+            opts.push({ value: String(sc.name), label: String(sc.name) + res + prim })
+        }
+        return opts
+    }
+
     function carregarValores() {
         dock.liveScaleFactor = dock.appSettings.scaleFactor
         dock.liveIconSpacing = dock.appSettings.iconSpacing
@@ -376,8 +392,10 @@ Window {
         dock.liveWaveInertia = dock.appSettings.waveInertia !== undefined ? dock.appSettings.waveInertia : 1
         dock.liveLaunchBounceIntensity = dock.appSettings.launchBounceIntensity
         dock.liveAutoThemeByActiveApp = dock.appSettings.autoThemeByActiveApp
+        dock.liveFollowSystemTheme = dock.appSettings.followSystemTheme === true
         dock.liveDockEditMode = dock.appSettings.dockEditMode
         dock.liveDockEdge = dock.appSettings.dockEdge
+        dock.liveDockScreenName = dock.appSettings.dockScreenName !== undefined ? String(dock.appSettings.dockScreenName) : ""
         dock.liveDockOffsetX = dock.appSettings.dockOffsetX
         dock.liveDockOffsetY = dock.appSettings.dockOffsetY
         dock.liveLeftClickAction = dock.appSettings.leftClickAction
@@ -402,12 +420,14 @@ Window {
         dock.liveBehaviorWindowOverviewOnRefocus = dock.appSettings.behaviorWindowOverviewOnRefocus
         dock.liveBehaviorShowUnpinnedApps = dock.appSettings.behaviorShowUnpinnedApps
         dock.liveBehaviorRememberRecentApps = dock.appSettings.behaviorRememberRecentApps
+        dock.liveBehaviorFilterCurrentDesktop = dock.appSettings.behaviorFilterCurrentDesktop === true
         dock.liveBehaviorAutoHideDelayMs = dock.appSettings.behaviorAutoHideDelayMs
         dock.liveScrollWheelAction = dock.appSettings.scrollWheelAction
         dock.liveDownloadProgressDisplayMode = dock.appSettings.downloadProgressDisplayMode
         dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined ? dock.appSettings.minimizedWindowsPosition : 2
         dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : false
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
+        taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
         dock.syncGlobalShortcuts()
     }
@@ -451,8 +471,10 @@ Window {
             dock.appSettings.waveInertia = dock.liveWaveInertia
             dock.appSettings.launchBounceIntensity = dock.liveLaunchBounceIntensity
             dock.appSettings.autoThemeByActiveApp = dock.liveAutoThemeByActiveApp
+            dock.appSettings.followSystemTheme = dock.liveFollowSystemTheme
             dock.appSettings.dockEditMode = dock.liveDockEditMode
             dock.appSettings.dockEdge = dock.liveDockEdge
+            dock.appSettings.dockScreenName = dock.liveDockScreenName
             dock.appSettings.dockOffsetX = dock.liveDockOffsetX
             dock.appSettings.dockOffsetY = dock.liveDockOffsetY
             dock.appSettings.leftClickAction = dock.liveLeftClickAction
@@ -477,12 +499,14 @@ Window {
             dock.appSettings.behaviorWindowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             dock.appSettings.behaviorShowUnpinnedApps = dock.liveBehaviorShowUnpinnedApps
             dock.appSettings.behaviorRememberRecentApps = dock.liveBehaviorRememberRecentApps
+            dock.appSettings.behaviorFilterCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             dock.appSettings.behaviorAutoHideDelayMs = dock.liveBehaviorAutoHideDelayMs
             dock.appSettings.scrollWheelAction = dock.liveScrollWheelAction
             dock.appSettings.downloadProgressDisplayMode = dock.liveDownloadProgressDisplayMode
             dock.appSettings.minimizedWindowsPosition = dock.liveMinimizedWindowsPosition
             dock.appSettings.showWindowPreviews = dock.liveShowWindowPreviews
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
+            taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
             dock.syncGlobalShortcuts()
 
@@ -880,7 +904,7 @@ Window {
                 ColumnLayout {
                     // Durante a busca a aba so' aparece se algo nela bater;
                     // caso contrario ficava um bloco vazio a ocupar o ecra.
-                    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso")
+                    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual")
                                                    : settingsWin.activeTab === 0
                     Layout.fillWidth: true
                     spacing: 16
@@ -891,7 +915,7 @@ Window {
                         implicitHeight: posCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
                         // Filtro da busca: o card some quando o texto procurado nao bate.
-                        visible: settingsWin.cardMatch("posicao doca lado inferior superior esquerda direita orientacao")
+                        visible: settingsWin.cardMatch("posicao doca lado monitor ecra tela multi-monitor inferior superior esquerda direita orientacao")
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
 
@@ -902,7 +926,7 @@ Window {
                             spacing: 10
 
                             Label { text: qsTr("Posição da Doca"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                            SectionHint { text: qsTr("Em que borda do ecrã a doca fica ancorada.") }
+                            SectionHint { text: qsTr("Em que borda e monitor a doca fica ancorada.") }
 
                             GridLayout {
                                 Layout.fillWidth: true
@@ -917,18 +941,49 @@ Window {
                                 }
                                 SegmentedButton {
                                     labelText: qsTr("◂ Esquerda")
-                                    selected: dock.liveDockEdge === 1
-                                    onClicked: dock.liveDockEdge = 1
+                                    selected: dock.liveDockEdge === 2
+                                    onClicked: dock.liveDockEdge = 2
                                 }
                                 SegmentedButton {
                                     labelText: qsTr("▴ Superior")
-                                    selected: dock.liveDockEdge === 2
-                                    onClicked: dock.liveDockEdge = 2
+                                    selected: dock.liveDockEdge === 1
+                                    onClicked: dock.liveDockEdge = 1
                                 }
                                 SegmentedButton {
                                     labelText: qsTr("▸ Direita")
                                     selected: dock.liveDockEdge === 3
                                     onClicked: dock.liveDockEdge = 3
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Label {
+                                    text: qsTr("Monitor:")
+                                    color: settingsWin.uiTextSecondary
+                                    font.pixelSize: settingsWin.fsHint
+                                }
+
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    model: settingsWin.screenOptionsModel
+                                    textRole: "label"
+                                    currentIndex: {
+                                        var cur = String(dock.liveDockScreenName || "")
+                                        for (var i = 0; i < settingsWin.screenOptionsModel.length; ++i) {
+                                            if (settingsWin.screenOptionsModel[i].value === cur) {
+                                                return i
+                                            }
+                                        }
+                                        return 0
+                                    }
+                                    onActivated: function(idx) {
+                                        if (idx >= 0 && idx < settingsWin.screenOptionsModel.length) {
+                                            dock.liveDockScreenName = settingsWin.screenOptionsModel[idx].value
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1010,7 +1065,7 @@ Window {
                         implicitHeight: appCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
                         // Filtro da busca: o card some quando o texto procurado nao bate.
-                        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas esquerda direita")
+                        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas esquerda direita area trabalho desktop virtual")
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
 
@@ -1031,6 +1086,13 @@ Window {
                             }
 
                             CheckBox {
+                                text: qsTr("Mostrar apenas janelas da área de trabalho atual")
+                                checked: dock.liveBehaviorFilterCurrentDesktop
+                                onToggled: dock.liveBehaviorFilterCurrentDesktop = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
                                 text: qsTr("Miniaturas ao vivo ao passar o mouse sobre apps abertos")
                                 checked: dock.liveShowWindowPreviews
                                 onToggled: dock.liveShowWindowPreviews = checked
@@ -1047,7 +1109,7 @@ Window {
                             Label {
                                 text: qsTr("Janelas minimizadas na doca (estilo macOS)")
                                 font.weight: Font.Medium
-                                font.pixelSize: settingsWin.fsLabel
+                                font.pixelSize: settingsWin.fsBody
                                 color: settingsWin.uiTextPrimary
                             }
 
@@ -1348,6 +1410,8 @@ Window {
                                 Label { text: qsTr("Tema"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                                 ComboBox {
                                     Layout.fillWidth: true
+                                    enabled: !dock.liveFollowSystemTheme
+                                    opacity: enabled ? 1.0 : 0.55
                                     model: [qsTr("Escuro"), qsTr("Claro"), qsTr("Escuro Translúcido"), qsTr("Neon")]
                                     currentIndex: dock.liveThemeMode
                                     onActivated: dock.liveThemeMode = currentIndex
@@ -1365,6 +1429,13 @@ Window {
                                     onActivated: dock.liveAccentMode = currentIndex
                                 }
                             }
+                        }
+
+                        CheckBox {
+                            text: qsTr("Seguir tema do sistema (Claro/Escuro automaticamente)")
+                            checked: dock.liveFollowSystemTheme
+                            onToggled: dock.liveFollowSystemTheme = checked
+                            palette.text: settingsWin.uiTextPrimary
                         }
                     }
 

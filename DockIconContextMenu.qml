@@ -19,6 +19,9 @@ Window {
     property bool ctxIsLauncher: false
     property bool ctxIsSeparator: false
     property bool ctxIsSystem: false
+    property bool ctxIsWidget: false
+    property bool ctxIsDownloads: false
+    property bool ctxIsFolderStack: false
     property real ctxSurfaceGlobalX: 0
     property real ctxSurfaceGlobalY: 0
     property bool ctxIsDynamic: false
@@ -250,6 +253,9 @@ Window {
         ctxIsLauncher = false
         ctxIsSeparator = false
         ctxIsSystem = false
+        ctxIsWidget = false
+        ctxIsDownloads = false
+        ctxIsFolderStack = false
         ctxIsDynamic = false
         ctxIsRunning = false
         ctxIsFocused = false
@@ -276,6 +282,9 @@ Window {
         ctxIsLauncher = data.isLauncher === true
         ctxIsSeparator = data.isSeparator === true
         ctxIsSystem = data.isSystem === true
+        ctxIsWidget = data.isWidget === true
+        ctxIsDownloads = data.isDownloads === true
+        ctxIsFolderStack = data.isFolderStack === true
         ctxIsDynamic = data.isDynamic === true
         ctxIsRunning = data.isRunning === true
         ctxIsFocused = data.isFocused === true
@@ -934,7 +943,7 @@ Window {
                 // ---- Ações de Sistema / Launcher ----
                 ContextMenuRow {
                     iconName: "folder-open-recent-symbolic"
-                    label: qsTr("Abrir")
+                    label: (menuWin.ctxIsFolderStack || menuWin.ctxIsDownloads) ? qsTr("Abrir pasta no Dolphin") : qsTr("Abrir")
                     rowVisible: menuWin.ctxIsGenericSystem
                     onRowClicked: {
                         taskBackend.launchApp(menuWin.ctxCmd)
@@ -944,8 +953,9 @@ Window {
 
                 ContextMenuRow {
                     iconName: "list-remove-all-symbolic"
-                    label: qsTr("Remover da doca")
-                    rowVisible: menuWin.ctxIsGenericSystem
+                    label: menuWin.ctxIsFolderStack ? qsTr("Remover pasta da doca") : qsTr("Remover da doca")
+                    isDanger: true
+                    rowVisible: menuWin.ctxIsGenericSystem && (menuWin.ctxIsWidget || menuWin.ctxIsFolderStack)
                     onRowClicked: {
                         menuWin.dock.removeAppOrWidget({ cmd: menuWin.ctxCmd, name: menuWin.ctxName })
                         menuWin.closeMenu()
@@ -995,6 +1005,16 @@ Window {
                     onRowClicked: {
                         menuWin.closeMenu()
                         menuWin.dock.openPinnedAppPicker()
+                    }
+                }
+
+                ContextMenuRow {
+                    iconName: "folder-new-symbolic"
+                    label: qsTr("Adicionar pilha de pasta…")
+                    rowVisible: menuWin.ctxIsSurfaceMenu
+                    onRowClicked: {
+                        menuWin.closeMenu()
+                        menuWin.dock.openFolderStackPicker()
                     }
                 }
 
