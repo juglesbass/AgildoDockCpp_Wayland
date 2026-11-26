@@ -253,6 +253,12 @@ TaskBackend::TaskBackend(QObject *parent)
         connect(unmapProcTimer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
         connect(m_waylandManager, &PlasmaWaylandManager::windowUnmapped,
                 unmapProcTimer, qOverload<>(&QTimer::start));
+        connect(m_waylandManager, &PlasmaWaylandManager::windowRemoved,
+                this, &TaskBackend::evictWindowThumbnail);
+        connect(m_waylandManager, &PlasmaWaylandManager::windowStreamReady,
+                this, &TaskBackend::windowStreamReady);
+        connect(m_waylandManager, &PlasmaWaylandManager::windowStreamClosed,
+                this, &TaskBackend::windowStreamClosed);
         syncFromPlasmaWayland();
     }
 
@@ -274,6 +280,13 @@ bool TaskBackend::windowManagementAvailable() const
     return DockHyprlandHelper::isHyprlandActive()
         || isPlasmaWaylandNativeActive()
         || DockWindowManagement::fullForeignWindowCtlAvailable();
+}
+
+bool TaskBackend::screencastAvailable() const
+{
+    return isPlasmaWaylandNativeActive()
+        && m_waylandManager != nullptr
+        && m_waylandManager->isScreencastAvailable();
 }
 
 void TaskBackend::setMainWindow(QWindow *win)
@@ -1542,6 +1555,221 @@ void TaskBackend::closeWindowById(const QString &winId)
     }
 }
 
+QVariantList TaskBackend::minimizedWindows() const
+{
+    QVariantList result;
+
+    auto resolveAppMeta = [this](const QString &combinedClsLower,
+                                 const QString &titleLower,
+                                 const QString &procCmdLower,
+                                 const QString &rawAppId,
+                                 QString &outCmd,
+                                 QString &outName,
+                                 QString &outIcon) {
+        // 1º passe: tenta bater via knownApps (classe/título)
+        for (auto it = knownApps.cbegin(), end = knownApps.cend(); it != end; ++it) {
+            const QString &cmd = it.key();
+            if (DockWindowManagement::commandMatchesForegroundHints(cmd, combinedClsLower, titleLower, knownApps)) {
+                outCmd = cmd;
+                outName = it.value().value(QStringLiteral("name")).toString();
+                outIcon = it.value().value(QStringLiteral("icon")).toString();
+                return;
+            }
+        }
+        // 2º passe: tenta por cmdline do PID
+        if (!procCmdLower.isEmpty()) {
+            const QVariantMap m = matchRunningLineToApp(procCmdLower);
+            if (!m.isEmpty()) {
+                outCmd = m.value(QStringLiteral("cmd")).toString();
+                outName = m.value(QStringLiteral("name")).toString();
+                outIcon = m.value(QStringLiteral("icon")).toString();
+                return;
+            }
+        }
+        // Fallback limpo usando appId / classe
+        outCmd = rawAppId;
+        outName = rawAppId.isEmpty() ? QStringLiteral("Janela") : rawAppId;
+        outIcon = rawAppId.isEmpty() ? QStringLiteral("preferences-system-windows") : rawAppId.toLower();
+    };
+
+    if (isPlasmaWaylandNativeActive()) {
+        const QList<PlasmaWindowInfo> mins = m_waylandManager->minimizedWindows();
+        result.reserve(mins.size());
+        for (const PlasmaWindowInfo &w : mins) {
+            QString cmd, name, icon;
+            resolveAppMeta(w.combinedClassLower(), w.title.toLower(), w.procCmdlineLower, w.appId, cmd, name, icon);
+            if (shouldHideFromDock(cmd, name)) {
+                continue;
+            }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("uuid"), w.uuid);
+            entry.insert(QStringLiteral("title"), w.title.trimmed().isEmpty() ? name : w.title.trimmed());
+            entry.insert(QStringLiteral("appId"), w.appId);
+            entry.insert(QStringLiteral("cmd"), cmd);
+            entry.insert(QStringLiteral("name"), name);
+            entry.insert(QStringLiteral("icon"), icon);
+            entry.insert(QStringLiteral("thumbRev"), thumbnailRevision(w.uuid));
+            result.append(entry);
+        }
+        return result;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const QList<HyprClient> clients = DockHyprlandHelper::getClients();
+        for (const HyprClient &c : clients) {
+            if (!c.hidden || !c.mapped || c.address.isEmpty()) {
+                continue;
+            }
+            QString cmd, name, icon;
+            resolveAppMeta(c.cls.toLower(), c.title.toLower(), QString(), c.cls, cmd, name, icon);
+            if (shouldHideFromDock(cmd, name)) {
+                continue;
+            }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("uuid"), c.address);
+            entry.insert(QStringLiteral("title"), c.title.trimmed().isEmpty() ? name : c.title.trimmed());
+            entry.insert(QStringLiteral("appId"), c.cls);
+            entry.insert(QStringLiteral("cmd"), cmd);
+            entry.insert(QStringLiteral("name"), name);
+            entry.insert(QStringLiteral("icon"), icon);
+            entry.insert(QStringLiteral("thumbRev"), thumbnailRevision(c.address));
+            result.append(entry);
+        }
+    }
+
+    return result;
+}
+
+void TaskBackend::acquireWindowStream(const QString &uuid)
+{
+    if (isPlasmaWaylandNativeActive()) {
+        m_waylandManager->acquireWindowStream(uuid);
+    }
+}
+
+void TaskBackend::releaseWindowStream(const QString &uuid)
+{
+    if (isPlasmaWaylandNativeActive()) {
+        m_waylandManager->releaseWindowStream(uuid);
+    }
+}
+
+void TaskBackend::releaseAllWindowStreams()
+{
+    if (isPlasmaWaylandNativeActive()) {
+        m_waylandManager->releaseAllWindowStreams();
+    }
+}
+
+QVariantMap TaskBackend::windowStreamInfo(const QString &uuid) const
+{
+    if (isPlasmaWaylandNativeActive()) {
+        return m_waylandManager->windowStreamInfo(uuid);
+    }
+    return {};
+}
+
+void TaskBackend::cacheWindowThumbnail(const QString &uuid, const QVariant &imageVar)
+{
+    if (uuid.isEmpty()) {
+        return;
+    }
+    QImage img = imageVar.value<QImage>();
+    if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
+        return;
+    }
+    // Reduz para snapshot leve (~200x140 máx., ~100 KB RAM) mantendo nitidez em HiDPI.
+    if (img.width() > 200 || img.height() > 140) {
+        img = img.scaled(200, 140, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    if (img.format() != QImage::Format_ARGB32_Premultiplied) {
+        img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
+
+    int rev = 0;
+    {
+        QMutexLocker locker(&m_thumbCacheMutex);
+        m_windowThumbCache.insert(uuid, img);
+        rev = m_windowThumbRev.value(uuid, 0) + 1;
+        m_windowThumbRev.insert(uuid, rev);
+        m_windowThumbLru.removeAll(uuid);
+        m_windowThumbLru.append(uuid);
+        constexpr int kMaxCachedThumbs = 12;
+        while (m_windowThumbLru.size() > kMaxCachedThumbs) {
+            const QString oldest = m_windowThumbLru.takeFirst();
+            m_windowThumbCache.remove(oldest);
+            m_windowThumbRev.remove(oldest);
+        }
+    }
+    emit windowThumbnailCached(uuid, rev);
+}
+
+bool TaskBackend::hasCachedThumbnail(const QString &uuid) const
+{
+    if (uuid.isEmpty()) {
+        return false;
+    }
+    QMutexLocker locker(&m_thumbCacheMutex);
+    return m_windowThumbCache.contains(uuid);
+}
+
+int TaskBackend::thumbnailRevision(const QString &uuid) const
+{
+    if (uuid.isEmpty()) {
+        return 0;
+    }
+    QMutexLocker locker(&m_thumbCacheMutex);
+    return m_windowThumbRev.value(uuid, 0);
+}
+
+QImage TaskBackend::cachedWindowThumbnail(const QString &uuid) const
+{
+    if (uuid.isEmpty()) {
+        return {};
+    }
+    QMutexLocker locker(&m_thumbCacheMutex);
+    return m_windowThumbCache.value(uuid);
+}
+
+void TaskBackend::evictWindowThumbnail(const QString &uuid)
+{
+    if (uuid.isEmpty()) {
+        return;
+    }
+    QMutexLocker locker(&m_thumbCacheMutex);
+    m_windowThumbCache.remove(uuid);
+    m_windowThumbRev.remove(uuid);
+    m_windowThumbLru.removeAll(uuid);
+}
+
+DockWindowThumbProvider::DockWindowThumbProvider(TaskBackend *backend)
+    : QQuickImageProvider(QQuickImageProvider::Image)
+    , m_backend(backend)
+{
+}
+
+QImage DockWindowThumbProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
+{
+    QString uuid = id;
+    const int qPos = uuid.indexOf(QLatin1Char('?'));
+    if (qPos >= 0) {
+        uuid = uuid.left(qPos);
+    }
+
+    QImage img = m_backend ? m_backend->cachedWindowThumbnail(uuid) : QImage();
+    if (img.isNull()) {
+        img = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+    } else if (requestedSize.isValid() && requestedSize.width() > 0 && requestedSize.height() > 0
+               && (img.width() > requestedSize.width() || img.height() > requestedSize.height())) {
+        img = img.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    if (size) {
+        *size = img.size();
+    }
+    return img;
+}
+
 QVariantMap TaskBackend::parseDropInfo(const QString &urlStr)
 {
     QString path = urlStr.trimmed();
@@ -1976,6 +2204,45 @@ void TaskBackend::reportIconGeometry(const QString &command, int x, int y, int w
     }
 #else
     Q_UNUSED(command);
+    Q_UNUSED(x);
+    Q_UNUSED(y);
+    Q_UNUSED(w);
+    Q_UNUSED(h);
+#endif
+}
+
+void TaskBackend::reportWindowGeometryById(const QString &uuid, int x, int y, int w, int h)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (!m_waylandManager || !m_waylandManager->isAvailable() || uuid.isEmpty()) {
+        return;
+    }
+    QQuickWindow *dockWindow = qobject_cast<QQuickWindow *>(m_mainWindow);
+    if (!dockWindow) {
+        return;
+    }
+    m_waylandManager->reportIconGeometry(uuid, x, y, w, h, dockWindow);
+#else
+    Q_UNUSED(uuid);
+    Q_UNUSED(x);
+    Q_UNUSED(y);
+    Q_UNUSED(w);
+    Q_UNUSED(h);
+#endif
+}
+
+void TaskBackend::reportMinimizedZoneFallbackGeometry(int x, int y, int w, int h)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (!m_waylandManager || !m_waylandManager->isAvailable()) {
+        return;
+    }
+    QQuickWindow *dockWindow = qobject_cast<QQuickWindow *>(m_mainWindow);
+    if (!dockWindow) {
+        return;
+    }
+    m_waylandManager->reportDefaultMinimizedGeometry(x, y, w, h, dockWindow);
+#else
     Q_UNUSED(x);
     Q_UNUSED(y);
     Q_UNUSED(w);

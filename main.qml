@@ -157,6 +157,7 @@ Window {
     readonly property alias launcherModel: modelsStore.launcherModel
     readonly property alias appModel: modelsStore.appModel
     readonly property alias dynamicModel: modelsStore.dynamicModel
+    readonly property alias minimizedModel: modelsStore.minimizedModel
     readonly property alias systemModel: modelsStore.systemModel
     readonly property alias ghostClearTimer: modelsStore.ghostClearTimer
 
@@ -201,6 +202,8 @@ Window {
     function loadLastSeenDynamic() { return modelsStore.loadLastSeenDynamic() }
     function clearGhostApps() { return modelsStore.clearGhostApps() }
     function clearDynamicModel() { return modelsStore.clearDynamicModel() }
+    function clearMinimizedModel() { return modelsStore.clearMinimizedModel() }
+    function updateMinimizedWindows() { return modelsStore.updateMinimizedWindows() }
     function reloadCustomWidgets() { return modelsStore.reloadCustomWidgets() }
     function isCommandPinned(cmd) { return modelsStore.isCommandPinned(cmd) }
     function updateDynamicApps() { return modelsStore.updateDynamicApps() }
@@ -353,6 +356,8 @@ Window {
     property bool liveBehaviorShowUnpinnedApps: true
     property bool liveBehaviorRememberRecentApps: false
     property int liveBehaviorAutoHideDelayMs: 900
+    property int liveMinimizedWindowsPosition: 2 // 0 = desativado, 1 = esquerda, 2 = direita (macOS)
+    property bool liveShowWindowPreviews: true
 
     onLiveBehaviorKeepAppsFocusedChanged: applyLayerShellFromSettings()
     onLiveBehaviorDodgeWindowsChanged: applyDockRetractedState()
@@ -380,10 +385,18 @@ Window {
     }
 
     function showIconContextMenu(anchorItem, data) {
+        hideWindowPreviewImmediate()
+        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+            folderStackLoader.item.closeStack()
+        }
         iconContextMenu.openForIcon(anchorItem, data)
     }
 
     function showDockSurfaceContextMenu(anchorItem, globalX, globalY) {
+        hideWindowPreviewImmediate()
+        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+            folderStackLoader.item.closeStack()
+        }
         iconContextMenu.openForSurface(anchorItem, globalX, globalY)
     }
 
@@ -447,7 +460,12 @@ Window {
     property real dividerWidth: baseStride * DockConstants.dividerWidthRatio
     property int div1Count: dynamicModel.count > 0 ? 1 : 0
     property int div2Count: systemModel.count > 0 ? 1 : 0
-    property real dividersWidth: (div1Count + div2Count) * dividerWidth
+    property int leftMinCount: liveMinimizedWindowsPosition === 1 ? minimizedModel.count : 0
+    property int rightMinCount: liveMinimizedWindowsPosition === 2 ? minimizedModel.count : 0
+    property int leftMinDivCount: leftMinCount > 0 ? 1 : 0
+    property int rightMinDivCount: rightMinCount > 0 ? 1 : 0
+    property real leftMinOffsetPx: (leftMinCount * baseStride) + (leftMinDivCount * dividerWidth)
+    property real dividersWidth: (div1Count + div2Count + leftMinDivCount + rightMinDivCount) * dividerWidth
 
     property int totalItemsCount: modelsStore.totalItemsCount
     property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount - 1) * baseSpacing) + dividersWidth
@@ -559,6 +577,21 @@ Window {
         }
     }
 
+    onLiveMinimizedWindowsPositionChanged: {
+        dockSettings.minimizedWindowsPosition = liveMinimizedWindowsPosition
+        updateMinimizedWindows()
+        updateZone()
+        dockBg.invalidateBlurGeometry()
+        Qt.callLater(syncMinimizedZoneGeometry)
+    }
+
+    onLiveShowWindowPreviewsChanged: {
+        dockSettings.showWindowPreviews = liveShowWindowPreviews
+        if (!liveShowWindowPreviews) {
+            hideWindowPreviewImmediate()
+        }
+    }
+
     HoverHandler {
         id: globalHover
         property bool updatePending: false
@@ -650,6 +683,8 @@ Window {
         property int behaviorAutoHideDelayMs: 900
         property int scrollWheelAction: 0
         property int downloadProgressDisplayMode: 2
+        property int minimizedWindowsPosition: 2
+        property bool showWindowPreviews: true
     }
 
     property alias appSettings: dockSettings
@@ -729,6 +764,14 @@ Window {
         dockContainer.playMinimizeSuckAt(iconItem)
     }
 
+    function minimizedZoneAnchorItem() {
+        return dockContainer.minimizedZoneAnchorItem()
+    }
+
+    function syncMinimizedZoneGeometry() {
+        dockContainer.syncMinimizedZoneGeometry()
+    }
+
     Timer {
         id: startupZoneTimer
         interval: DockConstants.startupZoneDelayMs
@@ -751,6 +794,8 @@ Window {
         target: taskBackend
         function onWindowsUpdated() {
             updateDynamicApps()
+            updateMinimizedWindows()
+            Qt.callLater(syncMinimizedZoneGeometry)
         }
         function onActiveWindowCoversWorkAreaChanged() {
             applyDockRetractedState()
@@ -841,6 +886,8 @@ Window {
         root.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs
         root.liveScrollWheelAction = dockSettings.scrollWheelAction
         root.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
+        root.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
+        root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : true
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus
         taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
         syncGlobalShortcuts()
@@ -877,6 +924,8 @@ Window {
         }
         if (root.liveBehaviorShowUnpinnedApps)
             updateDynamicApps()
+        updateMinimizedWindows()
+        Qt.callLater(syncMinimizedZoneGeometry)
     }
 
 
@@ -942,6 +991,7 @@ Window {
     }
 
     function toggleFolderStack(anchorItem, title, cmd) {
+        hideWindowPreviewImmediate()
         folderStackUnloadTimer.stop()
         if (iconContextMenu && iconContextMenu.visible) {
             iconContextMenu.closeMenu()
@@ -959,6 +1009,98 @@ Window {
         }
         _pendingStackArgs = { anchor: anchorItem, title: title, cmd: cmd }
         folderStackLoader.active = true
+    }
+
+    property var _pendingPreviewArgs: null
+
+    Timer {
+        id: windowPreviewHideTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (windowPreviewLoader.active && windowPreviewLoader.item && !windowPreviewLoader.item.popupHovered) {
+                windowPreviewLoader.item.closePreview()
+            }
+        }
+    }
+
+    Timer {
+        id: windowPreviewUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (windowPreviewLoader.active && (!windowPreviewLoader.item || !windowPreviewLoader.item.visible)) {
+                windowPreviewLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Loader {
+        id: windowPreviewLoader
+        active: false
+        sourceComponent: DockWindowPreviewWindow {
+            dock: root
+            onVisibleChanged: {
+                if (visible) {
+                    windowPreviewUnloadTimer.stop()
+                    root.dockAutoHideLatched = false
+                    autoHideDockTimer.stop()
+                    root.dockRetracted = false
+                } else {
+                    windowPreviewUnloadTimer.restart()
+                    if (root.liveBehaviorAutoHide) {
+                        root.restartAutoHideTimer()
+                    }
+                    root.applyDockRetractedState()
+                }
+            }
+        }
+        onLoaded: {
+            if (item && root._pendingPreviewArgs) {
+                var p = root._pendingPreviewArgs
+                root._pendingPreviewArgs = null
+                item.openForApp(p.anchor, p.cmd, p.name, p.icon)
+            }
+        }
+    }
+
+    readonly property bool isWindowPreviewOpen: Boolean(windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible)
+
+    function showWindowPreview(anchorItem, cmd, name, icon) {
+        if (!root.liveShowWindowPreviews || root.dockContextMenuOpen || root.isAppMenuOpen) {
+            return
+        }
+        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+            return
+        }
+        windowPreviewHideTimer.stop()
+        windowPreviewUnloadTimer.stop()
+        if (windowPreviewLoader.active && windowPreviewLoader.item) {
+            windowPreviewLoader.item.openForApp(anchorItem, cmd, name, icon)
+            return
+        }
+        _pendingPreviewArgs = { anchor: anchorItem, cmd: cmd, name: name, icon: icon }
+        windowPreviewLoader.active = true
+    }
+
+    function scheduleWindowPreviewHide() {
+        if (windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible) {
+            windowPreviewHideTimer.restart()
+        }
+    }
+
+    function cancelWindowPreviewHide() {
+        windowPreviewHideTimer.stop()
+    }
+
+    function hideWindowPreviewImmediate() {
+        windowPreviewHideTimer.stop()
+        _pendingPreviewArgs = null
+        if (windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible) {
+            windowPreviewLoader.item.closePreview()
+        }
     }
 
     Loader {
@@ -1004,6 +1146,7 @@ Window {
     }
 
     function toggleAppMenu(anchorItem, globalX, globalY) {
+        hideWindowPreviewImmediate()
         if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
             folderStackLoader.item.closeStack()
         }

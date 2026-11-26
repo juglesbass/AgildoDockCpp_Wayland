@@ -405,6 +405,8 @@ Window {
         dock.liveBehaviorAutoHideDelayMs = dock.appSettings.behaviorAutoHideDelayMs
         dock.liveScrollWheelAction = dock.appSettings.scrollWheelAction
         dock.liveDownloadProgressDisplayMode = dock.appSettings.downloadProgressDisplayMode
+        dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined ? dock.appSettings.minimizedWindowsPosition : 2
+        dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : true
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
         dock.syncGlobalShortcuts()
@@ -478,6 +480,8 @@ Window {
             dock.appSettings.behaviorAutoHideDelayMs = dock.liveBehaviorAutoHideDelayMs
             dock.appSettings.scrollWheelAction = dock.liveScrollWheelAction
             dock.appSettings.downloadProgressDisplayMode = dock.liveDownloadProgressDisplayMode
+            dock.appSettings.minimizedWindowsPosition = dock.liveMinimizedWindowsPosition
+            dock.appSettings.showWindowPreviews = dock.liveShowWindowPreviews
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
             dock.syncGlobalShortcuts()
@@ -1006,7 +1010,7 @@ Window {
                         implicitHeight: appCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
                         // Filtro da busca: o card some quando o texto procurado nao bate.
-                        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao")
+                        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas esquerda direita")
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
 
@@ -1014,7 +1018,7 @@ Window {
                             id: appCol
                             anchors.fill: parent
                             anchors.margins: 12
-                            spacing: 8
+                            spacing: 10
 
                             Label { text: qsTr("Exibição de Tarefas"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
                             SectionHint { text: qsTr("O que mostrar além dos ícones que fixaste.") }
@@ -1024,6 +1028,52 @@ Window {
                                 checked: dock.liveBehaviorShowUnpinnedApps
                                 onToggled: dock.liveBehaviorShowUnpinnedApps = checked
                                 palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Miniaturas ao vivo ao passar o mouse sobre apps abertos")
+                                checked: dock.liveShowWindowPreviews
+                                onToggled: dock.liveShowWindowPreviews = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: settingsWin.uiCardBorder
+                                opacity: 0.6
+                            }
+
+                            Label {
+                                text: qsTr("Janelas minimizadas na doca (estilo macOS)")
+                                font.weight: Font.Medium
+                                font.pixelSize: settingsWin.fsLabel
+                                color: settingsWin.uiTextPrimary
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                SegmentedButton {
+                                    labelText: qsTr("Desativado")
+                                    selected: dock.liveMinimizedWindowsPosition === 0
+                                    onClicked: dock.liveMinimizedWindowsPosition = 0
+                                }
+                                SegmentedButton {
+                                    labelText: qsTr("◂ Esquerda")
+                                    selected: dock.liveMinimizedWindowsPosition === 1
+                                    onClicked: dock.liveMinimizedWindowsPosition = 1
+                                }
+                                SegmentedButton {
+                                    labelText: qsTr("▸ Direita (macOS)")
+                                    selected: dock.liveMinimizedWindowsPosition === 2
+                                    onClicked: dock.liveMinimizedWindowsPosition = 2
+                                }
+                            }
+
+                            SectionHint {
+                                text: qsTr("Mostra miniaturas das janelas minimizadas numa divisória dedicada e aponta a animação de minimizar do KWin para essa área.")
                             }
                         }
                     }

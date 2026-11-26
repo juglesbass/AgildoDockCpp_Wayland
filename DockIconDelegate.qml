@@ -203,18 +203,20 @@ Item {
 
     property real myLogicalX: {
         if (isLauncherItem) {
-            return itemIndex * dock.baseStride
+            return dock.leftMinOffsetPx + (itemIndex * dock.baseStride)
         }
         if (isSystemItem) {
-            return ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
-            + ((dock.div1Count * dock.dividerWidth) + (dock.div2Count * dock.dividerWidth))
+            return dock.leftMinOffsetPx
+            + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count + dock.rightMinCount) * dock.baseStride)
+            + ((dock.div1Count + dock.rightMinDivCount + dock.div2Count) * dock.dividerWidth)
             + (itemIndex * dock.baseStride)
         }
         if (isDynamicItem) {
-            return ((dock.launcherModel.count + dock.appModel.count) * dock.baseStride)
+            return dock.leftMinOffsetPx
+            + ((dock.launcherModel.count + dock.appModel.count) * dock.baseStride)
             + (dock.div1Count * dock.dividerWidth) + (itemIndex * dock.baseStride)
         }
-        return (dock.launcherModel.count * dock.baseStride) + (itemIndex * dock.baseStride)
+        return dock.leftMinOffsetPx + (dock.launcherModel.count * dock.baseStride) + (itemIndex * dock.baseStride)
     }
 
     property real myLogicalCenter: myLogicalX + (dock.baseItemWidth / 2)
@@ -255,6 +257,10 @@ Item {
 
     function syncWaylandGeometry() {
         if (delegateRoot.isRunning && delegateRoot.isValid && !dock.waveBlurAnimating) {
+            if (dock.liveMinimizedWindowsPosition !== 0) {
+                dock.syncMinimizedZoneGeometry()
+                return
+            }
             if (typeof taskBackend.reportIconGeometry === "function") {
                 var pt = delegateRoot.mapToItem(null, 0, 0)
                 taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
@@ -271,6 +277,12 @@ Item {
             dock.hideDockIconTip()
             return
         }
+        if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && dock.liveShowWindowPreviews && model.cmd) {
+            dock.hideDockIconTip()
+            dock.showWindowPreview(appIcon, model.cmd, model.name, model.icon)
+            return
+        }
+        dock.hideWindowPreviewImmediate()
         var status = ""
         var statusColor = dock.accentIdle
         var hint = ""
@@ -1081,6 +1093,11 @@ Item {
         onContainsMouseChanged: {
             if (!mouseArea.containsMouse) {
                 dock.hideDockIconTip()
+                if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && dock.liveShowWindowPreviews) {
+                    dock.scheduleWindowPreviewHide()
+                }
+            } else {
+                dock.cancelWindowPreviewHide()
             }
         }
 
@@ -1119,6 +1136,7 @@ Item {
         }
 
         onClicked: (mouse) => {
+            dock.hideWindowPreviewImmediate()
             if (suppressNextClick) {
                 suppressNextClick = false
                 return
@@ -1170,7 +1188,9 @@ Item {
                 delegateRoot.isLaunching = true
                 launchAnim.start()
             } else {
-                if (typeof taskBackend.reportIconGeometry === "function") {
+                if (dock.liveMinimizedWindowsPosition !== 0) {
+                    dock.syncMinimizedZoneGeometry()
+                } else if (typeof taskBackend.reportIconGeometry === "function") {
                     var pt = delegateRoot.mapToItem(null, 0, 0)
                     taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
                 }
@@ -1180,7 +1200,10 @@ Item {
                 const willMinimize = !dock.liveBehaviorWindowOverviewOnRefocus
                         || taskBackend.appWindowCount(model.cmd) < 2
                 if (willMinimize) {
-                    dock.playMinimizeSuckAt(appIcon)
+                    var suckTarget = (dock.liveMinimizedWindowsPosition !== 0 && dock.minimizedZoneAnchorItem())
+                        ? dock.minimizedZoneAnchorItem()
+                        : appIcon
+                    dock.playMinimizeSuckAt(suckTarget)
                 }
             }
             taskBackend.launchApp(model.cmd)

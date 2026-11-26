@@ -50,9 +50,12 @@ public:
     static PlasmaWaylandManager *instance();
 
     bool isAvailable() const;
+    bool isScreencastAvailable() const;
 
     /// Snapshot thread-safe das janelas atualmente rastreadas pelo protocolo Wayland.
     QList<PlasmaWindowInfo> windows() const;
+    /// Janelas atualmente minimizadas (ignorando skiptaskbar e a própria doca).
+    QList<PlasmaWindowInfo> minimizedWindows() const;
     /// Janela atualmente ativa (ignorando skiptaskbar e a própria doca).
     PlasmaWindowInfo activeWindow() const;
     /// Retorna as janelas pertencentes ao comando (ordem de empilhamento, topo primeiro).
@@ -74,13 +77,26 @@ public:
     bool minimizeWindow(const QString &uuid);
     bool closeWindow(const QString &uuid);
 
+    /// Screencast sob demanda (zkde_screencast_unstable_v1) com contagem de referências.
+    void acquireWindowStream(const QString &uuid);
+    void releaseWindowStream(const QString &uuid);
+    void releaseAllWindowStreams();
+    QVariantMap windowStreamInfo(const QString &uuid) const;
+
     Q_INVOKABLE void reportIconGeometry(const QString &uuid, int x, int y, int width, int height, QQuickWindow *dockWindow);
+    void reportDefaultMinimizedGeometry(int x, int y, int width, int height, QQuickWindow *dockWindow);
 
 Q_SIGNALS:
     /// Emitido (coalescido) quando janelas são criadas, fechadas, focadas, movidas ou mudam de título.
     void windowsChanged();
     /// Emitido quando uma janela fecha/desmapeia (permite atualizar estado de processos imediatamente).
     void windowUnmapped();
+    /// Emitido com o UUID exato da janela desmapeada (permite liberar cache de miniatura).
+    void windowRemoved(const QString &uuid);
+    /// Emitido quando um stream PipeWire solicitado via zkde_screencast_unstable_v1 fica pronto.
+    void windowStreamReady(const QString &uuid, quint32 nodeId, quint64 objectSerial);
+    /// Emitido quando o compositor fecha ou falha um stream PipeWire.
+    void windowStreamClosed(const QString &uuid);
 
 private:
     explicit PlasmaWaylandManager(QObject *parent = nullptr);

@@ -160,6 +160,7 @@ int main(int argc, char *argv[]) {
 
     TaskBackend *taskBackend = new TaskBackend(&app);
     engine.rootContext()->setContextProperty("taskBackend", taskBackend);
+    engine.addImageProvider(QStringLiteral("windowthumb"), new DockWindowThumbProvider(taskBackend));
 
     // Fonte do wallpaper para a lente de vidro e cor de destaque dinâmica.
     DockWallpaperSource *wallpaperSource = new DockWallpaperSource(&app);

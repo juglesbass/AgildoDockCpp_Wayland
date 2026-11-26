@@ -157,7 +157,7 @@ QtObject {
         onTriggered: {
             if (!dockRoot.liveBehaviorAutoHide) return
             if (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible) return
-            if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
+            if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
             if (physicsRoot.dockHovered) return
 
             physicsRoot.dockAutoHideLatched = true
@@ -224,7 +224,7 @@ QtObject {
             dockAutoHideLatched = false
             return
         }
-        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             autoHideDockTimer.stop()
             dockAutoHideLatched = false
             return
@@ -251,7 +251,7 @@ QtObject {
             dockRoot.updateZone()
             return
         }
-        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             dockRetracted = false
             dockAutoHideLatched = false
             dockRoot.updateZone()

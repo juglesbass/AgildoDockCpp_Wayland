@@ -91,9 +91,8 @@ Item {
         readonly property bool tipShown: overlayRoot.tipVisible && !overlayRoot.contextMenuOpen
         opacity: tipShown ? 1.0 : 0.0
         visible: opacity > 0.01
-        readonly property bool showingPreviewCard: Boolean(windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible)
-        width: showingPreviewCard ? windowPreviewLoader.item.implicitWidth : globalTipBox.width
-        height: showingPreviewCard ? windowPreviewLoader.item.implicitHeight : globalTipBox.height
+        width: globalTipBox.width
+        height: globalTipBox.height
 
         Behavior on opacity {
             NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
@@ -133,24 +132,9 @@ Item {
             }
         }
 
-        Loader {
-            id: windowPreviewLoader
-            active: Boolean(overlayRoot.tipWindowData && overlayRoot.tipWindowData.isRunning)
-            onActiveChanged: {
-                if (active) {
-                    setSource("DockWindowPreviewTooltip.qml", {
-                        dock: overlayRoot.dock,
-                        windowData: Qt.binding(function() { return overlayRoot.tipWindowData })
-                    })
-                } else {
-                    source = ""
-                }
-            }
-        }
-
         Rectangle {
             id: globalTipBox
-            visible: !dockGlobalTip.showingPreviewCard
+            visible: true
             property real tipInnerWidth: Math.min(
                 DockConstants.maxTooltipWidthPx,
                 Math.max(

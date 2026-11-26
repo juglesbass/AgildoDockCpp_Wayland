@@ -52,6 +52,7 @@ find_package(Wayland REQUIRED Client)
 
 set(WAYLAND_PROTOCOLS
     "/usr/share/plasma-wayland-protocols/plasma-window-management.xml"
+    "/usr/share/plasma-wayland-protocols/zkde-screencast-unstable-v1.xml"
 )
 
 add_library(agildodock_core STATIC
@@ -114,8 +115,10 @@ qt6_add_qml_module(agildodock
         DockSettingsWindow.qml
         LatteSliderRow.qml
         DockIconDelegate.qml
+        DockMinimizedItemDelegate.qml
         DockIconContextMenu.qml
         DockFolderStackWindow.qml
+        DockWindowPreviewWindow.qml
         DockAppMenuWindow.qml
         DockWidgetPickerWindow.qml
         DockWindowPreviewTooltip.qml
@@ -148,7 +151,9 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/DockContainer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockIconContextMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockFolderStackWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockWindowPreviewWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockIconDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockMinimizedItemDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockModelsStore.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockOverlayLayer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockPhysicsState.qml"

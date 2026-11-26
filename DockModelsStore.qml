@@ -17,10 +17,11 @@ QtObject {
     }
     readonly property ListModel appModel: ListModel {}
     readonly property ListModel dynamicModel: ListModel {}
+    readonly property ListModel minimizedModel: ListModel {}
     readonly property ListModel systemModel: ListModel {}
 
     // Ponto de acoplamento único e explícito para a física e layout
-    readonly property int totalItemsCount: launcherModel.count + appModel.count + dynamicModel.count + systemModel.count
+    readonly property int totalItemsCount: launcherModel.count + appModel.count + dynamicModel.count + minimizedModel.count + systemModel.count
 
     // Timers de manutenção dos modelos
     property var ghostClearTimer: Timer {
@@ -122,6 +123,73 @@ QtObject {
     function clearDynamicModel() {
         for (let i = dynamicModel.count - 1; i >= 0; i--)
             dynamicModel.remove(i)
+    }
+
+    function clearMinimizedModel() {
+        for (let i = minimizedModel.count - 1; i >= 0; i--)
+            minimizedModel.remove(i)
+    }
+
+    function updateMinimizedWindows() {
+        if (!dockRoot || dockRoot.liveMinimizedWindowsPosition === 0) {
+            if (minimizedModel.count > 0) {
+                clearMinimizedModel()
+            }
+            return
+        }
+        if (typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        const raw = taskBackend.minimizedWindows() || []
+
+        // Remove janelas que foram restauradas ou fechadas
+        for (let i = minimizedModel.count - 1; i >= 0; i--) {
+            const curUuid = minimizedModel.get(i).uuid
+            let stillMin = false
+            for (let j = 0; j < raw.length; j++) {
+                if (raw[j] && raw[j].uuid === curUuid) {
+                    stillMin = true
+                    break
+                }
+            }
+            if (!stillMin) {
+                minimizedModel.remove(i)
+            }
+        }
+
+        // Atualiza existentes ou adiciona novas minimizadas preservando ordem e delegates
+        for (let j = 0; j < raw.length; j++) {
+            const w = raw[j]
+            if (!w || !w.uuid) continue
+            let foundIdx = -1
+            for (let i = 0; i < minimizedModel.count; i++) {
+                if (minimizedModel.get(i).uuid === w.uuid) {
+                    foundIdx = i
+                    break
+                }
+            }
+            const tTitle = String(w.title || w.name || qsTr("Janela"))
+            const tName = String(w.name || tTitle)
+            const tIcon = String(w.icon || "preferences-system-windows")
+            const tCmd = String(w.cmd || "")
+            const tRev = Number(w.thumbRev || 0)
+
+            if (foundIdx >= 0) {
+                const row = minimizedModel.get(foundIdx)
+                if (row.title !== tTitle) minimizedModel.setProperty(foundIdx, "title", tTitle)
+                if (row.icon !== tIcon) minimizedModel.setProperty(foundIdx, "icon", tIcon)
+                if (row.thumbRev !== tRev) minimizedModel.setProperty(foundIdx, "thumbRev", tRev)
+            } else {
+                minimizedModel.append({
+                    uuid: String(w.uuid),
+                    title: tTitle,
+                    name: tName,
+                    icon: tIcon,
+                    cmd: tCmd,
+                    thumbRev: tRev
+                })
+            }
+        }
     }
 
     function reloadCustomWidgets() {

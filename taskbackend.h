@@ -11,6 +11,10 @@
 #include <QStringList>
 #include <QTimer>
 #include <QFileSystemWatcher>
+#include <QImage>
+#include <QMutex>
+#include <QPointer>
+#include <QQuickImageProvider>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QWindow>
@@ -27,6 +31,7 @@ class TaskBackend : public QObject
     friend class DockAppLauncher;
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
+    Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
     Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY windowOverviewOnRefocusChanged)
     Q_PROPERTY(QVariantMap notificationBadges READ notificationBadges NOTIFY notificationBadgesChanged)
     Q_PROPERTY(QVariantMap launcherProgress READ launcherProgress NOTIFY launcherProgressChanged)
@@ -40,6 +45,7 @@ public:
 
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
     bool windowManagementAvailable() const;
+    bool screencastAvailable() const;
     bool isPlasmaWaylandNativeActive() const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
@@ -75,8 +81,17 @@ public:
     Q_INVOKABLE bool isAppFocused(const QString &command);
     Q_INVOKABLE bool isAppDemandingAttention(const QString &command) const;
     Q_INVOKABLE QVariantList openWindowsForCommand(const QString &command) const;
+    Q_INVOKABLE QVariantList minimizedWindows() const;
     Q_INVOKABLE void focusWindowById(const QString &winId);
     Q_INVOKABLE void closeWindowById(const QString &winId);
+    Q_INVOKABLE void acquireWindowStream(const QString &uuid);
+    Q_INVOKABLE void releaseWindowStream(const QString &uuid);
+    Q_INVOKABLE void releaseAllWindowStreams();
+    Q_INVOKABLE QVariantMap windowStreamInfo(const QString &uuid) const;
+    Q_INVOKABLE void cacheWindowThumbnail(const QString &uuid, const QVariant &imageVar);
+    Q_INVOKABLE bool hasCachedThumbnail(const QString &uuid) const;
+    Q_INVOKABLE int thumbnailRevision(const QString &uuid) const;
+    QImage cachedWindowThumbnail(const QString &uuid) const;
     Q_INVOKABLE int appWindowCount(const QString &command);
     Q_INVOKABLE void cycleAppWindows(const QString &command, int direction);
     Q_INVOKABLE void adjustVolume(int deltaSteps);
@@ -86,6 +101,8 @@ public:
     
     /// Informa o Wayland sobre a posição de um ícone para animação de minimizar
     Q_INVOKABLE void reportIconGeometry(const QString &command, int x, int y, int w, int h);
+    Q_INVOKABLE void reportWindowGeometryById(const QString &uuid, int x, int y, int w, int h);
+    Q_INVOKABLE void reportMinimizedZoneFallbackGeometry(int x, int y, int w, int h);
 
     bool windowOverviewOnRefocus() const { return m_windowOverviewOnRefocus; }
     void setWindowOverviewOnRefocus(bool enabled);
@@ -126,6 +143,9 @@ signals:
     void trashStateChanged();
     // Emitido quando a lista de aplicacoes instaladas muda em disco.
     void installedAppsChanged();
+    void windowStreamReady(const QString &uuid, quint32 nodeId, quint64 objectSerial);
+    void windowStreamClosed(const QString &uuid);
+    void windowThumbnailCached(const QString &uuid, int revision);
 
 private slots:
     void updateTrashStatus();
@@ -238,6 +258,22 @@ private:
     bool m_trashIsEmpty = true;
     bool m_dockWaveAnimating = false;
     int m_downloadProgressDisplayMode = 2;
+
+    void evictWindowThumbnail(const QString &uuid);
+    mutable QMutex m_thumbCacheMutex;
+    QHash<QString, QImage> m_windowThumbCache;
+    QHash<QString, int> m_windowThumbRev;
+    QStringList m_windowThumbLru;
+};
+
+class DockWindowThumbProvider : public QQuickImageProvider
+{
+public:
+    explicit DockWindowThumbProvider(TaskBackend *backend);
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+
+private:
+    QPointer<TaskBackend> m_backend;
 };
 
 #endif // TASKBACKEND_H
