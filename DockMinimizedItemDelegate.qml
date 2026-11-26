@@ -1,9 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import org.kde.kirigami as Kirigami
-import org.kde.pipewire as PipeWire
 
-// Miniatura de janela minimizada estilo macOS (card vítreo + snapshot leve + badge do ícone do app).
+// Miniatura de janela minimizada estilo macOS (card vítreo + snapshot leve via C++ PipeWire + badge do ícone do app).
 Item {
     id: minRoot
 
@@ -13,7 +12,6 @@ Item {
 
     property int itemIndex: index
     property int localThumbRev: model.thumbRev || 0
-    property bool captureArmed: true
 
     readonly property bool isValid: Boolean(model && model.uuid && String(model.uuid).length > 0)
     readonly property bool hasThumb: localThumbRev > 0
@@ -74,7 +72,8 @@ Item {
             const rev = taskBackend.thumbnailRevision(String(model.uuid))
             if (rev > 0) {
                 localThumbRev = rev
-                captureArmed = false
+            } else if (taskBackend.screencastAvailable) {
+                taskBackend.captureWindowSnapshot(String(model.uuid))
             }
         }
         Qt.callLater(syncGeometryToCompositor)
@@ -86,7 +85,6 @@ Item {
         function onWindowThumbnailCached(uuid, revision) {
             if (isValid && uuid === String(model.uuid)) {
                 minRoot.localThumbRev = revision
-                minRoot.captureArmed = false
             }
         }
     }
@@ -112,92 +110,6 @@ Item {
         interval: 120
         repeat: false
         onTriggered: minRoot.syncGeometryToCompositor()
-    }
-
-    // Timeout rígido: fecha e descarrega a captura one-shot caso o compositor não envie frame em 900ms.
-    Timer {
-        id: captureTimeoutTimer
-        interval: 900
-        running: minRoot.captureArmed && !minRoot.hasThumb && taskBackend.screencastAvailable
-        repeat: false
-        onTriggered: minRoot.captureArmed = false
-    }
-
-    // Captura ONE-SHOT ultraleve: abre 1 stream PipeWire só se não existir snapshot em cache,
-    // grava 1 frame (~180x120) na RAM e fecha o stream + descarrega este Loader imediatamente.
-    Loader {
-        id: oneShotCaptureLoader
-        active: minRoot.isValid && minRoot.captureArmed && !minRoot.hasThumb && taskBackend.screencastAvailable
-        width: 180
-        height: 120
-        opacity: 0.001
-        z: -5
-        sourceComponent: Item {
-            id: grabHost
-            width: 180
-            height: 120
-            property int pwNodeId: 0
-            property real pwObjectSerial: 0
-            property bool grabbed: false
-            readonly property string targetUuid: String(minRoot.model.uuid)
-
-            Component.onCompleted: {
-                const info = taskBackend.windowStreamInfo(targetUuid)
-                if (info && info.ready) {
-                    pwNodeId = Number(info.nodeId || 0)
-                    pwObjectSerial = Number(info.objectSerial || 0)
-                }
-                taskBackend.acquireWindowStream(targetUuid)
-            }
-            Component.onDestruction: {
-                taskBackend.releaseWindowStream(targetUuid)
-            }
-
-            Connections {
-                target: taskBackend
-                function onWindowStreamReady(uuid, nodeId, objectSerial) {
-                    if (uuid === grabHost.targetUuid) {
-                        grabHost.pwNodeId = nodeId
-                        grabHost.pwObjectSerial = objectSerial
-                    }
-                }
-                function onWindowStreamClosed(uuid) {
-                    if (uuid === grabHost.targetUuid && !grabHost.grabbed) {
-                        minRoot.captureArmed = false
-                    }
-                }
-            }
-
-            PipeWire.PipeWireSourceItem {
-                id: grabPw
-                anchors.fill: parent
-                allowDmaBuf: true
-                objectSerial: grabHost.pwObjectSerial > 0 ? grabHost.pwObjectSerial : 0
-                nodeId: (grabHost.pwObjectSerial <= 0 && grabHost.pwNodeId > 0) ? grabHost.pwNodeId : 0
-
-                onReadyChanged: {
-                    if (ready && !grabHost.grabbed) {
-                        grabDelayTimer.restart()
-                    }
-                }
-            }
-
-            Timer {
-                id: grabDelayTimer
-                interval: 45
-                repeat: false
-                onTriggered: {
-                    if (grabHost.grabbed || !grabPw.ready) return
-                    grabHost.grabbed = true
-                    grabPw.grabToImage(function(res) {
-                        if (res && res.image) {
-                            taskBackend.cacheWindowThumbnail(grabHost.targetUuid, res.image)
-                        }
-                        minRoot.captureArmed = false
-                    }, Qt.size(180, 120))
-                }
-            }
-        }
     }
 
     Item {

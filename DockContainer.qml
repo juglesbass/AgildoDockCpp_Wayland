@@ -28,32 +28,51 @@ Item {
     }
 
     function minimizedZoneAnchorItem() {
-        var row = mainRowLoader.item
-        var col = mainColumnLoader.item
-        var host = containerRoot.dockRoot.dockLayoutVertical ? col : row
+        var host = containerRoot.dockRoot.dockLayoutVertical ? mainColumnLoader.item : mainRowLoader.item
         if (!host) return null
-        return containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
-            ? host.minZoneAnchorLeft
-            : host.minZoneAnchorRight
+        if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 1) {
+            return host
+        }
+        return (host.div2DividerRef && host.div2DividerRef.visible) ? host.div2DividerRef : host
     }
 
-    function syncMinimizedZoneGeometry() {
-        if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 0 || containerRoot.dockRoot.waveBlurAnimating) {
+    function syncMinimizedZoneGeometry(force) {
+        if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 0) {
+            return
+        }
+        if (!force && containerRoot.dockRoot.waveBlurAnimating) {
             return
         }
         if (typeof taskBackend === "undefined" || !taskBackend) {
             return
         }
-        var anchor = minimizedZoneAnchorItem()
-        if (!anchor) return
-        var pt = anchor.mapToItem(null, 0, 0)
-        var sz = Math.max(32, Math.round(containerRoot.dockRoot.baseMinSize))
-        taskBackend.reportMinimizedZoneFallbackGeometry(
-            Math.round(pt.x - sz * 0.5),
-            Math.round(pt.y),
-            sz,
-            sz
-        )
+        var host = containerRoot.dockRoot.dockLayoutVertical ? mainColumnLoader.item : mainRowLoader.item
+        if (!host) return
+        var sz = Math.max(36, Math.round(containerRoot.dockRoot.baseMinSize))
+        var pt
+        if (containerRoot.dockRoot.dockLayoutVertical) {
+            if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 1) {
+                pt = host.mapToItem(null, 0, 0)
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
+            } else if (host.div2DividerRef && host.div2DividerRef.visible) {
+                pt = host.div2DividerRef.mapToItem(null, 0, 0)
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y - sz * 0.8), sz, sz)
+            } else {
+                pt = host.mapToItem(null, 0, Math.max(0, host.height - sz))
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
+            }
+        } else {
+            if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 1) {
+                pt = host.mapToItem(null, 0, 0)
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
+            } else if (host.div2DividerRef && host.div2DividerRef.visible) {
+                pt = host.div2DividerRef.mapToItem(null, 0, 0)
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x - sz * 0.85), Math.round(pt.y), sz, sz)
+            } else {
+                pt = host.mapToItem(null, Math.max(0, host.width - sz), 0)
+                taskBackend.reportMinimizedZoneFallbackGeometry(Math.round(pt.x), Math.round(pt.y), sz, sz)
+            }
+        }
     }
 
     anchors.fill: parent
@@ -199,19 +218,11 @@ Item {
                 height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                 spacing: containerRoot.dockRoot.baseSpacing
 
-                readonly property alias minZoneAnchorLeft: leftMinAnchor
-                readonly property alias minZoneAnchorRight: rightMinAnchor
+                readonly property alias div2DividerRef: hDiv2Divider
 
                 add: Transition {
                     NumberAnimation { property: "scale"; from: 0; to: 1; duration: DockConstants.iconAddScaleDurationMs; easing.type: Easing.OutBack }
                     NumberAnimation { property: "opacity"; from: 0; to: 1; duration: DockConstants.iconAddOpacityDurationMs }
-                }
-
-                Item {
-                    id: leftMinAnchor
-                    width: 0
-                    height: mainRow.height
-                    visible: false
                 }
 
                 Repeater {
@@ -295,19 +306,13 @@ Item {
                     }
                 }
 
-                Item {
-                    id: rightMinAnchor
-                    width: 0
-                    height: mainRow.height
-                    visible: false
-                }
-
                 Repeater {
                     model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
                     delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
                 }
 
                 Item {
+                    id: hDiv2Divider
                     width: containerRoot.dockRoot.dividerWidth
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: containerRoot.dockRoot.div2Count > 0
@@ -361,19 +366,11 @@ Item {
                 width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                 spacing: containerRoot.dockRoot.baseSpacing
 
-                readonly property alias minZoneAnchorLeft: vLeftMinAnchor
-                readonly property alias minZoneAnchorRight: vRightMinAnchor
+                readonly property alias div2DividerRef: vDiv2Divider
 
                 add: Transition {
                     NumberAnimation { property: "scale"; from: 0; to: 1; duration: 300; easing.type: Easing.OutBack }
                     NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
-                }
-
-                Item {
-                    id: vLeftMinAnchor
-                    width: mainColumn.width
-                    height: 0
-                    visible: false
                 }
 
                 Repeater {
@@ -434,19 +431,13 @@ Item {
                     }
                 }
 
-                Item {
-                    id: vRightMinAnchor
-                    width: mainColumn.width
-                    height: 0
-                    visible: false
-                }
-
                 Repeater {
                     model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
                     delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
                 }
 
                 Item {
+                    id: vDiv2Divider
                     width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     height: containerRoot.dockRoot.dividerWidth
                     visible: containerRoot.dockRoot.div2Count > 0

@@ -157,6 +157,37 @@ struct PlasmaWaylandManager::Private {
     QTimer *notifyTimer = nullptr;
     bool pendingUnmapSignal = false;
 
+    QRect defaultMinGeomRect;
+    QPointer<QQuickWindow> defaultMinGeomWindow;
+
+    void applyDefaultMinGeomToWindow(TrackedWindow *tw) const
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        if (!tw || !tw->isInitialized() || !defaultMinGeomWindow || defaultMinGeomRect.isEmpty()) {
+            return;
+        }
+        if (!isManageableWindow(tw->info) || tw->info.isMinimized()) {
+            return;
+        }
+        auto *waylandWindow = defaultMinGeomWindow->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        if (!waylandWindow) {
+            return;
+        }
+        wl_surface *surface = waylandWindow->surface();
+        if (!surface) {
+            return;
+        }
+        tw->set_minimized_geometry(surface,
+                                   static_cast<uint32_t>(qMax(0, defaultMinGeomRect.x())),
+                                   static_cast<uint32_t>(qMax(0, defaultMinGeomRect.y())),
+                                   static_cast<uint32_t>(qMax(1, defaultMinGeomRect.width())),
+                                   static_cast<uint32_t>(qMax(1, defaultMinGeomRect.height())));
+        flushDisplay();
+#else
+        Q_UNUSED(tw);
+#endif
+    }
+
     void flushDisplay() const
     {
         if (display) {
@@ -329,6 +360,9 @@ struct PlasmaWaylandManager::Private {
             const bool nowMinimized = info.isMinimized();
             if (wasMinimized != nowMinimized) {
                 m_owner->updateMinimizedOrder(info.uuid, nowMinimized);
+                if (!nowMinimized && info.initialStateDone) {
+                    m_owner->applyDefaultMinGeomToWindow(this);
+                }
             }
             if (info.initialStateDone) {
                 m_owner->scheduleNotify(false);
@@ -381,6 +415,8 @@ struct PlasmaWaylandManager::Private {
             info.initialStateDone = true;
             if (info.isMinimized()) {
                 m_owner->updateMinimizedOrder(info.uuid, true);
+            } else {
+                m_owner->applyDefaultMinGeomToWindow(this);
             }
             m_owner->scheduleNotify(false);
         }
@@ -1023,6 +1059,9 @@ void PlasmaWaylandManager::reportDefaultMinimizedGeometry(int x, int y, int widt
         }, Qt::QueuedConnection);
         return;
     }
+
+    d->defaultMinGeomRect = QRect(qMax(0, x), qMax(0, y), qMax(1, width), qMax(1, height));
+    d->defaultMinGeomWindow = dockWindow;
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     auto *waylandWindow = dockWindow->nativeInterface<QNativeInterface::Private::QWaylandWindow>();

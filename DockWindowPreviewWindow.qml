@@ -398,7 +398,7 @@ Window {
                                 border.width: 1
                                 clip: true
 
-                                // Snapshot em cache exibido imediatamente enquanto o stream aquece ou quando minimizada
+                                // Snapshot em cache exibido enquanto o stream aquece ou quando minimizada
                                 Image {
                                     id: cachedThumb
                                     anchors.fill: parent
@@ -411,47 +411,36 @@ Window {
                                     source: winCard.cachedRev > 0
                                             ? ("image://windowthumb/" + winCard.winUuid + "?v=" + winCard.cachedRev)
                                             : ""
-                                    visible: !livePwItem.visible && winCard.cachedRev > 0 && status === Image.Ready
+                                    visible: !livePwItem.ready && winCard.cachedRev > 0 && status === Image.Ready
                                 }
 
-                                // Stream PipeWire em tempo real acelerado por GPU (DMA-BUF)
+                                // Stream PipeWire em tempo real (DEVE manter visible: true assim que tiver serial/node,
+                                // pois o KPipeWire pausa o stream quando QQuickItem::isVisible() == false).
                                 PipeWire.PipeWireSourceItem {
                                     id: livePwItem
                                     anchors.fill: parent
                                     anchors.margins: 1
-                                    allowDmaBuf: true
+                                    allowDmaBuf: false
                                     objectSerial: winCard.pwObjectSerial > 0 ? winCard.pwObjectSerial : 0
                                     nodeId: (winCard.pwObjectSerial <= 0 && winCard.pwNodeId > 0) ? winCard.pwNodeId : 0
-                                    visible: ready && (objectSerial > 0 || nodeId > 0)
+                                    visible: objectSerial > 0 || nodeId > 0
+                                    opacity: ready ? 1.0 : 0.0
+
+                                    Behavior on opacity { NumberAnimation { duration: 110 } }
 
                                     onReadyChanged: {
-                                        if (ready && !winCard.snapshotSaved) {
-                                            snapCacheTimer.restart()
+                                        if (ready && !winCard.snapshotSaved && winCard.winUuid.length > 0) {
+                                            winCard.snapshotSaved = true
+                                            taskBackend.captureWindowSnapshot(winCard.winUuid)
                                         }
                                     }
                                 }
 
-                                // Captura 1 snapshot leve para cache (usado se o usuário minimizar a janela depois)
-                                Timer {
-                                    id: snapCacheTimer
-                                    interval: 120
-                                    repeat: false
-                                    onTriggered: {
-                                        if (winCard.snapshotSaved || !livePwItem.ready || !previewWin.visible) return
-                                        winCard.snapshotSaved = true
-                                        livePwItem.grabToImage(function(res) {
-                                            if (res && res.image && winCard.winUuid.length > 0) {
-                                                taskBackend.cacheWindowThumbnail(winCard.winUuid, res.image)
-                                            }
-                                        }, Qt.size(180, 120))
-                                    }
-                                }
-
-                                // Fallback elegante caso não haja stream nem cache ainda
+                                // Fallback elegante caso não haja stream pronto nem cache ainda
                                 ColumnLayout {
                                     anchors.centerIn: parent
                                     spacing: 6
-                                    visible: !livePwItem.visible && !cachedThumb.visible
+                                    visible: !livePwItem.ready && !cachedThumb.visible
 
                                     Kirigami.Icon {
                                         Layout.alignment: Qt.AlignHCenter

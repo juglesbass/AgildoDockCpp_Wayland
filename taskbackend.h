@@ -88,6 +88,7 @@ public:
     Q_INVOKABLE void releaseWindowStream(const QString &uuid);
     Q_INVOKABLE void releaseAllWindowStreams();
     Q_INVOKABLE QVariantMap windowStreamInfo(const QString &uuid) const;
+    Q_INVOKABLE void captureWindowSnapshot(const QString &uuid);
     Q_INVOKABLE void cacheWindowThumbnail(const QString &uuid, const QVariant &imageVar);
     Q_INVOKABLE bool hasCachedThumbnail(const QString &uuid) const;
     Q_INVOKABLE int thumbnailRevision(const QString &uuid) const;
@@ -260,10 +261,14 @@ private:
     int m_downloadProgressDisplayMode = 2;
 
     void evictWindowThumbnail(const QString &uuid);
+    void startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial);
+    void cancelPendingSnapshot(const QString &uuid);
     mutable QMutex m_thumbCacheMutex;
     QHash<QString, QImage> m_windowThumbCache;
     QHash<QString, int> m_windowThumbRev;
     QStringList m_windowThumbLru;
+    QSet<QString> m_pendingSnapshotUuids;
+    QHash<QString, QPointer<QObject>> m_activeSnapshotStreams;
 };
 
 class DockWindowThumbProvider : public QQuickImageProvider

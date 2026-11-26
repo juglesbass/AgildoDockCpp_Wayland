@@ -48,6 +48,7 @@ find_package(KF6WindowSystem REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6Kirigami REQUIRED)
 find_package(LayerShellQt REQUIRED)
+find_package(KPipeWire REQUIRED)
 find_package(Wayland REQUIRED Client)
 
 set(WAYLAND_PROTOCOLS
@@ -94,6 +95,7 @@ target_link_libraries(agildodock_core PUBLIC
     KF6::GlobalAccel
     KF6::Kirigami
     LayerShellQt::Interface
+    K::KPipeWire
 )
 
 add_executable(agildodock main.cpp)

@@ -47,6 +47,7 @@
 
 #include <LayerShellQt/Window>
 #include <KWindowEffects>
+#include <KPipeWire/PipeWireSourceStream>
 
 #include <QElapsedTimer>
 
@@ -254,11 +255,22 @@ TaskBackend::TaskBackend(QObject *parent)
         connect(m_waylandManager, &PlasmaWaylandManager::windowUnmapped,
                 unmapProcTimer, qOverload<>(&QTimer::start));
         connect(m_waylandManager, &PlasmaWaylandManager::windowRemoved,
-                this, &TaskBackend::evictWindowThumbnail);
+                this, [this](const QString &uuid) {
+                    cancelPendingSnapshot(uuid);
+                    evictWindowThumbnail(uuid);
+                });
         connect(m_waylandManager, &PlasmaWaylandManager::windowStreamReady,
-                this, &TaskBackend::windowStreamReady);
+                this, [this](const QString &uuid, quint32 nodeId, quint64 objectSerial) {
+                    if (m_pendingSnapshotUuids.contains(uuid)) {
+                        startPendingSnapshotStream(uuid, nodeId, objectSerial);
+                    }
+                    emit windowStreamReady(uuid, nodeId, objectSerial);
+                });
         connect(m_waylandManager, &PlasmaWaylandManager::windowStreamClosed,
-                this, &TaskBackend::windowStreamClosed);
+                this, [this](const QString &uuid) {
+                    cancelPendingSnapshot(uuid);
+                    emit windowStreamClosed(uuid);
+                });
         syncFromPlasmaWayland();
     }
 
@@ -1669,6 +1681,84 @@ QVariantMap TaskBackend::windowStreamInfo(const QString &uuid) const
     return {};
 }
 
+void TaskBackend::captureWindowSnapshot(const QString &uuid)
+{
+    if (!screencastAvailable() || uuid.isEmpty()) {
+        return;
+    }
+    if (m_pendingSnapshotUuids.contains(uuid) || m_activeSnapshotStreams.contains(uuid)) {
+        return;
+    }
+    m_pendingSnapshotUuids.insert(uuid);
+    m_waylandManager->acquireWindowStream(uuid);
+
+    QPointer<TaskBackend> guard(this);
+    QTimer::singleShot(1800, this, [guard, uuid]() {
+        if (guard) {
+            guard->cancelPendingSnapshot(uuid);
+        }
+    });
+}
+
+void TaskBackend::startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial)
+{
+    Q_UNUSED(nodeId);
+    if (!m_pendingSnapshotUuids.remove(uuid)) {
+        return;
+    }
+    if (m_activeSnapshotStreams.contains(uuid) || objectSerial == 0) {
+        if (isPlasmaWaylandNativeActive()) {
+            m_waylandManager->releaseWindowStream(uuid);
+        }
+        return;
+    }
+
+    auto *stream = new PipeWireSourceStream(this);
+    m_activeSnapshotStreams.insert(uuid, stream);
+    stream->setAllowDmaBuf(false);
+    stream->setMaxFramerate(Fraction{15, 1});
+    stream->setUsageHint(PipeWireSourceStream::UsageHint::Render);
+
+    QPointer<TaskBackend> guard(this);
+    QPointer<PipeWireSourceStream> streamGuard(stream);
+    connect(stream, &PipeWireSourceStream::frameReceived, this, [guard, streamGuard, uuid](const PipeWireFrame &frame) {
+        if (!guard || !streamGuard || !frame.dataFrame) {
+            return;
+        }
+        const QImage raw = frame.dataFrame->toImage();
+        if (raw.isNull() || raw.width() <= 4 || raw.height() <= 4) {
+            return;
+        }
+        QImage scaled = (raw.width() > 220 || raw.height() > 150)
+            ? raw.scaled(220, 150, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+            : raw.copy();
+        guard->cacheWindowThumbnail(uuid, QVariant::fromValue(scaled));
+        if (guard->hasCachedThumbnail(uuid)) {
+            guard->cancelPendingSnapshot(uuid);
+        }
+    });
+
+    if (!stream->createStream(objectSerial, 0)) {
+        cancelPendingSnapshot(uuid);
+    }
+}
+
+void TaskBackend::cancelPendingSnapshot(const QString &uuid)
+{
+    bool heldRef = m_pendingSnapshotUuids.remove(uuid);
+    if (m_activeSnapshotStreams.contains(uuid)) {
+        QPointer<QObject> obj = m_activeSnapshotStreams.take(uuid);
+        heldRef = true;
+        if (auto *stream = qobject_cast<PipeWireSourceStream *>(obj.data())) {
+            stream->setActive(false);
+            stream->deleteLater();
+        }
+    }
+    if (heldRef && isPlasmaWaylandNativeActive()) {
+        m_waylandManager->releaseWindowStream(uuid);
+    }
+}
+
 void TaskBackend::cacheWindowThumbnail(const QString &uuid, const QVariant &imageVar)
 {
     if (uuid.isEmpty()) {
@@ -1678,12 +1768,30 @@ void TaskBackend::cacheWindowThumbnail(const QString &uuid, const QVariant &imag
     if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
         return;
     }
-    // Reduz para snapshot leve (~200x140 máx., ~100 KB RAM) mantendo nitidez em HiDPI.
-    if (img.width() > 200 || img.height() > 140) {
-        img = img.scaled(200, 140, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    // Reduz para snapshot leve (~220x150 máx., ~120 KB RAM) mantendo nitidez em HiDPI.
+    if (img.width() > 220 || img.height() > 150) {
+        img = img.scaled(220, 150, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     if (img.format() != QImage::Format_ARGB32_Premultiplied) {
         img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
+
+    // Rejeita frames completamente vazios/transparentes ou 100% pretos (ex.: buffer ainda não pintado).
+    bool hasContent = false;
+    const int stepX = qMax(1, img.width() / 8);
+    const int stepY = qMax(1, img.height() / 8);
+    for (int y = stepY / 2; y < img.height() && !hasContent; y += stepY) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = stepX / 2; x < img.width(); x += stepX) {
+            const QRgb px = line[x];
+            if (qAlpha(px) > 20 && (qRed(px) + qGreen(px) + qBlue(px)) > 9) {
+                hasContent = true;
+                break;
+            }
+        }
+    }
+    if (!hasContent) {
+        return;
     }
 
     int rev = 0;

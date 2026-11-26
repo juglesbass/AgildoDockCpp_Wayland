@@ -1189,7 +1189,7 @@ Item {
                 launchAnim.start()
             } else {
                 if (dock.liveMinimizedWindowsPosition !== 0) {
-                    dock.syncMinimizedZoneGeometry()
+                    dock.syncMinimizedZoneGeometry(true)
                 } else if (typeof taskBackend.reportIconGeometry === "function") {
                     var pt = delegateRoot.mapToItem(null, 0, 0)
                     taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
@@ -1200,6 +1200,13 @@ Item {
                 const willMinimize = !dock.liveBehaviorWindowOverviewOnRefocus
                         || taskBackend.appWindowCount(model.cmd) < 2
                 if (willMinimize) {
+                    // Captura 1 snapshot leve antes de minimizar caso ainda não esteja em cache
+                    if (dock.liveMinimizedWindowsPosition !== 0 && taskBackend.screencastAvailable) {
+                        const wins = taskBackend.openWindowsForCommand(model.cmd) || []
+                        if (wins.length > 0 && wins[0].uuid && !taskBackend.hasCachedThumbnail(String(wins[0].uuid))) {
+                            taskBackend.captureWindowSnapshot(String(wins[0].uuid))
+                        }
+                    }
                     var suckTarget = (dock.liveMinimizedWindowsPosition !== 0 && dock.minimizedZoneAnchorItem())
                         ? dock.minimizedZoneAnchorItem()
                         : appIcon

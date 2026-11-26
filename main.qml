@@ -768,8 +768,8 @@ Window {
         return dockContainer.minimizedZoneAnchorItem()
     }
 
-    function syncMinimizedZoneGeometry() {
-        dockContainer.syncMinimizedZoneGeometry()
+    function syncMinimizedZoneGeometry(force) {
+        dockContainer.syncMinimizedZoneGeometry(force === true)
     }
 
     Timer {
@@ -777,7 +777,10 @@ Window {
         interval: DockConstants.startupZoneDelayMs
         running: true
         repeat: false
-        onTriggered: updateZone()
+        onTriggered: {
+            updateZone()
+            syncMinimizedZoneGeometry(true)
+        }
     }
 
     Timer {
