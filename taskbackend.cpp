@@ -1740,6 +1740,8 @@ void TaskBackend::startPendingSnapshotStream(const QString &uuid, quint32 nodeId
 
     if (!stream->createStream(objectSerial, 0)) {
         cancelPendingSnapshot(uuid);
+    } else {
+        stream->setActive(true);
     }
 }
 
@@ -1863,13 +1865,17 @@ QImage DockWindowThumbProvider::requestImage(const QString &id, QSize *size, con
     if (qPos >= 0) {
         uuid = uuid.left(qPos);
     }
+    uuid = QUrl::fromPercentEncoding(uuid.toUtf8());
 
     QImage img = m_backend ? m_backend->cachedWindowThumbnail(uuid) : QImage();
     if (img.isNull()) {
-        img = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
-        img.fill(Qt::transparent);
-    } else if (requestedSize.isValid() && requestedSize.width() > 0 && requestedSize.height() > 0
-               && (img.width() > requestedSize.width() || img.height() > requestedSize.height())) {
+        if (size) {
+            *size = QSize();
+        }
+        return {};
+    }
+    if (requestedSize.isValid() && requestedSize.width() > 0 && requestedSize.height() > 0
+        && (img.width() > requestedSize.width() || img.height() > requestedSize.height())) {
         img = img.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     if (size) {
