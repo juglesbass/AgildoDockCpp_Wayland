@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "dock_hyprland_helper.h"
+#include "dock_topbar_backend.h"
 
 class TestTaskBackend : public QObject
 {
@@ -29,6 +30,7 @@ private slots:
     void defaultFirstRunAppsHasEntries();
     void folderDropAndRecentItems();
     void windowThumbProviderPercentEncodedAndBlankRejection();
+    void topBarMenuLabelAndSniProvider();
 };
 
 static int initAppDetails() {
@@ -240,6 +242,24 @@ void TestTaskBackend::windowThumbProviderPercentEncodedAndBlankRejection()
     const QImage missing = provider.requestImage(QStringLiteral("%7Bmissing-uuid%7D"), &missSize, QSize());
     QVERIFY(missing.isNull());
     QVERIFY(!missSize.isValid());
+}
+
+void TestTaskBackend::topBarMenuLabelAndSniProvider()
+{
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("_Arquivo")), QStringLiteral("Arquivo"));
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Salvar _Como…")), QStringLiteral("Salvar Como…"));
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Foo__Bar")), QStringLiteral("Foo_Bar"));
+
+    TaskBackend taskBackend;
+    DockTopBarBackend topBar(&taskBackend);
+    QVERIFY(!topBar.distroPrettyName().isEmpty());
+    QVERIFY(!topBar.kernelVersion().isEmpty());
+
+    DockSniIconProvider sniProvider(&topBar);
+    QSize sz;
+    const QImage miss = sniProvider.requestImage(QStringLiteral("%3A1.999%2FStatusNotifierItem"), &sz, QSize());
+    QVERIFY(miss.isNull());
+    QVERIFY(!sz.isValid());
 }
 
 QTEST_MAIN(TestTaskBackend)

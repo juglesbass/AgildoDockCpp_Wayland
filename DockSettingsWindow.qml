@@ -426,6 +426,18 @@ Window {
         dock.liveDownloadProgressDisplayMode = dock.appSettings.downloadProgressDisplayMode
         dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined ? dock.appSettings.minimizedWindowsPosition : 2
         dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : false
+        dock.liveTopBarEnabled = dock.appSettings.topBarEnabled !== undefined ? dock.appSettings.topBarEnabled : true
+        dock.liveTopBarStyle = dock.appSettings.topBarStyle !== undefined ? dock.appSettings.topBarStyle : 0
+        dock.liveTopBarHeight = dock.appSettings.topBarHeight !== undefined ? dock.appSettings.topBarHeight : 26
+        dock.liveTopBarOpacity = dock.appSettings.topBarOpacity !== undefined ? dock.appSettings.topBarOpacity : 0.24
+        dock.liveTopBarClockPosition = dock.appSettings.topBarClockPosition !== undefined ? dock.appSettings.topBarClockPosition : 0
+        dock.liveTopBarShowGlobalMenu = dock.appSettings.topBarShowGlobalMenu !== undefined ? dock.appSettings.topBarShowGlobalMenu : true
+        dock.liveTopBarShowTray = dock.appSettings.topBarShowTray !== undefined ? dock.appSettings.topBarShowTray : true
+        dock.liveTopBarShowMedia = dock.appSettings.topBarShowMedia !== undefined ? dock.appSettings.topBarShowMedia : true
+        dock.liveTopBarShowWorkspaces = dock.appSettings.topBarShowWorkspaces !== undefined ? dock.appSettings.topBarShowWorkspaces : true
+        dock.liveTopBarShowSeconds = dock.appSettings.topBarShowSeconds === true
+        dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
+        dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -505,6 +517,18 @@ Window {
             dock.appSettings.downloadProgressDisplayMode = dock.liveDownloadProgressDisplayMode
             dock.appSettings.minimizedWindowsPosition = dock.liveMinimizedWindowsPosition
             dock.appSettings.showWindowPreviews = dock.liveShowWindowPreviews
+            dock.appSettings.topBarEnabled = dock.liveTopBarEnabled
+            dock.appSettings.topBarStyle = dock.liveTopBarStyle
+            dock.appSettings.topBarHeight = dock.liveTopBarHeight
+            dock.appSettings.topBarOpacity = dock.liveTopBarOpacity
+            dock.appSettings.topBarClockPosition = dock.liveTopBarClockPosition
+            dock.appSettings.topBarShowGlobalMenu = dock.liveTopBarShowGlobalMenu
+            dock.appSettings.topBarShowTray = dock.liveTopBarShowTray
+            dock.appSettings.topBarShowMedia = dock.liveTopBarShowMedia
+            dock.appSettings.topBarShowWorkspaces = dock.liveTopBarShowWorkspaces
+            dock.appSettings.topBarShowSeconds = dock.liveTopBarShowSeconds
+            dock.appSettings.topBarHideInFullscreen = dock.liveTopBarHideInFullscreen
+            dock.appSettings.topBarAutoHide = dock.liveTopBarAutoHide
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -770,7 +794,7 @@ Window {
 
                     // ---- Categorias ----
                     Repeater {
-                        model: [qsTr("Comportamento"), qsTr("Aparência"), qsTr("Ajustes & Efeitos")]
+                        model: [qsTr("Comportamento"), qsTr("Aparência"), qsTr("Ajustes & Efeitos"), qsTr("Barra Superior")]
 
                         Rectangle {
                             required property int index
@@ -2126,6 +2150,241 @@ Window {
                                 text: dock.liveCustomCommandsJson
                                 onTextChanged: dock.liveCustomCommandsJson = text
                                 placeholderText: "{\"konsole\":[{\"label\":\"Abrir htop\",\"command\":\"konsole -e htop\"}]}"
+                            }
+                        }
+                    }
+                }
+
+                // ================= TAB 3: TOP BAR (BARRA SUPERIOR LIQUID GLASS) =================
+                ColumnLayout {
+                    visible: settingsWin.searching
+                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia painel kde")
+                             : settingsWin.activeTab === 3
+                    Layout.fillWidth: true
+                    spacing: 16
+
+                    // ATIVAÇÃO E ESTILO VISUAL
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: tbStyleCol.implicitHeight + 24
+                        color: settingsWin.uiCardBg
+                        radius: settingsWin.uiCardRadius
+                        border.color: settingsWin.uiCardBorder
+
+                        ColumnLayout {
+                            id: tbStyleCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        text: qsTr("Barra Superior AgildoDock")
+                                        font.weight: Font.DemiBold
+                                        font.pixelSize: settingsWin.fsTitle
+                                        color: settingsWin.uiTextPrimary
+                                    }
+                                    SectionHint {
+                                        text: qsTr("Substitui o painel superior do KDE por uma barra integrada em Vidro Líquido com Menu Global, Bandeja do Sistema, Centro de Controle e Calendário.")
+                                    }
+                                }
+                                Switch {
+                                    checked: dock.liveTopBarEnabled
+                                    onToggled: dock.liveTopBarEnabled = checked
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                enabled: dock.liveTopBarEnabled
+                                opacity: enabled ? 1.0 : 0.48
+                                spacing: 10
+
+                                Label {
+                                    text: qsTr("Formato da barra")
+                                    font.weight: Font.Medium
+                                    font.pixelSize: settingsWin.fsBody
+                                    color: settingsWin.uiTextPrimary
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    SegmentedButton {
+                                        labelText: qsTr("Clássica (macOS Full-Width)")
+                                        selected: dock.liveTopBarStyle === 0
+                                        onClicked: dock.liveTopBarStyle = 0
+                                    }
+                                    SegmentedButton {
+                                        labelText: qsTr("Flutuante (Ilha)")
+                                        selected: dock.liveTopBarStyle === 1
+                                        onClicked: dock.liveTopBarStyle = 1
+                                    }
+                                }
+
+                                Label {
+                                    text: qsTr("Posição do relógio")
+                                    font.weight: Font.Medium
+                                    font.pixelSize: settingsWin.fsBody
+                                    color: settingsWin.uiTextPrimary
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    SegmentedButton {
+                                        labelText: qsTr("Direita (macOS)")
+                                        selected: dock.liveTopBarClockPosition === 0
+                                        onClicked: dock.liveTopBarClockPosition = 0
+                                    }
+                                    SegmentedButton {
+                                        labelText: qsTr("Centro")
+                                        selected: dock.liveTopBarClockPosition === 1
+                                        onClicked: dock.liveTopBarClockPosition = 1
+                                    }
+                                }
+
+                                LatteSliderRow {
+                                    labelText: qsTr("Altura da barra")
+                                    valueText: Math.round(dock.liveTopBarHeight) + " px"
+                                    fromValue: 22
+                                    toValue: 42
+                                    stepValue: 1
+                                    currentValue: dock.liveTopBarHeight
+                                    uiTextPrimary: settingsWin.uiTextPrimary
+                                    uiAccent: settingsWin.uiAccent
+                                    settingsDark: settingsWin.settingsDark
+                                    onMoved: (val) => dock.liveTopBarHeight = Math.round(val)
+                                }
+
+                                LatteSliderRow {
+                                    labelText: qsTr("Opacidade do vidro")
+                                    valueText: Math.round(dock.liveTopBarOpacity * 100) + " %"
+                                    fromValue: 0.08
+                                    toValue: 0.95
+                                    stepValue: 0.02
+                                    currentValue: dock.liveTopBarOpacity
+                                    uiTextPrimary: settingsWin.uiTextPrimary
+                                    uiAccent: settingsWin.uiAccent
+                                    settingsDark: settingsWin.settingsDark
+                                    onMoved: (val) => dock.liveTopBarOpacity = val
+                                }
+                            }
+                        }
+                    }
+
+                    // MÓDULOS E COMPORTAMENTO
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: tbModCol.implicitHeight + 24
+                        color: settingsWin.uiCardBg
+                        radius: settingsWin.uiCardRadius
+                        border.color: settingsWin.uiCardBorder
+                        enabled: dock.liveTopBarEnabled
+                        opacity: enabled ? 1.0 : 0.48
+
+                        ColumnLayout {
+                            id: tbModCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
+
+                            Label {
+                                text: qsTr("Módulos e Comportamento")
+                                font.weight: Font.DemiBold
+                                font.pixelSize: settingsWin.fsTitle
+                                color: settingsWin.uiTextPrimary
+                            }
+                            SectionHint {
+                                text: qsTr("Escolha quais elementos aparecem na barra superior.")
+                            }
+
+                            CheckBox {
+                                text: qsTr("Menu Global de aplicativos (Arquivo, Editar, Exibir…)")
+                                checked: dock.liveTopBarShowGlobalMenu
+                                onToggled: dock.liveTopBarShowGlobalMenu = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Bandeja do sistema (ícones de apps em segundo plano)")
+                                checked: dock.liveTopBarShowTray
+                                onToggled: dock.liveTopBarShowTray = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Mostrar indicador de mídia em reprodução (MPRIS2)")
+                                checked: dock.liveTopBarShowMedia
+                                onToggled: dock.liveTopBarShowMedia = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Mostrar áreas de trabalho virtuais (quando houver 2+)")
+                                checked: dock.liveTopBarShowWorkspaces
+                                onToggled: dock.liveTopBarShowWorkspaces = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Mostrar segundos no relógio")
+                                checked: dock.liveTopBarShowSeconds
+                                onToggled: dock.liveTopBarShowSeconds = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: settingsWin.uiCardBorder
+                                opacity: 0.6
+                            }
+
+                            CheckBox {
+                                text: qsTr("Ocultar automaticamente em janelas em tela cheia")
+                                checked: dock.liveTopBarHideInFullscreen
+                                onToggled: dock.liveTopBarHideInFullscreen = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Auto-ocultar barra superior (revela ao encostar no topo)")
+                                checked: dock.liveTopBarAutoHide
+                                onToggled: dock.liveTopBarAutoHide = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+                        }
+                    }
+
+                    // DICA DE SUBSTITUIÇÃO DO PAINEL DO KDE
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: kdeTipCol.implicitHeight + 20
+                        color: settingsWin.uiCardBg
+                        radius: settingsWin.uiCardRadius
+                        border.color: settingsWin.uiCardBorder
+
+                        ColumnLayout {
+                            id: kdeTipCol
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 4
+
+                            Label {
+                                text: qsTr("Dica: removendo o painel superior antigo do KDE")
+                                font.weight: Font.DemiBold
+                                font.pixelSize: settingsWin.fsBody
+                                color: settingsWin.uiAccent
+                            }
+                            SectionHint {
+                                text: qsTr("Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.")
                             }
                         }
                     }

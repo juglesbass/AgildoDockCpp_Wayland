@@ -383,6 +383,26 @@ Window {
     property int liveMinimizedWindowsPosition: 2 // 0 = desativado, 1 = esquerda, 2 = direita (macOS)
     property bool liveShowWindowPreviews: false
 
+    // Barra Superior Liquid Glass (integrada)
+    property bool liveTopBarEnabled: true
+    property int liveTopBarStyle: 0 // 0 = Clássica (macOS Full-Width), 1 = Flutuante (Ilha)
+    property int liveTopBarHeight: 26
+    property real liveTopBarOpacity: 0.24
+    property int liveTopBarClockPosition: 0 // 0 = Direita (macOS), 1 = Centro
+    property bool liveTopBarShowGlobalMenu: true
+    property bool liveTopBarShowTray: true
+    property bool liveTopBarShowMedia: true
+    property bool liveTopBarShowWorkspaces: true
+    property bool liveTopBarShowSeconds: false
+    property bool liveTopBarHideInFullscreen: true
+    property bool liveTopBarAutoHide: false
+
+    onLiveTopBarEnabledChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.enabled = liveTopBarEnabled
+        }
+    }
+
     onLiveFollowSystemThemeChanged: syncThemeWithSystem()
     onLiveBehaviorFilterCurrentDesktopChanged: {
         if (typeof taskBackend !== "undefined" && taskBackend) {
@@ -745,6 +765,18 @@ Window {
         property int downloadProgressDisplayMode: 2
         property int minimizedWindowsPosition: 2
         property bool showWindowPreviews: false
+        property bool topBarEnabled: true
+        property int topBarStyle: 0
+        property int topBarHeight: 26
+        property real topBarOpacity: 0.24
+        property int topBarClockPosition: 0
+        property bool topBarShowGlobalMenu: true
+        property bool topBarShowTray: true
+        property bool topBarShowMedia: true
+        property bool topBarShowWorkspaces: true
+        property bool topBarShowSeconds: false
+        property bool topBarHideInFullscreen: true
+        property bool topBarAutoHide: false
     }
 
     property alias appSettings: dockSettings
@@ -961,6 +993,21 @@ Window {
         root.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
         root.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
         root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
+        root.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
+        root.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
+        root.liveTopBarHeight = Math.max(22, Math.min(44, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
+        root.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
+        root.liveTopBarClockPosition = dockSettings.topBarClockPosition !== undefined ? dockSettings.topBarClockPosition : 0
+        root.liveTopBarShowGlobalMenu = dockSettings.topBarShowGlobalMenu !== undefined ? dockSettings.topBarShowGlobalMenu : true
+        root.liveTopBarShowTray = dockSettings.topBarShowTray !== undefined ? dockSettings.topBarShowTray : true
+        root.liveTopBarShowMedia = dockSettings.topBarShowMedia !== undefined ? dockSettings.topBarShowMedia : true
+        root.liveTopBarShowWorkspaces = dockSettings.topBarShowWorkspaces !== undefined ? dockSettings.topBarShowWorkspaces : true
+        root.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
+        root.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
+        root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.enabled = root.liveTopBarEnabled
+        }
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = root.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
@@ -1030,6 +1077,14 @@ Window {
     DockAppMenuWindow {
         id: appMenuWindow
         dock: root
+    }
+
+    Loader {
+        id: topBarLoader
+        active: root.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend !== null
+        sourceComponent: DockTopBarWindow {
+            dock: root
+        }
     }
 
     property var _pendingStackArgs: null
