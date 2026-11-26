@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
-import org.kde.taskmanager as TaskManager
 import QtCore
 
 Window {
@@ -100,7 +99,9 @@ Window {
 
     // ── Propriedades de tema derivadas de DockTheme (singleton) ──
     readonly property var themeColors: DockTheme.themePalette(liveThemeMode)
-    readonly property var accentColors: DockTheme.accentPalette(liveAccentMode)
+    readonly property var accentColors: (liveAccentMode === 5 && typeof wallpaperSource !== "undefined" && wallpaperSource)
+                                        ? { idle: wallpaperSource.accentColor, focus: wallpaperSource.accentFocusColor }
+                                        : DockTheme.accentPalette(liveAccentMode)
     readonly property color accentFocus: accentColors.focus
     readonly property color accentIdle: accentColors.idle
     readonly property color accentGlow: accentFocus
@@ -144,8 +145,6 @@ Window {
         id: physicsState
         dockRoot: root
         globalHover: globalHover
-        mainRow: dockContainer.mainRowRef
-        mainColumn: dockContainer.mainColumnRef
     }
 
     readonly property alias dockBg: dockContainer.dockBgRef
@@ -167,7 +166,6 @@ Window {
     property alias logicalMouseX: physicsState.logicalMouseX
     property alias dockHovered: physicsState.dockHovered
     property alias waveAmplitude: physicsState.waveAmplitude
-    property alias smoothedWaveRowWidth: physicsState.smoothedWaveRowWidth
     property alias dockRetracted: physicsState.dockRetracted
 
     // Altura da superficie LayerShell. NAO acompanha o dockRetracted de imediato.
@@ -191,6 +189,7 @@ Window {
     property alias isDraggingOverDock: physicsState.isDraggingOverDock
 
     function _processHoverPoint(px, py) { physicsState._processHoverPoint(px, py) }
+    function setWaveAnchorLogicalX(x) { physicsState.setWaveAnchorLogicalX(x) }
     function applyDockRetractedState() { physicsState.applyDockRetractedState() }
     function restartAutoHideTimer() { physicsState.restartAutoHideTimer() }
     function dockRevealEdgeHovered() { return physicsState.dockRevealEdgeHovered() }
@@ -224,6 +223,7 @@ Window {
     function migrateAppRulesJson() { return appRules.migrateAppRulesJson() }
 
     function openSettingsGlobal() {
+        settingsUnloadTimer.stop()
         if (!settingsWinLoader.active) {
             settingsWinLoader.active = true
         } else if (settingsWinLoader.item) {
@@ -402,15 +402,13 @@ Window {
         if (locked) {
             waveCollapseTimer.stop()
             waveAmplitude = 0
-            smoothedWaveRowWidth = baseRowWidth
             if (anchorLogicalX !== undefined && !isNaN(anchorLogicalX) && anchorLogicalX >= 0) {
-                logicalMouseX = anchorLogicalX
+                setWaveAnchorLogicalX(anchorLogicalX)
             }
             hideDockIconTip()
         } else {
             if (dockHovered) {
                 waveAmplitude = 1.0
-                smoothedWaveRowWidth = baseRowWidth
             } else {
                 waveCollapseTimer.restart()
             }
@@ -898,16 +896,96 @@ Window {
         dock: root
     }
 
-    DockWidgetPickerWindow {
-        id: widgetPickerWindow
-        dock: root
+    property var _pendingStackArgs: null
+
+    Timer {
+        id: folderStackUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (folderStackLoader.active && (!folderStackLoader.item || !folderStackLoader.item.visible)) {
+                folderStackLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
     }
+
+    Loader {
+        id: folderStackLoader
+        active: false
+        sourceComponent: DockFolderStackWindow {
+            dock: root
+            onVisibleChanged: {
+                if (visible) {
+                    folderStackUnloadTimer.stop()
+                    root.dockAutoHideLatched = false
+                    autoHideDockTimer.stop()
+                    root.dockRetracted = false
+                    root.updateZone()
+                } else {
+                    folderStackUnloadTimer.restart()
+                    if (root.liveBehaviorAutoHide) {
+                        root.restartAutoHideTimer()
+                    }
+                    root.applyDockRetractedState()
+                }
+            }
+        }
+        onLoaded: {
+            if (item && root._pendingStackArgs) {
+                var a = root._pendingStackArgs
+                root._pendingStackArgs = null
+                item.openForIcon(a.anchor, a.title, a.cmd)
+            }
+        }
+    }
+
+    function toggleFolderStack(anchorItem, title, cmd) {
+        folderStackUnloadTimer.stop()
+        if (iconContextMenu && iconContextMenu.visible) {
+            iconContextMenu.closeMenu()
+        }
+        if (appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen)) {
+            appMenuWindow.closeMenu()
+        }
+        if (folderStackLoader.active && folderStackLoader.item) {
+            if (folderStackLoader.item.visible) {
+                folderStackLoader.item.closeStack()
+            } else {
+                folderStackLoader.item.openForIcon(anchorItem, title, cmd)
+            }
+            return
+        }
+        _pendingStackArgs = { anchor: anchorItem, title: title, cmd: cmd }
+        folderStackLoader.active = true
+    }
+
+    Loader {
+        id: widgetPickerLoader
+        active: false
+        sourceComponent: DockWidgetPickerWindow {
+            dock: root
+        }
+        onLoaded: {
+            if (item) {
+                item.openPicker()
+            }
+        }
+    }
+
+    readonly property var widgetPickerWindow: widgetPickerLoader.item
 
     function openWidgetPickerGlobal() {
-        widgetPickerWindow.openPicker()
+        widgetPickerUnloadTimer.stop()
+        if (!widgetPickerLoader.active) {
+            widgetPickerLoader.active = true
+        } else if (widgetPickerLoader.item) {
+            widgetPickerLoader.item.openPicker()
+        }
     }
 
-    readonly property bool isWidgetPickerOpen: widgetPickerWindow && widgetPickerWindow.visible
+    readonly property bool isWidgetPickerOpen: Boolean(widgetPickerWindow && widgetPickerWindow.visible)
 
     readonly property bool isAppMenuOpen: appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen)
 
@@ -926,6 +1004,9 @@ Window {
     }
 
     function toggleAppMenu(anchorItem, globalX, globalY) {
+        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+            folderStackLoader.item.closeStack()
+        }
         if (appMenuWindow.visible && appMenuWindow.menuOpen) {
             appMenuWindow.closeMenu()
         } else {
@@ -964,7 +1045,7 @@ Window {
     DropArea {
         id: mainDropArea
         anchors.fill: dockContainer
-        z: DockConstants.zDropAreaLayer
+        z: -1
         enabled: !root.dockContextMenuOpen
         keys: ["text/uri-list", "text/plain", "application/x-desktop", "text/x-plasmoidservicename", "text/x-plasma-widget", "appItemDrag"]
 
@@ -978,10 +1059,14 @@ Window {
             root.isDraggingOverDock = true
             root.dockMouseX = drag.x
             root.dockMouseY = drag.y
+            // Na doca vertical o eixo da onda e' o Y, mas a posicao continua a
+            // viver em logicalMouseX -- nao existe nenhum logicalMouseY, e
+            // escrever nele era um erro em tempo de execucao que deixava a onda
+            // parada ao arrastar arquivos para uma doca lateral.
             if (!root.dockLayoutVertical) {
-                root.logicalMouseX = drag.x - (mainRowRef ? mainRowRef.x : 0)
+                root.setWaveAnchorLogicalX(drag.x - (mainRowRef ? mainRowRef.x : 0))
             } else {
-                root.logicalMouseY = drag.y - (mainColumnRef ? mainColumnRef.y : 0)
+                root.setWaveAnchorLogicalX(drag.y - (mainColumnRef ? mainColumnRef.y : 0))
             }
         }
 
@@ -991,9 +1076,9 @@ Window {
             root.dockMouseX = drag.x
             root.dockMouseY = drag.y
             if (!root.dockLayoutVertical) {
-                root.logicalMouseX = drag.x - (mainRowRef ? mainRowRef.x : 0)
+                root.setWaveAnchorLogicalX(drag.x - (mainRowRef ? mainRowRef.x : 0))
             } else {
-                root.logicalMouseY = drag.y - (mainColumnRef ? mainColumnRef.y : 0)
+                root.setWaveAnchorLogicalX(drag.y - (mainColumnRef ? mainColumnRef.y : 0))
             }
         }
 
@@ -1106,6 +1191,32 @@ Window {
         systemShortcutPicker.open()
     }
 
+    Timer {
+        id: settingsUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (settingsWinLoader.active && (!settingsWinLoader.item || !settingsWinLoader.item.visible)) {
+                settingsWinLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Timer {
+        id: widgetPickerUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (widgetPickerLoader.active && (!widgetPickerLoader.item || !widgetPickerLoader.item.visible)) {
+                widgetPickerLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
     Loader {
         id: settingsWinLoader
         active: false
@@ -1113,11 +1224,13 @@ Window {
             dock: root
             onVisibleChanged: {
                 if (visible) {
+                    settingsUnloadTimer.stop()
                     root.dockAutoHideLatched = false
                     autoHideDockTimer.stop()
                     root.dockRetracted = false
                     root.updateZone()
                 } else {
+                    settingsUnloadTimer.restart()
                     if (root.liveBehaviorAutoHide) {
                         root.restartAutoHideTimer()
                     }
@@ -1139,12 +1252,14 @@ Window {
     Connections {
         target: widgetPickerWindow
         function onVisibleChanged() {
-            if (widgetPickerWindow.visible) {
+            if (widgetPickerWindow && widgetPickerWindow.visible) {
+                widgetPickerUnloadTimer.stop()
                 root.dockAutoHideLatched = false
                 autoHideDockTimer.stop()
                 root.dockRetracted = false
                 root.updateZone()
             } else {
+                widgetPickerUnloadTimer.restart()
                 if (root.liveBehaviorAutoHide) {
                     root.restartAutoHideTimer()
                 }

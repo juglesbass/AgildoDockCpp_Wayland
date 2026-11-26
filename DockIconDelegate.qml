@@ -11,6 +11,7 @@ Item {
 
     property bool isRunning: false
     property bool isFocused: false
+    property bool isDemandingAttention: false
     readonly property bool isGhost: model.isGhost === true
     property bool isDynamicItem: model.isDynamic === true
     property bool isSystemItem: model.isSystem === true
@@ -22,6 +23,7 @@ Item {
     property bool isValid: model.name !== undefined && model.icon !== ""
     property bool scheduledRemove: model.removing === true
     property bool reorderDragging: false
+    property bool dragWillUnpin: false
     property var appRule: dock.appRuleForCommand(model.cmd)
 
     // Barra de progresso — estado local; permanece visível na onda (sem Loader)
@@ -166,6 +168,9 @@ Item {
             if (!isLauncherItem && delegateRoot.isValid) {
                 delegateRoot.isRunning = taskBackend.isAppRunning(model.cmd)
                 delegateRoot.isFocused = delegateRoot.isRunning ? taskBackend.isAppFocused(model.cmd) : false
+                delegateRoot.isDemandingAttention = (delegateRoot.isRunning && !delegateRoot.isFocused)
+                    ? taskBackend.isAppDemandingAttention(model.cmd)
+                    : false
             }
             if (!dock.waveBlurAnimating && delegateRoot.isRunning) {
                 delegateRoot.refreshWindowCount()
@@ -295,7 +300,7 @@ Item {
         z: delegateRoot.reorderDragging ? 10 : 0
 
         property real entryOpacity: delegateRoot.isGhost ? 0.35 : 1.0
-        opacity: entryOpacity
+        opacity: delegateRoot.dragWillUnpin ? 0.52 : entryOpacity
         scale: 0.0
 
         transform: [
@@ -307,13 +312,13 @@ Item {
                 id: dragLift
                 origin.x: visualItem.width / 2
                 origin.y: visualItem.height - (12 * dock.liveScaleFactor)
-                xScale: delegateRoot.reorderDragging ? 1.14 : 1.0
-                yScale: delegateRoot.reorderDragging ? 1.14 : 1.0
+                xScale: delegateRoot.dragWillUnpin ? 0.84 : (delegateRoot.reorderDragging ? 1.14 : (iconDropArea.containsDrag ? 1.10 : 1.0))
+                yScale: delegateRoot.dragWillUnpin ? 0.84 : (delegateRoot.reorderDragging ? 1.14 : (iconDropArea.containsDrag ? 1.10 : 1.0))
                 Behavior on xScale {
-                    NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
+                    NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
                 }
                 Behavior on yScale {
-                    NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
+                    NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
                 }
             }
         ]
@@ -591,6 +596,55 @@ Item {
                     }
                 }
             }
+
+            // Salto discreto estilo macOS quando o app sinaliza state_demands_attention.
+            SequentialAnimation {
+                id: attentionBounceAnim
+                running: delegateRoot.isDemandingAttention
+                         && !delegateRoot.isFocused
+                         && !delegateRoot.isLaunching
+                         && !delegateRoot.reorderDragging
+                         && dock.liveAnimationProfile !== 3
+                loops: Animation.Infinite
+                onRunningChanged: {
+                    if (!running && !delegateRoot.isLaunching) {
+                        stopLaunchAnim.start()
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: appIcon.targetBounceX * 0.55
+                        duration: dock.animationDuration(200)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: appIcon.targetBounceY * 0.55
+                        duration: dock.animationDuration(200)
+                        easing.type: Easing.OutQuad
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: 0
+                        duration: dock.animationDuration(180)
+                        easing.type: Easing.InSine
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: 0
+                        duration: dock.animationDuration(180)
+                        easing.type: Easing.InSine
+                    }
+                }
+                PauseAnimation { duration: 2200 }
+            }
         }
 
         Rectangle {
@@ -632,11 +686,15 @@ Item {
                 return (delegateRoot.isFocused ? 4 : 6) * dock.liveScaleFactor * scale
             }
             radius: Math.max(1, height / 2)
-            color: delegateRoot.isFocused
-                   ? (appRule.indicatorColorFocused ? appRule.indicatorColorFocused : dock.accentFocus)
-                   : (appRule.indicatorColor ? appRule.indicatorColor : dock.accentIdle)
+            color: delegateRoot.isDemandingAttention
+                   ? "#FFAB40"
+                   : (delegateRoot.isFocused
+                      ? (appRule.indicatorColorFocused ? appRule.indicatorColorFocused : dock.accentFocus)
+                      : (appRule.indicatorColor ? appRule.indicatorColor : dock.accentIdle))
             opacity: delegateRoot.isRunning ? 1.0 : 0.0
-            scale: (dock.liveIndicatorStyle === 4 && delegateRoot.isRunning) ? (delegateRoot.isFocused ? 1.12 : 1.0) : 1.0
+            scale: delegateRoot.isDemandingAttention
+                   ? 1.25
+                   : ((dock.liveIndicatorStyle === 4 && delegateRoot.isRunning) ? (delegateRoot.isFocused ? 1.12 : 1.0) : 1.0)
 
             Behavior on width  { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
             Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
@@ -757,20 +815,103 @@ Item {
             }
         }
 
+        // Anel de destaque ao arrastar arquivos por cima de qualquer ícone da dock
+        Rectangle {
+            id: fileDropRing
+            anchors.centerIn: appIcon
+            width: Math.round(appIcon.width * appIcon.scale * 1.16)
+            height: width
+            radius: Math.round(14 * dock.liveScaleFactor)
+            color: delegateRoot.isTrashSystemItem
+                   ? Qt.rgba(0.94, 0.27, 0.27, 0.20)
+                   : Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.18)
+            border.color: delegateRoot.isTrashSystemItem ? "#FF6B6B" : dock.accentFocus
+            border.width: 2
+            opacity: iconDropArea.containsDrag ? 1.0 : 0.0
+            visible: opacity > 0.01
+            z: 9
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+
+        // Pill flutuante ao arrastar um ícone fixado para fora da dock (desafixar estilo macOS)
+        Rectangle {
+            visible: delegateRoot.dragWillUnpin
+            anchors.centerIn: appIcon
+            width: unpinHintText.implicitWidth + 16
+            height: Math.round(22 * dock.liveScaleFactor)
+            radius: height / 2
+            color: "#EBDC2626"
+            border.color: "#99FFFFFF"
+            border.width: 1
+            z: 15
+
+            Text {
+                id: unpinHintText
+                anchors.centerIn: parent
+                text: qsTr("Solte para remover")
+                color: "#FFFFFF"
+                font.pixelSize: 10.5 * dock.liveScaleFactor
+                font.bold: true
+            }
+        }
+
         DropArea {
-            id: trashDropArea
+            id: iconDropArea
             anchors.fill: parent
-            enabled: delegateRoot.isTrashSystemItem
+            enabled: !delegateRoot.isLauncherItem && !delegateRoot.isGhost
             keys: ["text/uri-list", "text/plain"]
+            onEntered: function(drag) {
+                if (!delegateRoot.isTrashSystemItem) {
+                    var ks = drag.keys || []
+                    if (ks.indexOf("text/x-plasmoidservicename") >= 0
+                            || ks.indexOf("text/x-plasma-widget") >= 0
+                            || ks.indexOf("application/x-desktop") >= 0) {
+                        drag.accepted = false
+                        return
+                    }
+                    if (drag.hasUrls && drag.urls.length > 0) {
+                        var allDesktop = true
+                        for (var i = 0; i < drag.urls.length; ++i) {
+                            var u = drag.urls[i].toString().toLowerCase()
+                            if (!u.endsWith(".desktop") && u.indexOf("org.kde.plasma.") < 0) {
+                                allDesktop = false
+                                break
+                            }
+                        }
+                        if (allDesktop) {
+                            drag.accepted = false
+                            return
+                        }
+                    }
+                }
+                drag.acceptProposedAction()
+                dock.dockRetracted = false
+                dock.dockAutoHideLatched = false
+                dock.applyDockRetractedState()
+            }
             onDropped: function(drop) {
+                var list = []
                 if (drop.hasUrls) {
-                    var list = []
                     for (var i = 0; i < drop.urls.length; ++i) {
                         list.push(drop.urls[i].toString())
                     }
-                    taskBackend.moveToTrash(list)
-                    drop.accept()
+                } else if (drop.hasText && drop.text) {
+                    var t = String(drop.text).trim()
+                    if (t.length > 0) {
+                        list.push(t)
+                    }
                 }
+                if (list.length === 0) {
+                    return
+                }
+                if (delegateRoot.isTrashSystemItem) {
+                    taskBackend.moveToTrash(list)
+                } else if (model.cmd) {
+                    ripple.play()
+                    singleJumpAnim.start()
+                    taskBackend.launchAppWithUrls(model.cmd, list)
+                }
+                drop.accept()
             }
         }
 
@@ -820,17 +961,48 @@ Item {
         propagateComposedEvents: false
 
         readonly property real reorderDragThreshold: Math.max(8, Math.round(14 * dock.liveScaleFactor))
+        readonly property real unpinPullThreshold: Math.round(82 * dock.liveScaleFactor)
         property bool suppressNextClick: false
         property int reorderStartIndex: delegateRoot.itemIndex
         property real reorderPressAxis: 0
+        property real reorderPressCross: 0
+
+        property int wheelAccumY: 0
+
+        Timer {
+            id: wheelAccumResetTimer
+            interval: 250
+            repeat: false
+            onTriggered: mouseArea.wheelAccumY = 0
+        }
 
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
-                if (!delegateRoot.isRunning || delegateRoot.isLaunching || delegateRoot.reorderDragging) {
+                if (delegateRoot.isLaunching || delegateRoot.reorderDragging) {
                     return
                 }
-                const delta = event.angleDelta.y > 0 ? 1 : -1
+                if (dock.liveScrollWheelAction === 0 && !delegateRoot.isRunning) {
+                    return
+                }
+                const rawDelta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
+                if (rawDelta === 0) {
+                    return
+                }
+                // Acumula micro-passos de touchpads de alta resolucao (ex.: K400 Plus
+                // envia ~15 por evento) para so' disparar 1 passo a cada clique cheio (120).
+                if (event.angleDelta.y !== 0) {
+                    mouseArea.wheelAccumY += event.angleDelta.y
+                } else {
+                    mouseArea.wheelAccumY += rawDelta * 3
+                }
+                wheelAccumResetTimer.restart()
+                if (Math.abs(mouseArea.wheelAccumY) < 120) {
+                    event.accepted = true
+                    return
+                }
+                const delta = mouseArea.wheelAccumY > 0 ? 1 : -1
+                mouseArea.wheelAccumY = 0
                 if (dock.liveScrollWheelAction === 0) {
                     taskBackend.cycleAppWindows(model.cmd, delta)
                 } else if (dock.liveScrollWheelAction === 1) {
@@ -849,9 +1021,9 @@ Item {
             var logicalStart = delegateRoot.myLogicalX - (dock.baseSpacing / 2)
             var logicalWidth = dock.baseItemWidth + dock.baseSpacing
             if (dock.dockLayoutVertical) {
-                dock.logicalMouseX = logicalStart + ((my / height) * logicalWidth)
+                dock.setWaveAnchorLogicalX(logicalStart + ((my / height) * logicalWidth))
             } else {
-                dock.logicalMouseX = logicalStart + ((mx / width) * logicalWidth)
+                dock.setWaveAnchorLogicalX(logicalStart + ((mx / width) * logicalWidth))
             }
         }
 
@@ -862,7 +1034,9 @@ Item {
             if (delegateRoot.isPinned) {
                 reorderStartIndex = delegateRoot.itemIndex
                 reorderPressAxis = dock.dockLayoutVertical ? mouse.y : mouse.x
+                reorderPressCross = dock.dockLayoutVertical ? mouse.x : mouse.y
                 delegateRoot.reorderDragging = false
+                delegateRoot.dragWillUnpin = false
             }
         }
 
@@ -871,17 +1045,28 @@ Item {
 
             if ((mouse.buttons & Qt.LeftButton) && delegateRoot.isPinned) {
                 const curAxis = dock.dockLayoutVertical ? mouse.y : mouse.x
+                const curCross = dock.dockLayoutVertical ? mouse.x : mouse.y
                 const delta = curAxis - reorderPressAxis
-                if (!delegateRoot.reorderDragging && Math.abs(delta) >= reorderDragThreshold) {
+                const crossDelta = curCross - reorderPressCross
+                const pullAway = dock.liveDockEdge === 1
+                    ? crossDelta
+                    : (dock.liveDockEdge === 2 ? crossDelta : (dock.liveDockEdge === 3 ? -crossDelta : -crossDelta))
+
+                if (!delegateRoot.reorderDragging && (Math.abs(delta) >= reorderDragThreshold || pullAway >= reorderDragThreshold * 1.4)) {
                     delegateRoot.reorderDragging = true
                     dock.hideDockIconTip()
                     dock.waveAmplitude = 0
                 }
                 if (delegateRoot.reorderDragging) {
+                    const willUnpin = pullAway >= unpinPullThreshold
+                    delegateRoot.dragWillUnpin = willUnpin
+                    const clampedPull = Math.min(pullAway * 0.55, 56 * dock.liveScaleFactor)
                     if (dock.dockLayoutVertical) {
                         visualItem.y = delta
+                        visualItem.x = pullAway > 18 ? (dock.liveDockEdge === 3 ? -clampedPull : clampedPull) : 0
                     } else {
                         visualItem.x = delta
+                        visualItem.y = pullAway > 18 ? (dock.liveDockEdge === 1 ? clampedPull : -clampedPull) : 0
                     }
                 }
             }
@@ -903,20 +1088,24 @@ Item {
             if (delegateRoot.reorderDragging) {
                 suppressNextClick = true
                 const startIdx = reorderStartIndex
+                const shouldUnpin = delegateRoot.dragWillUnpin
                 const axisOffset = dock.dockLayoutVertical ? visualItem.y : visualItem.x
                 const stride = dock.baseStride
                 const delta = Math.round(axisOffset / stride)
                 const target = Math.max(0, Math.min(dock.appModel.count - 1, startIdx + delta))
 
-                // Reordena primeiro; reset visual depois — evita “voltar ao slot antigo e saltar”.
-                if (target !== startIdx) {
+                visualItem.x = 0
+                visualItem.y = 0
+                delegateRoot.dragWillUnpin = false
+                delegateRoot.reorderDragging = false
+
+                if (shouldUnpin && startIdx >= 0) {
+                    dock.unpinApp(startIdx)
+                } else if (target !== startIdx) {
                     dock.appModel.move(startIdx, target, 1)
                     dock.saveApps()
                 }
 
-                visualItem.x = 0
-                visualItem.y = 0
-                delegateRoot.reorderDragging = false
                 if (dock.dockHovered) {
                     dock.waveAmplitude = 1.0
                 }
@@ -957,6 +1146,11 @@ Item {
             if (isLauncherItem) {
                 var gPos = appIcon.mapToItem(null, appIcon.width / 2, appIcon.height / 2)
                 dock.toggleAppMenu(appIcon, gPos.x, gPos.y)
+                return
+            }
+            if (delegateRoot.isDownloadsSystemItem) {
+                ripple.play()
+                dock.toggleFolderStack(appIcon, model.name, model.cmd)
                 return
             }
             if (delegateRoot.isLaunching) {

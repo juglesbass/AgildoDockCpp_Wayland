@@ -17,6 +17,19 @@ Window {
     property string selectedCategory: "all"
     property var allAppsList: []
     property bool menuOpen: false
+    property int keyboardIndex: -1
+
+    readonly property bool isLightTheme: dock.liveThemeMode === 1
+    readonly property color menuPanelBg: isLightTheme
+        ? Qt.rgba(0.95, 0.96, 0.98, 0.72)
+        : (dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+           ? Qt.rgba(0.08, 0.09, 0.12, 0.56)
+           : Qt.rgba(0.08, 0.10, 0.14, 0.64))
+    readonly property color menuTextPrimary: isLightTheme ? "#111827" : "#FFFFFF"
+    readonly property color menuTextSecondary: isLightTheme ? "#4B5563" : Qt.rgba(1, 1, 1, 0.70)
+    readonly property color menuBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.20)
+    readonly property color menuPillBg: isLightTheme ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color menuPillHoverBg: isLightTheme ? Qt.rgba(0, 0, 0, 0.11) : Qt.rgba(1, 1, 1, 0.16)
 
     // Tamanho padrão base (em pixels)
     readonly property real defaultMenuWidth: 800 * dock.liveScaleFactor
@@ -33,9 +46,10 @@ Window {
     objectName: "agildodock-appmenu"
     width: Math.round(userMenuWidth + (menuShadowPad * 2))
     height: Math.round(userMenuHeight + (menuShadowPad * 2))
-    flags: Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+    // Sem Qt.Popup e com transientParent: null: a janela já usa LayerShellPopup (evita "Cannot attach popup of unknown type").
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    transientParent: dock
+    transientParent: null
 
     // Gerenciamento de Aplicativos Ocultos
     property var hiddenAppsMap: ({})
@@ -45,18 +59,16 @@ Window {
         taskBackend.initLayerShellPopup(appMenuWin, "agildodock-appmenu")
         loadUserSize()
         loadHiddenApps()
-        Qt.callLater(function() {
-            if (allAppsList.length === 0) {
-                allAppsList = taskBackend.getAllInstalledApps()
-            }
-        })
 
         // Recarrega quando algo e' instalado ou removido enquanto a doca corre.
-        // Sem isto, as duas chamadas a getAllInstalledApps() estavam guardadas
-        // por "length === 0" e so' perguntavam UMA vez: um programa instalado
-        // depois so' aparecia ao reiniciar o processo.
+        // Se o menu ainda nao foi aberto, apenas marca a cache como vazia para
+        // evitar popular dezenas de delegates de icone no arranque da doca.
         taskBackend.installedAppsChanged.connect(function() {
-            allAppsList = taskBackend.getAllInstalledApps()
+            if (appMenuWin.visible || appMenuWin.menuOpen) {
+                allAppsList = taskBackend.getAllInstalledApps()
+            } else {
+                allAppsList = []
+            }
         })
     }
 
@@ -106,6 +118,12 @@ Window {
 
     function isAppHidden(app) {
         var key = getAppKey(app)
+        return !!hiddenAppsMap[key]
+    }
+
+    function isAppHiddenFields(name, cmd) {
+        var c = String(cmd || "").trim().toLowerCase()
+        var key = c.length > 0 ? c : String(name || "").trim().toLowerCase()
         return !!hiddenAppsMap[key]
     }
 
@@ -181,7 +199,60 @@ Window {
     onUserMenuWidthChanged: applyWindowBlur()
     onUserMenuHeightChanged: applyWindowBlur()
 
+    function moveSelection(delta) {
+        var total = filteredAppsModel.count
+        if (total <= 0) {
+            keyboardIndex = -1
+            return
+        }
+        if (keyboardIndex < 0) {
+            keyboardIndex = 0
+        } else {
+            keyboardIndex = Math.max(0, Math.min(total - 1, keyboardIndex + delta))
+        }
+        macAppsGrid.positionViewAtIndex(keyboardIndex, GridView.Contain)
+    }
+
+    function launchSelectedApp() {
+        var total = filteredAppsModel.count
+        if (total <= 0) {
+            return
+        }
+        var idx = (keyboardIndex >= 0 && keyboardIndex < total) ? keyboardIndex : 0
+        var item = filteredAppsModel.get(idx)
+        if (item && item.cmd) {
+            taskBackend.launchApp(item.cmd)
+            appMenuWin.closeMenu()
+        }
+    }
+
+    function cycleCategory(dir) {
+        var cats = categoriesList
+        if (!cats || cats.length === 0) {
+            return
+        }
+        var cur = 0
+        for (var i = 0; i < cats.length; ++i) {
+            if (cats[i].id === selectedCategory) {
+                cur = i
+                break
+            }
+        }
+        var next = (cur + dir + cats.length) % cats.length
+        selectedCategory = cats[next].id
+        searchInput.text = ""
+        keyboardIndex = -1
+    }
+
+    Timer {
+        id: appMenuBlurSettleTimer
+        interval: 45
+        repeat: false
+        onTriggered: appMenuWin.applyWindowBlur()
+    }
+
     function openMenu(anchor, xG, yG) {
+        closeAnimTimer.stop()
         menuOpen = true
         anchorItem = anchor
         anchorGlobalX = xG
@@ -192,17 +263,25 @@ Window {
         }
         searchText = ""
         selectedCategory = "all"
+        keyboardIndex = -1
+        if (filteredAppsModel.count === 0 && allAppsList && allAppsList.length > 0) {
+            updateFilteredModel()
+        }
         repositionAboveIcon()
         appMenuWin.show()
+        appMenuWin.requestActivate()
         applyWindowBlur()
-        Qt.callLater(function() { 
+        appMenuBlurSettleTimer.restart()
+        Qt.callLater(function() {
             applyWindowBlur()
-            searchInput.forceActiveFocus() 
+            searchInput.forceActiveFocus()
         })
     }
 
     function closeMenu() {
         menuOpen = false
+        keyboardIndex = -1
+        appMenuBlurSettleTimer.stop()
         if (appContextMenu.opened) {
             appContextMenu.close()
         }
@@ -217,6 +296,11 @@ Window {
         onTriggered: {
             appMenuWin.visible = false
             taskBackend.enableWindowBlur(appMenuWin, false)
+            // Libera os delegates e texturas de ícones do GridView enquanto o menu estiver fechado.
+            filteredAppsModel.clear()
+            if (typeof taskBackend !== "undefined" && taskBackend) {
+                taskBackend.trimMemory()
+            }
         }
     }
 
@@ -406,6 +490,7 @@ Window {
                 })
             }
         }
+        keyboardIndex = (searchText.trim().length > 0 && filteredAppsModel.count > 0) ? 0 : -1
     }
 
     Timer {
@@ -431,8 +516,8 @@ Window {
             width: appMenuWin.userMenuWidth
             height: appMenuWin.userMenuHeight
             radius: 24 * dock.liveScaleFactor
-            color: Qt.rgba(0.08, 0.12, 0.16, 0.55)
-            border.color: Qt.rgba(1, 1, 1, 0.22)
+            color: appMenuWin.menuPanelBg
+            border.color: appMenuWin.menuBorder
             border.width: 1
             clip: true
             z: 1
@@ -475,12 +560,12 @@ Window {
                         source: "applications-other"
                         implicitWidth: 26 * dock.liveScaleFactor
                         implicitHeight: 26 * dock.liveScaleFactor
-                        color: "#FFFFFF"
+                        color: dock.accentIdle
                     }
 
                     Text {
                         text: qsTr("Aplicativos")
-                        color: "#FFFFFF"
+                        color: appMenuWin.menuTextPrimary
                         font.pixelSize: 20 * dock.liveScaleFactor
                         font.bold: true
                     }
@@ -489,11 +574,11 @@ Window {
 
                     // Campo de Pesquisa Estilo Pílula
                     Rectangle {
-                        Layout.preferredWidth: Math.round(220 * dock.liveScaleFactor)
+                        Layout.preferredWidth: Math.round(230 * dock.liveScaleFactor)
                         height: Math.round(34 * dock.liveScaleFactor)
                         radius: height / 2
-                        color: Qt.rgba(1, 1, 1, 0.12)
-                        border.color: searchInput.activeFocus ? dock.accentFocus : Qt.rgba(1, 1, 1, 0.18)
+                        color: appMenuWin.menuPillBg
+                        border.color: searchInput.activeFocus ? dock.accentFocus : appMenuWin.menuBorder
                         border.width: 1
 
                         RowLayout {
@@ -506,8 +591,8 @@ Window {
                                 source: "search"
                                 implicitWidth: 16 * dock.liveScaleFactor
                                 implicitHeight: 16 * dock.liveScaleFactor
-                                color: "#FFFFFF"
-                                opacity: 0.85
+                                isMask: true
+                                color: searchInput.activeFocus ? dock.accentFocus : appMenuWin.menuTextSecondary
                             }
 
                             TextInput {
@@ -515,18 +600,45 @@ Window {
                                 Layout.fillWidth: true
                                 text: appMenuWin.searchText
                                 onTextChanged: appMenuWin.searchText = text
-                                color: "#FFFFFF"
+                                color: appMenuWin.menuTextPrimary
                                 font.pixelSize: 13 * dock.liveScaleFactor
                                 font.bold: true
                                 selectByMouse: true
                                 clip: true
 
+                                Keys.onReturnPressed: (event) => { appMenuWin.launchSelectedApp(); event.accepted = true }
+                                Keys.onEnterPressed: (event) => { appMenuWin.launchSelectedApp(); event.accepted = true }
+                                Keys.onDownPressed: (event) => { appMenuWin.moveSelection(macAppsGrid.dynamicCols); event.accepted = true }
+                                Keys.onUpPressed: (event) => { appMenuWin.moveSelection(-macAppsGrid.dynamicCols); event.accepted = true }
+                                Keys.onRightPressed: (event) => {
+                                    if (cursorPosition === text.length || appMenuWin.keyboardIndex >= 0) {
+                                        appMenuWin.moveSelection(1)
+                                        event.accepted = true
+                                    }
+                                }
+                                Keys.onLeftPressed: (event) => {
+                                    if (cursorPosition === 0 || appMenuWin.keyboardIndex >= 0) {
+                                        appMenuWin.moveSelection(-1)
+                                        event.accepted = true
+                                    }
+                                }
+                                Keys.onTabPressed: (event) => { appMenuWin.cycleCategory(1); event.accepted = true }
+                                Keys.onBacktabPressed: (event) => { appMenuWin.cycleCategory(-1); event.accepted = true }
+                                Keys.onEscapePressed: (event) => {
+                                    if (text.length > 0) {
+                                        text = ""
+                                    } else {
+                                        appMenuWin.closeMenu()
+                                    }
+                                    event.accepted = true
+                                }
+
                                 Text {
-                                    text: qsTr("Pesquisar…")
-                                    color: "#FFFFFF"
-                                    opacity: 0.45
+                                    text: qsTr("Pesquisar… (Enter abre)")
+                                    color: appMenuWin.menuTextSecondary
+                                    opacity: 0.65
                                     font: searchInput.font
-                                    visible: searchInput.text.length === 0 && !searchInput.activeFocus
+                                    visible: searchInput.text.length === 0
                                 }
                             }
 
@@ -534,12 +646,13 @@ Window {
                                 source: "edit-clear"
                                 implicitWidth: 14 * dock.liveScaleFactor
                                 implicitHeight: 14 * dock.liveScaleFactor
-                                color: "#FFFFFF"
+                                isMask: true
+                                color: appMenuWin.menuTextSecondary
                                 visible: searchInput.text.length > 0
-                                opacity: 0.85
 
                                 MouseArea {
                                     anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: searchInput.text = ""
                                 }
                             }
@@ -549,10 +662,31 @@ Window {
 
                 // 2. SELETOR DE CATEGORIAS EM PÍLULAS TRANSLÚCIDAS
                 ScrollView {
+                    id: categoriesScroll
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.round(34 * dock.liveScaleFactor)
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: function(evento) {
+                            var flick = categoriesScroll.contentItem
+                            if (!flick || flick.contentWidth <= flick.width) {
+                                return
+                            }
+                            var delta = evento.pixelDelta.x !== 0 ? evento.pixelDelta.x
+                                      : (evento.pixelDelta.y !== 0 ? evento.pixelDelta.y
+                                      : (evento.angleDelta.x !== 0 ? (evento.angleDelta.x / 120) * 80
+                                      : (evento.angleDelta.y / 120) * 80))
+                            if (delta === 0) {
+                                return
+                            }
+                            var maxX = Math.max(0, flick.contentWidth - flick.width)
+                            flick.contentX = Math.max(0, Math.min(maxX, flick.contentX - delta))
+                            evento.accepted = true
+                        }
+                    }
 
                     Row {
                         spacing: 8 * dock.liveScaleFactor
@@ -567,14 +701,18 @@ Window {
 
                                 background: Rectangle {
                                     radius: height / 2
-                                    color: highlighted ? Qt.rgba(1, 1, 1, 0.28) : (parent.hovered ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.08))
-                                    border.color: highlighted ? Qt.rgba(1, 1, 1, 0.40) : Qt.rgba(1, 1, 1, 0.12)
+                                    color: highlighted
+                                           ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.22 : 0.28)
+                                           : (parent.hovered ? appMenuWin.menuPillHoverBg : appMenuWin.menuPillBg)
+                                    border.color: highlighted
+                                           ? Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.65)
+                                           : appMenuWin.menuBorder
                                     border.width: 1
                                 }
 
                                 contentItem: Text {
                                     text: modelData.label
-                                    color: "#FFFFFF"
+                                    color: highlighted && !appMenuWin.isLightTheme ? dock.accentFocus : appMenuWin.menuTextPrimary
                                     font.pixelSize: 12 * dock.liveScaleFactor
                                     font.bold: highlighted
                                     verticalAlignment: Text.AlignVCenter
@@ -674,7 +812,7 @@ Window {
                         model: filteredAppsModel
 
                         // --- Física de Rolagem Leve e Suave ---
-                        cacheBuffer: Math.round(cellHeight * 8)
+                        cacheBuffer: Math.round(cellHeight * 3)
                         reuseItems: true
                         flickDeceleration: 2500
                         maximumFlickVelocity: 12000
@@ -690,6 +828,15 @@ Window {
                         readonly property int wheelStep: cellHeight
                         property real scrollTarget: 0
                         property bool scrollAnimating: false
+                        property bool wheelScrolling: false
+                        readonly property bool isScrolling: moving || flicking || scrollAnimating || wheelScrolling
+
+                        Timer {
+                            id: wheelScrollCooldown
+                            interval: 140
+                            repeat: false
+                            onTriggered: macAppsGrid.wheelScrolling = false
+                        }
 
                         NumberAnimation {
                             id: smoothScrollAnim
@@ -717,6 +864,8 @@ Window {
                                 return
                             }
                             cancelSmoothScroll()
+                            wheelScrolling = true
+                            wheelScrollCooldown.restart()
                             contentY = Math.max(0, Math.min(limite, contentY + deltaY))
                         }
 
@@ -745,6 +894,7 @@ Window {
 
                         WheelHandler {
                             id: gridWheelHandler
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: function(evento) {
                                 if (macAppsGrid.maxContentY() <= 0) {
                                     return
@@ -755,6 +905,7 @@ Window {
                                                                        : evento.pixelDelta.x
                                 if (pixels !== 0) {
                                     macAppsGrid.scrollDirect(-pixels)
+                                    evento.accepted = true
                                     return
                                 }
 
@@ -770,12 +921,14 @@ Window {
                                 //    Animar cada micro-passo só deixaria a rolagem pastosa.
                                 if (Math.abs(graus) < 120) {
                                     macAppsGrid.scrollDirect(-cliques * macAppsGrid.wheelStep)
+                                    evento.accepted = true
                                     return
                                 }
 
                                 // 3) Roda de mouse comum: um clique = uma fileira, com
                                 //    animação para o salto não picotar.
                                 macAppsGrid.smoothScrollBy(-cliques * macAppsGrid.wheelStep)
+                                evento.accepted = true
                             }
                         }
 
@@ -796,8 +949,10 @@ Window {
                             width: macAppsGrid.cellWidth
                             height: macAppsGrid.cellHeight
 
-                            readonly property bool isHidden: appMenuWin.isAppHidden({ name: model.name, cmd: model.cmd })
-                            readonly property bool itemHovered: (hoverHandler.hovered || actionHover.hovered) && !macAppsGrid.moving && !macAppsGrid.flicking
+                            readonly property bool isHidden: appMenuWin.isAppHiddenFields(model.name, model.cmd)
+                            readonly property bool isKeyboardSelected: appMenuWin.keyboardIndex === index
+                            readonly property bool itemHovered: (hoverHandler.hovered || actionHover.hovered) && !macAppsGrid.isScrolling
+                            readonly property bool itemHighlighted: itemHovered || isKeyboardSelected
 
                             // --- Animação de entrada escalonada Hyprland ---
                             opacity: 1.0
@@ -837,8 +992,12 @@ Window {
                                 anchors.fill: parent
                                 anchors.margins: 4
                                 radius: 14 * dock.liveScaleFactor
-                                color: appDelegate.itemHovered ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
-                                border.color: appDelegate.itemHovered ? Qt.rgba(1, 1, 1, 0.30) : "transparent"
+                                color: appDelegate.isKeyboardSelected
+                                       ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.18 : 0.24)
+                                       : (appDelegate.itemHovered ? appMenuWin.menuPillHoverBg : "transparent")
+                                border.color: appDelegate.isKeyboardSelected
+                                       ? dock.accentFocus
+                                       : (appDelegate.itemHovered ? appMenuWin.menuBorder : "transparent")
                                 border.width: 1
 
                                 Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -891,7 +1050,7 @@ Window {
                                         // dos ícones é SVG e fica mais nítida desenhada no tamanho exato.
                                         roundToIconSize: false
                                         smooth: true
-                                        scale: appDelegate.itemHovered ? 1.12 : 1.0
+                                        scale: appDelegate.itemHighlighted ? 1.12 : 1.0
                                         Behavior on scale {
                                             NumberAnimation {
                                                 duration: 180
@@ -919,7 +1078,7 @@ Window {
 
                                 Text {
                                     text: model.name
-                                    color: "#FFFFFF"
+                                    color: appMenuWin.menuTextPrimary
                                     font.pixelSize: 13 * dock.liveScaleFactor
                                     font.bold: true
                                     horizontalAlignment: Text.AlignHCenter
@@ -927,7 +1086,7 @@ Window {
                                     maximumLineCount: 1
                                     Layout.fillWidth: true
                                     Layout.alignment: Qt.AlignHCenter
-                                    opacity: appDelegate.itemHovered ? 1.0 : 0.90
+                                    opacity: appDelegate.itemHighlighted ? 1.0 : 0.90
                                     Behavior on opacity { NumberAnimation { duration: 120 } }
                                 }
                             }

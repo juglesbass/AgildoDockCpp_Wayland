@@ -13,7 +13,11 @@ set(QT_NO_PRIVATE_MODULE_WARNING ON)
 
 # Flags rigorosas de aviso (compilador GCC / Clang)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    add_compile_options(-Wall -Wextra -Wnon-virtual-dtor -Wshadow -Wcast-align -Wunused -Woverloaded-virtual -Wnull-dereference -Wformat=2)
+    add_compile_options(
+        -Wall -Wextra -Wshadow -Wcast-align -Wunused -Wnull-dereference -Wformat=2
+        $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>
+        $<$<COMPILE_LANGUAGE:CXX>:-Woverloaded-virtual>
+    )
 endif()
 
 # Suporte opcional a Sanitizers (-DENABLE_SANITIZERS=ON)
@@ -24,16 +28,27 @@ if(ENABLE_SANITIZERS)
         add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
         add_link_options(-fsanitize=address,undefined)
     endif()
+else()
+    # LTO (IPO) e remoção de código morto em builds Release para binário menor e hot-paths mais rápidos.
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT _agildo_ipo_supported OUTPUT _agildo_ipo_error)
+    if(_agildo_ipo_supported)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        add_compile_options($<$<CONFIG:Release>:-ffunction-sections> $<$<CONFIG:Release>:-fdata-sections>)
+        add_link_options($<$<CONFIG:Release>:-Wl,--gc-sections>)
+    endif()
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick WaylandClient Concurrent DBus Network Sql LinguistTools Test QuickTest ShaderTools)
 qt_policy(SET QTP0001 NEW)
+qt_policy(SET QTP0006 NEW)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6Kirigami REQUIRED)
 find_package(LayerShellQt REQUIRED)
 find_package(Wayland REQUIRED Client)
-find_package(LibTaskManager REQUIRED)
 
 set(WAYLAND_PROTOCOLS
     "/usr/share/plasma-wayland-protocols/plasma-window-management.xml"
@@ -78,7 +93,6 @@ target_link_libraries(agildodock_core PUBLIC
     KF6::GlobalAccel
     KF6::Kirigami
     LayerShellQt::Interface
-    PW::LibTaskManager
 )
 
 add_executable(agildodock main.cpp)
@@ -101,6 +115,7 @@ qt6_add_qml_module(agildodock
         LatteSliderRow.qml
         DockIconDelegate.qml
         DockIconContextMenu.qml
+        DockFolderStackWindow.qml
         DockAppMenuWindow.qml
         DockWidgetPickerWindow.qml
         DockWindowPreviewTooltip.qml
@@ -132,6 +147,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/DockBlurBackground.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockContainer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockIconContextMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockFolderStackWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockIconDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockModelsStore.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockOverlayLayer.qml"
