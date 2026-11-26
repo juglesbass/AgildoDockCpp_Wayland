@@ -14,6 +14,10 @@
 #include <QTextStream>
 #include <QStandardPaths>
 #include <QLocalSocket>
+#include <QDebug>
+
+#include <limits>
+#include <utility>
 
 namespace {
     struct CachedClients {
@@ -44,6 +48,97 @@ namespace {
             || titleLower.contains(QStringLiteral("papelera"));
     }
 }
+
+namespace {
+
+// Binário e argv de cada processo dono de janela, por PID. isAppFocused e
+// appWindowCount rodam para cada ícone a cada atualização da doca, então ler
+// /proc toda vez seria desperdício. getClients() poda a cache: sai quem não
+// tem mais janela, o que também evita confundir um PID reciclado.
+struct ProcessInfo {
+    QString exePath;
+    QStringList argv;
+};
+QMutex s_argvMutex;
+QHash<qint64, ProcessInfo> s_argvByPid;
+
+// Área para onde minimizar manda a janela, a mesma do window-minimize.sh.
+constexpr int kMinimizedWorkspace = 99;
+
+int currentWorkspaceId()
+{
+    QProcess proc;
+    proc.start(QStringLiteral("hyprctl"), {QStringLiteral("activeworkspace"), QStringLiteral("-j")});
+    if (!proc.waitForFinished(100)) {
+        proc.kill();
+        return -1;
+    }
+    return QJsonDocument::fromJson(proc.readAllStandardOutput())
+        .object()
+        .value(QStringLiteral("id"))
+        .toInt(-1);
+}
+
+ProcessInfo processInfo(qint64 pid)
+{
+    if (pid <= 0) {
+        return {};
+    }
+    {
+        QMutexLocker locker(&s_argvMutex);
+        const auto it = s_argvByPid.constFind(pid);
+        if (it != s_argvByPid.constEnd()) {
+            return it.value();
+        }
+    }
+
+    ProcessInfo info;
+    info.exePath = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid));
+    QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QList<QByteArray> parts = file.readAll().split('\0');
+        for (const QByteArray &part : parts) {
+            if (!part.isEmpty()) {
+                info.argv.append(QString::fromLocal8Bit(part));
+            }
+        }
+    }
+
+    QMutexLocker locker(&s_argvMutex);
+    s_argvByPid.insert(pid, info);
+    return info;
+}
+
+void pruneArgvCache(const QList<HyprClient> &clients)
+{
+    QSet<qint64> alive;
+    for (const HyprClient &c : clients) {
+        alive.insert(c.pid);
+    }
+    QMutexLocker locker(&s_argvMutex);
+    for (auto it = s_argvByPid.begin(); it != s_argvByPid.end();) {
+        if (alive.contains(it.key())) {
+            ++it;
+        } else {
+            it = s_argvByPid.erase(it);
+        }
+    }
+}
+
+// A janela pertence ao processo do app fixado? Dolphin e LACT ficam de fora:
+// têm regras próprias por título, e o processo não diz qual janela é a certa.
+bool clientRunsCommand(const HyprClient &client, const QString &command)
+{
+    const QString lower = command.toLower();
+    if (lower.contains(QLatin1String("dolphin")) || lower.contains(QLatin1String("lact"))) {
+        return false;
+    }
+    const ProcessInfo info = processInfo(client.pid);
+    return DockBrowserUtils::processRunsExec(info.exePath, info.argv,
+                                             DockBrowserUtils::execBasenameFromCommand(command));
+}
+
+} // namespace
 
 bool DockHyprlandHelper::isHyprlandActive()
 {
@@ -95,6 +190,7 @@ QList<HyprClient> DockHyprlandHelper::getClients()
         c.visible = obj.value(QStringLiteral("visible")).toBool(true);
         c.hidden = obj.value(QStringLiteral("hidden")).toBool(false);
         c.fullscreen = obj.value(QStringLiteral("fullscreen")).toInt(0) != 0;
+        c.focusHistoryId = obj.value(QStringLiteral("focusHistoryID")).toInt(-1);
         const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
         const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
         if (at.size() == 2 && sz.size() == 2) {
@@ -113,7 +209,20 @@ QList<HyprClient> DockHyprlandHelper::getClients()
         s_cachedClients.timestampMs = nowMs;
         s_cachedClients.clients = list;
     }
+    pruneArgvCache(list);
     return list;
+}
+
+void DockHyprlandHelper::refreshClientsCache()
+{
+    if (!isHyprlandActive()) {
+        return;
+    }
+    {
+        QMutexLocker locker(&s_hyprMutex);
+        s_cachedClients.timestampMs = 0;
+    }
+    (void)getClients();
 }
 
 namespace {
@@ -346,41 +455,90 @@ bool DockHyprlandHelper::isAppFocused(const QString &command,
         return false;
     }
 
-    return clientMatchesCommand(active, command, knownApps);
+    return clientMatchesCommand(active, command, knownApps) || clientRunsCommand(active, command);
 }
+
+namespace {
+
+// Janelas do app: primeiro pela classe (clientMatchesCommand); se nenhuma
+// bater, pelo processo dono da janela. Sem esse segundo passe a doca ficava
+// incoerente: a bolinha de "em execução" acende pelo processo (isAppRunning),
+// mas o clique procurava só pela classe, não achava janela e mandava abrir o
+// app de novo -- app de instância única não fazia nada, e a janela seguia
+// escondida na área 99.
+QList<HyprClient> clientsForCommand(const QString &command,
+                                    const QHash<QString, QVariantMap> &knownApps)
+{
+    QList<HyprClient> matched;
+    if (command.isEmpty()) {
+        return matched;
+    }
+    const QList<HyprClient> clients = DockHyprlandHelper::getClients();
+    for (const HyprClient &c : clients) {
+        if (c.mapped && DockHyprlandHelper::clientMatchesCommand(c, command, knownApps)) {
+            matched.append(c);
+        }
+    }
+    if (matched.isEmpty()) {
+        for (const HyprClient &c : clients) {
+            if (c.mapped && clientRunsCommand(c, command)) {
+                matched.append(c);
+            }
+        }
+    }
+    return matched;
+}
+
+} // namespace
 
 int DockHyprlandHelper::appWindowCount(const QString &command,
                                        const QHash<QString, QVariantMap> &knownApps)
 {
-    if (command.isEmpty()) {
-        return 0;
-    }
-
-    int count = 0;
-    const QList<HyprClient> clients = getClients();
-    for (const HyprClient &c : clients) {
-        if (c.mapped && clientMatchesCommand(c, command, knownApps)) {
-            count++;
-        }
-    }
-    return count;
+    return clientsForCommand(command, knownApps).size();
 }
 
 QStringList DockHyprlandHelper::windowAddressesForCommand(const QString &command,
                                                           const QHash<QString, QVariantMap> &knownApps)
 {
-    if (command.isEmpty()) {
+    QStringList list;
+    const QList<HyprClient> matched = clientsForCommand(command, knownApps);
+    for (const HyprClient &c : matched) {
+        list.append(c.address);
+    }
+    return list;
+}
+
+QString DockHyprlandHelper::preferredWindowForCommand(const QString &command,
+                                                      const QHash<QString, QVariantMap> &knownApps)
+{
+    const QList<HyprClient> matched = clientsForCommand(command, knownApps);
+    if (matched.isEmpty()) {
         return {};
     }
 
-    QStringList list;
-    const QList<HyprClient> clients = getClients();
-    for (const HyprClient &c : clients) {
-        if (c.mapped && clientMatchesCommand(c, command, knownApps)) {
-            list.append(c.address);
+    // Qual janela o clique no ícone traz. Antes era sempre "a primeira da
+    // lista", que podia ser uma janela de outra área enquanto a minimizada
+    // continuava escondida. Agora, em ordem:
+    //   1. janela já visível na área atual (só ganha o foco);
+    //   2. janela minimizada (volta para a área atual);
+    //   3. janela de outra área.
+    // Dentro de cada grupo, a usada por último (menor focusHistoryID).
+    const int currentWs = currentWorkspaceId();
+    const auto rank = [currentWs](const HyprClient &c) {
+        const int group = (currentWs >= 0 && c.workspaceId == currentWs) ? 0
+                          : (c.workspaceId == kMinimizedWorkspace)       ? 1
+                                                                         : 2;
+        const int recency = c.focusHistoryId >= 0 ? c.focusHistoryId
+                                                  : std::numeric_limits<int>::max();
+        return std::make_pair(group, recency);
+    };
+    const HyprClient *best = &matched.first();
+    for (const HyprClient &c : matched) {
+        if (rank(c) < rank(*best)) {
+            best = &c;
         }
     }
-    return list;
+    return best->address;
 }
 
 void DockHyprlandHelper::focusWindow(const QString &address)
@@ -397,6 +555,13 @@ void DockHyprlandHelper::focusWindow(const QString &address)
             wsId = QString::number(obj.value(QStringLiteral("id")).toInt(1));
         }
     }
+    if (usesLuaIpc()) {
+        const QString win = luaString(QStringLiteral("address:") + address);
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + wsId
+               + QStringLiteral(", window = ") + win + QStringLiteral(" })); hl.dispatch(hl.dsp.focus({ window = ")
+               + win + QStringLiteral(" }))"));
+        return;
+    }
     const QString batch = QStringLiteral("dispatch movetoworkspace ") + wsId + QStringLiteral(",address:") + address
         + QStringLiteral("; dispatch focuswindow address:") + address;
     QProcess::startDetached(QStringLiteral("hyprctl"), {QStringLiteral("--batch"), batch});
@@ -405,6 +570,11 @@ void DockHyprlandHelper::focusWindow(const QString &address)
 void DockHyprlandHelper::closeWindow(const QString &address)
 {
     if (address.isEmpty()) {
+        return;
+    }
+    if (usesLuaIpc()) {
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.close({ window = ")
+               + luaString(QStringLiteral("address:") + address) + QStringLiteral(" }))"));
         return;
     }
     QProcess::startDetached(QStringLiteral("hyprctl"),
@@ -478,20 +648,186 @@ QStringList DockHyprlandHelper::allScopedDolphinWindowIds(const QString &command
 void DockHyprlandHelper::minimizeWindow(const QString &address)
 {
     if (address.isEmpty()) return;
-    QProcess::startDetached(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("movetoworkspacesilent"), QStringLiteral("99,address:") + address});
+    if (usesLuaIpc()) {
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + QString::number(kMinimizedWorkspace)
+               + QStringLiteral(", follow = false, window = ") + luaString(QStringLiteral("address:") + address)
+               + QStringLiteral(" }))"));
+        return;
+    }
+    QProcess::startDetached(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("movetoworkspacesilent"), QString::number(kMinimizedWorkspace) + QStringLiteral(",address:") + address});
 }
 
 // ---------------------------------------------------------------------------
 // Configuracao em runtime do compositor
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Executa um hyprctl em segundo plano e LE' a resposta.
+//
+// Antes isto era um QProcess::startDetached: a doca mandava a ordem e nunca
+// ficava a saber se o compositor a tinha aceitado. Ja' custou duas regressoes
+// silenciosas -- a gramatica das layerrule mudou nas series 0.5x, e de novo na
+// 0.57 com a passagem para Lua; nos dois casos as chamadas passaram a ser
+// recusadas e o blur e os atalhos desapareceram sem deixar rastro no journal.
+//
+// O hyprctl responde "ok" quando aceita e uma mensagem legivel quando recusa
+// (por exemplo "error: ... attempt to call a nil value (field 'bind')").
+// Agora essa mensagem vira um aviso em vez de se perder.
+//
+// Assincrono de proposito: isto corre no arranque e a cada configreloaded, na
+// thread da GUI, e um waitForFinished aqui seria um congelamento visivel.
+// Como efeito colateral, o "ok" deixa de ser herdado pela saida padrao do
+// servico: o journal da doca ja' nao leva linhas "ok" soltas a cada arranque.
+void runHyprctlChecked(const QStringList &args, const QString &what)
+{
+    auto *proc = new QProcess;
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+
+    QObject::connect(proc, &QProcess::finished, proc,
+                     [proc, what](int exitCode, QProcess::ExitStatus status) {
+        const QString reply = QString::fromUtf8(proc->readAll()).trimmed();
+        // Uma chamada --batch responde um "ok" por comando, por isso a
+        // resposta aceitavel e' "so' oks" e nao exactamente um "ok".
+        const QStringList pedacos = reply.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        bool todosOk = !pedacos.isEmpty();
+        for (const QString &pedaco : pedacos) {
+            if (pedaco.trimmed().compare(QStringLiteral("ok"), Qt::CaseInsensitive) != 0) {
+                todosOk = false;
+                break;
+            }
+        }
+        const bool aceito = status == QProcess::NormalExit && exitCode == 0 && todosOk;
+        if (!aceito) {
+            qWarning().noquote() << "AgildoDock: o Hyprland recusou" << what << "->"
+                                 << (reply.isEmpty() ? QStringLiteral("(sem resposta)") : reply);
+        }
+        proc->deleteLater();
+    });
+    QObject::connect(proc, &QProcess::errorOccurred, proc,
+                     [proc, what](QProcess::ProcessError) {
+        qWarning().noquote() << "AgildoDock: nao foi possivel executar o hyprctl para"
+                             << what << "->" << proc->errorString();
+        proc->deleteLater();
+    });
+
+    proc->start(QStringLiteral("hyprctl"), args);
+}
+
+} // namespace
+
 void DockHyprlandHelper::applyKeyword(const QStringList &keywordArgs)
 {
     if (!isHyprlandActive() || keywordArgs.isEmpty()) {
         return;
     }
-    QProcess::startDetached(QStringLiteral("hyprctl"),
-                            QStringList{QStringLiteral("keyword")} + keywordArgs);
+    runHyprctlChecked(QStringList{QStringLiteral("keyword")} + keywordArgs,
+                      QStringLiteral("keyword ") + keywordArgs.join(QLatin1Char(' ')));
+}
+
+bool DockHyprlandHelper::usesLuaIpc()
+{
+    static const bool lua = []() -> bool {
+        if (!isHyprlandActive()) {
+            return false;
+        }
+        QProcess probe;
+        probe.start(QStringLiteral("hyprctl"), {QStringLiteral("eval"), QStringLiteral("return 1")});
+        if (!probe.waitForFinished(1500)) {
+            probe.kill();
+            probe.waitForFinished(200);
+            return false;
+        }
+        const QString reply = QString::fromUtf8(probe.readAllStandardOutput()).trimmed();
+        return reply.compare(QStringLiteral("ok"), Qt::CaseInsensitive) == 0;
+    }();
+    return lua;
+}
+
+void DockHyprlandHelper::runLua(const QString &code)
+{
+    if (!isHyprlandActive() || code.isEmpty()) {
+        return;
+    }
+    runHyprctlChecked({QStringLiteral("eval"), code}, code);
+}
+
+QString DockHyprlandHelper::luaString(const QString &text)
+{
+    QString out = text;
+    out.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    out.replace(QLatin1Char('\''), QStringLiteral("\\'"));
+    out.replace(QLatin1Char('\n'), QStringLiteral("\\n"));
+    return QLatin1Char('\'') + out + QLatin1Char('\'');
+}
+
+namespace {
+// "SUPER ALT, D" -> "SUPER + ALT + D" (formato de tecla do hl.bind)
+QString luaKeyCombo(const QString &combo)
+{
+    const int comma = combo.indexOf(QLatin1Char(','));
+    const QString mods = comma >= 0 ? combo.left(comma) : QString();
+    const QString key = (comma >= 0 ? combo.mid(comma + 1) : combo).trimmed();
+    QStringList parts = mods.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    parts << key;
+    return parts.join(QStringLiteral(" + "));
+}
+} // namespace
+
+void DockHyprlandHelper::bindExec(const QString &combo, const QString &command)
+{
+    if (combo.isEmpty()) {
+        return;
+    }
+    if (usesLuaIpc()) {
+        runLua(QStringLiteral("hl.bind(") + luaString(luaKeyCombo(combo)) + QStringLiteral(", hl.dsp.exec_cmd(")
+               + luaString(command) + QStringLiteral("))"));
+        return;
+    }
+    applyKeyword({QStringLiteral("bind"), combo + QStringLiteral(", exec, ") + command});
+}
+
+void DockHyprlandHelper::rebindExec(const QString &combo, const QString &command)
+{
+    if (combo.isEmpty()) {
+        return;
+    }
+
+    // Remover e registar na MESMA chamada, de proposito.
+    //
+    // O `hl.bind` (e o `hyprctl keyword bind` antes dele) ACRESCENTA um bind,
+    // nao substitui. E os binds de runtime pertencem ao compositor, nao ao
+    // processo: ao reiniciar a doca, o bind da instancia anterior continua la'.
+    //
+    // Em duas chamadas separadas os dois hyprctl correriam em paralelo e o bind
+    // podia chegar antes do unbind -- que o apagaria a seguir. Numa chamada so'
+    // a ordem fica garantida, e o resultado e' idempotente: chamar N vezes
+    // deixa sempre exactamente um bind.
+    if (usesLuaIpc()) {
+        const QString chave = luaString(luaKeyCombo(combo));
+        runLua(QStringLiteral("hl.unbind(") + chave + QStringLiteral("); hl.bind(") + chave
+               + QStringLiteral(", hl.dsp.exec_cmd(") + luaString(command) + QStringLiteral("))"));
+        return;
+    }
+
+    // O --batch corre os comandos em sequencia numa unica ligacao.
+    runHyprctlChecked({QStringLiteral("--batch"),
+                       QStringLiteral("keyword unbind ") + combo
+                       + QStringLiteral(";keyword bind ") + combo
+                       + QStringLiteral(", exec, ") + command},
+                      QStringLiteral("rebind ") + combo);
+}
+
+void DockHyprlandHelper::unbind(const QString &combo)
+{
+    if (combo.isEmpty()) {
+        return;
+    }
+    if (usesLuaIpc()) {
+        runLua(QStringLiteral("hl.unbind(") + luaString(luaKeyCombo(combo)) + QStringLiteral(")"));
+        return;
+    }
+    applyKeyword({QStringLiteral("unbind"), combo});
 }
 
 namespace {
@@ -547,6 +883,17 @@ void DockHyprlandHelper::applyDockLayerRules()
         QStringLiteral("agildodock-contextmenu"),
     };
 
+    if (usesLuaIpc()) {
+        // Mesmo blur e mesmo limiar de ignore_alpha da sintaxe hyprlang abaixo
+        // (o porque do 0.004 esta' explicado la').
+        for (const QString &scope : scopes) {
+            runLua(QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope)
+                   + QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$'))
+                   + QStringLiteral(" }, blur = true, ignore_alpha = 0.004 })"));
+        }
+        return;
+    }
+
     const bool modern = useModernLayerRuleSyntax();
 
     for (const QString &scope : scopes) {
@@ -591,7 +938,47 @@ bool DockHyprlandEventListener::start()
     if (!DockHyprlandHelper::isHyprlandActive() || m_socket) {
         return false;
     }
+    return connectToSocket();
+}
 
+/*!
+ * Volta a tentar a ligacao, com recuo progressivo de 1s ate' 30s.
+ *
+ * Sem isto, uma unica queda do socket deixava a doca surda para sempre: era
+ * nessa ligacao que chegava o `configreloaded` que repoe as layerrule e os
+ * atalhos (que o hyprctl aplica so' em runtime), e tambem os eventos de
+ * janela. A doca continuava a funcionar, mas sem blur nem atalhos ate' ao
+ * proximo reinicio -- e sem nada que ligasse uma coisa a outra.
+ */
+void DockHyprlandEventListener::scheduleReconnect()
+{
+    if (m_socket) {
+        m_socket->deleteLater();
+        m_socket = nullptr;
+    }
+    m_buffer.clear();
+
+    if (!m_reconnectTimer) {
+        m_reconnectTimer = new QTimer(this);
+        m_reconnectTimer->setSingleShot(true);
+        connect(m_reconnectTimer, &QTimer::timeout, this, [this]() {
+            if (!connectToSocket()) {
+                scheduleReconnect();
+            }
+        });
+    }
+    if (m_reconnectTimer->isActive()) {
+        return;
+    }
+
+    m_reconnectDelayMs = m_reconnectDelayMs <= 0
+        ? 1000
+        : qMin(m_reconnectDelayMs * 2, 30000);
+    m_reconnectTimer->start(m_reconnectDelayMs);
+}
+
+bool DockHyprlandEventListener::connectToSocket()
+{
     const QByteArray sig = qgetenv("HYPRLAND_INSTANCE_SIGNATURE");
     const QByteArray runtimeDir = qgetenv("XDG_RUNTIME_DIR");
     if (sig.isEmpty() || runtimeDir.isEmpty()) {
@@ -607,6 +994,13 @@ bool DockHyprlandEventListener::start()
 
     m_socket = new QLocalSocket(this);
     connect(m_socket, &QLocalSocket::readyRead, this, &DockHyprlandEventListener::onReadyRead);
+    connect(m_socket, &QLocalSocket::connected, this, [this]() {
+        // Ligou: zera o recuo para a proxima queda recomecar em 1s.
+        m_reconnectDelayMs = 0;
+    });
+    connect(m_socket, &QLocalSocket::disconnected, this, &DockHyprlandEventListener::scheduleReconnect);
+    connect(m_socket, &QLocalSocket::errorOccurred, this,
+            [this](QLocalSocket::LocalSocketError) { scheduleReconnect(); });
     m_socket->connectToServer(path, QIODevice::ReadOnly);
     // Ligacao assincrona de proposito: nao ha' motivo para bloquear o arranque
     // da doca por causa disto. Se falhar, perde-se apenas a reaplicacao
@@ -628,6 +1022,25 @@ void DockHyprlandEventListener::onReadyRead()
         m_buffer.remove(0, nl + 1);
         if (line.startsWith("configreloaded")) {
             Q_EMIT configReloaded();
+            continue;
+        }
+        // Eventos que mudam o conjunto de janelas ou o foco. Reagir a eles e'
+        // mais barato e mais fresco do que esperar a varredura periodica: a
+        // releitura corre fora da thread da GUI e deixa a cache quente antes
+        // de o QML perguntar se a app esta' aberta ou em foco.
+        static const QList<QByteArray> kWindowEvents = {
+            QByteArrayLiteral("openwindow"),
+            QByteArrayLiteral("closewindow"),
+            QByteArrayLiteral("movewindow"),
+            QByteArrayLiteral("activewindow"),
+            QByteArrayLiteral("fullscreen"),
+            QByteArrayLiteral("changefloatingmode"),
+        };
+        for (const QByteArray &ev : kWindowEvents) {
+            if (line.startsWith(ev)) {
+                Q_EMIT windowsChanged();
+                break;
+            }
         }
     }
 

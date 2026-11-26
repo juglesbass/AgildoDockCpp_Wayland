@@ -54,6 +54,9 @@
 #include <unistd.h>
 
 #include <dirent.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 namespace {
     constexpr int kKdotoolTimeoutMs = 400;
@@ -61,6 +64,8 @@ namespace {
     constexpr int kKdotoolActiveWindowKillMs = 900;
     /// Intervalo do timer: escaneamento /proc é pesado em máquinas com muitos processos.
     constexpr int kSystemPollIntervalMs = 1400;
+    /// No Plasma Wayland nativo (event-driven), /proc serve apenas como rede de segurança leve.
+    constexpr int kSystemPollIntervalNativeMs = 5000;
     constexpr int kWindowsUpdatedCoalesceMs = 45;
     constexpr int kWindowCountCacheTtlMs = 2500;
     constexpr int kSniBadgePollMs = 6000;
@@ -136,30 +141,6 @@ namespace {
             }
         }
         return out;
-    }
-
-    // Interpreta saída do kdotool getwindowgeometry (formato estilo xdotool / texto livre).
-    static QSize parseWindowGeometryFromKdotool(const QString &text)
-    {
-        static const QRegularExpression reGeometry(QStringLiteral(R"(Geometry:\s*(\d+)\s*x\s*(\d+))"),
-                                               QRegularExpression::CaseInsensitiveOption);
-        const QRegularExpressionMatch m1 = reGeometry.match(text);
-        if (m1.hasMatch()) {
-            return QSize(m1.captured(1).toInt(), m1.captured(2).toInt());
-        }
-        static const QRegularExpression rePlain(QStringLiteral(R"((\d{2,5})\s*x\s*(\d{2,5}))"));
-        int w = 0;
-        int h = 0;
-        QRegularExpressionMatchIterator it = rePlain.globalMatch(text);
-        while (it.hasNext()) {
-            const QRegularExpressionMatch m = it.next();
-            w = m.captured(1).toInt();
-            h = m.captured(2).toInt();
-        }
-        if (w > 0 && h > 0) {
-            return QSize(w, h);
-        }
-        return QSize();
     }
 
     // Atalhos de sistema que usam Dolphin com localização específica.
@@ -408,8 +389,18 @@ TaskBackend::TaskBackend(QObject *parent)
         qInfo() << "AgildoDock[hyprland]: Compositor Hyprland detectado e ativo.";
     }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    m_waylandManager = PlasmaWaylandManager::instance();
+    // Sob Hyprland a ausencia deste protocolo e' esperada, nao um problema: o
+    // aviso so' assustava. O efeito de minimizar-para-o-icone fica sem efeito,
+    // porque nao ha' equivalente a set_minimized_geometry no Hyprland.
+    if (!m_waylandManager->isAvailable() && !isHypr) {
+        qWarning() << "AgildoDock: plasma-window-management interface indisponivel no Wayland!";
+    }
+#endif
+
     if (!windowManagementAvailable()) {
-        qWarning() << "AgildoDock: sem kdotool, Hyprland nem integração X11 disponível nesta sessão Qt.";
+        qWarning() << "AgildoDock: sem kdotool, Hyprland nem integração Wayland/X11 disponível nesta sessão Qt.";
     }
     if (m_debugLogsEnabled) {
         qInfo() << "AgildoDock[debug]: logs de debug ativos (AGILDO_DOCK_DEBUG)";
@@ -424,16 +415,6 @@ TaskBackend::TaskBackend(QObject *parent)
     setupTrashWatcher();
     setupApplicationsWatcher();
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    m_waylandManager = PlasmaWaylandManager::instance();
-    // Sob Hyprland a ausencia deste protocolo e' esperada, nao um problema: o
-    // aviso so' assustava. O efeito de minimizar-para-o-icone fica sem efeito,
-    // porque nao ha' equivalente a set_minimized_geometry no Hyprland.
-    if (!m_waylandManager->isAvailable() && !isHypr) {
-        qWarning() << "AgildoDock: plasma-window-management interface indisponivel no Wayland!";
-    }
-#endif
-
     m_progressNotifyTimer = new QTimer(this);
     m_progressNotifyTimer->setSingleShot(true);
     m_progressNotifyTimer->setInterval(16);
@@ -444,14 +425,36 @@ TaskBackend::TaskBackend(QObject *parent)
         }
     });
 
+    if (isPlasmaWaylandNativeActive()) {
+        connect(m_waylandManager, &PlasmaWaylandManager::windowsChanged,
+                this, &TaskBackend::syncFromPlasmaWayland);
+        auto *unmapProcTimer = new QTimer(this);
+        unmapProcTimer->setSingleShot(true);
+        unmapProcTimer->setInterval(180);
+        connect(unmapProcTimer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
+        connect(m_waylandManager, &PlasmaWaylandManager::windowUnmapped,
+                unmapProcTimer, qOverload<>(&QTimer::start));
+        syncFromPlasmaWayland();
+    }
+
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
-    timer->start(kSystemPollIntervalMs);
+    timer->start(isPlasmaWaylandNativeActive() ? kSystemPollIntervalNativeMs : kSystemPollIntervalMs);
+    QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
+}
+
+bool TaskBackend::isPlasmaWaylandNativeActive() const
+{
+    return !DockHyprlandHelper::isHyprlandActive()
+        && m_waylandManager != nullptr
+        && m_waylandManager->isAvailable();
 }
 
 bool TaskBackend::windowManagementAvailable() const
 {
-    return DockHyprlandHelper::isHyprlandActive() || DockWindowManagement::fullForeignWindowCtlAvailable(m_kdotoolAvailable);
+    return DockHyprlandHelper::isHyprlandActive()
+        || isPlasmaWaylandNativeActive()
+        || DockWindowManagement::fullForeignWindowCtlAvailable(m_kdotoolAvailable);
 }
 
 void TaskBackend::setMainWindow(QWindow *win)
@@ -517,6 +520,41 @@ void TaskBackend::debugLog(const QString &category, const QString &message) cons
         return;
     }
     qInfo() << "AgildoDock[debug][" + cat + "]:" << message;
+}
+
+/*!
+ * O compositor avisou que as janelas mudaram (ver DockHyprlandEventListener).
+ *
+ * A releitura de `hyprctl clients -j` e' bloqueante, por isso corre numa
+ * thread secundaria: quando o QML perguntar se a app esta' aberta ou em foco,
+ * encontra a cache ja' quente em vez de pagar o processo na thread da GUI.
+ */
+void TaskBackend::notifyExternalWindowsChanged()
+{
+    // Rajadas sao normais (abrir uma app dispara openwindow + activewindow +
+    // movewindow). Uma releitura de cada vez basta: as seguintes encontrariam
+    // o mesmo estado.
+    if (m_externalWindowRefreshRunning) {
+        return;
+    }
+    m_externalWindowRefreshRunning = true;
+
+    QPointer<TaskBackend> guard = this;
+    (void)QtConcurrent::run([guard]() {
+        DockHyprlandHelper::refreshClientsCache();
+        TaskBackend *self = guard.data();
+        if (!self) {
+            return;
+        }
+        QMetaObject::invokeMethod(self, [guard]() {
+            TaskBackend *alvo = guard.data();
+            if (!alvo) {
+                return;
+            }
+            alvo->m_externalWindowRefreshRunning = false;
+            alvo->emitWindowsUpdatedCoalesced();
+        });
+    });
 }
 
 void TaskBackend::emitWindowsUpdatedCoalesced()
@@ -635,6 +673,37 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
     win->requestUpdate();
 }
 
+void TaskBackend::syncFromPlasmaWayland()
+{
+    if (!isPlasmaWaylandNativeActive()) {
+        return;
+    }
+    const PlasmaWindowInfo active = m_waylandManager->activeWindow();
+    if (!active.uuid.isEmpty()) {
+        m_activeAppClass = active.combinedClassLower();
+        m_activeAppTitle = active.title.toLower();
+
+        bool covers = active.isFullscreen() || active.isMaximized();
+        if (!covers && active.geometry.isValid() && m_mainWindow && m_mainWindow->screen()) {
+            const QRect sg = m_mainWindow->screen()->geometry();
+            covers = DockWindowManagement::activeWindowProbablyCoversWorkArea(
+                active.geometry.size(), QSize(sg.width(), sg.height()));
+        }
+        if (covers != m_activeWindowCoversWorkArea) {
+            m_activeWindowCoversWorkArea = covers;
+            emit activeWindowCoversWorkAreaChanged();
+        }
+    } else {
+        m_activeAppClass.clear();
+        m_activeAppTitle.clear();
+        if (m_activeWindowCoversWorkArea) {
+            m_activeWindowCoversWorkArea = false;
+            emit activeWindowCoversWorkAreaChanged();
+        }
+    }
+    emitWindowsUpdatedCoalesced();
+}
+
 void TaskBackend::pollActiveForegroundHints()
 {
     if (DockHyprlandHelper::isHyprlandActive()) {
@@ -651,29 +720,30 @@ void TaskBackend::pollActiveForegroundHints()
         return;
     }
 
+    if (isPlasmaWaylandNativeActive()) {
+        syncFromPlasmaWayland();
+        return;
+    }
+
     QString clsNative;
     QString ttlNative;
     QSize innerGeom;
     if (DockWindowManagement::fillActiveHintsFromNativeStacking(clsNative, ttlNative, &innerGeom, nullptr)) {
-        m_activeAppClass = clsNative;
-        m_activeAppTitle = ttlNative;
-        if (m_mainWindow && m_mainWindow->screen()) {
-            const QRect sg = m_mainWindow->screen()->geometry();
-            const bool covers = DockWindowManagement::activeWindowProbablyCoversWorkArea(
-                innerGeom,
-                QSize(sg.width(), sg.height()));
-            if (covers != m_activeWindowCoversWorkArea) {
-                m_activeWindowCoversWorkArea = covers;
-                emit activeWindowCoversWorkAreaChanged();
-            }
+        if (applyActiveWindowHints(clsNative, ttlNative, innerGeom)) {
+            emitWindowsUpdatedCoalesced();
         }
-        emitWindowsUpdatedCoalesced();
+        return;
+    }
+
+    if (m_foregroundPollRunning) {
         return;
     }
 
     if (KWinDBusHelper::instance()->isAvailable()) {
-        (void)QtConcurrent::run([this]() {
-            // Chamada bloqueante (até 1000ms) — agora roda fora da GUI thread.
+        m_foregroundPollRunning = true;
+        QPointer<TaskBackend> guard = this;
+        (void)QtConcurrent::run([guard]() {
+            // Chamada bloqueante (até 1000ms) — roda fora da GUI thread.
             const QString info = KWinDBusHelper::instance()->getActiveWindowInfo();
 
             QString classLower;
@@ -694,13 +764,21 @@ void TaskBackend::pollActiveForegroundHints()
                 }
             }
 
+            TaskBackend *self = guard.data();
+            if (!self) {
+                return;
+            }
             QMetaObject::invokeMethod(
-                this,
-                [this, valid, classLower, titleLower, windowSize]() {
-                    if (valid) {
-                        applyActiveWindowHints(classLower, titleLower, windowSize);
+                self,
+                [guard, valid, classLower, titleLower, windowSize]() {
+                    TaskBackend *alvo = guard.data();
+                    if (!alvo) {
+                        return;
                     }
-                    emitWindowsUpdatedCoalesced();
+                    alvo->m_foregroundPollRunning = false;
+                    if (valid && alvo->applyActiveWindowHints(classLower, titleLower, windowSize)) {
+                        alvo->emitWindowsUpdatedCoalesced();
+                    }
                 },
                 Qt::QueuedConnection);
         });
@@ -711,62 +789,62 @@ void TaskBackend::pollActiveForegroundHints()
         return;
     }
 
-    (void)QtConcurrent::run([this]() {
-        // Chamadas kdotool são síncronas/bloqueantes — agora fora da GUI thread.
+    m_foregroundPollRunning = true;
+    QPointer<TaskBackend> guard = this;
+    (void)QtConcurrent::run([guard]() {
+        // Encadeia os 4 subcomandos num unico processo kdotool (~4ms) em vez de 4 forks.
         QProcess proc;
-        proc.start(QStringLiteral("kdotool"), {QStringLiteral("getactivewindow")});
-        if (!proc.waitForFinished(kKdotoolTimeoutMs)) {
-            proc.kill();
-            return;
-        }
+        proc.start(QStringLiteral("kdotool"),
+                   {QStringLiteral("getactivewindow"),
+                    QStringLiteral("getwindowclassname"),
+                    QStringLiteral("getwindowname"),
+                    QStringLiteral("getwindowgeometry")});
 
-        const QString activeId = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-        if (activeId.isEmpty()) {
-            return;
-        }
-
-        QProcess nameProc;
-        nameProc.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowname"), activeId});
-        if (!nameProc.waitForFinished(kKdotoolTimeoutMs)) {
-            nameProc.kill();
-            return;
-        }
-
-        const QString titleLower = QString::fromUtf8(nameProc.readAllStandardOutput()).trimmed().toLower();
-
-        QProcess classProc;
-        classProc.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowclassname"), activeId});
-        if (!classProc.waitForFinished(kKdotoolTimeoutMs)) {
-            classProc.kill();
-            return;
-        }
-
-        const QString classLower = QString::fromUtf8(classProc.readAllStandardOutput()).trimmed().toLower();
-
-        QProcess geomProc;
-        geomProc.start(QStringLiteral("kdotool"), {QStringLiteral("getwindowgeometry"), activeId});
+        bool valid = false;
+        QString classLower;
+        QString titleLower;
         QSize windowSize;
-        if (geomProc.waitForFinished(kKdotoolTimeoutMs)) {
-            const QString geomStr = QString::fromUtf8(geomProc.readAllStandardOutput());
-            static const QRegularExpression geomRe(QStringLiteral("Geometry:\\s*(\\d+)x(\\d+)"));
-            const auto m = geomRe.match(geomStr);
-            if (m.hasMatch()) {
-                windowSize = QSize(m.captured(1).toInt(), m.captured(2).toInt());
+
+        if (proc.waitForFinished(kKdotoolTimeoutMs) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+            const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+            const QStringList lines = out.split(QLatin1Char('\n'));
+            if (lines.size() >= 2) {
+                classLower = lines[0].trimmed().toLower();
+                titleLower = lines[1].trimmed().toLower();
+                static const QRegularExpression geomRe(QStringLiteral("Geometry:\\s*(\\d+)x(\\d+)"));
+                const auto m = geomRe.match(out);
+                if (m.hasMatch()) {
+                    windowSize = QSize(m.captured(1).toInt(), m.captured(2).toInt());
+                }
+                valid = !classLower.isEmpty() || !titleLower.isEmpty();
             }
+        } else {
+            proc.kill();
         }
 
+        TaskBackend *self = guard.data();
+        if (!self) {
+            return;
+        }
         QMetaObject::invokeMethod(
-            this,
-            [this, classLower, titleLower, windowSize]() {
-                applyActiveWindowHints(classLower, titleLower, windowSize);
-                emitWindowsUpdatedCoalesced();
+            self,
+            [guard, valid, classLower, titleLower, windowSize]() {
+                TaskBackend *alvo = guard.data();
+                if (!alvo) {
+                    return;
+                }
+                alvo->m_foregroundPollRunning = false;
+                if (valid && alvo->applyActiveWindowHints(classLower, titleLower, windowSize)) {
+                    alvo->emitWindowsUpdatedCoalesced();
+                }
             },
             Qt::QueuedConnection);
     });
 }
 
-void TaskBackend::applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize)
+bool TaskBackend::applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize)
 {
+    const bool changed = (m_activeAppClass != classLower || m_activeAppTitle != titleLower);
     m_activeAppClass = classLower;
     m_activeAppTitle = titleLower;
 
@@ -779,6 +857,7 @@ void TaskBackend::applyActiveWindowHints(const QString &classLower, const QStrin
             emit activeWindowCoversWorkAreaChanged();
         }
     }
+    return changed;
 }
 
 void TaskBackend::updateSystemState()
@@ -787,8 +866,11 @@ void TaskBackend::updateSystemState()
         return;
     }
     m_procScanRunning = true;
-    
-    (void)QtConcurrent::run([this]() {
+
+    const bool kdotoolAvail = m_kdotoolAvailable;
+    const bool plasmaNative = isPlasmaWaylandNativeActive();
+    QPointer<TaskBackend> guard = this;
+    (void)QtConcurrent::run([guard, kdotoolAvail, plasmaNative]() {
         QSet<QString> next;
         DIR *dir = opendir("/proc");
         if (dir) {
@@ -804,43 +886,54 @@ void TaskBackend::updateSystemState()
             }
             closedir(dir);
         }
-        
-        bool hasDolphinProcess = false;
-        for (const QString &cmd : std::as_const(next)) {
-            if (cmd.startsWith(QStringLiteral("dolphin")) || cmd.contains(QStringLiteral("/dolphin"))) {
-                hasDolphinProcess = true;
-                break;
+
+        DolphinWindowCache newDolphinWindowCache;
+        if (!plasmaNative) {
+            bool hasDolphinProcess = false;
+            for (const QString &cmd : std::as_const(next)) {
+                if (cmd.startsWith(QStringLiteral("dolphin")) || cmd.contains(QStringLiteral("/dolphin"))) {
+                    hasDolphinProcess = true;
+                    break;
+                }
+            }
+            if (hasDolphinProcess || DockHyprlandHelper::isHyprlandActive()) {
+                newDolphinWindowCache = fetchDolphinWindowCache(kdotoolAvail);
             }
         }
-        
-        DolphinWindowCache newDolphinWindowCache;
-        if (hasDolphinProcess || DockHyprlandHelper::isHyprlandActive()) {
-            newDolphinWindowCache = fetchDolphinWindowCache(m_kdotoolAvailable);
+
+        TaskBackend *self = guard.data();
+        if (!self) {
+            return;
         }
-        
         QMetaObject::invokeMethod(
-            this,
-            [this, next, newDolphinWindowCache]() {
+            self,
+            [guard, next, newDolphinWindowCache, plasmaNative]() {
+                TaskBackend *alvo = guard.data();
+                if (!alvo) {
+                    return;
+                }
                 bool dolphinChanged = false;
-                {
+                if (!plasmaNative) {
                     QMutexLocker locker(&s_dolphinCacheMutex);
-                    dolphinChanged = (s_dolphinCache.ids != newDolphinWindowCache.ids);
+                    dolphinChanged = (s_dolphinCache.ids != newDolphinWindowCache.ids
+                                      || s_dolphinCache.titlesLower != newDolphinWindowCache.titlesLower);
                     s_dolphinCache = newDolphinWindowCache;
                 }
-                m_procScanRunning = false;
-                if (m_runningCmdLines != next || dolphinChanged || DockHyprlandHelper::isHyprlandActive()) {
-                    m_runningCmdLines = next;
-                    emitWindowsUpdatedCoalesced();
+                alvo->m_procScanRunning = false;
+                if (alvo->m_runningCmdLines != next || dolphinChanged || DockHyprlandHelper::isHyprlandActive()) {
+                    alvo->m_runningCmdLines = next;
+                    alvo->emitWindowsUpdatedCoalesced();
+                }
+
+                // No Plasma Wayland nativo o estado da janela ativa vem por push do compositor.
+                if (plasmaNative) {
+                    return;
                 }
 
                 // Ordem IMPORTA: isHyprlandActive() vem primeiro para o
-                // curto-circuito do || nos proteger. Com fullForeignWindowCtl-
-                // Available() a' esquerda, sob Hyprland os dois primeiros termos
-                // dela sao falsos e a avaliacao chegava ao KWinDBusHelper -- que
-                // travava esta thread (a da GUI) por varios segundos no primeiro
-                // poll. Ver comentario em KWinDBusHelper::initialize().
-                if (DockHyprlandHelper::isHyprlandActive() || DockWindowManagement::fullForeignWindowCtlAvailable(m_kdotoolAvailable)) {
-                    pollActiveForegroundHints();
+                // curto-circuito do || nos proteger.
+                if (DockHyprlandHelper::isHyprlandActive() || DockWindowManagement::fullForeignWindowCtlAvailable(alvo->m_kdotoolAvailable)) {
+                    alvo->pollActiveForegroundHints();
                 }
             },
             Qt::QueuedConnection);
@@ -912,14 +1005,14 @@ bool TaskBackend::areaHasWindowBehind(int x, int y, int w, int h) const
     if (w <= 0 || h <= 0) {
         return false;
     }
-    // Falha fechada: so' o Hyprland nos da' a geometria das janelas. Noutro
-    // compositor a resposta honesta e' "nao sei", e nao saber tem de contar
-    // como "ha' janela" -- a lente apagada e' sempre melhor do que a lente a
-    // pintar wallpaper por cima de uma janela.
-    if (!DockHyprlandHelper::isHyprlandActive()) {
-        return true;
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return DockHyprlandHelper::areaCoveredByWindow(QRect(x, y, w, h));
     }
-    return DockHyprlandHelper::areaCoveredByWindow(QRect(x, y, w, h));
+    if (isPlasmaWaylandNativeActive()) {
+        return m_waylandManager->areaCoveredByWindow(QRect(x, y, w, h));
+    }
+    // Falha fechada em compositores sem geometria de janelas disponível.
+    return true;
 }
 
 void TaskBackend::setBlurRegion(int x, int y, int w, int h, int radius, bool immediate)
@@ -1025,6 +1118,7 @@ void TaskBackend::enableWindowBlur(QQuickWindow *win, bool enable, int x, int y,
 
     if (!enable) {
         KWindowEffects::enableBlurBehind(win, false);
+        win->requestUpdate();
         return;
     }
 
@@ -1047,6 +1141,7 @@ void TaskBackend::enableWindowBlur(QQuickWindow *win, bool enable, int x, int y,
     } else {
         KWindowEffects::enableBlurBehind(win, true);
     }
+    win->requestUpdate();
 }
 
 void TaskBackend::loadKnownApps()
@@ -1263,6 +1358,9 @@ bool TaskBackend::lactHasVisibleWindow(const QString &command) const
     if (DockHyprlandHelper::isHyprlandActive()) {
         return DockHyprlandHelper::appWindowCount(lactCmd, knownApps) > 0;
     }
+    if (isPlasmaWaylandNativeActive()) {
+        return !m_waylandManager->windowUuidsForCommand(lactCmd, knownApps).isEmpty();
+    }
     if (!m_kdotoolAvailable) {
         return false;
     }
@@ -1289,6 +1387,9 @@ QStringList TaskBackend::windowHandlesForCommand(const QString &command, const Q
     if (DockHyprlandHelper::isHyprlandActive()) {
         return DockHyprlandHelper::windowAddressesForCommand(command, apps);
     }
+    if (isPlasmaWaylandNativeActive()) {
+        return m_waylandManager->windowUuidsForCommand(command, apps);
+    }
     if (isDolphinScopedCommand(command.toLower())) {
         return allScopedDolphinWindowIds(command.toLower(), m_kdotoolAvailable);
     }
@@ -1306,6 +1407,159 @@ void TaskBackend::completeLaunchApp(const QString &command, const QString &winTo
 void TaskBackend::launchApp(const QString &command)
 {
     DockAppLauncher(this).launchApp(command);
+}
+
+void TaskBackend::launchAppWithUrls(const QString &command, const QVariantList &urlsOrPaths)
+{
+    if (command.isEmpty()) {
+        return;
+    }
+
+    QStringList targets;
+    targets.reserve(urlsOrPaths.size());
+    for (const QVariant &v : urlsOrPaths) {
+        const QString raw = v.toString().trimmed();
+        if (raw.isEmpty()) {
+            continue;
+        }
+        if (raw.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+            const QString local = QUrl(raw).toLocalFile();
+            if (!local.isEmpty()) {
+                targets.append(local);
+            }
+        } else {
+            targets.append(raw);
+        }
+    }
+
+    if (targets.isEmpty()) {
+        launchApp(command);
+        return;
+    }
+
+    // Remove placeholders de .desktop (%u, %U, %f, %F, %i, %c, %k) antes de anexar os alvos.
+    QStringList parts = QProcess::splitCommand(command);
+    QStringList args;
+    QString program;
+    for (const QString &tok : std::as_const(parts)) {
+        if (tok == QLatin1String("%u") || tok == QLatin1String("%U")
+            || tok == QLatin1String("%f") || tok == QLatin1String("%F")
+            || tok == QLatin1String("%i") || tok == QLatin1String("%c")
+            || tok == QLatin1String("%k")) {
+            continue;
+        }
+        if (program.isEmpty()) {
+            program = tok;
+        } else {
+            args.append(tok);
+        }
+    }
+    if (program.isEmpty()) {
+        return;
+    }
+    args.append(targets);
+
+    QProcess process;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    process.setProcessEnvironment(env);
+    process.setProgram(program);
+    process.setArguments(args);
+    process.startDetached();
+}
+
+QVariantList TaskBackend::listRecentFolderItems(const QString &folderPathOrCmd, int maxItems) const
+{
+    QVariantList out;
+    QString dirPath = folderPathOrCmd.trimmed();
+    if (dirPath.startsWith(QLatin1String("dolphin "), Qt::CaseInsensitive)) {
+        dirPath = dirPath.mid(8).trimmed();
+    }
+    if (dirPath.startsWith(QLatin1Char('"')) && dirPath.endsWith(QLatin1Char('"')) && dirPath.size() >= 2) {
+        dirPath = dirPath.mid(1, dirPath.size() - 2);
+    }
+    if (dirPath.startsWith(QLatin1Char('~'))) {
+        dirPath.replace(0, 1, QDir::homePath());
+    }
+    if (dirPath.isEmpty() || !QDir(dirPath).exists()) {
+        const QString dl = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        if (!dl.isEmpty() && QDir(dl).exists()) {
+            dirPath = dl;
+        } else {
+            return out;
+        }
+    }
+
+    QDir dir(dirPath);
+    const QFileInfoList entries = dir.entryInfoList(
+        QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
+        QDir::Time);
+
+    const QMimeDatabase mimeDb;
+    const QDateTime now = QDateTime::currentDateTime();
+    const int limit = qBound(1, maxItems, 30);
+
+    auto formatBytes = [](qint64 bytes) -> QString {
+        if (bytes < 1024) {
+            return QString::number(bytes) + QStringLiteral(" B");
+        }
+        if (bytes < 1024 * 1024) {
+            return QString::number(bytes / 1024.0, 'f', 0) + QStringLiteral(" KB");
+        }
+        if (bytes < 1024LL * 1024 * 1024) {
+            return QString::number(bytes / (1024.0 * 1024.0), 'f', 1) + QStringLiteral(" MB");
+        }
+        return QString::number(bytes / (1024.0 * 1024.0 * 1024.0), 'f', 2) + QStringLiteral(" GB");
+    };
+
+    auto formatRelTime = [&now](const QDateTime &dt) -> QString {
+        if (!dt.isValid()) {
+            return {};
+        }
+        const qint64 secs = dt.secsTo(now);
+        if (secs < 60) {
+            return QStringLiteral("agora");
+        }
+        if (secs < 3600) {
+            return QString::number(secs / 60) + QStringLiteral(" min");
+        }
+        if (secs < 86400) {
+            return QString::number(secs / 3600) + QStringLiteral(" h");
+        }
+        if (secs < 172800) {
+            return QStringLiteral("ontem");
+        }
+        return dt.toString(QStringLiteral("dd MMM"));
+    };
+
+    for (const QFileInfo &fi : entries) {
+        if (out.size() >= limit) {
+            break;
+        }
+        if (fi.fileName().startsWith(QLatin1Char('.'))) {
+            continue;
+        }
+        const bool isDir = fi.isDir();
+        const QMimeType mime = isDir ? QMimeType() : mimeDb.mimeTypeForFile(fi.absoluteFilePath(), QMimeDatabase::MatchExtension);
+        const QString iconName = isDir
+            ? QStringLiteral("folder")
+            : (mime.iconName().isEmpty() ? QStringLiteral("application-octet-stream") : mime.iconName());
+        const bool isImage = !isDir && mime.name().startsWith(QLatin1String("image/"))
+            && fi.size() > 0 && fi.size() <= (15LL * 1024 * 1024);
+
+        QVariantMap item;
+        item.insert(QStringLiteral("name"), fi.fileName());
+        item.insert(QStringLiteral("path"), fi.absoluteFilePath());
+        item.insert(QStringLiteral("url"), QUrl::fromLocalFile(fi.absoluteFilePath()).toString());
+        item.insert(QStringLiteral("iconName"), iconName);
+        item.insert(QStringLiteral("isDir"), isDir);
+        item.insert(QStringLiteral("isImage"), isImage);
+        item.insert(QStringLiteral("sizeText"), isDir ? QStringLiteral("Pasta") : formatBytes(fi.size()));
+        item.insert(QStringLiteral("modifiedText"), formatRelTime(fi.lastModified()));
+        out.append(item);
+    }
+
+    return out;
 }
 
 void TaskBackend::completeCloseApp(const QString &command, const QString &winToken)
@@ -1329,6 +1583,19 @@ bool TaskBackend::isAppRunning(const QString &command)
     }
 
     const QString cmdLower = command.toLower();
+    if (isPlasmaWaylandNativeActive()) {
+        if (!m_waylandManager->windowUuidsForCommand(command, knownApps).isEmpty()) {
+            return true;
+        }
+        const QString execBase = DockBrowserUtils::execBasenameFromCommand(command).toLower();
+        // Dolphin (normal e scoped) e LACT dependem estritamente de janelas mapeadas.
+        if (isDolphinScopedCommand(cmdLower)
+            || execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin"))
+            || isLactCommand(command)) {
+            return false;
+        }
+    }
+
     // Downloads/Lixeira não devem acender com "qualquer Dolphin" aberto.
     // Considera ativo quando existe janela do alvo específico (mesmo minimizada).
     if (isDolphinScopedCommand(cmdLower)) {
@@ -1441,6 +1708,14 @@ bool TaskBackend::isAppFocused(const QString &command)
     if (DockHyprlandHelper::isHyprlandActive()) {
         return DockHyprlandHelper::isAppFocused(command, knownApps);
     }
+    if (isPlasmaWaylandNativeActive()) {
+        const PlasmaWindowInfo active = m_waylandManager->activeWindow();
+        if (active.uuid.isEmpty()) {
+            return false;
+        }
+        const QStringList uuids = m_waylandManager->windowUuidsForCommand(command, knownApps);
+        return uuids.contains(active.uuid);
+    }
     if (m_activeAppClass.trimmed().isEmpty() && m_activeAppTitle.trimmed().isEmpty()) {
         return false;
     }
@@ -1454,6 +1729,99 @@ bool TaskBackend::isAppFocused(const QString &command)
                                                               m_activeAppClass,
                                                               m_activeAppTitle,
                                                               knownApps);
+}
+
+bool TaskBackend::isAppDemandingAttention(const QString &command) const
+{
+    if (command.isEmpty()) {
+        return false;
+    }
+    if (isPlasmaWaylandNativeActive()) {
+        return m_waylandManager->commandDemandsAttention(command, knownApps);
+    }
+    return false;
+}
+
+QVariantList TaskBackend::openWindowsForCommand(const QString &command) const
+{
+    QVariantList result;
+    if (command.isEmpty()) {
+        return result;
+    }
+
+    if (isPlasmaWaylandNativeActive()) {
+        const QList<PlasmaWindowInfo> wins = m_waylandManager->windowsForCommand(command, knownApps);
+        result.reserve(wins.size());
+        for (const PlasmaWindowInfo &w : wins) {
+            QVariantMap entry;
+            entry.insert(QStringLiteral("uuid"), w.uuid);
+            entry.insert(QStringLiteral("title"), w.title.trimmed().isEmpty() ? w.appId : w.title.trimmed());
+            entry.insert(QStringLiteral("isActive"), w.isActive());
+            entry.insert(QStringLiteral("isMinimized"), w.isMinimized());
+            result.append(entry);
+        }
+        return result;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const QStringList addrs = DockHyprlandHelper::windowAddressesForCommand(command, knownApps);
+        if (addrs.isEmpty()) {
+            return result;
+        }
+        const QSet<QString> addrSet(addrs.cbegin(), addrs.cend());
+        const QString activeAddr = DockHyprlandHelper::getActiveWindow().address;
+        const QList<HyprClient> clients = DockHyprlandHelper::getClients();
+        for (const HyprClient &c : clients) {
+            if (!addrSet.contains(c.address)) {
+                continue;
+            }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("uuid"), c.address);
+            entry.insert(QStringLiteral("title"), c.title.trimmed().isEmpty() ? c.cls : c.title.trimmed());
+            entry.insert(QStringLiteral("isActive"), !activeAddr.isEmpty() && c.address == activeAddr);
+            entry.insert(QStringLiteral("isMinimized"), c.hidden);
+            result.append(entry);
+        }
+        return result;
+    }
+
+    return result;
+}
+
+void TaskBackend::focusWindowById(const QString &winId)
+{
+    if (winId.isEmpty()) {
+        return;
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        DockHyprlandHelper::focusWindow(winId);
+        return;
+    }
+    if (isPlasmaWaylandNativeActive()) {
+        m_waylandManager->activateWindow(winId);
+        return;
+    }
+    if (m_kdotoolAvailable) {
+        QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowactivate"), winId});
+    }
+}
+
+void TaskBackend::closeWindowById(const QString &winId)
+{
+    if (winId.isEmpty()) {
+        return;
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        DockHyprlandHelper::closeWindow(winId);
+        return;
+    }
+    if (isPlasmaWaylandNativeActive()) {
+        m_waylandManager->closeWindow(winId);
+        return;
+    }
+    if (m_kdotoolAvailable) {
+        QProcess::startDetached(QStringLiteral("kdotool"), {QStringLiteral("windowclose"), winId});
+    }
 }
 
 QVariantMap TaskBackend::parseDropInfo(const QString &urlStr)
@@ -1569,10 +1937,20 @@ void TaskBackend::setWindowOverviewOnRefocus(bool enabled)
     emit windowOverviewOnRefocusChanged();
 }
 
+void TaskBackend::trimMemory() const
+{
+#if defined(__GLIBC__)
+    ::malloc_trim(0);
+#endif
+}
+
 int TaskBackend::appWindowCount(const QString &command)
 {
     if (command.isEmpty()) {
         return 0;
+    }
+    if (isPlasmaWaylandNativeActive()) {
+        return m_waylandManager->windowUuidsForCommand(command, knownApps).size();
     }
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
@@ -1595,18 +1973,24 @@ int TaskBackend::appWindowCount(const QString &command)
     const QHash<QString, QVariantMap> currentKnownApps = knownApps;
     QPointer<TaskBackend> guard = this;
     (void)QtConcurrent::run([guard, command, currentKnownApps, lastCount]() {
-        if (!guard) {
+        // O ponteiro cru sai do QPointer UMA vez e e' usado a seguir.
+        //
+        // Antes cada uso repetia `if (!guard)` e logo depois chamava
+        // `guard->...`: com o QPointer a ser relido a cada acesso, o GCC nao
+        // conseguia provar que a verificacao dominava a chamada e apontava
+        // -Wnull-dereference em emitWindowsUpdatedCoalesced. Uma leitura, uma
+        // verificacao, um ponteiro -- o aviso desaparece e fica mais claro.
+        TaskBackend *self = guard.data();
+        if (!self) {
             return;
         }
         QHash<QString, QVariantMap> apps = currentKnownApps;
-        const QStringList handles = guard->windowHandlesForCommand(command, apps);
+        const QStringList handles = self->windowHandlesForCommand(command, apps);
         const int count = handles.size();
 
-        if (!guard) {
-            return;
-        }
-        QMetaObject::invokeMethod(guard, [guard, command, count, lastCount]() {
-            if (!guard) {
+        QMetaObject::invokeMethod(self, [guard, command, count, lastCount]() {
+            TaskBackend *alvo = guard.data();
+            if (!alvo) {
                 return;
             }
             {
@@ -1614,7 +1998,7 @@ int TaskBackend::appWindowCount(const QString &command)
                 s_windowCountCache.insert(command, WindowCountCacheEntry{count, QDateTime::currentMSecsSinceEpoch()});
             }
             if (count != lastCount) {
-                guard->emitWindowsUpdatedCoalesced();
+                alvo->emitWindowsUpdatedCoalesced();
             }
         });
     });
@@ -1655,19 +2039,25 @@ void TaskBackend::adjustBrightness(int deltaSteps)
         return;
     }
     (void)QtConcurrent::run([deltaSteps]() {
-        QDBusInterface iface(QStringLiteral("org.kde.Solid.PowerManagement"),
-                             QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
-                             QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
-                             QDBusConnection::sessionBus());
-        if (!iface.isValid()) {
-            return;
+        const QString connName = QStringLiteral("agildodock-brightness-%1").arg(QDateTime::currentMSecsSinceEpoch());
+        {
+            QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connName);
+            if (bus.isConnected()) {
+                QDBusInterface iface(QStringLiteral("org.kde.Solid.PowerManagement"),
+                                     QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+                                     QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+                                     bus);
+                if (iface.isValid()) {
+                    const int current = iface.property("brightness").toInt();
+                    const int step = qMax(1, iface.property("brightnessSteps").toInt() / 20);
+                    const int next = qBound(iface.property("brightnessMin").toInt(),
+                                            current + (deltaSteps * step),
+                                            iface.property("brightnessMax").toInt());
+                    iface.call(QStringLiteral("setBrightness"), next);
+                }
+            }
         }
-        const int current = iface.property("brightness").toInt();
-        const int step = qMax(1, iface.property("brightnessSteps").toInt() / 20);
-        const int next = qBound(iface.property("brightnessMin").toInt(),
-                                current + (deltaSteps * step),
-                                iface.property("brightnessMax").toInt());
-        iface.call(QStringLiteral("setBrightness"), next);
+        QDBusConnection::disconnectFromBus(connName);
     });
 }
 
@@ -1755,97 +2145,115 @@ void TaskBackend::setupNotificationBadgeWatcher()
 
 void TaskBackend::refreshNotificationBadgesFromSni()
 {
+    if (m_sniBadgeRefreshRunning) {
+        return;
+    }
+    m_sniBadgeRefreshRunning = true;
+
     // Cópia thread-safe dos apps conhecidos
     const QHash<QString, QVariantMap> currentKnownApps = knownApps;
+    QPointer<TaskBackend> guard = this;
 
-    (void)QtConcurrent::run([this, currentKnownApps]() {
+    (void)QtConcurrent::run([guard, currentKnownApps]() {
         QVariantMap nextBadges;
-        const QStringList services = QDBusConnection::sessionBus().interface()->registeredServiceNames();
+        const QString connName = QStringLiteral("agildodock-sni-worker");
+        {
+            QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connName);
+            if (bus.isConnected() && bus.interface()) {
+                const QStringList services = bus.interface()->registeredServiceNames();
 
-        for (const QString &service : services) {
-            if (!service.startsWith(QLatin1String("org.kde.StatusNotifierItem-"))) {
-                continue;
-            }
-            const QString path = QStringLiteral("/StatusNotifierItem");
-            QDBusInterface item(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QDBusConnection::sessionBus());
-            if (!item.isValid()) {
-                continue;
-            }
+                for (const QString &service : services) {
+                    if (!service.startsWith(QLatin1String("org.kde.StatusNotifierItem-"))) {
+                        continue;
+                    }
+                    const QString path = QStringLiteral("/StatusNotifierItem");
+                    QDBusInterface item(service, path, QStringLiteral("org.kde.StatusNotifierItem"), bus);
+                    if (!item.isValid()) {
+                        continue;
+                    }
 
-            const QString desktopId = item.property("Id").toString().toLower();
-            const QString category = item.property("Category").toString();
-            if (category == QLatin1String("SystemServices")) {
-                continue;
-            }
+                    const QString desktopId = item.property("Id").toString().toLower();
+                    const QString category = item.property("Category").toString();
+                    if (category == QLatin1String("SystemServices")) {
+                        continue;
+                    }
 
-            int badge = 0;
-            if (item.property("NeedsAttention").toBool()) {
-                badge = 1;
-            }
-            const QString overlay = item.property("OverlayIconName").toString();
-            if (!overlay.isEmpty() && overlay.contains(QLatin1String("attention"), Qt::CaseInsensitive)) {
-                badge = qMax(badge, 1);
-            }
-            const QString title = item.property("Title").toString();
-            static const QRegularExpression countRe(QStringLiteral(R"((\d+))"));
-            const QRegularExpressionMatch m = countRe.match(title);
-            if (m.hasMatch()) {
-                badge = qMax(badge, m.captured(1).toInt());
-            }
-            if (badge <= 0) {
-                continue;
-            }
+                    int badge = 0;
+                    if (item.property("NeedsAttention").toBool()) {
+                        badge = 1;
+                    }
+                    const QString overlay = item.property("OverlayIconName").toString();
+                    if (!overlay.isEmpty() && overlay.contains(QLatin1String("attention"), Qt::CaseInsensitive)) {
+                        badge = qMax(badge, 1);
+                    }
+                    const QString title = item.property("Title").toString();
+                    static const QRegularExpression countRe(QStringLiteral(R"((\d+))"));
+                    const QRegularExpressionMatch m = countRe.match(title);
+                    if (m.hasMatch()) {
+                        badge = qMax(badge, m.captured(1).toInt());
+                    }
+                    if (badge <= 0) {
+                        continue;
+                    }
 
-            for (auto it = currentKnownApps.constBegin(); it != currentKnownApps.constEnd(); ++it) {
-                const QString cmd = it.key();
-                const QVariantMap app = it.value();
-                const QString wm = app.value(QStringLiteral("wmclass")).toString().toLower();
-                const QString name = app.value(QStringLiteral("name")).toString().toLower();
-                if ((!desktopId.isEmpty() && (cmd.toLower().contains(desktopId) || wm.contains(desktopId)
-                                              || desktopId.contains(DockBrowserUtils::execBasenameFromCommand(cmd))))
-                    || (!name.isEmpty() && title.toLower().contains(name))) {
-                    nextBadges.insert(cmd, badge);
-                    break;
+                    for (auto it = currentKnownApps.constBegin(); it != currentKnownApps.constEnd(); ++it) {
+                        const QString cmd = it.key();
+                        const QVariantMap app = it.value();
+                        const QString wm = app.value(QStringLiteral("wmclass")).toString().toLower();
+                        const QString name = app.value(QStringLiteral("name")).toString().toLower();
+                        if ((!desktopId.isEmpty() && (cmd.toLower().contains(desktopId) || wm.contains(desktopId)
+                                                      || desktopId.contains(DockBrowserUtils::execBasenameFromCommand(cmd))))
+                            || (!name.isEmpty() && title.toLower().contains(name))) {
+                            nextBadges.insert(cmd, badge);
+                            break;
+                        }
+                    }
                 }
             }
         }
+        QDBusConnection::disconnectFromBus(connName);
 
-        QMetaObject::invokeMethod(this, [this, nextBadges]() {
-            if (nextBadges != m_notificationBadges) {
-                m_notificationBadges = nextBadges;
-                emit notificationBadgesChanged();
+        TaskBackend *self = guard.data();
+        if (!self) {
+            return;
+        }
+        QMetaObject::invokeMethod(self, [guard, nextBadges]() {
+            TaskBackend *alvo = guard.data();
+            if (!alvo) {
+                return;
             }
-        });
+            alvo->m_sniBadgeRefreshRunning = false;
+            if (nextBadges != alvo->m_notificationBadges) {
+                alvo->m_notificationBadges = nextBadges;
+                emit alvo->notificationBadgesChanged();
+            }
+        }, Qt::QueuedConnection);
     });
 }
 void TaskBackend::reportIconGeometry(const QString &command, int x, int y, int w, int h)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    if (!m_waylandManager) {
+    if (!m_waylandManager || !m_waylandManager->isAvailable() || command.isEmpty()) {
         return;
     }
-    
-    // Find the UUID associated with the app command
-    QStringList uuids = windowHandlesForCommand(command, knownApps);
-    
-    if (uuids.isEmpty()) {
-        return;
-    }
-    QString appUuid = uuids.first();
-    
-    // Attempt to resolve the QQuickWindow representing the dock
-    QQuickWindow *dockWindow = nullptr;
-    const auto topLevelWindows = QGuiApplication::topLevelWindows();
-    for (QWindow *win : topLevelWindows) {
-        if (auto *qw = qobject_cast<QQuickWindow*>(win)) {
-            // Assume the main dock window is the one we want.
-            // In a multi-monitor setup you might need to match the screen.
-            dockWindow = qw;
-            break;
+
+    QQuickWindow *dockWindow = qobject_cast<QQuickWindow *>(m_mainWindow);
+    if (!dockWindow) {
+        const auto topLevelWindows = QGuiApplication::topLevelWindows();
+        for (QWindow *win : topLevelWindows) {
+            if (auto *qw = qobject_cast<QQuickWindow *>(win)) {
+                dockWindow = qw;
+                break;
+            }
         }
     }
-    
-    if (dockWindow) {
+    if (!dockWindow) {
+        return;
+    }
+
+    // Resolução instantânea em memória via protocolo nativo (sem fork nem thread extra).
+    const QStringList uuids = m_waylandManager->windowUuidsForCommand(command, knownApps);
+    for (const QString &appUuid : uuids) {
         m_waylandManager->reportIconGeometry(appUuid, x, y, w, h, dockWindow);
     }
 #else
@@ -1889,13 +2297,13 @@ void TaskBackend::setupApplicationsWatcher()
         // O QFileSystemWatcher larga um caminho quando o diretorio e'
         // substituido em vez de alterado -- coisa que gestores de pacotes
         // fazem. Sem voltar a adicionar, o watcher ia-se calando com o tempo.
-        const QStringList dirs = {
+        const QStringList watchDirs = {
             QDir::homePath() + QStringLiteral("/.local/share/applications"),
             QStringLiteral("/usr/share/applications"),
             QStringLiteral("/usr/local/share/applications"),
         };
         const QStringList watched = m_appsWatcher->directories();
-        for (const QString &d : dirs) {
+        for (const QString &d : watchDirs) {
             if (!watched.contains(d) && QDir(d).exists()) {
                 m_appsWatcher->addPath(d);
             }

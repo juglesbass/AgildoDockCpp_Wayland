@@ -444,12 +444,6 @@
         <translation>Left-click action</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+16"/>
-        <source>Padrão</source>
-        <translation>Default</translation>
-    </message>
-    <message>
         <location line="-16"/>
         <source>Abrir menu</source>
         <translation>Open menu</translation>

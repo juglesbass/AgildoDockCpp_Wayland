@@ -63,9 +63,13 @@ void DockGlobalShortcuts::applyHyprBind(const QString &combo, const QString &fla
     // Caminho absoluto, não o nome no PATH: a unidade systemd arranca a doca por
     // caminho completo e o PATH do compositor pode não incluir ~/.local/bin.
     const QString exe = QCoreApplication::applicationFilePath();
-    DockHyprlandHelper::applyKeyword({QStringLiteral("bind"),
-                                      combo + QStringLiteral(", exec, ") + exe
-                                          + QLatin1Char(' ') + flag});
+    // rebindExec e nao bindExec: este caminho corre no arranque da doca e a
+    // cada `configreloaded`, e nos dois casos o bind pode ja' existir no
+    // compositor -- de uma instancia anterior da doca ou da aplicacao anterior
+    // das mesmas regras. Com bindExec, cada reinicio deixava mais uma copia:
+    // com duas copias, SUPER+D abria as Preferencias duas vezes e CTRL+ALT+D
+    // alternava a doca duas vezes, ou seja, nao fazia nada.
+    DockHyprlandHelper::rebindExec(combo, exe + QLatin1Char(' ') + flag);
 }
 
 void DockGlobalShortcuts::removeHyprBind(const QString &combo)
@@ -73,7 +77,7 @@ void DockGlobalShortcuts::removeHyprBind(const QString &combo)
     if (combo.isEmpty()) {
         return;
     }
-    DockHyprlandHelper::applyKeyword({QStringLiteral("unbind"), combo});
+    DockHyprlandHelper::unbind(combo);
 }
 
 void DockGlobalShortcuts::reapplyHyprlandBinds()

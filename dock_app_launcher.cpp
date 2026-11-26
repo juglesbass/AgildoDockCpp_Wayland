@@ -3,9 +3,11 @@
 #include "dock_browser_utils.h"
 #include "dock_window_management.h"
 #include "dock_hyprland_helper.h"
+#include "plasma_wayland_manager.h"
 #include <QProcess>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QMetaObject>
+#include <algorithm>
 
 namespace {
     constexpr int kKdotoolTimeoutMs = 400;
@@ -92,6 +94,18 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
             return;
         }
 
+        if (m_backend->isPlasmaWaylandNativeActive()) {
+            if (dockItemMatchesForeground) {
+                if (tryShowAppWindowOverview(command)) {
+                    return;
+                }
+                m_backend->m_waylandManager->minimizeWindow(winToken);
+            } else {
+                m_backend->m_waylandManager->activateWindow(winToken);
+            }
+            return;
+        }
+
         if (winToken.startsWith(QLatin1String("x11:"))) {
             QString wmGuess;
             if (dockItemMatchesForeground) {
@@ -139,6 +153,17 @@ void DockAppLauncher::launchApp(const QString &command)
     if (command.isEmpty()) {
         return;
     }
+
+    if (m_backend->isPlasmaWaylandNativeActive()) {
+        const QStringList handles = m_backend->m_waylandManager->windowUuidsForCommand(command, m_backend->knownApps);
+        if (!handles.isEmpty()) {
+            completeLaunchApp(command, handles.first());
+            return;
+        }
+        forceLaunchApp(command);
+        return;
+    }
+
     if (TaskBackend::isDolphinScopedCommand(command.toLower())) {
         const QString scopedLower = command.toLower();
         if (DockHyprlandHelper::isHyprlandActive()) {
@@ -174,9 +199,9 @@ void DockAppLauncher::launchApp(const QString &command)
     }
 
     if (DockHyprlandHelper::isHyprlandActive()) {
-        const QStringList handles = DockHyprlandHelper::windowAddressesForCommand(command, m_backend->knownApps);
-        if (!handles.isEmpty()) {
-            completeLaunchApp(command, handles.first());
+        const QString handle = DockHyprlandHelper::preferredWindowForCommand(command, m_backend->knownApps);
+        if (!handle.isEmpty()) {
+            completeLaunchApp(command, handle);
             return;
         }
         forceLaunchApp(command);
@@ -210,6 +235,10 @@ void DockAppLauncher::completeCloseApp(const QString &command, const QString &wi
             DockHyprlandHelper::closeWindow(winToken);
             return;
         }
+        if (m_backend->isPlasmaWaylandNativeActive()) {
+            m_backend->m_waylandManager->closeWindow(winToken);
+            return;
+        }
         if (winToken.startsWith(QLatin1String("x11:"))) {
             DockWindowManagement::closePackedWindow(winToken, m_backend->m_kdotoolAvailable);
             return;
@@ -234,6 +263,14 @@ void DockAppLauncher::closeApp(const QString &command)
         }
     }
 
+    if (m_backend->isPlasmaWaylandNativeActive()) {
+        const QStringList handles = m_backend->m_waylandManager->windowUuidsForCommand(command, m_backend->knownApps);
+        if (!handles.isEmpty()) {
+            m_backend->m_waylandManager->closeWindow(handles.first());
+        }
+        return;
+    }
+
     const QString cmdCopy = command;
     const quint64 seq = ++m_backend->m_closeSeq[cmdCopy];
     const QHash<QString, QVariantMap> currentKnownApps = m_backend->knownApps;
@@ -256,6 +293,27 @@ void DockAppLauncher::closeApp(const QString &command)
 void DockAppLauncher::cycleAppWindows(const QString &command, int direction)
 {
     if (command.isEmpty() || direction == 0) {
+        return;
+    }
+    if (m_backend->isPlasmaWaylandNativeActive()) {
+        QStringList handles = m_backend->m_waylandManager->windowUuidsForCommand(command, m_backend->knownApps);
+        if (handles.isEmpty()) {
+            return;
+        }
+        if (handles.size() == 1) {
+            m_backend->m_waylandManager->activateWindow(handles.first());
+            return;
+        }
+        // Ordem estável por UUID para ciclar por todas as 3+ janelas sem oscilar entre as 2 do topo.
+        std::sort(handles.begin(), handles.end());
+        const QString activeHandle = m_backend->m_waylandManager->activeWindow().uuid;
+        int idx = handles.indexOf(activeHandle);
+        if (idx < 0) {
+            idx = 0;
+        } else {
+            idx = (idx + direction + handles.size()) % handles.size();
+        }
+        m_backend->m_waylandManager->activateWindow(handles.at(idx));
         return;
     }
     if (!m_backend->m_kdotoolAvailable && !DockHyprlandHelper::isHyprlandActive()) {

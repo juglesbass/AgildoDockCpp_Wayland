@@ -7,6 +7,8 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QTextStream>
+#include <QThread>
+#include <QThreadPool>
 #include <QTranslator>
 #include <QUrl>
 #include <QWindow>
@@ -141,6 +143,12 @@ int main(int argc, char *argv[]) {
     QGuiApplication::setDesktopFileName(QStringLiteral("org.agildosoft.agildodock"));
     QGuiApplication app(argc, argv);
 
+    // Limita o pool global de threads para evitar criar 16+ threads ociosas em CPUs multi-core.
+    if (QThreadPool *pool = QThreadPool::globalInstance()) {
+        pool->setMaxThreadCount(qBound(2, QThread::idealThreadCount(), 4));
+        pool->setExpiryTimeout(15000);
+    }
+
     const QIcon iconeApp = carregarIconeAgildoDock();
     if (!iconeApp.isNull()) {
         QGuiApplication::setWindowIcon(iconeApp);
@@ -153,10 +161,10 @@ int main(int argc, char *argv[]) {
     TaskBackend *taskBackend = new TaskBackend(&app);
     engine.rootContext()->setContextProperty("taskBackend", taskBackend);
 
-    // Fonte do wallpaper para a lente de vidro. Fica inactiva ate' o QML a
-    // ligar, por isso nao custa nada a quem tem a lente desligada.
+    // Fonte do wallpaper para a lente de vidro e cor de destaque dinâmica.
     DockWallpaperSource *wallpaperSource = new DockWallpaperSource(&app);
     engine.rootContext()->setContextProperty("wallpaperSource", wallpaperSource);
+    engine.addImageProvider(QStringLiteral("dockwallpaper"), new DockWallpaperProvider(wallpaperSource));
 
     // Atalhos globais (KGlobalAccel) — independentes do foco na doca.
 
@@ -166,13 +174,13 @@ int main(int argc, char *argv[]) {
 
     if (engine.rootObjects().isEmpty()) {
         qWarning("AgildoDock: falha ao carregar QML em %s", qPrintable(url.toString()));
-        return -1;
+        std::exit(1);
     }
 
     QWindow *window = qobject_cast<QWindow*>(engine.rootObjects().first());
     if (!window) {
         qWarning("AgildoDock: raiz QML não é uma QWindow.");
-        return -1;
+        std::exit(1);
     }
 
     taskBackend->setMainWindow(window);
@@ -225,6 +233,14 @@ int main(int argc, char *argv[]) {
                      globalShortcuts, [globalShortcuts]() {
         DockHyprlandHelper::applyDockLayerRules();
         globalShortcuts->reapplyHyprlandBinds();
+    });
+
+    // Abrir, fechar ou focar uma janela chega aqui pelo socket de eventos do
+    // Hyprland. Antes a doca so' notava na varredura seguinte; agora reage ao
+    // evento, e a releitura pesada acontece fora da thread da GUI.
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::windowsChanged,
+                     taskBackend, [taskBackend]() {
+        taskBackend->notifyExternalWindowsChanged();
     });
     hyprEvents->start();
 

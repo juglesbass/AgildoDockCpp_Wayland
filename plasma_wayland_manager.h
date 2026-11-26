@@ -1,9 +1,47 @@
 #pragma once
 
+#include <QHash>
+#include <QList>
 #include <QObject>
-#include <QString>
-#include <QRect>
 #include <QQuickWindow>
+#include <QRect>
+#include <QString>
+#include <QStringList>
+#include <QVariantMap>
+
+struct PlasmaWindowInfo {
+    QString uuid;
+    QString appId;
+    QString resourceName;
+    QString title;
+    QString procCmdlineLower;
+    QRect geometry;
+    quint32 pid = 0;
+    quint32 state = 0;
+    bool hasParent = false;
+    bool initialStateDone = false;
+
+    bool isActive() const { return (state & 0x1u) != 0; }
+    bool isMinimized() const { return (state & 0x2u) != 0; }
+    bool isMaximized() const { return (state & 0x4u) != 0; }
+    bool isFullscreen() const { return (state & 0x8u) != 0; }
+    bool demandsAttention() const { return (state & 0x80u) != 0; }
+    bool skipTaskbar() const { return (state & 0x1000u) != 0; }
+    bool isShaded() const { return (state & 0x4000u) != 0; }
+
+    QString combinedClassLower() const
+    {
+        const QString a = appId.trimmed().toLower();
+        const QString r = resourceName.trimmed().toLower();
+        if (a.isEmpty()) {
+            return r;
+        }
+        if (r.isEmpty() || r == a) {
+            return a;
+        }
+        return a + QLatin1Char(' ') + r;
+    }
+};
 
 class PlasmaWaylandManager : public QObject
 {
@@ -13,7 +51,36 @@ public:
 
     bool isAvailable() const;
 
+    /// Snapshot thread-safe das janelas atualmente rastreadas pelo protocolo Wayland.
+    QList<PlasmaWindowInfo> windows() const;
+    /// Janela atualmente ativa (ignorando skiptaskbar e a própria doca).
+    PlasmaWindowInfo activeWindow() const;
+    /// Retorna as janelas pertencentes ao comando (ordem de empilhamento, topo primeiro).
+    QList<PlasmaWindowInfo> windowsForCommand(const QString &command,
+                                              const QHash<QString, QVariantMap> &knownApps) const;
+    /// Retorna os UUIDs de janelas pertencentes ao comando (ordem de empilhamento, topo primeiro).
+    QStringList windowUuidsForCommand(const QString &command,
+                                      const QHash<QString, QVariantMap> &knownApps) const;
+    /// Retorna true se alguma janela não ativa do app estiver pedindo atenção (state_demands_attention).
+    bool commandDemandsAttention(const QString &command,
+                                 const QHash<QString, QVariantMap> &knownApps) const;
+    /// Verifica se alguma janela visível/não minimizada intercepta a área lógica dada.
+    bool areaCoveredByWindow(const QRect &areaLogical) const;
+    /// Retorna se a janela identificada por uuid está marcada como ativa.
+    bool isWindowActive(const QString &uuid) const;
+
+    /// Ações nativas via protocolo Wayland (sem fork de kdotool).
+    bool activateWindow(const QString &uuid);
+    bool minimizeWindow(const QString &uuid);
+    bool closeWindow(const QString &uuid);
+
     Q_INVOKABLE void reportIconGeometry(const QString &uuid, int x, int y, int width, int height, QQuickWindow *dockWindow);
+
+Q_SIGNALS:
+    /// Emitido (coalescido) quando janelas são criadas, fechadas, focadas, movidas ou mudam de título.
+    void windowsChanged();
+    /// Emitido quando uma janela fecha/desmapeia (permite atualizar estado de processos imediatamente).
+    void windowUnmapped();
 
 private:
     explicit PlasmaWaylandManager(QObject *parent = nullptr);

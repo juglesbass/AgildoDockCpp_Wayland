@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QObject>
 #include <QByteArray>
+#include <QTimer>
 
 class QLocalSocket;
 
@@ -27,6 +28,9 @@ struct HyprClient {
     int workspaceId = -1;
     bool hidden = false;
     bool fullscreen = false;
+    // Ordem de uso do Hyprland: 0 é a janela em foco, 1 a anterior, e assim
+    // por diante. -1 quando o compositor não informa.
+    int focusHistoryId = -1;
 };
 
 class DockHyprlandHelper {
@@ -34,6 +38,13 @@ public:
     static bool isHyprlandActive();
 
     static QList<HyprClient> getClients();
+
+    // Forca uma releitura de `hyprctl clients -j`, ignorando a cache.
+    //
+    // Pensada para ser chamada de uma thread secundaria: a leitura em si e'
+    // bloqueante, e o objetivo e' precisamente que o bloqueio aconteca fora da
+    // thread da GUI, deixando a cache quente para quem o QML perguntar depois.
+    static void refreshClientsCache();
 
     // Ha' alguma janela visivel do workspace activo por cima desta area?
     // Coordenadas logicas do monitor. Usa a cache de getClients(), por isso
@@ -58,6 +69,11 @@ public:
     static QStringList windowAddressesForCommand(const QString &command,
                                                  const QHash<QString, QVariantMap> &knownApps);
 
+    // Entre as janelas do app, minimizadas incluídas, a que o usuário usou por
+    // último (menor focusHistoryID). Vazio quando o app não tem janela.
+    static QString preferredWindowForCommand(const QString &command,
+                                             const QHash<QString, QVariantMap> &knownApps);
+
     static void focusWindow(const QString &address);
     static void minimizeWindow(const QString &address);
     static void closeWindow(const QString &address);
@@ -70,6 +86,23 @@ public:
 
     // Executa `hyprctl keyword <args...>`. No-op fora do Hyprland.
     static void applyKeyword(const QStringList &keywordArgs);
+
+    // O Hyprland 0.57 trocou o hyprlang por Lua: `hyprctl keyword` deixou de
+    // existir e `hyprctl dispatch` passou a esperar dispatchers hl.dsp.*.
+    // Sondado uma vez por sessao (`hyprctl eval` so' existe nas versoes Lua).
+    static bool usesLuaIpc();
+    // Executa `hyprctl eval <codigo>`. No-op fora do Hyprland.
+    static void runLua(const QString &code);
+    // Literal de string Lua entre aspas simples, com escapes.
+    static QString luaString(const QString &text);
+    // Atalho global: no formato antigo "SUPER ALT, D"; vira "SUPER + ALT + D".
+    static void bindExec(const QString &combo, const QString &command);
+
+    // Registo idempotente: remove o bind existente e volta a registar, numa
+    // unica chamada ao compositor. Use isto em vez de bindExec sempre que o
+    // bind possa ja' existir (arranque da doca, reaplicacao pos-reload).
+    static void rebindExec(const QString &combo, const QString &command);
+    static void unbind(const QString &combo);
 
     // Injeta as layerrule de blur para os tres escopos LayerShell da doca.
     // Idempotente: pode ser chamada quantas vezes for preciso.
@@ -105,11 +138,19 @@ public:
 Q_SIGNALS:
     void configReloaded();
 
+    // O conjunto de janelas (ou o foco) mudou. Serve para a doca reagir ao
+    // evento em vez de esperar pela proxima varredura periodica.
+    void windowsChanged();
+
 private:
     void onReadyRead();
+    bool connectToSocket();
+    void scheduleReconnect();
 
     QLocalSocket *m_socket = nullptr;
     QByteArray m_buffer;
+    QTimer *m_reconnectTimer = nullptr;
+    int m_reconnectDelayMs = 0;
 };
 
 #endif // DOCK_HYPRLAND_HELPER_H

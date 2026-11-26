@@ -1,6 +1,7 @@
 #include "dock_browser_utils.h"
 
 #include <QFileInfo>
+#include <QRegularExpression>
 
 namespace DockBrowserUtils {
 
@@ -117,6 +118,61 @@ bool commandMatchesWmClass(const QString &command, const QString &wmClassLower)
     if (family == QStringLiteral("gecko")) {
         return cls.contains(QStringLiteral("firefox")) || cls.contains(QStringLiteral("zen"))
             || cls.contains(QStringLiteral("librewolf")) || cls.contains(QStringLiteral("waterfox"));
+    }
+    return false;
+}
+
+bool processRunsExec(const QString &exePath, const QStringList &argv, const QString &execBase)
+{
+    const QString wanted = execBase.trimmed().toLower();
+    if (wanted.isEmpty()) {
+        return false;
+    }
+
+    // Interpretadores e lançadores genéricos não identificam app nenhum
+    // sozinhos: "python3" casaria com todo programa em Python aberto.
+    static const QRegularExpression kGeneric(QStringLiteral(
+        "^(python[0-9.]*|bash|sh|dash|zsh|fish|perl|ruby|node|nodejs|java|env|electron[0-9]*)$"));
+    if (kGeneric.match(wanted).hasMatch()) {
+        return false;
+    }
+
+    // O binário que o kernel informa não muda quando o programa reescreve a
+    // própria linha de comando -- e Electron e Chromium fazem isso.
+    const QString exeName = QFileInfo(exePath).fileName().toLower();
+    if (exeName == wanted) {
+        return true;
+    }
+
+    // Linha de comando reescrita (Electron/Chromium): chega num elemento só,
+    // com os argumentos separados por espaço em vez de '\0'.
+    QStringList args = argv;
+    if (args.size() == 1 && args.first().contains(QLatin1Char(' '))) {
+        args = args.first().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    }
+    if (args.isEmpty()) {
+        return false;
+    }
+
+    const QString program = QFileInfo(args.first()).fileName().toLower();
+    if (program == wanted) {
+        return true;
+    }
+    if (!kGeneric.match(program).hasMatch()) {
+        return false;
+    }
+
+    // Script rodando num interpretador ("python3 /usr/bin/agildomonitor"): o
+    // primeiro argumento que não é opção nem atribuição (env VAR=1 ...) é o
+    // script.
+    for (int i = 1; i < args.size(); ++i) {
+        const QString &arg = args.at(i);
+        if (arg.startsWith(QLatin1Char('-')) || arg.contains(QLatin1Char('='))) {
+            continue;
+        }
+        const QFileInfo script(arg);
+        return script.fileName().toLower() == wanted
+            || script.completeBaseName().toLower() == wanted;
     }
     return false;
 }

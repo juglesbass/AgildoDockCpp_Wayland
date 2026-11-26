@@ -42,6 +42,7 @@ public:
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
     bool kdotoolAvailable() const { return m_kdotoolAvailable; }
     bool windowManagementAvailable() const;
+    bool isPlasmaWaylandNativeActive() const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
     /// 0 = None, 1 = Exclusive, 2 = OnDemand (LayerShellQt::Window::KeyboardInteractivity).
@@ -69,9 +70,15 @@ public:
     Q_INVOKABLE QVariantList getAllInstalledApps() const;
     Q_INVOKABLE void forceLaunchApp(const QString &command);
     Q_INVOKABLE void launchApp(const QString &command);
+    Q_INVOKABLE void launchAppWithUrls(const QString &command, const QVariantList &urlsOrPaths);
+    Q_INVOKABLE QVariantList listRecentFolderItems(const QString &folderPathOrCmd, int maxItems = 15) const;
     Q_INVOKABLE void closeApp(const QString &command);
     Q_INVOKABLE bool isAppRunning(const QString &command);
     Q_INVOKABLE bool isAppFocused(const QString &command);
+    Q_INVOKABLE bool isAppDemandingAttention(const QString &command) const;
+    Q_INVOKABLE QVariantList openWindowsForCommand(const QString &command) const;
+    Q_INVOKABLE void focusWindowById(const QString &winId);
+    Q_INVOKABLE void closeWindowById(const QString &winId);
     Q_INVOKABLE int appWindowCount(const QString &command);
     Q_INVOKABLE void cycleAppWindows(const QString &command, int direction);
     Q_INVOKABLE void adjustVolume(int deltaSteps);
@@ -99,11 +106,15 @@ public:
     Q_INVOKABLE void debugLog(const QString &category, const QString &message) const;
     /// Pausa sinais de progresso durante a animação da onda (evita conflito com blur KWin).
     Q_INVOKABLE void setDockWaveAnimating(bool animating);
+    /// Devolve páginas livres do heap ao sistema operacional (glibc malloc_trim).
+    Q_INVOKABLE void trimMemory() const;
     /// 0 = ícone do navegador, 1 = pasta Transferências, 2 = Transferências com ícone do arquivo (macOS).
     Q_INVOKABLE void setDownloadProgressDisplayMode(int mode);
     int trashCount() const { return m_trashCount; }
     bool trashIsEmpty() const { return m_trashIsEmpty; }
     Q_INVOKABLE void emptyTrash();
+    /// Chamado quando o compositor sinaliza mudanca de janelas (evento, nao polling).
+    void notifyExternalWindowsChanged();
     Q_INVOKABLE void moveToTrash(const QVariantList &urlsOrPaths);
 
 signals:
@@ -135,7 +146,8 @@ private slots:
 private:
     void updateSystemState();
     void pollActiveForegroundHints();
-    void applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize);
+    void syncFromPlasmaWayland();
+    bool applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize);
     void loadKnownApps();
 
     // Vigia as pastas de .desktop e recarrega a lista quando algo la' muda.
@@ -193,6 +205,12 @@ private:
     bool m_kdotoolAvailable = false;
     /// Evita filas de escaneamentos /proc sobrepostos em máquinas lentas.
     bool m_procScanRunning = false;
+    /// Evita polls de janela ativa sobrepostos quando o kdotool demora.
+    bool m_foregroundPollRunning = false;
+    /// Evita varreduras SNI D-Bus sobrepostas.
+    bool m_sniBadgeRefreshRunning = false;
+    /// Evita releituras sobrepostas de `hyprctl clients` numa rajada de eventos.
+    bool m_externalWindowRefreshRunning = false;
     /// Última região de blur aplicada — evita recomposição quando x/y/w/h não mudam.
     bool m_hasLastBlur = false;
     int m_lastBlurX = 0;
