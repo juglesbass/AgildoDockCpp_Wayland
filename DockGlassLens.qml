@@ -69,7 +69,7 @@ Item {
     onOperacionalChanged: if (operacional) refreshWindowBehind()
     onVisibleChanged: if (visible) refreshWindowBehind()
     onBarScreenXChanged: if (operacional && visible) refreshWindowBehind()
-    onBarScreenYChanged: if (operacional && visible) refreshWindowBehind()
+    onBarRestScreenYChanged: if (operacional && visible) refreshWindowBehind()
     Component.onCompleted: if (operacional && visible) refreshWindowBehind()
 
     // Reativo a eventos de janela do compositor (Plasma Wayland nativo / Hyprland).
@@ -110,6 +110,7 @@ Item {
 
     readonly property real barScreenX: winScreenX + dockBg.sceneOriginX
     readonly property real barScreenY: winScreenY + dockBg.sceneOriginY
+    readonly property real barRestScreenY: winScreenY + dockBg.restSceneOriginY
 
     // ---- Geometria: como o wallpaper esta' esticado no ecra' -------------
     readonly property real natW: wallpaperSource.imageSize.width
@@ -131,16 +132,14 @@ Item {
     function quantizaBaixo(v, passo) { return Math.floor(v / passo) * passo }
     function quantizaCima(v, passo) { return Math.ceil(v / passo) * passo }
 
-    // Extremos da banda, ja' presos aos limites da imagem. Durante o arranque a
-    // janela ainda nao tem tamanho e estas contas dao valores fora da imagem --
-    // dai' o recorteValido mais abaixo, sem o qual o Qt tentava descodificar um
-    // rectangulo impossivel e enchia o log de erros.
+    // Extremos da banda, ja' presos aos limites da imagem. Usa barRestScreenY no eixo vertical
+    // para que a textura decodificada não seja recarregada a cada frame do deslize inicial (sem piscar!).
     readonly property real bandaIni: vertical
             ? quantizaBaixo((barScreenX - folga - desenhoX) / coverScale, 16)
-            : quantizaBaixo((barScreenY - folga - desenhoY) / coverScale, 16)
+            : quantizaBaixo((barRestScreenY - folga - desenhoY) / coverScale, 16)
     readonly property real bandaFim: vertical
             ? quantizaCima((barScreenX + dockBg.width + folga - desenhoX) / coverScale, 16)
-            : quantizaCima((barScreenY + dockBg.height + folga - desenhoY) / coverScale, 16)
+            : quantizaCima((barRestScreenY + dockBg.height + folga - desenhoY) / coverScale, 16)
 
     readonly property real limite: vertical ? natW : natH
     readonly property real iniPreso: Math.max(0, Math.min(limite - 1, bandaIni))

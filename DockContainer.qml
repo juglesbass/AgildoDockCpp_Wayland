@@ -145,16 +145,25 @@ Item {
         }
     }
 
-    property real startupOffsetY: 0
+    property real startupOffsetY: (dockRoot.liveAnimationProfile === 3)
+        ? 0
+        : Math.round((dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 12) * dockRoot.liveScaleFactor)
+    property bool startupAnimating: startupOffsetY > 0.5
 
     onStartupOffsetYChanged: {
-        if (startupOffsetY < 0.5)
-            dockBg.syncBlurAfterStyleChange()
+        dockBg.updateBlurNative(true)
     }
 
     Component.onCompleted: {
-        startupOffsetY = DockConstants.startupOffsetYPx * dockRoot.liveScaleFactor
-        startupAnim.start()
+        if (dockRoot.liveAnimationProfile === 3) {
+            opacity = 1.0
+            startupOffsetY = 0
+            startupAnimating = false
+            dockBg.syncBlurAfterStyleChange()
+        } else {
+            startupAnimating = true
+            startupAnim.start()
+        }
     }
 
     Timer {
@@ -171,17 +180,20 @@ Item {
             property: "opacity"
             from: 0.0
             to: 1.0
-            duration: DockConstants.startupFadeDurationMs
-            easing.type: Easing.OutQuad
+            duration: 240
+            easing.type: Easing.OutCubic
         }
         NumberAnimation {
             target: containerRoot
             property: "startupOffsetY"
             to: 0
-            duration: DockConstants.startupSlideDurationMs
-            easing.type: Easing.OutBack
+            duration: 460
+            easing.type: Easing.Bezier
+            // Curva easeOutQuint contínua (sem overshoot do OutBack que fazia o blur e a lente piscarem).
+            easing.bezierCurve: DockConstants.dockSlideSmoothBezier
         }
         onFinished: {
+            containerRoot.startupAnimating = false
             dockBg.syncBlurAfterStyleChange()
             blurStartupSettleTimer.restart()
         }

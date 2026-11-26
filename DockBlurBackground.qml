@@ -174,6 +174,10 @@ Rectangle {
         dockContainer.startupOffsetY
         return dockBg.mapToItem(null, 0, 0).y
     }
+    // Posição Y final de repouso (sem startupOffsetY): evita que a DockGlassLens recorte/recarregue
+    // a textura do wallpaper várias vezes durante o deslize inicial da doca (elimina piscada!).
+    readonly property real restSceneOriginY: sceneOriginY
+        - ((dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? dockContainer.startupOffsetY : 0)
 
     // A leitura do wallpaper ativa para a lente Liquid Glass, cor de destaque dinâmica ou contraste adaptativo da barra superior.
     Binding {
@@ -237,9 +241,6 @@ Rectangle {
         if (immediate === undefined)
             immediate = false
 
-        if (dockContainer.startupOffsetY > 0.5)
-            return
-
         if (dockRoot.liveBg3dStyle === 0 || dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen) {
             resetBlurCache()
             taskBackend.clearBlurRegion()
@@ -265,17 +266,18 @@ Rectangle {
         blurLastSentX = bx
         blurLastSentY = by
         blurLastSentRadius = radius
-        taskBackend.setBlurRegion(bx, by, bw, bh, radius, immediate || waveBlurAnimating || dockRoot.rowSpanAnimating)
+        taskBackend.setBlurRegion(bx, by, bw, bh, radius,
+                                  immediate || waveBlurAnimating || dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
     }
 
     onXChanged: {
-        if (dockRoot.rowSpanAnimating)
+        if (dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
             updateBlurNative(true)
         else
             requestBlurUpdate()
     }
     onYChanged: {
-        if (dockRoot.rowSpanAnimating)
+        if (dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
             updateBlurNative(true)
         else
             requestBlurUpdate()
