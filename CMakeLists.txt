@@ -54,6 +54,7 @@ find_package(Wayland REQUIRED Client)
 set(WAYLAND_PROTOCOLS
     "/usr/share/plasma-wayland-protocols/plasma-window-management.xml"
     "/usr/share/plasma-wayland-protocols/zkde-screencast-unstable-v1.xml"
+    "/usr/share/plasma-wayland-protocols/org-kde-plasma-virtual-desktop.xml"
 )
 
 add_library(agildodock_core STATIC
@@ -76,6 +77,14 @@ add_library(agildodock_core STATIC
 )
 
 qt6_generate_wayland_protocol_client_sources(agildodock_core FILES ${WAYLAND_PROTOCOLS})
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_BINARY_DIR}/qwayland-plasma-window-management.cpp"
+        "${CMAKE_CURRENT_BINARY_DIR}/qwayland-zkde-screencast-unstable-v1.cpp"
+        "${CMAKE_CURRENT_BINARY_DIR}/qwayland-org-kde-plasma-virtual-desktop.cpp"
+        PROPERTIES COMPILE_OPTIONS "-Wno-shadow"
+    )
+endif()
 target_compile_definitions(agildodock_core PRIVATE AGILDO_DOCK_VERSION="${PROJECT_VERSION}")
 target_link_libraries(agildodock_core PUBLIC
     Wayland::Client
@@ -183,6 +192,9 @@ install(TARGETS agildodock
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/org.agildosoft.agildodock.desktop"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/agildodock.service"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/user")
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps/org.agildosoft.agildodock.svg"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps")

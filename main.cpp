@@ -199,6 +199,7 @@ int main(int argc, char *argv[]) {
     if (layerWindow) {
         layerWindow->setScope(QStringLiteral("agildodock"));
         layerWindow->setLayer(LayerShellQt::Window::LayerTop);
+        layerWindow->setCloseOnDismissed(false);
         // Âncora default segura: o protocolo Layer Shell exige âncora antes de mapear a superfície.
         // applyLayerShellFromSettings (abaixo) sobrescreve com a borda correta salva pelo utilizador.
         layerWindow->setAnchors(LayerShellQt::Window::AnchorBottom);

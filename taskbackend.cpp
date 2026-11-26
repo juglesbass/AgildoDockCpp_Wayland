@@ -15,10 +15,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QMetaObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QPainterPath>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
@@ -41,7 +43,6 @@
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
-#include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
 
@@ -235,6 +236,35 @@ TaskBackend::TaskBackend(QObject *parent)
     setupTrashWatcher();
     setupApplicationsWatcher();
 
+    if (QStyleHints *hints = QGuiApplication::styleHints()) {
+        connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme) {
+            emit systemPrefersDarkChanged();
+        });
+    }
+
+    m_screenReapplyTimer = new QTimer(this);
+    m_screenReapplyTimer->setSingleShot(true);
+    m_screenReapplyTimer->setInterval(150);
+    connect(m_screenReapplyTimer, &QTimer::timeout, this, [this]() {
+        if (m_mainWindow) {
+            m_appliedScreenName.clear();
+            applyLayerShellScreen(m_desiredScreenName);
+            m_hasLastBlur = false;
+        }
+    });
+
+    if (qGuiApp) {
+        auto onScreensUpdated = [this]() {
+            emit screensChanged();
+            if (m_screenReapplyTimer) {
+                m_screenReapplyTimer->start();
+            }
+        };
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, onScreensUpdated);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, onScreensUpdated);
+        connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, onScreensUpdated);
+    }
+
     m_progressNotifyTimer = new QTimer(this);
     m_progressNotifyTimer->setSingleShot(true);
     m_progressNotifyTimer->setInterval(16);
@@ -299,6 +329,257 @@ bool TaskBackend::screencastAvailable() const
     return isPlasmaWaylandNativeActive()
         && m_waylandManager != nullptr
         && m_waylandManager->isScreencastAvailable();
+}
+
+bool TaskBackend::systemPrefersDark() const
+{
+    if (const QStyleHints *hints = QGuiApplication::styleHints()) {
+        return hints->colorScheme() != Qt::ColorScheme::Light;
+    }
+    return true;
+}
+
+QVariantList TaskBackend::availableScreens() const
+{
+    QVariantList out;
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    QScreen *primary = QGuiApplication::primaryScreen();
+    out.reserve(screens.size());
+    for (QScreen *sc : screens) {
+        if (!sc) {
+            continue;
+        }
+        const QRect geom = sc->geometry();
+        QVariantMap entry;
+        entry.insert(QStringLiteral("name"), sc->name());
+        entry.insert(QStringLiteral("model"), sc->model());
+        entry.insert(QStringLiteral("manufacturer"), sc->manufacturer());
+        entry.insert(QStringLiteral("width"), geom.width());
+        entry.insert(QStringLiteral("height"), geom.height());
+        entry.insert(QStringLiteral("primary"), sc == primary);
+        out.append(entry);
+    }
+    return out;
+}
+
+bool TaskBackend::filterByCurrentDesktop() const
+{
+    return m_filterByCurrentDesktop;
+}
+
+void TaskBackend::setFilterByCurrentDesktop(bool enabled)
+{
+    if (m_filterByCurrentDesktop == enabled) {
+        return;
+    }
+    m_filterByCurrentDesktop = enabled;
+    if (m_waylandManager) {
+        m_waylandManager->setFilterByCurrentDesktop(enabled);
+    }
+    emit filterByCurrentDesktopChanged();
+    emitWindowsUpdatedCoalesced();
+}
+
+QString TaskBackend::detectDistroLogoIcon() const
+{
+    // Preserva o logo personalizado do utilizador se presente localmente.
+    const QString customUserLogo = QDir::homePath() + QStringLiteral("/.local/share/icons/arch-logo.svg");
+    if (QFileInfo::exists(customUserLogo)) {
+        return customUserLogo;
+    }
+
+    QString osReleaseLogo;
+    const QStringList osReleasePaths = {
+        QStringLiteral("/etc/os-release"),
+        QStringLiteral("/usr/lib/os-release")
+    };
+    for (const QString &osPath : osReleasePaths) {
+        QFile file(osPath);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            continue;
+        }
+        QTextStream in(&file);
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (line.startsWith(QLatin1String("LOGO="))) {
+                QString val = line.mid(5).trimmed();
+                if (val.size() >= 2 && ((val.startsWith(QLatin1Char('"')) && val.endsWith(QLatin1Char('"')))
+                                        || (val.startsWith(QLatin1Char('\'')) && val.endsWith(QLatin1Char('\''))))) {
+                    val = val.mid(1, val.size() - 2);
+                }
+                if (!val.isEmpty()) {
+                    osReleaseLogo = val;
+                    break;
+                }
+            }
+        }
+        if (!osReleaseLogo.isEmpty()) {
+            break;
+        }
+    }
+
+    QStringList candidates;
+    if (!osReleaseLogo.isEmpty()) {
+        candidates << osReleaseLogo;
+    }
+    candidates << QStringLiteral("cachyos")
+               << QStringLiteral("distributor-logo-cachyos")
+               << QStringLiteral("archlinux-logo")
+               << QStringLiteral("distributor-logo-archlinux")
+               << QStringLiteral("start-here-kde")
+               << QStringLiteral("start-here-kde-plasma")
+               << QStringLiteral("distributor-logo")
+               << QStringLiteral("kde");
+
+    for (const QString &cand : std::as_const(candidates)) {
+        if (cand.isEmpty()) {
+            continue;
+        }
+        if (QFileInfo::exists(cand) || QIcon::hasThemeIcon(cand)) {
+            return cand;
+        }
+    }
+
+    return osReleaseLogo.isEmpty() ? QStringLiteral("start-here-kde") : osReleaseLogo;
+}
+
+QVariantList TaskBackend::defaultFirstRunApps() const
+{
+    QVariantList result;
+    QSet<QString> chosenCmds;
+
+    auto findFirstMatch = [this, &chosenCmds](const QStringList &keys) -> QVariantMap {
+        for (const QString &rawKey : keys) {
+            const QString key = rawKey.toLower();
+            QString cmd = m_desktopEntryToCmd.value(key);
+            if (cmd.isEmpty()) {
+                cmd = m_desktopBasenameToCmd.value(key + QStringLiteral(".desktop"));
+            }
+            if (cmd.isEmpty()) {
+                cmd = m_execBasenameToCmd.value(key);
+            }
+            if (!cmd.isEmpty() && !chosenCmds.contains(cmd) && knownApps.contains(cmd)) {
+                const QVariantMap app = knownApps.value(cmd);
+                if (!app.isEmpty()) {
+                    chosenCmds.insert(cmd);
+                    QVariantMap item;
+                    item.insert(QStringLiteral("name"), app.value(QStringLiteral("name")).toString());
+                    item.insert(QStringLiteral("icon"), app.value(QStringLiteral("icon")).toString());
+                    item.insert(QStringLiteral("cmd"), cmd);
+                    return item;
+                }
+            }
+        }
+        return {};
+    };
+
+    const QList<QStringList> categories = {
+        {QStringLiteral("org.kde.dolphin"), QStringLiteral("dolphin"), QStringLiteral("org.gnome.nautilus"), QStringLiteral("thunar"), QStringLiteral("pcmanfm-qt")},
+        {QStringLiteral("cachy-browser"), QStringLiteral("zen-browser"), QStringLiteral("zen"), QStringLiteral("firefox"), QStringLiteral("org.mozilla.firefox"), QStringLiteral("chromium"), QStringLiteral("google-chrome"), QStringLiteral("brave-browser"), QStringLiteral("vivaldi-stable"), QStringLiteral("librewolf")},
+        {QStringLiteral("org.kde.konsole"), QStringLiteral("konsole"), QStringLiteral("alacritty"), QStringLiteral("kitty"), QStringLiteral("com.mitchellh.ghostty"), QStringLiteral("ghostty"), QStringLiteral("wezterm"), QStringLiteral("foot")},
+        {QStringLiteral("org.kde.discover"), QStringLiteral("plasma-discover"), QStringLiteral("octopi"), QStringLiteral("pamac-manager"), QStringLiteral("cachyos-packageinstaller")},
+        {QStringLiteral("systemsettings"), QStringLiteral("kdesystemsettings")}
+    };
+
+    for (const QStringList &candidates : categories) {
+        const QVariantMap found = findFirstMatch(candidates);
+        if (!found.isEmpty()) {
+            result.append(found);
+        }
+    }
+
+    if (result.isEmpty()) {
+        QVariantMap files;
+        files.insert(QStringLiteral("name"), QStringLiteral("Ficheiros"));
+        files.insert(QStringLiteral("icon"), QStringLiteral("system-file-manager"));
+        files.insert(QStringLiteral("cmd"), QStringLiteral("dolphin"));
+        result.append(files);
+
+        QVariantMap term;
+        term.insert(QStringLiteral("name"), QStringLiteral("Terminal"));
+        term.insert(QStringLiteral("icon"), QStringLiteral("utilities-terminal"));
+        term.insert(QStringLiteral("cmd"), QStringLiteral("konsole"));
+        result.append(term);
+    }
+
+    return result;
+}
+
+static QString normalizeLocalDropPath(const QString &urlOrPath)
+{
+    QString path = urlOrPath.trimmed();
+    if (path.startsWith(QLatin1Char('"')) && path.endsWith(QLatin1Char('"')) && path.size() >= 2) {
+        path = path.mid(1, path.size() - 2).trimmed();
+    } else if (path.startsWith(QLatin1Char('\'')) && path.endsWith(QLatin1Char('\'')) && path.size() >= 2) {
+        path = path.mid(1, path.size() - 2).trimmed();
+    }
+    if (path.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+        path = QUrl(path).toLocalFile();
+    }
+    if (path.startsWith(QLatin1Char('~'))) {
+        path.replace(0, 1, QDir::homePath());
+    }
+    return path;
+}
+
+bool TaskBackend::isLocalDirectory(const QString &urlOrPath) const
+{
+    const QString path = normalizeLocalDropPath(urlOrPath);
+    if (path.isEmpty()) {
+        return false;
+    }
+    const QFileInfo fi(path);
+    return fi.exists() && fi.isDir();
+}
+
+QVariantMap TaskBackend::parseFolderDropInfo(const QString &urlOrPath) const
+{
+    const QString path = normalizeLocalDropPath(urlOrPath);
+    if (path.isEmpty()) {
+        return {};
+    }
+    const QFileInfo fi(path);
+    if (!fi.exists() || !fi.isDir()) {
+        return {};
+    }
+
+    const QString canonical = fi.canonicalFilePath().isEmpty() ? fi.absoluteFilePath() : fi.canonicalFilePath();
+    const QString homePath = QDir::homePath();
+
+    QString label = fi.fileName();
+    if (canonical == homePath) {
+        label = QStringLiteral("Pasta pessoal");
+    } else if (label.isEmpty()) {
+        label = canonical;
+    }
+
+    QString iconName = QStringLiteral("folder");
+    if (canonical == homePath) {
+        iconName = QStringLiteral("user-home");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)) {
+        iconName = QStringLiteral("folder-downloads");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)) {
+        iconName = QStringLiteral("folder-documents");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)) {
+        iconName = QStringLiteral("folder-pictures");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::MusicLocation)) {
+        iconName = QStringLiteral("folder-music");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)) {
+        iconName = QStringLiteral("folder-videos");
+    } else if (canonical == QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)) {
+        iconName = QStringLiteral("user-desktop");
+    }
+
+    QString escapedPath = canonical;
+    escapedPath.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+
+    QVariantMap out;
+    out.insert(QStringLiteral("name"), label);
+    out.insert(QStringLiteral("icon"), iconName);
+    out.insert(QStringLiteral("folderPath"), canonical);
+    out.insert(QStringLiteral("cmd"), QStringLiteral("dolphin \"%1\"").arg(escapedPath));
+    out.insert(QStringLiteral("isFolderStack"), true);
+    return out;
 }
 
 void TaskBackend::setMainWindow(QWindow *win)
@@ -470,6 +751,79 @@ void TaskBackend::applyLayerShellEdge(int edge)
     m_mainWindow->requestUpdate();
 }
 
+void TaskBackend::applyLayerShellScreen(const QString &screenName)
+{
+    const QString desired = screenName.trimmed();
+    m_desiredScreenName = desired;
+
+    if (!m_mainWindow) {
+        return;
+    }
+    LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
+    if (!layerWindow) {
+        return;
+    }
+
+    if (desired == QLatin1String("__active__")) {
+        if (m_appliedScreenName == desired && layerWindow->wantsToBeOnActiveScreen()) {
+            return;
+        }
+        const bool wasVisible = m_mainWindow->isVisible();
+        if (wasVisible) {
+            m_mainWindow->hide();
+        }
+        layerWindow->setWantsToBeOnActiveScreen(true);
+        m_appliedScreenName = desired;
+        m_hasLastBlur = false;
+        if (wasVisible) {
+            m_mainWindow->show();
+        } else {
+            m_mainWindow->requestUpdate();
+        }
+        return;
+    }
+
+    QScreen *target = nullptr;
+    if (!desired.isEmpty()) {
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        for (QScreen *sc : screens) {
+            if (sc && sc->name() == desired) {
+                target = sc;
+                break;
+            }
+        }
+    }
+    if (!target) {
+        target = QGuiApplication::primaryScreen();
+    }
+    if (!target) {
+        return;
+    }
+
+    const QString resolvedName = target->name();
+    if (!layerWindow->wantsToBeOnActiveScreen()
+        && layerWindow->screen() == target
+        && m_mainWindow->screen() == target
+        && m_appliedScreenName == resolvedName) {
+        return;
+    }
+
+    const bool wasVisible = m_mainWindow->isVisible();
+    if (wasVisible) {
+        m_mainWindow->hide();
+    }
+    layerWindow->setWantsToBeOnActiveScreen(false);
+    layerWindow->setScreen(target);
+    m_mainWindow->setScreen(target);
+    m_appliedScreenName = resolvedName;
+    m_hasLastBlur = false;
+    if (wasVisible) {
+        m_mainWindow->show();
+    } else {
+        m_mainWindow->requestUpdate();
+    }
+}
+
 void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeName)
 {
     if (!win) {
@@ -483,6 +837,12 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
         layerWindow->setCloseOnDismissed(true);
         layerWindow->setExclusiveZone(-1);
         layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) | LayerShellQt::Window::AnchorLeft);
+        if (m_mainWindow && m_mainWindow->screen()) {
+            layerWindow->setScreen(m_mainWindow->screen());
+            if (win->screen() != m_mainWindow->screen()) {
+                win->setScreen(m_mainWindow->screen());
+            }
+        }
     }
 }
 
@@ -494,6 +854,12 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (!layerWindow) {
         return;
+    }
+    if (m_mainWindow && m_mainWindow->screen() && (!win->isVisible() || win->screen() != m_mainWindow->screen())) {
+        layerWindow->setScreen(m_mainWindow->screen());
+        if (win->screen() != m_mainWindow->screen()) {
+            win->setScreen(m_mainWindow->screen());
+        }
     }
 
     LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) | LayerShellQt::Window::AnchorLeft;
@@ -1235,9 +1601,16 @@ QVariantList TaskBackend::listRecentFolderItems(const QString &folderPathOrCmd, 
         dirPath.replace(0, 1, QDir::homePath());
     }
     if (dirPath.isEmpty() || !QDir(dirPath).exists()) {
-        const QString dl = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-        if (!dl.isEmpty() && QDir(dl).exists()) {
-            dirPath = dl;
+        const bool requestedDownloads = dirPath.isEmpty()
+            || folderPathOrCmd.trimmed().endsWith(QLatin1String("downloads"), Qt::CaseInsensitive)
+            || folderPathOrCmd.trimmed().endsWith(QLatin1String("downloads\""), Qt::CaseInsensitive);
+        if (requestedDownloads) {
+            const QString dl = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+            if (!dl.isEmpty() && QDir(dl).exists()) {
+                dirPath = dl;
+            } else {
+                return out;
+            }
         } else {
             return out;
         }

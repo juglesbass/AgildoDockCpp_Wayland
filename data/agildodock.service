@@ -1,0 +1,13 @@
+[Unit]
+Description=AgildoDock — Wayland Application Dock for KDE Plasma and Hyprland
+PartOf=graphical-session.target
+After=graphical-session.target plasma-workspace.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/agildodock
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

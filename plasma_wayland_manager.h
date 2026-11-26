@@ -15,6 +15,7 @@ struct PlasmaWindowInfo {
     QString resourceName;
     QString title;
     QString procCmdlineLower;
+    QStringList virtualDesktops;
     QRect geometry;
     quint32 pid = 0;
     quint32 state = 0;
@@ -51,6 +52,8 @@ public:
 
     bool isAvailable() const;
     bool isScreencastAvailable() const;
+    bool filterByCurrentDesktop() const;
+    void setFilterByCurrentDesktop(bool enabled);
 
     /// Snapshot thread-safe das janelas atualmente rastreadas pelo protocolo Wayland.
     QList<PlasmaWindowInfo> windows() const;

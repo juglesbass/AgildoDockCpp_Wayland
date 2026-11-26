@@ -37,6 +37,9 @@ class TaskBackend : public QObject
     Q_PROPERTY(QVariantMap launcherProgress READ launcherProgress NOTIFY launcherProgressChanged)
     Q_PROPERTY(int trashCount READ trashCount NOTIFY trashStateChanged)
     Q_PROPERTY(bool trashIsEmpty READ trashIsEmpty NOTIFY trashStateChanged)
+    Q_PROPERTY(bool systemPrefersDark READ systemPrefersDark NOTIFY systemPrefersDarkChanged)
+    Q_PROPERTY(QVariantList availableScreens READ availableScreens NOTIFY screensChanged)
+    Q_PROPERTY(bool filterByCurrentDesktop READ filterByCurrentDesktop WRITE setFilterByCurrentDesktop NOTIFY filterByCurrentDesktopChanged)
 
 public:
     explicit TaskBackend(QObject *parent = nullptr);
@@ -47,6 +50,15 @@ public:
     bool windowManagementAvailable() const;
     bool screencastAvailable() const;
     bool isPlasmaWaylandNativeActive() const;
+    bool systemPrefersDark() const;
+    QVariantList availableScreens() const;
+    bool filterByCurrentDesktop() const;
+    void setFilterByCurrentDesktop(bool enabled);
+
+    Q_INVOKABLE QString detectDistroLogoIcon() const;
+    Q_INVOKABLE QVariantList defaultFirstRunApps() const;
+    Q_INVOKABLE bool isLocalDirectory(const QString &urlOrPath) const;
+    Q_INVOKABLE QVariantMap parseFolderDropInfo(const QString &urlOrPath) const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
     /// 0 = None, 1 = Exclusive, 2 = OnDemand (LayerShellQt::Window::KeyboardInteractivity).
@@ -55,6 +67,8 @@ public:
     Q_INVOKABLE void setLayerShellActivateOnShow(bool activate);
     /// Define a borda Layer Shell: 0 baixo, 1 topo, 2 esquerda, 3 direita.
     Q_INVOKABLE void applyLayerShellEdge(int edge);
+    /// Define o monitor alvo ("" = Principal, "__active__" = Monitor ativo, ou nome do output ex.: "DP-1").
+    Q_INVOKABLE void applyLayerShellScreen(const QString &screenName);
     Q_INVOKABLE void initLayerShellPopup(QQuickWindow *win, const QString &scopeName = QStringLiteral("agildodock-appmenu"));
     Q_INVOKABLE void repositionLayerShellPopup(QQuickWindow *win, int edge, int marginX, int marginY);
     Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false);
@@ -147,6 +161,9 @@ signals:
     void windowStreamReady(const QString &uuid, quint32 nodeId, quint64 objectSerial);
     void windowStreamClosed(const QString &uuid);
     void windowThumbnailCached(const QString &uuid, int revision);
+    void systemPrefersDarkChanged();
+    void screensChanged();
+    void filterByCurrentDesktopChanged();
 
 private slots:
     void updateTrashStatus();
@@ -269,6 +286,11 @@ private:
     QStringList m_windowThumbLru;
     QSet<QString> m_pendingSnapshotUuids;
     QHash<QString, QPointer<QObject>> m_activeSnapshotStreams;
+
+    QString m_desiredScreenName;
+    QString m_appliedScreenName;
+    QTimer *m_screenReapplyTimer = nullptr;
+    bool m_filterByCurrentDesktop = false;
 };
 
 class DockWindowThumbProvider : public QQuickImageProvider
