@@ -89,7 +89,6 @@ class DockTopBarBackend : public QObject
     // Informações do sistema (para o menu da distro)
     Q_PROPERTY(QString distroPrettyName READ distroPrettyName CONSTANT)
     Q_PROPERTY(QString kernelVersion READ kernelVersion CONSTANT)
-    Q_PROPERTY(QString cpuSummary READ cpuSummary CONSTANT)
     Q_PROPERTY(QString memorySummary READ memorySummary CONSTANT)
 
 public:
@@ -159,7 +158,6 @@ public:
 
     QString distroPrettyName() const { return m_distroPrettyName; }
     QString kernelVersion() const { return m_kernelVersion; }
-    QString cpuSummary() const { return m_cpuSummary; }
     QString memorySummary() const { return m_memorySummary; }
 
     QImage sniPixmapForKey(const QString &key) const;
@@ -467,7 +465,6 @@ private:
 
     QString m_distroPrettyName;
     QString m_kernelVersion;
-    QString m_cpuSummary;
     QString m_memorySummary;
 
     QString m_appliedBarScreenName;

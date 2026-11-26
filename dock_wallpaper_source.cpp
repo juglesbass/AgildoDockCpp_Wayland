@@ -5,6 +5,8 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
 #include <QDir>
 #include <QFile>
@@ -261,8 +263,8 @@ DockWallpaperSource::DockWallpaperSource(QObject *parent)
     m_debounce->setInterval(350);
     connect(m_debounce, &QTimer::timeout, this, &DockWallpaperSource::refresh);
 
-    // Rede de seguranca: no Plasma faz chamada D-Bus leve (~0.5ms, sem fork);
-    // fora do Plasma captura trocas via `swww img` directo.
+    // Rede de seguranca: no Plasma (que ja emite wallpaperChanged + fs watcher) roda a cada 60s
+    // de forma 100% assincrona; fora do Plasma captura trocas via `swww img` a cada 3s.
     m_safetyNet = new QTimer(this);
     m_safetyNet->setInterval(3000);
     connect(m_safetyNet, &QTimer::timeout, this, &DockWallpaperSource::refresh);
@@ -344,6 +346,7 @@ void DockWallpaperSource::setActive(bool on)
             SLOT(onPlasmaWallpaperChanged(uint)));
     }
     rearmWatcher();
+    m_safetyNet->setInterval(m_plasmaDbusConnected ? 60000 : 3000);
     m_safetyNet->start();
     refresh();
 }
@@ -368,17 +371,10 @@ void DockWallpaperSource::refresh()
     }
     rearmWatcher();
 
-    // No KDE Plasma com plasmashell ativo, o desktop do Plasma cobre qualquer
-    // swww-daemon remanescente em segundo plano — consultar o Plasma primeiro.
+    // No KDE Plasma com plasmashell ativo, consulta assincronamente via D-Bus (zero bloqueio na GUI).
     if (isPlasmaShellActive()) {
-        QString plasmaWall = plasmaWallpaperFromDBus();
-        if (plasmaWall.isEmpty()) {
-            plasmaWall = plasmaWallpaperFromConfig();
-        }
-        if (!plasmaWall.isEmpty()) {
-            applyPath(plasmaWall);
-            return;
-        }
+        queryPlasmaWallpaperAsync();
+        return;
     }
 
     querySwww();
@@ -439,8 +435,13 @@ QString DockWallpaperSource::parseSwwwOutput(const QString &texto) const
     return primeira;
 }
 
-QString DockWallpaperSource::plasmaWallpaperFromDBus() const
+void DockWallpaperSource::queryPlasmaWallpaperAsync()
 {
+    if (m_plasmaQueryPending) {
+        return;
+    }
+    m_plasmaQueryPending = true;
+
     QDBusMessage call = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.plasmashell"),
         QStringLiteral("/PlasmaShell"),
@@ -448,38 +449,53 @@ QString DockWallpaperSource::plasmaWallpaperFromDBus() const
         QStringLiteral("wallpaper"));
     call.setArguments({static_cast<uint>(0)});
 
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 250);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-        return {};
-    }
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 500), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        m_plasmaQueryPending = false;
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
 
-    const QVariant first = reply.arguments().constFirst();
-    if (first.metaType().id() == QMetaType::QVariantMap) {
-        return resolveWallpaperFile(first.toMap().value(QStringLiteral("Image")).toString());
-    }
+        if (!m_active) {
+            return;
+        }
 
-    if (first.canConvert<QDBusArgument>()) {
-        const auto arg = first.value<QDBusArgument>();
-        if (arg.currentType() == QDBusArgument::MapType) {
-            QString foundImage;
-            arg.beginMap();
-            while (!arg.atEnd()) {
-                QString key;
-                QDBusVariant val;
-                arg.beginMapEntry();
-                arg >> key >> val;
-                arg.endMapEntry();
-                if (key == QLatin1String("Image")) {
-                    foundImage = val.variant().toString();
+        QString plasmaWall;
+        if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+            const QVariant first = reply.arguments().constFirst();
+            if (first.metaType().id() == QMetaType::QVariantMap) {
+                plasmaWall = resolveWallpaperFile(first.toMap().value(QStringLiteral("Image")).toString());
+            } else if (first.canConvert<QDBusArgument>()) {
+                const auto arg = first.value<QDBusArgument>();
+                if (arg.currentType() == QDBusArgument::MapType) {
+                    QString foundImage;
+                    arg.beginMap();
+                    while (!arg.atEnd()) {
+                        QString key;
+                        QDBusVariant val;
+                        arg.beginMapEntry();
+                        arg >> key >> val;
+                        arg.endMapEntry();
+                        if (key == QLatin1String("Image")) {
+                            foundImage = val.variant().toString();
+                        }
+                    }
+                    arg.endMap();
+                    if (!foundImage.isEmpty()) {
+                        plasmaWall = resolveWallpaperFile(foundImage);
+                    }
                 }
             }
-            arg.endMap();
-            if (!foundImage.isEmpty()) {
-                return resolveWallpaperFile(foundImage);
-            }
         }
-    }
-    return {};
+
+        if (plasmaWall.isEmpty()) {
+            plasmaWall = plasmaWallpaperFromConfig();
+        }
+        if (!plasmaWall.isEmpty()) {
+            applyPath(plasmaWall);
+        } else {
+            querySwww();
+        }
+    });
 }
 
 QString DockWallpaperSource::plasmaWallpaperFromConfig() const
@@ -572,12 +588,9 @@ QString DockWallpaperSource::fallbackFromFiles() const
 {
     const QString lar = QDir::homePath();
 
-    // 0. Se estiver no Plasma (sem swww ativo), consulta D-Bus ao vivo e depois o arquivo de config.
+    // 0. Se estiver no Plasma (sem swww ativo), consulta o arquivo de config sem bloquear D-Bus.
     if (isKdePlasmaSession()) {
-        QString plasmaWall = plasmaWallpaperFromDBus();
-        if (plasmaWall.isEmpty()) {
-            plasmaWall = plasmaWallpaperFromConfig();
-        }
+        const QString plasmaWall = plasmaWallpaperFromConfig();
         if (!plasmaWall.isEmpty()) {
             return plasmaWall;
         }

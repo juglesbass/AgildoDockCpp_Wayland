@@ -516,18 +516,30 @@ Window {
 
     function showIconContextMenu(anchorItem, data) {
         hideWindowPreviewImmediate()
+        iconContextMenuUnloadTimer.stop()
         if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
             folderStackLoader.item.closeStack()
         }
-        iconContextMenu.openForIcon(anchorItem, data)
+        if (iconContextMenuLoader.active && iconContextMenuLoader.item) {
+            iconContextMenuLoader.item.openForIcon(anchorItem, data)
+            return
+        }
+        _pendingIconCtxArgs = { kind: "icon", anchorItem: anchorItem, data: data }
+        iconContextMenuLoader.active = true
     }
 
     function showDockSurfaceContextMenu(anchorItem, globalX, globalY) {
         hideWindowPreviewImmediate()
+        iconContextMenuUnloadTimer.stop()
         if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
             folderStackLoader.item.closeStack()
         }
-        iconContextMenu.openForSurface(anchorItem, globalX, globalY)
+        if (iconContextMenuLoader.active && iconContextMenuLoader.item) {
+            iconContextMenuLoader.item.openForSurface(anchorItem, globalX, globalY)
+            return
+        }
+        _pendingIconCtxArgs = { kind: "surface", anchorItem: anchorItem, globalX: globalX, globalY: globalY }
+        iconContextMenuLoader.active = true
     }
 
     function setDockEdge(edge) {
@@ -1153,14 +1165,82 @@ Window {
         dockRoot: root
     }
 
-    DockIconContextMenu {
-        id: iconContextMenu
-        dock: root
+    property var _pendingIconCtxArgs: null
+    readonly property var iconContextMenu: iconContextMenuLoader.item
+
+    Timer {
+        id: iconContextMenuUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (iconContextMenuLoader.active && (!iconContextMenuLoader.item || !iconContextMenuLoader.item.visible)) {
+                iconContextMenuLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
     }
 
-    DockAppMenuWindow {
-        id: appMenuWindow
-        dock: root
+    Loader {
+        id: iconContextMenuLoader
+        active: false
+        sourceComponent: DockIconContextMenu {
+            dock: root
+            onVisibleChanged: {
+                if (visible) iconContextMenuUnloadTimer.stop()
+                else iconContextMenuUnloadTimer.restart()
+            }
+        }
+        onLoaded: {
+            if (item && root._pendingIconCtxArgs) {
+                var a = root._pendingIconCtxArgs
+                root._pendingIconCtxArgs = null
+                if (a.kind === "icon") {
+                    item.openForIcon(a.anchorItem, a.data)
+                } else if (a.kind === "surface") {
+                    item.openForSurface(a.anchorItem, a.globalX, a.globalY)
+                }
+            }
+        }
+    }
+
+    property var _pendingAppMenuArgs: null
+    readonly property var appMenuWindow: appMenuLoader.item
+
+    Timer {
+        id: appMenuUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (appMenuLoader.active && (!appMenuLoader.item || (!appMenuLoader.item.visible && !appMenuLoader.item.menuOpen))) {
+                appMenuLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Loader {
+        id: appMenuLoader
+        active: false
+        sourceComponent: DockAppMenuWindow {
+            dock: root
+            onVisibleChanged: {
+                if (visible || menuOpen) appMenuUnloadTimer.stop()
+                else appMenuUnloadTimer.restart()
+            }
+            onMenuOpenChanged: {
+                if (visible || menuOpen) appMenuUnloadTimer.stop()
+                else appMenuUnloadTimer.restart()
+            }
+        }
+        onLoaded: {
+            if (item && root._pendingAppMenuArgs) {
+                var a = root._pendingAppMenuArgs
+                root._pendingAppMenuArgs = null
+                item.openMenu(a.anchorItem, a.globalX, a.globalY)
+            }
+        }
     }
 
     Loader {
@@ -1355,7 +1435,7 @@ Window {
 
     readonly property bool isWidgetPickerOpen: Boolean(widgetPickerWindow && widgetPickerWindow.visible)
 
-    readonly property bool isAppMenuOpen: appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen)
+    readonly property bool isAppMenuOpen: Boolean(appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen))
 
     onIsAppMenuOpenChanged: {
         if (isAppMenuOpen) {
@@ -1373,18 +1453,28 @@ Window {
 
     function toggleAppMenu(anchorItem, globalX, globalY) {
         hideWindowPreviewImmediate()
+        appMenuUnloadTimer.stop()
         if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
             folderStackLoader.item.closeStack()
         }
-        if (appMenuWindow.visible && appMenuWindow.menuOpen) {
-            appMenuWindow.closeMenu()
-        } else {
-            root.dockAutoHideLatched = false
-            autoHideDockTimer.stop()
-            root.dockRetracted = false
-            root.updateZone()
-            appMenuWindow.openMenu(anchorItem, globalX, globalY)
+        if (appMenuLoader.active && appMenuLoader.item) {
+            if (appMenuLoader.item.visible && appMenuLoader.item.menuOpen) {
+                appMenuLoader.item.closeMenu()
+            } else {
+                root.dockAutoHideLatched = false
+                autoHideDockTimer.stop()
+                root.dockRetracted = false
+                root.updateZone()
+                appMenuLoader.item.openMenu(anchorItem, globalX, globalY)
+            }
+            return
         }
+        root.dockAutoHideLatched = false
+        autoHideDockTimer.stop()
+        root.dockRetracted = false
+        root.updateZone()
+        _pendingAppMenuArgs = { anchorItem: anchorItem, globalX: globalX, globalY: globalY }
+        appMenuLoader.active = true
     }
 
 

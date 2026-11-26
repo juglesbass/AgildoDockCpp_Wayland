@@ -69,9 +69,9 @@ private Q_SLOTS:
 private:
     void applyPath(const QString &path);
     void analyzeWallpaperAsync(const QString &path, int rev);
+    void queryPlasmaWallpaperAsync();
     void querySwww();
     QString parseSwwwOutput(const QString &texto) const;
-    QString plasmaWallpaperFromDBus() const;
     QString plasmaWallpaperFromConfig() const;
     QString fallbackFromFiles() const;
     void rearmWatcher();
@@ -83,6 +83,7 @@ private:
     QString m_outputName;
     bool m_active = false;
     bool m_plasmaDbusConnected = false;
+    bool m_plasmaQueryPending = false;
     qreal m_dockStripLuminance = 0.35;
     qreal m_topStripLuminance = 0.35;
     QColor m_accentColor = QColor(QStringLiteral("#00E5FF"));

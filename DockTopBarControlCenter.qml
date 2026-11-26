@@ -259,6 +259,7 @@ Window {
 
                 // ─────── CARTÃO DE PERFIL DE ENERGIA ───────
                 Rectangle {
+                    id: powerProfileCard
                     visible: topBarBackend.hasPowerProfiles
                     Layout.fillWidth: true
                     implicitHeight: 68
@@ -297,7 +298,7 @@ Window {
                             }
 
                             Text {
-                                text: parent.parent.parent.profileLabel(topBarBackend.powerProfile)
+                                text: powerProfileCard.profileLabel(topBarBackend.powerProfile)
                                 color: dock.accentFocus
                                 font.pixelSize: 11
                                 font.weight: Font.Medium

@@ -59,17 +59,18 @@ Window {
         taskBackend.initLayerShellPopup(appMenuWin, "agildodock-appmenu")
         loadUserSize()
         loadHiddenApps()
+    }
 
-        // Recarrega quando algo e' instalado ou removido enquanto a doca corre.
-        // Se o menu ainda nao foi aberto, apenas marca a cache como vazia para
-        // evitar popular dezenas de delegates de icone no arranque da doca.
-        taskBackend.installedAppsChanged.connect(function() {
+    // Declarativo para desconectar automaticamente quando o Loader descarrega a janela.
+    Connections {
+        target: taskBackend
+        function onInstalledAppsChanged() {
             if (appMenuWin.visible || appMenuWin.menuOpen) {
-                allAppsList = taskBackend.getAllInstalledApps()
+                appMenuWin.allAppsList = taskBackend.getAllInstalledApps()
             } else {
-                allAppsList = []
+                appMenuWin.allAppsList = []
             }
-        })
+        }
     }
 
     function getAppKey(app) {

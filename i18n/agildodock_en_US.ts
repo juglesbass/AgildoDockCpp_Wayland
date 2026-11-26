@@ -4,7 +4,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../DockAppMenuWindow.qml" line="+420"/>
+        <location filename="../DockAppMenuWindow.qml" line="+421"/>
         <source>Todos</source>
         <translation>All</translation>
     </message>
@@ -355,10 +355,6 @@
         <source>Sair da AgildoDock</source>
         <translation>Quit AgildoDock</translation>
     </message>
-    <message>
-        <source>Comando custom</source>
-        <translation type="vanished">Custom command</translation>
-    </message>
 </context>
 <context>
     <name>DockIconDelegate</name>
@@ -407,30 +403,6 @@
         <source>Solte para remover</source>
         <translation>Release to unpin</translation>
     </message>
-    <message>
-        <source>Nova janela</source>
-        <translation type="vanished">New window</translation>
-    </message>
-    <message>
-        <source>Minimizar</source>
-        <translation type="vanished">Minimize</translation>
-    </message>
-    <message>
-        <source>Restaurar</source>
-        <translation type="vanished">Restore</translation>
-    </message>
-    <message>
-        <source>Fixar na doca</source>
-        <translation type="vanished">Pin to dock</translation>
-    </message>
-    <message>
-        <source>Desafixar da doca</source>
-        <translation type="vanished">Unpin from dock</translation>
-    </message>
-    <message>
-        <source>Fechar programa</source>
-        <translation type="vanished">Close application</translation>
-    </message>
 </context>
 <context>
     <name>DockModelsStore</name>
@@ -458,61 +430,9 @@
         <translation>Settings — AgildoDock</translation>
     </message>
     <message>
-        <source>Ajustes da doca</source>
-        <translation type="vanished">Dock settings</translation>
-    </message>
-    <message>
-        <source>Escala geral: %1%</source>
-        <translation type="vanished">Global scale: %1%</translation>
-    </message>
-    <message>
-        <source>Espaçamento dos ícones: %1 px</source>
-        <translation type="vanished">Icon spacing: %1 px</translation>
-    </message>
-    <message>
-        <source>Distância ao rodapé: %1 px</source>
-        <translation type="vanished">Distance from bottom: %1 px</translation>
-    </message>
-    <message>
-        <source>Opacidade do fundo: %1%</source>
-        <translation type="vanished">Background opacity: %1%</translation>
-    </message>
-    <message>
         <location line="+789"/>
         <source>Comportamento</source>
         <translation>Behavior</translation>
-    </message>
-    <message>
-        <source>Ocultar automaticamente (após sair da doca)</source>
-        <translation type="vanished">Auto-hide (after leaving the dock)</translation>
-    </message>
-    <message>
-        <source>Atraso para ocultar: %1 ms</source>
-        <translation type="vanished">Hide delay: %1 ms</translation>
-    </message>
-    <message>
-        <source>Desviar quando a janela ativa cobre quase o ecrã inteiro</source>
-        <translation type="vanished">Dodge when the active window covers almost the full screen</translation>
-    </message>
-    <message>
-        <source>Prioridade de teclado nas outras janelas (a doca não rouba o foco)</source>
-        <translation type="vanished">Keyboard priority for other windows (the dock does not steal focus)</translation>
-    </message>
-    <message>
-        <source>Efeito de onda</source>
-        <translation type="vanished">Wave effect</translation>
-    </message>
-    <message>
-        <source>Para alvos de toque confortáveis, use pelo menos ~44 px de tamanho base (Material HIG).</source>
-        <translation type="vanished">For comfortable touch targets, use at least ~44 px base size (Material HIG).</translation>
-    </message>
-    <message>
-        <source>Tamanho base do ícone: %1 px</source>
-        <translation type="vanished">Base icon size: %1 px</translation>
-    </message>
-    <message>
-        <source>Tamanho máximo (zoom): %1 px</source>
-        <translation type="vanished">Maximum size (zoom): %1 px</translation>
     </message>
     <message>
         <location line="+123"/>
@@ -523,22 +443,6 @@
         <location line="-123"/>
         <source>Aparência</source>
         <translation>Appearance</translation>
-    </message>
-    <message>
-        <source>Escala: %1%</source>
-        <translation type="vanished">Scale: %1%</translation>
-    </message>
-    <message>
-        <source>Espaçamento: %1 px</source>
-        <translation type="vanished">Spacing: %1 px</translation>
-    </message>
-    <message>
-        <source>Margem inferior: %1 px</source>
-        <translation type="vanished">Bottom margin: %1 px</translation>
-    </message>
-    <message>
-        <source>Opacidade: %1%</source>
-        <translation type="vanished">Opacity: %1%</translation>
     </message>
     <message>
         <location line="+644"/>
@@ -554,14 +458,6 @@
         <location line="+0"/>
         <source>Claro</source>
         <translation>Light</translation>
-    </message>
-    <message>
-        <source>Noite Azul</source>
-        <translation type="vanished">Blue Night</translation>
-    </message>
-    <message>
-        <source>Ametista</source>
-        <translation type="vanished">Amethyst</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -663,14 +559,6 @@
         <location line="+7"/>
         <source>Atalho abrir ajustes</source>
         <translation>Open settings shortcut</translation>
-    </message>
-    <message>
-        <source>Preset visual</source>
-        <translation type="vanished">Visual preset</translation>
-    </message>
-    <message>
-        <source>Fundo</source>
-        <translation type="vanished">Background</translation>
     </message>
     <message>
         <location line="-804"/>
@@ -1042,22 +930,6 @@
         <translation>Apply &amp; Close</translation>
     </message>
     <message>
-        <source>Cor A gradiente</source>
-        <translation type="vanished">Gradient color A</translation>
-    </message>
-    <message>
-        <source>Cor B gradiente</source>
-        <translation type="vanished">Gradient color B</translation>
-    </message>
-    <message>
-        <source>Cor C gradiente</source>
-        <translation type="vanished">Gradient color C</translation>
-    </message>
-    <message>
-        <source>Indicador</source>
-        <translation type="vanished">Indicator</translation>
-    </message>
-    <message>
         <location line="-750"/>
         <source>Ponto</source>
         <translation>Dot</translation>
@@ -1088,57 +960,9 @@
         <translation>Monochrome icons</translation>
     </message>
     <message>
-        <source>Raio da dock: %1 px</source>
-        <translation type="vanished">Dock radius: %1 px</translation>
-    </message>
-    <message>
-        <source>Brilho da borda: %1%</source>
-        <translation type="vanished">Border glow: %1%</translation>
-    </message>
-    <message>
-        <source>Sombra 3D: %1%</source>
-        <translation type="vanished">3D shadow: %1%</translation>
-    </message>
-    <message>
-        <source>Comportamento e onda</source>
-        <translation type="vanished">Behavior and wave</translation>
-    </message>
-    <message>
-        <source>Ocultar automaticamente</source>
-        <translation type="vanished">Auto-hide</translation>
-    </message>
-    <message>
-        <source>Atraso: %1 ms</source>
-        <translation type="vanished">Delay: %1 ms</translation>
-    </message>
-    <message>
-        <source>Desviar ao cobrir área útil</source>
-        <translation type="vanished">Dodge when covering the usable area</translation>
-    </message>
-    <message>
-        <source>Usa geometria nativa da janela ativa do compositor.</source>
-        <translation type="vanished">Uses native active window geometry from the compositor.</translation>
-    </message>
-    <message>
         <location line="-652"/>
         <source>Não roubar foco do teclado</source>
         <translation>Do not steal keyboard focus</translation>
-    </message>
-    <message>
-        <source>Ícone base: %1 px</source>
-        <translation type="vanished">Base icon: %1 px</translation>
-    </message>
-    <message>
-        <source>Zoom máximo: %1 px</source>
-        <translation type="vanished">Max zoom: %1 px</translation>
-    </message>
-    <message>
-        <source>Intensidade: %1%</source>
-        <translation type="vanished">Intensity: %1%</translation>
-    </message>
-    <message>
-        <source>Perfil de animação</source>
-        <translation type="vanished">Animation profile</translation>
     </message>
     <message>
         <location line="+601"/>
@@ -1407,26 +1231,6 @@
         <translation>Minimize/Restore</translation>
     </message>
     <message>
-        <source>Posição da dock</source>
-        <translation type="vanished">Dock position</translation>
-    </message>
-    <message>
-        <source>Inferior</source>
-        <translation type="vanished">Bottom</translation>
-    </message>
-    <message>
-        <source>Superior</source>
-        <translation type="vanished">Top</translation>
-    </message>
-    <message>
-        <source>Esquerda</source>
-        <translation type="vanished">Left</translation>
-    </message>
-    <message>
-        <source>Direita</source>
-        <translation type="vanished">Right</translation>
-    </message>
-    <message>
         <location line="+631"/>
         <source>Offset X: %1 px</source>
         <translation>Offset X: %1 px</translation>
@@ -1457,10 +1261,6 @@
         <translation>Night start: %1h</translation>
     </message>
     <message>
-        <source>Modo edição visual da dock</source>
-        <translation type="vanished">Dock visual edit mode</translation>
-    </message>
-    <message>
         <location line="+58"/>
         <source>Regras por app (JSON)</source>
         <translation>Per-app rules (JSON)</translation>
@@ -1474,34 +1274,6 @@
         <location line="-47"/>
         <source>Widgets/Plugins leves (JSON array)</source>
         <translation>Lightweight widgets/plugins (JSON array)</translation>
-    </message>
-    <message>
-        <source>Perfis rápidos</source>
-        <translation type="vanished">Quick profiles</translation>
-    </message>
-    <message>
-        <source>Salvar Trabalho</source>
-        <translation type="vanished">Save Work</translation>
-    </message>
-    <message>
-        <source>Salvar Gaming</source>
-        <translation type="vanished">Save Gaming</translation>
-    </message>
-    <message>
-        <source>Salvar Streaming</source>
-        <translation type="vanished">Save Streaming</translation>
-    </message>
-    <message>
-        <source>Aplicar Trabalho</source>
-        <translation type="vanished">Apply Work</translation>
-    </message>
-    <message>
-        <source>Aplicar Gaming</source>
-        <translation type="vanished">Apply Gaming</translation>
-    </message>
-    <message>
-        <source>Aplicar Streaming</source>
-        <translation type="vanished">Apply Streaming</translation>
     </message>
     <message>
         <location line="-12"/>
@@ -1588,10 +1360,6 @@
         <source>Cancelar</source>
         <translation>Cancel</translation>
     </message>
-    <message>
-        <source>Guardar</source>
-        <translation type="vanished">Save</translation>
-    </message>
 </context>
 <context>
     <name>DockTheme</name>
@@ -1664,7 +1432,7 @@
 <context>
     <name>DockTopBarCalendarPopup</name>
     <message>
-        <location filename="../DockTopBarCalendarPopup.qml" line="+273"/>
+        <location filename="../DockTopBarCalendarPopup.qml" line="+289"/>
         <source>Hoje</source>
         <translation>Today</translation>
     </message>
@@ -1737,7 +1505,7 @@
         <translation>On</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <location line="+74"/>
         <source>Economia</source>
         <translation>Power Saver</translation>
@@ -1760,22 +1528,10 @@
         <translation>Power Profile</translation>
     </message>
     <message>
-        <location line="-75"/>
+        <location line="-76"/>
         <location line="+22"/>
         <source>Desativado</source>
         <translation>Off</translation>
-    </message>
-    <message>
-        <source>Barra Superior</source>
-        <translation type="vanished">Top Bar</translation>
-    </message>
-    <message>
-        <source>Clássica</source>
-        <translation type="vanished">Classic</translation>
-    </message>
-    <message>
-        <source>Flutuante</source>
-        <translation type="vanished">Floating</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -1793,11 +1549,7 @@
         <translation>Dark</translation>
     </message>
     <message>
-        <source>Auto-ocultar Doca</source>
-        <translation type="vanished">Auto-Hide Dock</translation>
-    </message>
-    <message>
-        <location line="+144"/>
+        <location line="+145"/>
         <source>Som</source>
         <translation>Sound</translation>
     </message>
@@ -1868,7 +1620,7 @@
 <context>
     <name>DockTopBarMenuPopup</name>
     <message>
-        <location filename="../DockTopBarMenuPopup.qml" line="+323"/>
+        <location filename="../DockTopBarMenuPopup.qml" line="+325"/>
         <source>Sobre este sistema…</source>
         <translation>About This System…</translation>
     </message>
@@ -1971,7 +1723,7 @@
 <context>
     <name>DockTopBarNotificationsPopup</name>
     <message>
-        <location filename="../DockTopBarNotificationsPopup.qml" line="+200"/>
+        <location filename="../DockTopBarNotificationsPopup.qml" line="+202"/>
         <source>Notificações</source>
         <translation>Notifications</translation>
     </message>
@@ -1999,29 +1751,6 @@
         <location line="+1"/>
         <source>Novas notificações dos aplicativos aparecerão aqui.</source>
         <translation>New application notifications will appear here.</translation>
-    </message>
-</context>
-<context>
-    <name>DockTopBarWindow</name>
-    <message>
-        <source>Conectado</source>
-        <translation type="vanished">Connected</translation>
-    </message>
-    <message>
-        <source>Sem conexão</source>
-        <translation type="vanished">Disconnected</translation>
-    </message>
-    <message>
-        <source>Som: Mudo</source>
-        <translation type="vanished">Sound: Muted</translation>
-    </message>
-    <message>
-        <source>Volume: %1%</source>
-        <translation type="vanished">Volume: %1%</translation>
-    </message>
-    <message>
-        <source>Centro de Controle</source>
-        <translation type="vanished">Control Center</translation>
     </message>
 </context>
 <context>
@@ -2207,15 +1936,7 @@
 <context>
     <name>main</name>
     <message>
-        <source>AgildoDock</source>
-        <translation type="vanished">AgildoDock</translation>
-    </message>
-    <message>
-        <source>Dock de aplicações na margem inferior do ecrã.</source>
-        <translation type="vanished">Application dock along the bottom of the screen.</translation>
-    </message>
-    <message>
-        <location filename="../main.qml" line="+711"/>
+        <location filename="../main.qml" line="+723"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>
@@ -2225,7 +1946,7 @@
         <translation>Terminal</translation>
     </message>
     <message>
-        <location line="+416"/>
+        <location line="+494"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Choose application to pin to dock</translation>
     </message>
@@ -2252,22 +1973,14 @@
         <translation>Choose folder to add as a stack on the dock</translation>
     </message>
     <message>
-        <location line="-439"/>
+        <location line="-517"/>
         <source>Ficheiros</source>
         <translation>Files</translation>
-    </message>
-    <message>
-        <source>Steam</source>
-        <translation type="vanished">Steam</translation>
     </message>
     <message>
         <location line="-17"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuration restored from local safety backup.</translation>
-    </message>
-    <message>
-        <source>Configuração de apps inválida; a usar lista vazia.</source>
-        <translation type="vanished">Invalid app configuration; using an empty list.</translation>
     </message>
     <message>
         <location line="+26"/>

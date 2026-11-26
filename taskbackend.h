@@ -217,6 +217,12 @@ private:
     void emitWindowsUpdatedCoalesced();
     void setupNotificationBadgeWatcher();
     void refreshNotificationBadgesFromSni();
+    void scheduleSniBadgeRefresh();
+
+private Q_SLOTS:
+    void onSniWatcherChanged(const QString &serviceAndPath);
+
+private:
     void setupUnityLauncherProgressWatcher();
     void setupBrowserDownloadWatcher();
     void updateBrowserDownloadCommand();
@@ -282,6 +288,7 @@ private:
     QVariantMap m_notificationBadges;
     QVariantMap m_launcherProgress;
     QTimer *m_sniBadgeTimer = nullptr;
+    QTimer *m_sniBadgeDebounceTimer = nullptr;
     QTimer *m_progressNotifyTimer = nullptr;
     QSet<QString> m_pendingProgressNotifyCmds;
     void setupTrashWatcher();

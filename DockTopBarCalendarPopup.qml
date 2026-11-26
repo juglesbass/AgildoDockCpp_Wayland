@@ -15,6 +15,7 @@ Window {
     property int displayMonth: (new Date()).getMonth() // 0..11
     property string liveTimeText: ""
     property string liveDateText: ""
+    property string lastBuiltDayKey: ""
     property var calendarCells: []
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
@@ -37,9 +38,23 @@ Window {
 
     width: Math.round(panelW + shadowPad * 2)
     height: Math.round(panelH + shadowPad * 2)
+    minimumWidth: width
+    minimumHeight: height
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
+
+    function updateLiveClock() {
+        var now = new Date()
+        var loc = Qt.locale()
+        liveTimeText = now.toLocaleTimeString(loc, dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        var fullDate = now.toLocaleDateString(loc, "dddd, d 'de' MMMM")
+        liveDateText = fullDate.length > 0 ? (fullDate.charAt(0).toUpperCase() + fullDate.slice(1)) : ""
+        var dayKey = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate()
+        if (dayKey !== lastBuiltDayKey) {
+            rebuildCalendar()
+        }
+    }
 
     function rebuildCalendar() {
         var now = new Date()
@@ -47,6 +62,7 @@ Window {
         liveTimeText = now.toLocaleTimeString(loc, dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
         var fullDate = now.toLocaleDateString(loc, "dddd, d 'de' MMMM")
         liveDateText = fullDate.length > 0 ? (fullDate.charAt(0).toUpperCase() + fullDate.slice(1)) : ""
+        lastBuiltDayKey = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate()
 
         var firstDay = new Date(displayYear, displayMonth, 1)
         var startWeekday = firstDay.getDay() // 0 = Sunday
@@ -92,10 +108,10 @@ Window {
     }
 
     Timer {
-        interval: 1000
+        interval: dock.liveTopBarShowSeconds ? 1000 : 10000
         running: calWin.visible
         repeat: true
-        onTriggered: calWin.rebuildCalendar()
+        onTriggered: calWin.updateLiveClock()
     }
 
     function applyCalBlur() {

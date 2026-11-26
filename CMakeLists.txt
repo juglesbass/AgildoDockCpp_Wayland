@@ -197,7 +197,7 @@ qt_add_translations(agildodock
         "${CMAKE_CURRENT_SOURCE_DIR}/i18n/agildodock_pt_BR.ts"
     SOURCES ${AGILDO_DOCK_QML_I18N_SOURCES}
     RESOURCE_PREFIX "/i18n"
-    LUPDATE_OPTIONS -locations relative
+    LUPDATE_OPTIONS -locations relative -no-obsolete
 )
 
 # --- Instalação (make install / pacotes) ---

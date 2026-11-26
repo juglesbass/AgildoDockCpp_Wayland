@@ -34,6 +34,8 @@ Window {
 
     width: Math.round(panelW + shadowPad * 2)
     height: Math.round(panelH + shadowPad * 2)
+    minimumWidth: width
+    minimumHeight: height
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null

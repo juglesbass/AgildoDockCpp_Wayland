@@ -43,6 +43,10 @@
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QSharedPointer>
 #include <QQuickWindow>
 #include <QScreen>
 
@@ -67,7 +71,8 @@ namespace {
     constexpr int kSystemPollIntervalNativeMs = 5000;
     constexpr int kWindowsUpdatedCoalesceMs = 45;
     constexpr int kWindowCountCacheTtlMs = 2500;
-    constexpr int kSniBadgePollMs = 6000;
+    /// Rede de segurança assíncrona leve para badges SNI (mudanças imediatas vêm por sinal do StatusNotifierWatcher).
+    constexpr int kSniBadgePollMs = 30000;
 
     struct WindowCountCacheEntry {
         int count = 0;
@@ -2678,11 +2683,27 @@ QVariantList TaskBackend::recentItemsForCommand(const QString &command, int maxI
 
 void TaskBackend::setupNotificationBadgeWatcher()
 {
-    QDBusMessage reg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"),
-                                                      QStringLiteral("/org/freedesktop/Notifications"),
-                                                      QStringLiteral("org.kde.NotificationManager"),
-                                                      QStringLiteral("RegisterWatcher"));
-    QDBusConnection::sessionBus().call(reg, QDBus::NoBlock);
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        // Reage instantaneamente a entrada/saída de ícones SNI sem polling agressivo nem conexões extras.
+        bus.connect(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                    QStringLiteral("/StatusNotifierWatcher"),
+                    QStringLiteral("org.kde.StatusNotifierWatcher"),
+                    QStringLiteral("StatusNotifierItemRegistered"),
+                    this,
+                    SLOT(onSniWatcherChanged(QString)));
+        bus.connect(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                    QStringLiteral("/StatusNotifierWatcher"),
+                    QStringLiteral("org.kde.StatusNotifierWatcher"),
+                    QStringLiteral("StatusNotifierItemUnregistered"),
+                    this,
+                    SLOT(onSniWatcherChanged(QString)));
+    }
+
+    m_sniBadgeDebounceTimer = new QTimer(this);
+    m_sniBadgeDebounceTimer->setSingleShot(true);
+    m_sniBadgeDebounceTimer->setInterval(300);
+    connect(m_sniBadgeDebounceTimer, &QTimer::timeout, this, &TaskBackend::refreshNotificationBadgesFromSni);
 
     m_sniBadgeTimer = new QTimer(this);
     m_sniBadgeTimer->setInterval(kSniBadgePollMs);
@@ -2691,91 +2712,130 @@ void TaskBackend::setupNotificationBadgeWatcher()
     refreshNotificationBadgesFromSni();
 }
 
+void TaskBackend::onSniWatcherChanged(const QString &serviceAndPath)
+{
+    Q_UNUSED(serviceAndPath);
+    scheduleSniBadgeRefresh();
+}
+
+void TaskBackend::scheduleSniBadgeRefresh()
+{
+    if (m_sniBadgeDebounceTimer) {
+        m_sniBadgeDebounceTimer->start();
+    }
+}
+
 void TaskBackend::refreshNotificationBadgesFromSni()
 {
     if (m_sniBadgeRefreshRunning) {
         return;
     }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
     m_sniBadgeRefreshRunning = true;
 
-    // Cópia thread-safe dos apps conhecidos
-    const QHash<QString, QVariantMap> currentKnownApps = knownApps;
-    QPointer<TaskBackend> guard = this;
+    // 100% assíncrono na conexão D-Bus existente (sem abrir/fechar conexões nem acordar threads do pool).
+    QDBusMessage listMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("/org/freedesktop/DBus"),
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("ListNames"));
 
-    (void)QtConcurrent::run([guard, currentKnownApps]() {
-        QVariantMap nextBadges;
-        const QString connName = QStringLiteral("agildodock-sni-worker");
-        {
-            QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connName);
-            if (bus.isConnected() && bus.interface()) {
-                const QStringList services = bus.interface()->registeredServiceNames();
+    auto *listWatcher = new QDBusPendingCallWatcher(bus.asyncCall(listMsg, 1000), this);
+    connect(listWatcher, &QDBusPendingCallWatcher::finished, this, [this, listWatcher]() {
+        const QDBusPendingReply<QStringList> rep = *listWatcher;
+        listWatcher->deleteLater();
+        if (rep.isError()) {
+            m_sniBadgeRefreshRunning = false;
+            return;
+        }
 
-                for (const QString &service : services) {
-                    if (!service.startsWith(QLatin1String("org.kde.StatusNotifierItem-"))) {
-                        continue;
-                    }
-                    const QString path = QStringLiteral("/StatusNotifierItem");
-                    QDBusInterface item(service, path, QStringLiteral("org.kde.StatusNotifierItem"), bus);
-                    if (!item.isValid()) {
-                        continue;
-                    }
+        QStringList sniServices;
+        for (const QString &svc : rep.value()) {
+            if (svc.startsWith(QLatin1String("org.kde.StatusNotifierItem-"))) {
+                sniServices.append(svc);
+            }
+        }
 
-                    const QString desktopId = item.property("Id").toString().toLower();
-                    const QString category = item.property("Category").toString();
-                    if (category == QLatin1String("SystemServices")) {
-                        continue;
-                    }
+        if (sniServices.isEmpty()) {
+            m_sniBadgeRefreshRunning = false;
+            if (!m_notificationBadges.isEmpty()) {
+                m_notificationBadges.clear();
+                emit notificationBadgesChanged();
+            }
+            return;
+        }
 
-                    int badge = 0;
-                    if (item.property("NeedsAttention").toBool()) {
-                        badge = 1;
-                    }
-                    const QString overlay = item.property("OverlayIconName").toString();
-                    if (!overlay.isEmpty() && overlay.contains(QLatin1String("attention"), Qt::CaseInsensitive)) {
-                        badge = qMax(badge, 1);
-                    }
-                    const QString title = item.property("Title").toString();
-                    static const QRegularExpression countRe(QStringLiteral(R"((\d+))"));
-                    const QRegularExpressionMatch m = countRe.match(title);
-                    if (m.hasMatch()) {
-                        badge = qMax(badge, m.captured(1).toInt());
-                    }
-                    if (badge <= 0) {
-                        continue;
-                    }
+        struct SniScanState {
+            int remaining = 0;
+            QVariantMap badges;
+        };
+        auto state = QSharedPointer<SniScanState>::create();
+        state->remaining = sniServices.size();
 
-                    for (auto it = currentKnownApps.constBegin(); it != currentKnownApps.constEnd(); ++it) {
-                        const QString cmd = it.key();
-                        const QVariantMap app = it.value();
-                        const QString wm = app.value(QStringLiteral("wmclass")).toString().toLower();
-                        const QString name = app.value(QStringLiteral("name")).toString().toLower();
-                        if ((!desktopId.isEmpty() && (cmd.toLower().contains(desktopId) || wm.contains(desktopId)
-                                                      || desktopId.contains(DockBrowserUtils::execBasenameFromCommand(cmd))))
-                            || (!name.isEmpty() && title.toLower().contains(name))) {
-                            nextBadges.insert(cmd, badge);
-                            break;
+        QDBusConnection sbus = QDBusConnection::sessionBus();
+        for (const QString &service : sniServices) {
+            QDBusMessage propMsg = QDBusMessage::createMethodCall(
+                service,
+                QStringLiteral("/StatusNotifierItem"),
+                QStringLiteral("org.freedesktop.DBus.Properties"),
+                QStringLiteral("GetAll"));
+            propMsg << QStringLiteral("org.kde.StatusNotifierItem");
+
+            auto *pw = new QDBusPendingCallWatcher(sbus.asyncCall(propMsg, 800), this);
+            connect(pw, &QDBusPendingCallWatcher::finished, this, [this, pw, state]() {
+                const QDBusPendingReply<QVariantMap> propRep = *pw;
+                pw->deleteLater();
+
+                if (!propRep.isError()) {
+                    const QVariantMap props = propRep.value();
+                    const QString category = props.value(QStringLiteral("Category")).toString();
+                    if (category != QLatin1String("SystemServices")) {
+                        const QString desktopId = props.value(QStringLiteral("Id")).toString().toLower();
+                        const QString status = props.value(QStringLiteral("Status")).toString();
+                        int badge = 0;
+                        if (props.value(QStringLiteral("NeedsAttention")).toBool()
+                            || status.compare(QLatin1String("NeedsAttention"), Qt::CaseInsensitive) == 0) {
+                            badge = 1;
+                        }
+                        const QString overlay = props.value(QStringLiteral("OverlayIconName")).toString();
+                        if (!overlay.isEmpty() && overlay.contains(QLatin1String("attention"), Qt::CaseInsensitive)) {
+                            badge = qMax(badge, 1);
+                        }
+                        const QString title = props.value(QStringLiteral("Title")).toString();
+                        static const QRegularExpression countRe(QStringLiteral(R"((\d+))"));
+                        const QRegularExpressionMatch m = countRe.match(title);
+                        if (m.hasMatch()) {
+                            badge = qMax(badge, m.captured(1).toInt());
+                        }
+                        if (badge > 0) {
+                            for (auto it = knownApps.constBegin(); it != knownApps.constEnd(); ++it) {
+                                const QString cmd = it.key();
+                                const QVariantMap app = it.value();
+                                const QString wm = app.value(QStringLiteral("wmclass")).toString().toLower();
+                                const QString name = app.value(QStringLiteral("name")).toString().toLower();
+                                if ((!desktopId.isEmpty() && (cmd.toLower().contains(desktopId) || wm.contains(desktopId)
+                                                              || desktopId.contains(DockBrowserUtils::execBasenameFromCommand(cmd))))
+                                    || (!name.isEmpty() && title.toLower().contains(name))) {
+                                    state->badges.insert(cmd, badge);
+                                    break;
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
-        QDBusConnection::disconnectFromBus(connName);
 
-        TaskBackend *self = guard.data();
-        if (!self) {
-            return;
+                if (--state->remaining == 0) {
+                    m_sniBadgeRefreshRunning = false;
+                    if (state->badges != m_notificationBadges) {
+                        m_notificationBadges = state->badges;
+                        emit notificationBadgesChanged();
+                    }
+                }
+            });
         }
-        QMetaObject::invokeMethod(self, [guard, nextBadges]() {
-            TaskBackend *alvo = guard.data();
-            if (!alvo) {
-                return;
-            }
-            alvo->m_sniBadgeRefreshRunning = false;
-            if (nextBadges != alvo->m_notificationBadges) {
-                alvo->m_notificationBadges = nextBadges;
-                emit alvo->notificationBadgesChanged();
-            }
-        }, Qt::QueuedConnection);
     });
 }
 void TaskBackend::reportIconGeometry(const QString &command, int x, int y, int w, int h)

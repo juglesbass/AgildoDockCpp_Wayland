@@ -629,22 +629,6 @@ void DockTopBarBackend::loadStaticSystemInfo()
 
     m_kernelVersion = QSysInfo::kernelVersion();
 
-    // CPU model
-    QFile cpuFile(QStringLiteral("/proc/cpuinfo"));
-    if (cpuFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        const QByteArray raw = cpuFile.read(16384);
-        const QList<QByteArray> lines = raw.split('\n');
-        for (const QByteArray &line : lines) {
-            if (line.startsWith("model name")) {
-                const int colon = line.indexOf(':');
-                if (colon >= 0) {
-                    m_cpuSummary = QString::fromUtf8(line.mid(colon + 1)).trimmed();
-                    break;
-                }
-            }
-        }
-    }
-
     // RAM total
     QFile memFile(QStringLiteral("/proc/meminfo"));
     if (memFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
