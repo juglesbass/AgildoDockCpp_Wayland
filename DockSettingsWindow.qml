@@ -406,7 +406,7 @@ Window {
         dock.liveScrollWheelAction = dock.appSettings.scrollWheelAction
         dock.liveDownloadProgressDisplayMode = dock.appSettings.downloadProgressDisplayMode
         dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined ? dock.appSettings.minimizedWindowsPosition : 2
-        dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : true
+        dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : false
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
         dock.syncGlobalShortcuts()

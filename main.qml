@@ -357,7 +357,7 @@ Window {
     property bool liveBehaviorRememberRecentApps: false
     property int liveBehaviorAutoHideDelayMs: 900
     property int liveMinimizedWindowsPosition: 2 // 0 = desativado, 1 = esquerda, 2 = direita (macOS)
-    property bool liveShowWindowPreviews: true
+    property bool liveShowWindowPreviews: false
 
     onLiveBehaviorKeepAppsFocusedChanged: applyLayerShellFromSettings()
     onLiveBehaviorDodgeWindowsChanged: applyDockRetractedState()
@@ -684,7 +684,7 @@ Window {
         property int scrollWheelAction: 0
         property int downloadProgressDisplayMode: 2
         property int minimizedWindowsPosition: 2
-        property bool showWindowPreviews: true
+        property bool showWindowPreviews: false
     }
 
     property alias appSettings: dockSettings
@@ -890,7 +890,7 @@ Window {
         root.liveScrollWheelAction = dockSettings.scrollWheelAction
         root.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
         root.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
-        root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : true
+        root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus
         taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
         syncGlobalShortcuts()
