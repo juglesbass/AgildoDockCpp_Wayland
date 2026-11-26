@@ -398,6 +398,7 @@ Window {
     property bool liveTopBarHideInFullscreen: true
     property bool liveTopBarDodgeMaximized: false
     property bool liveTopBarAutoHide: false
+    property bool liveTopBarDoNotDisturb: false
 
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
         && typeof taskBackend !== "undefined" && taskBackend !== null
@@ -858,6 +859,7 @@ Window {
         property bool topBarHideInFullscreen: true
         property bool topBarDodgeMaximized: false
         property bool topBarAutoHide: false
+        property bool topBarDoNotDisturb: false
     }
 
     property alias appSettings: dockSettings
@@ -1072,8 +1074,10 @@ Window {
         root.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
         root.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
         root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
+        root.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
+            topBarBackend.doNotDisturb = root.liveTopBarDoNotDisturb
             topBarBackend.enabled = root.liveTopBarEnabled
         }
         taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus

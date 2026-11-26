@@ -254,6 +254,11 @@ void TestTaskBackend::topBarMenuLabelAndSniProvider()
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Salvar _Como…")), QStringLiteral("Salvar Como…"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Foo__Bar")), QStringLiteral("Foo_Bar"));
 
+    QCOMPARE(DockTopBarBackend::stripNotificationMarkup(QStringLiteral("<b>Download</b> concluído<br/>Arquivo &amp; pasta")),
+             QStringLiteral("Download concluído\nArquivo & pasta"));
+    QCOMPARE(DockTopBarBackend::stripNotificationMarkup(QStringLiteral("Texto simples   com  espaços")),
+             QStringLiteral("Texto simples com espaços"));
+
     TaskBackend taskBackend;
     DockTopBarBackend topBar(&taskBackend);
     QVERIFY(!topBar.distroPrettyName().isEmpty());

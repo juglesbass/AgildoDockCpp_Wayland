@@ -1,6 +1,7 @@
 #ifndef DOCK_TOPBAR_BACKEND_H
 #define DOCK_TOPBAR_BACKEND_H
 
+#include <QDBusAbstractAdaptor>
 #include <QHash>
 #include <QImage>
 #include <QMutex>
@@ -16,6 +17,7 @@
 
 class QDBusMessage;
 class TaskBackend;
+class DockNotificationAdaptor;
 
 class DockTopBarBackend : public QObject
 {
@@ -43,11 +45,21 @@ class DockTopBarBackend : public QObject
     // Bandeja do sistema (SNI / StatusNotifierWatcher)
     Q_PROPERTY(QVariantList trayItems READ trayItems NOTIFY trayItemsChanged)
 
-    // Centro de Controle: Áudio, Brilho, Rede, Bluetooth, Mídia, Bateria
+    // Centro de Controle: Áudio, Brilho, Energia, Bloqueio de Tela, Rede, Bluetooth, Mídia, Bateria, Notificações
     Q_PROPERTY(int volumePercent READ volumePercent NOTIFY audioChanged)
     Q_PROPERTY(bool volumeMuted READ volumeMuted NOTIFY audioChanged)
     Q_PROPERTY(bool hasBrightness READ hasBrightness NOTIFY brightnessChanged)
     Q_PROPERTY(int brightnessPercent READ brightnessPercent NOTIFY brightnessChanged)
+    Q_PROPERTY(QString brightnessDisplayLabel READ brightnessDisplayLabel NOTIFY brightnessChanged)
+    Q_PROPERTY(bool hasPowerProfiles READ hasPowerProfiles NOTIFY powerProfileChanged)
+    Q_PROPERTY(QString powerProfile READ powerProfile NOTIFY powerProfileChanged)
+    Q_PROPERTY(QStringList powerProfileChoices READ powerProfileChoices NOTIFY powerProfileChanged)
+    Q_PROPERTY(bool screenLockInhibited READ screenLockInhibited NOTIFY screenLockInhibitedChanged)
+    Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY notificationsChanged)
+    Q_PROPERTY(QVariantList notifications READ notifications NOTIFY notificationsChanged)
+    Q_PROPERTY(int unreadNotificationCount READ unreadNotificationCount NOTIFY notificationsChanged)
+    Q_PROPERTY(QVariantMap activeToast READ activeToast NOTIFY activeToastChanged)
+    Q_PROPERTY(bool notificationServerOwned READ notificationServerOwned NOTIFY notificationsChanged)
     Q_PROPERTY(bool networkConnected READ networkConnected NOTIFY networkChanged)
     Q_PROPERTY(QString networkType READ networkType NOTIFY networkChanged)
     Q_PROPERTY(QString networkName READ networkName NOTIFY networkChanged)
@@ -98,6 +110,17 @@ public:
     bool volumeMuted() const { return m_volumeMuted; }
     bool hasBrightness() const { return m_hasBrightness; }
     int brightnessPercent() const { return m_brightnessPercent; }
+    QString brightnessDisplayLabel() const { return m_brightnessDisplayLabel; }
+    bool hasPowerProfiles() const { return !m_powerProfileChoices.isEmpty(); }
+    QString powerProfile() const { return m_powerProfile; }
+    QStringList powerProfileChoices() const { return m_powerProfileChoices; }
+    bool screenLockInhibited() const { return m_screenLockInhibited; }
+    bool doNotDisturb() const { return m_doNotDisturb; }
+    void setDoNotDisturb(bool on);
+    QVariantList notifications() const { return m_notifications; }
+    int unreadNotificationCount() const { return m_unreadNotificationCount; }
+    QVariantMap activeToast() const { return m_activeToast; }
+    bool notificationServerOwned() const { return m_notificationServerOwned; }
     bool networkConnected() const { return m_networkConnected; }
     QString networkType() const { return m_networkType; }
     QString networkName() const { return m_networkName; }
@@ -123,6 +146,8 @@ public:
 
     // Utilitário puro testável para labels com mnemónicos dbusmenu ("_Arquivo" -> "Arquivo").
     static QString cleanMenuLabel(const QString &raw);
+    // Utilitário puro testável para limpar marcação HTML simples em corpos de notificação FreeDesktop.
+    static QString stripNotificationMarkup(const QString &raw);
 
     // LayerShell e blur da barra superior e seus popups
     Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
@@ -143,7 +168,7 @@ public:
                                      const QString &screenName,
                                      bool autoHide,
                                      bool reserveSpace);
-    Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName);
+    Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win,
                                          int marginLeft,
                                          int marginTop,
@@ -183,6 +208,16 @@ public:
     Q_INVOKABLE void adjustVolumeStep(int deltaSteps);
     Q_INVOKABLE void toggleMute();
     Q_INVOKABLE void setBrightnessPercent(int percent);
+    Q_INVOKABLE void setPowerProfile(const QString &profile);
+    Q_INVOKABLE void setScreenLockInhibited(bool inhibited);
+    Q_INVOKABLE void toggleScreenLockInhibited();
+    Q_INVOKABLE void toggleDoNotDisturb();
+    Q_INVOKABLE void markNotificationsRead();
+    Q_INVOKABLE void dismissNotification(uint id);
+    Q_INVOKABLE void dismissActiveToast();
+    Q_INVOKABLE void clearAllNotifications();
+    Q_INVOKABLE void invokeNotificationAction(uint id, const QString &actionKey = QStringLiteral("default"));
+    Q_INVOKABLE void setToastHoverPaused(bool paused);
     Q_INVOKABLE void toggleBluetooth();
     Q_INVOKABLE void mediaPlayPause();
     Q_INVOKABLE void mediaNext();
@@ -210,6 +245,10 @@ Q_SIGNALS:
     void trayItemsChanged();
     void audioChanged();
     void brightnessChanged();
+    void powerProfileChanged();
+    void screenLockInhibitedChanged();
+    void notificationsChanged();
+    void activeToastChanged();
     void networkChanged();
     void bluetoothChanged();
     void mediaChanged();
@@ -224,11 +263,31 @@ private Q_SLOTS:
     void onActiveMenuLayoutUpdated(uint revision, int parentId);
     void onNetworkStateChanged();
     void onBluetoothPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void onScreenBrightnessChanged(const QString &displayName, int brightness, const QString &clientName, const QString &context);
+    void onScreenBrightnessRangeChanged(const QString &displayName, int maxBrightness, int brightness);
+    void onPowerProfileChanged(const QString &profile);
+    void onUPowerProfilesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void flushPendingBrightness();
 
 private:
+    friend class DockNotificationAdaptor;
     void initWatchersIfNeeded();
     void syncAppMenuViewRegistration();
+    void syncNotificationServerRegistration();
     void loadStaticSystemInfo();
+    uint handleIncomingNotification(const QString &appName,
+                                    uint replacesId,
+                                    const QString &appIcon,
+                                    const QString &summary,
+                                    const QString &body,
+                                    const QStringList &actions,
+                                    const QVariantMap &hints,
+                                    int expireTimeout);
+    void handleCloseNotification(uint id, uint reason);
+    void refreshBrightnessLegacy();
+    void refreshPowerProfile();
+    void refreshPowerProfileUPower();
+    void releaseInhibitions();
 
     // Global menu internals
     void bindActiveAppMenu(const QString &service, const QString &path);
@@ -306,6 +365,29 @@ private:
     bool m_hasBrightness = false;
     int m_brightnessPercent = 100;
     int m_brightnessMax = 0;
+    QString m_brightnessDisplayName;
+    QString m_brightnessDisplayLabel;
+    bool m_brightnessUsesModernApi = false;
+    int m_pendingBrightnessPercent = -1;
+    QTimer *m_brightnessApplyTimer = nullptr;
+
+    QString m_powerProfile;
+    QStringList m_powerProfileChoices;
+    bool m_powerProfileUsesPowerDevil = false;
+
+    bool m_screenLockInhibited = false;
+    uint m_screenSaverInhibitCookie = 0;
+    uint m_powerInhibitCookie = 0;
+
+    bool m_doNotDisturb = false;
+    bool m_notificationServerOwned = false;
+    DockNotificationAdaptor *m_notificationAdaptor = nullptr;
+    uint m_nextNotificationId = 1;
+    QVariantList m_notifications;
+    int m_unreadNotificationCount = 0;
+    QVariantMap m_activeToast;
+    QTimer *m_toastHideTimer = nullptr;
+    bool m_toastHoverPaused = false;
 
     bool m_networkConnected = false;
     QString m_networkType = QStringLiteral("offline");
@@ -339,6 +421,35 @@ private:
     bool m_lastTopBarBlurEnabled = false;
     QRect m_lastTopBarBlurRect;
     int m_lastTopBarBlurRadius = -1;
+};
+
+class DockNotificationAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
+
+public:
+    explicit DockNotificationAdaptor(DockTopBarBackend *parent);
+
+public Q_SLOTS:
+    QStringList GetCapabilities();
+    QString GetServerInformation(QString &vendor, QString &version, QString &spec_version);
+    uint Notify(const QString &app_name,
+                uint replaces_id,
+                const QString &app_icon,
+                const QString &summary,
+                const QString &body,
+                const QStringList &actions,
+                const QVariantMap &hints,
+                int expire_timeout);
+    void CloseNotification(uint id);
+
+Q_SIGNALS:
+    void NotificationClosed(uint id, uint reason);
+    void ActionInvoked(uint id, const QString &action_key);
+
+private:
+    DockTopBarBackend *m_backend = nullptr;
 };
 
 class DockSniIconProvider : public QQuickImageProvider

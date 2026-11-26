@@ -24,6 +24,7 @@ Window {
     readonly property bool anyPopupOpen: (menuPopup.visible)
         || (ccLoader.active && ccLoader.item && ccLoader.item.visible)
         || (calLoader.active && calLoader.item && calLoader.item.visible)
+        || (notifLoader.active && notifLoader.item && notifLoader.item.visible)
 
     readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
     readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
@@ -241,6 +242,7 @@ Window {
         if (menuPopup.visible) menuPopup.closePopup()
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
     }
 
     function openSystemMenu(btnItem) {
@@ -272,6 +274,7 @@ Window {
         }
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
 
         var pt = btnItem.mapToItem(null, 0, 0)
         var leftX = (isFloating ? floatingSideMargin : 0) + pt.x
@@ -289,6 +292,7 @@ Window {
         ccUnloadTimer.stop()
         if (menuPopup.visible) menuPopup.closePopup()
         if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
         if (ccLoader.active && ccLoader.item) {
             if (ccLoader.item.visible) {
                 ccLoader.item.closePanel()
@@ -300,10 +304,27 @@ Window {
         ccLoader.active = true
     }
 
+    function toggleNotifications() {
+        notifUnloadTimer.stop()
+        if (menuPopup.visible) menuPopup.closePopup()
+        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
+        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
+        if (notifLoader.active && notifLoader.item) {
+            if (notifLoader.item.visible) {
+                notifLoader.item.closePanel()
+            } else {
+                notifLoader.item.openPanel(popupTopOffset(), isFloating ? floatingSideMargin : 8)
+            }
+            return
+        }
+        notifLoader.active = true
+    }
+
     function toggleCalendar(clockBtn) {
         calUnloadTimer.stop()
         if (menuPopup.visible) menuPopup.closePopup()
         if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
+        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
 
         var anchorRight = dock.liveTopBarClockPosition === 0
         var leftX = 0
@@ -813,6 +834,22 @@ Window {
                 Layout.rightMargin: 3
             }
 
+            // Indicador discreto de "Manter Tela Acesa" (só aparece quando bloqueio está impedido)
+            BarPillButton {
+                visible: topBarBackend.screenLockInhibited
+                horizontalPadding: 6
+                onClicked: topBarWin.toggleControlCenter()
+                onMiddleClicked: topBarBackend.toggleScreenLockInhibited()
+
+                Kirigami.Icon {
+                    source: "object-unlocked-symbolic"
+                    implicitWidth: 14
+                    implicitHeight: 14
+                    isMask: true
+                    color: dock.accentFocus
+                }
+            }
+
             // Rede
             BarPillButton {
                 horizontalPadding: 6
@@ -920,6 +957,51 @@ Window {
                 }
             }
 
+            // Sino de Notificações (clique abre Central de Notificações; clique direito/meio alterna Não Perturbe)
+            BarPillButton {
+                horizontalPadding: 6
+                active: notifLoader.active && notifLoader.item && notifLoader.item.visible
+                onClicked: topBarWin.toggleNotifications()
+                onMiddleClicked: {
+                    topBarBackend.toggleDoNotDisturb()
+                    dock.liveTopBarDoNotDisturb = topBarBackend.doNotDisturb
+                    dock.appSettings.topBarDoNotDisturb = dock.liveTopBarDoNotDisturb
+                    if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                }
+                onRightClicked: {
+                    topBarBackend.toggleDoNotDisturb()
+                    dock.liveTopBarDoNotDisturb = topBarBackend.doNotDisturb
+                    dock.appSettings.topBarDoNotDisturb = dock.liveTopBarDoNotDisturb
+                    if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                }
+
+                Item {
+                    implicitWidth: 16
+                    implicitHeight: 15
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        source: topBarBackend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
+                        implicitWidth: 15
+                        implicitHeight: 15
+                        isMask: true
+                        color: topBarBackend.doNotDisturb
+                               ? dock.themeTextSecondary
+                               : (topBarBackend.unreadNotificationCount > 0 ? dock.accentFocus : dock.themeTextPrimary)
+                    }
+
+                    Rectangle {
+                        visible: !topBarBackend.doNotDisturb && topBarBackend.unreadNotificationCount > 0
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: dock.accentFocus
+                    }
+                }
+            }
+
             // Relógio à direita (estilo macOS padrão)
             BarPillButton {
                 id: rightClockBtn
@@ -1005,6 +1087,47 @@ Window {
                 topBarWin._pendingCalArgs = null
                 item.openAt(a.leftX, topBarWin.popupTopOffset(), a.anchorRight, a.rightM)
             }
+        }
+    }
+
+    Timer {
+        id: notifUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (notifLoader.active && (!notifLoader.item || !notifLoader.item.visible)) {
+                notifLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Loader {
+        id: notifLoader
+        active: false
+        sourceComponent: DockTopBarNotificationsPopup {
+            dock: topBarWin.dock
+            topBar: topBarWin
+            onVisibleChanged: {
+                if (visible) notifUnloadTimer.stop()
+                else notifUnloadTimer.restart()
+            }
+        }
+        onLoaded: {
+            if (item) {
+                item.openPanel(topBarWin.popupTopOffset(), topBarWin.isFloating ? topBarWin.floatingSideMargin : 8)
+            }
+        }
+    }
+
+    Loader {
+        id: toastLoader
+        active: dock.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend !== null
+                && Number(topBarBackend.activeToast.id || 0) > 0
+        sourceComponent: DockTopBarNotificationToast {
+            dock: topBarWin.dock
+            topBar: topBarWin
         }
     }
 

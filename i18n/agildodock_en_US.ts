@@ -478,7 +478,7 @@
         <translation type="vanished">Background opacity: %1%</translation>
     </message>
     <message>
-        <location line="+777"/>
+        <location line="+781"/>
         <source>Comportamento</source>
         <translation>Behavior</translation>
     </message>
@@ -541,7 +541,7 @@
         <translation type="vanished">Opacity: %1%</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+644"/>
         <source>Tema</source>
         <translation>Theme</translation>
     </message>
@@ -625,12 +625,12 @@
     </message>
     <message>
         <location line="+17"/>
-        <location line="+500"/>
+        <location line="+507"/>
         <source>Aplicar</source>
         <translation>Apply</translation>
     </message>
     <message>
-        <location line="-496"/>
+        <location line="-503"/>
         <source>Salvar</source>
         <translation>Save</translation>
     </message>
@@ -1011,7 +1011,8 @@
         <translation>Show seconds in clock</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="-1259"/>
+        <location line="+1273"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Automatically hide for fullscreen windows</translation>
     </message>
@@ -1057,7 +1058,7 @@
         <translation type="vanished">Indicator</translation>
     </message>
     <message>
-        <location line="-708"/>
+        <location line="-715"/>
         <source>Ponto</source>
         <translation>Dot</translation>
     </message>
@@ -1165,7 +1166,7 @@
         <translation>Left-click action</translation>
     </message>
     <message>
-        <location line="-899"/>
+        <location line="-910"/>
         <source>Margem superior</source>
         <translation>Top margin</translation>
     </message>
@@ -1200,7 +1201,7 @@
         <translation>Primary</translation>
     </message>
     <message>
-        <location line="+355"/>
+        <location line="+359"/>
         <source>Avançado</source>
         <translation>Advanced</translation>
     </message>
@@ -1236,12 +1237,12 @@
     </message>
     <message>
         <location line="+5"/>
-        <location line="+183"/>
+        <location line="+190"/>
         <source>◂ Esquerda</source>
         <translation>◂ Left</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-185"/>
         <source>▴ Superior</source>
         <translation>▴ Top</translation>
     </message>
@@ -1306,7 +1307,7 @@
         <translation>Always visible. Reserves screen space so maximized windows stop above the dock.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+29"/>
         <source>Exibição de Tarefas</source>
         <translation>Task Display</translation>
     </message>
@@ -1558,7 +1559,7 @@
         <translation>Clock</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+305"/>
         <source>Restaurar Padrões</source>
         <translation>Restore Defaults</translation>
     </message>
@@ -1676,39 +1677,88 @@
         <translation>Disconnected</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
+        <source>Não Perturbe</source>
+        <translation>Do Not Disturb</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Silenciado</source>
+        <translation>Muted</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 nova(s)</source>
+        <translation>%1 unread</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Manter Tela Acesa</source>
+        <translation>Keep Screen Awake</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bloqueio impedido</source>
+        <translation>Lock inhibited</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+35"/>
         <source>Ativado</source>
         <translation>On</translation>
     </message>
     <message>
-        <location line="-35"/>
-        <location line="+35"/>
+        <location line="+32"/>
+        <location line="+74"/>
+        <source>Economia</source>
+        <translation>Power Saver</translation>
+    </message>
+    <message>
+        <location line="-73"/>
+        <location line="+75"/>
+        <source>Desempenho</source>
+        <translation>Performance</translation>
+    </message>
+    <message>
+        <location line="-74"/>
+        <location line="+75"/>
+        <source>Equilibrado</source>
+        <translation>Balanced</translation>
+    </message>
+    <message>
+        <location line="-56"/>
+        <source>Perfil de Energia</source>
+        <translation>Power Profile</translation>
+    </message>
+    <message>
+        <location line="-75"/>
+        <location line="+22"/>
         <source>Desativado</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location line="-27"/>
         <source>Barra Superior</source>
-        <translation>Top Bar</translation>
+        <translation type="vanished">Top Bar</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Clássica</source>
-        <translation>Classic</translation>
+        <translation type="vanished">Classic</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Flutuante</source>
-        <translation>Floating</translation>
+        <translation type="vanished">Floating</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+8"/>
         <source>Aparência</source>
         <translation>Appearance</translation>
     </message>
@@ -1723,12 +1773,11 @@
         <translation>Dark</translation>
     </message>
     <message>
-        <location line="+13"/>
         <source>Auto-ocultar Doca</source>
-        <translation>Auto-Hide Dock</translation>
+        <translation type="vanished">Auto-Hide Dock</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+140"/>
         <source>Som</source>
         <translation>Sound</translation>
     </message>
@@ -1738,17 +1787,22 @@
         <translation>Muted</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+89"/>
+        <source>Brilho · %1</source>
+        <translation>Brightness · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Brilho da Tela</source>
         <translation>Display Brightness</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+88"/>
         <source>Mídia</source>
         <translation>Media</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+133"/>
         <source>Preferências da AgildoDock…</source>
         <translation>AgildoDock Preferences…</translation>
     </message>
@@ -1756,7 +1810,7 @@
 <context>
     <name>DockTopBarMenuPopup</name>
     <message>
-        <location filename="../DockTopBarMenuPopup.qml" line="+307"/>
+        <location filename="../DockTopBarMenuPopup.qml" line="+323"/>
         <source>Sobre este sistema…</source>
         <translation>About This System…</translation>
     </message>
@@ -1849,6 +1903,39 @@
         <location line="+13"/>
         <source>A carregar menu…</source>
         <translation>Loading menu…</translation>
+    </message>
+</context>
+<context>
+    <name>DockTopBarNotificationsPopup</name>
+    <message>
+        <location filename="../DockTopBarNotificationsPopup.qml" line="+200"/>
+        <source>Notificações</source>
+        <translation>Notifications</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Não Perturbe</source>
+        <translation>Do Not Disturb</translation>
+    </message>
+    <message>
+        <location line="+74"/>
+        <source>Não Perturbe ativado</source>
+        <translation>Do Not Disturb enabled</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Sem notificações</source>
+        <translation>No notifications</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Os alertas pop-up estão silenciados.</source>
+        <translation>Pop-up alerts are muted.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Novas notificações dos aplicativos aparecerão aqui.</source>
+        <translation>New application notifications will appear here.</translation>
     </message>
 </context>
 <context>
@@ -2065,12 +2152,12 @@
         <translation type="vanished">Application dock along the bottom of the screen.</translation>
     </message>
     <message>
-        <location filename="../main.qml" line="+627"/>
+        <location filename="../main.qml" line="+707"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>
     <message>
-        <location line="+417"/>
+        <location line="+409"/>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>

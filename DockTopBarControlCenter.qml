@@ -27,7 +27,7 @@ Window {
     readonly property color trackBgColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16)
 
     readonly property real shadowPad: 10
-    readonly property real panelW: 326
+    readonly property real panelW: 336
     readonly property real panelH: Math.round(mainCol.implicitHeight + 24)
 
     width: Math.round(panelW + shadowPad * 2)
@@ -203,6 +203,31 @@ Window {
                     }
 
                     QuickTile {
+                        iconName: topBarBackend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
+                        title: qsTr("Não Perturbe")
+                        subtitle: topBarBackend.doNotDisturb
+                                  ? qsTr("Silenciado")
+                                  : (topBarBackend.unreadNotificationCount > 0
+                                     ? qsTr("%1 nova(s)").arg(topBarBackend.unreadNotificationCount)
+                                     : qsTr("Desativado"))
+                        active: topBarBackend.doNotDisturb
+                        onTileClicked: {
+                            topBarBackend.toggleDoNotDisturb()
+                            dock.liveTopBarDoNotDisturb = topBarBackend.doNotDisturb
+                            dock.appSettings.topBarDoNotDisturb = dock.liveTopBarDoNotDisturb
+                            if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                        }
+                    }
+
+                    QuickTile {
+                        iconName: topBarBackend.screenLockInhibited ? "object-unlocked-symbolic" : "system-lock-screen-symbolic"
+                        title: qsTr("Manter Tela Acesa")
+                        subtitle: topBarBackend.screenLockInhibited ? qsTr("Bloqueio impedido") : qsTr("Normal")
+                        active: topBarBackend.screenLockInhibited
+                        onTileClicked: topBarBackend.toggleScreenLockInhibited()
+                    }
+
+                    QuickTile {
                         visible: topBarBackend.bluetoothAvailable
                         iconName: "network-bluetooth-symbolic"
                         title: qsTr("Bluetooth")
@@ -213,18 +238,6 @@ Window {
 
                     QuickTile {
                         visible: !topBarBackend.bluetoothAvailable
-                        iconName: "view-split-top-bottom-symbolic"
-                        title: qsTr("Barra Superior")
-                        subtitle: dock.liveTopBarStyle === 0 ? qsTr("Clássica") : qsTr("Flutuante")
-                        active: dock.liveTopBarStyle === 1
-                        onTileClicked: {
-                            dock.liveTopBarStyle = dock.liveTopBarStyle === 0 ? 1 : 0
-                            dock.appSettings.topBarStyle = dock.liveTopBarStyle
-                            if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
-                        }
-                    }
-
-                    QuickTile {
                         iconName: ccWin.isLightTheme ? "weather-clear-symbolic" : "weather-clear-night-symbolic"
                         title: qsTr("Aparência")
                         subtitle: ccWin.isLightTheme ? qsTr("Claro") : qsTr("Escuro")
@@ -237,16 +250,113 @@ Window {
                             if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
                         }
                     }
+                }
 
-                    QuickTile {
-                        iconName: "preferences-desktop-display-symbolic"
-                        title: qsTr("Auto-ocultar Doca")
-                        subtitle: dock.liveBehaviorAutoHide ? qsTr("Ativado") : qsTr("Desativado")
-                        active: dock.liveBehaviorAutoHide
-                        onTileClicked: {
-                            dock.liveBehaviorAutoHide = !dock.liveBehaviorAutoHide
-                            dock.appSettings.behaviorAutoHide = dock.liveBehaviorAutoHide
-                            if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                // ─────── CARTÃO DE PERFIL DE ENERGIA ───────
+                Rectangle {
+                    visible: topBarBackend.hasPowerProfiles
+                    Layout.fillWidth: true
+                    implicitHeight: 68
+                    radius: 13
+                    color: ccWin.tileBgColor
+                    border.color: ccWin.panelBorderColor
+                    border.width: 1
+
+                    function profileLabel(id) {
+                        if (id === "power-saver") return qsTr("Economia")
+                        if (id === "performance") return qsTr("Desempenho")
+                        return qsTr("Equilibrado")
+                    }
+
+                    function profileIcon(id) {
+                        if (id === "power-saver") return "battery-profile-powersave-symbolic"
+                        if (id === "performance") return "battery-profile-performance-symbolic"
+                        return "battery-profile-balanced-symbolic"
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 9
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                text: qsTr("Perfil de Energia")
+                                color: dock.themeTextPrimary
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: parent.parent.parent.profileLabel(topBarBackend.powerProfile)
+                                color: dock.accentFocus
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            Repeater {
+                                model: topBarBackend.powerProfileChoices
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    readonly property bool selected: topBarBackend.powerProfile === modelData
+
+                                    Layout.fillWidth: true
+                                    implicitHeight: 28
+                                    radius: 8
+                                    color: selected
+                                           ? dock.accentFocus
+                                           : (profMa.containsMouse ? ccWin.tileHoverColor : ccWin.trackBgColor)
+
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        Kirigami.Icon {
+                                            source: modelData === "power-saver"
+                                                    ? "battery-profile-powersave-symbolic"
+                                                    : (modelData === "performance"
+                                                       ? "battery-profile-performance-symbolic"
+                                                       : "battery-profile-balanced-symbolic")
+                                            implicitWidth: 13
+                                            implicitHeight: 13
+                                            isMask: true
+                                            color: selected ? "#12141A" : dock.themeTextPrimary
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+
+                                        Text {
+                                            text: modelData === "power-saver"
+                                                  ? qsTr("Economia")
+                                                  : (modelData === "performance"
+                                                     ? qsTr("Desempenho")
+                                                     : qsTr("Equilibrado"))
+                                            color: selected ? "#12141A" : dock.themeTextPrimary
+                                            font.pixelSize: 11
+                                            font.weight: selected ? Font.DemiBold : Font.Medium
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: profMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: topBarBackend.setPowerProfile(modelData)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -366,16 +476,20 @@ Window {
                         RowLayout {
                             Layout.fillWidth: true
                             Text {
-                                text: qsTr("Brilho da Tela")
+                                text: topBarBackend.brightnessDisplayLabel.length > 0
+                                      ? qsTr("Brilho · %1").arg(topBarBackend.brightnessDisplayLabel)
+                                      : qsTr("Brilho da Tela")
                                 color: dock.themeTextPrimary
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Text {
                                 text: topBarBackend.brightnessPercent + "%"
                                 color: dock.themeTextSecondary
                                 font.pixelSize: 12
+                                font.weight: Font.Medium
                             }
                         }
 
@@ -489,52 +603,127 @@ Window {
                     }
                 }
 
-                // ─────── RODAPÉ: PREFERÊNCIAS ───────
-                Rectangle {
+                // ─────── RODAPÉ: ATALHOS COMPACTOS + PREFERÊNCIAS ───────
+                RowLayout {
                     Layout.fillWidth: true
-                    implicitHeight: 32
-                    radius: 9
-                    color: prefsMa.containsMouse ? ccWin.tileHoverColor : ccWin.tileBgColor
+                    spacing: 6
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 8
+                    // Alternar aparência rapidamente quando Bluetooth ocupa o 4º bloco
+                    Rectangle {
+                        visible: topBarBackend.bluetoothAvailable
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        radius: 9
+                        color: themeQuickMa.containsMouse ? ccWin.tileHoverColor : ccWin.tileBgColor
+                        border.color: ccWin.panelBorderColor
+                        border.width: 1
 
                         Kirigami.Icon {
-                            source: "configure"
+                            anchors.centerIn: parent
+                            source: ccWin.isLightTheme ? "weather-clear-symbolic" : "weather-clear-night-symbolic"
                             implicitWidth: 15
                             implicitHeight: 15
                             isMask: true
-                            color: dock.accentIdle
+                            color: dock.accentFocus
                         }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: qsTr("Preferências da AgildoDock…")
-                            color: dock.themeTextPrimary
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-
-                        Kirigami.Icon {
-                            source: "go-next-context-symbolic"
-                            implicitWidth: 12
-                            implicitHeight: 12
-                            isMask: true
-                            color: dock.themeTextSecondary
+                        MouseArea {
+                            id: themeQuickMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                dock.liveFollowSystemTheme = false
+                                dock.liveThemeMode = ccWin.isLightTheme ? 0 : 1
+                                dock.appSettings.followSystemTheme = false
+                                dock.appSettings.themeMode = dock.liveThemeMode
+                                if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                            }
                         }
                     }
 
-                    MouseArea {
-                        id: prefsMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            ccWin.closePanel()
-                            dock.openSettingsGlobal()
+                    // Alternar estilo da barra (Clássica / Flutuante)
+                    Rectangle {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        radius: 9
+                        color: styleQuickMa.containsMouse ? ccWin.tileHoverColor : ccWin.tileBgColor
+                        border.color: dock.liveTopBarStyle === 1
+                                      ? Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.45)
+                                      : ccWin.panelBorderColor
+                        border.width: 1
+
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            source: "view-split-top-bottom-symbolic"
+                            implicitWidth: 15
+                            implicitHeight: 15
+                            isMask: true
+                            color: dock.liveTopBarStyle === 1 ? dock.accentFocus : dock.themeTextPrimary
+                        }
+
+                        MouseArea {
+                            id: styleQuickMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                dock.liveTopBarStyle = dock.liveTopBarStyle === 0 ? 1 : 0
+                                dock.appSettings.topBarStyle = dock.liveTopBarStyle
+                                if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        radius: 9
+                        color: prefsMa.containsMouse ? ccWin.tileHoverColor : ccWin.tileBgColor
+                        border.color: ccWin.panelBorderColor
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Kirigami.Icon {
+                                source: "configure"
+                                implicitWidth: 15
+                                implicitHeight: 15
+                                isMask: true
+                                color: dock.accentIdle
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Preferências da AgildoDock…")
+                                color: dock.themeTextPrimary
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                            }
+
+                            Kirigami.Icon {
+                                source: "go-next-context-symbolic"
+                                implicitWidth: 12
+                                implicitHeight: 12
+                                isMask: true
+                                color: dock.themeTextSecondary
+                            }
+                        }
+
+                        MouseArea {
+                            id: prefsMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ccWin.closePanel()
+                                dock.openSettingsGlobal()
+                            }
                         }
                     }
                 }

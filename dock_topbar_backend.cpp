@@ -244,6 +244,30 @@ QString DockTopBarBackend::cleanMenuLabel(const QString &raw)
     return out.trimmed();
 }
 
+QString DockTopBarBackend::stripNotificationMarkup(const QString &raw)
+{
+    if (raw.isEmpty()) {
+        return {};
+    }
+    QString s = raw;
+    static const QRegularExpression brRe(QStringLiteral(R"(<br\s*/?>)"), QRegularExpression::CaseInsensitiveOption);
+    s.replace(brRe, QStringLiteral("\n"));
+    static const QRegularExpression tagRe(QStringLiteral(R"(<[^>]*>)"));
+    s.remove(tagRe);
+    s.replace(QLatin1String("&amp;"), QLatin1String("&"));
+    s.replace(QLatin1String("&lt;"), QLatin1String("<"));
+    s.replace(QLatin1String("&gt;"), QLatin1String(">"));
+    s.replace(QLatin1String("&quot;"), QLatin1String("\""));
+    s.replace(QLatin1String("&#39;"), QLatin1String("'"));
+    s.replace(QLatin1String("&apos;"), QLatin1String("'"));
+    s.replace(QLatin1String("&nbsp;"), QLatin1String(" "));
+    static const QRegularExpression multiSpace(QStringLiteral(R"([ \t]{2,})"));
+    s.replace(multiSpace, QStringLiteral(" "));
+    static const QRegularExpression multiNl(QStringLiteral(R"(\n{3,})"));
+    s.replace(multiNl, QStringLiteral("\n\n"));
+    return s.trimmed();
+}
+
 DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     : QObject(parent)
     , m_taskBackend(taskBackend)
@@ -259,16 +283,41 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     m_batteryTimer = new QTimer(this);
     m_batteryTimer->setInterval(30000);
     connect(m_batteryTimer, &QTimer::timeout, this, &DockTopBarBackend::refreshBattery);
+
+    m_brightnessApplyTimer = new QTimer(this);
+    m_brightnessApplyTimer->setSingleShot(true);
+    m_brightnessApplyTimer->setInterval(45);
+    connect(m_brightnessApplyTimer, &QTimer::timeout, this, &DockTopBarBackend::flushPendingBrightness);
+
+    m_toastHideTimer = new QTimer(this);
+    m_toastHideTimer->setSingleShot(true);
+    m_toastHideTimer->setInterval(5200);
+    connect(m_toastHideTimer, &QTimer::timeout, this, [this]() {
+        if (!m_toastHoverPaused && !m_activeToast.isEmpty()) {
+            m_activeToast.clear();
+            emit activeToastChanged();
+        }
+    });
 }
 
 DockTopBarBackend::~DockTopBarBackend()
 {
+    releaseInhibitions();
+    QDBusConnection bus = QDBusConnection::sessionBus();
     if (m_appMenuViewRegistered) {
-        QDBusConnection bus = QDBusConnection::sessionBus();
         if (bus.isConnected() && bus.interface()) {
             bus.interface()->unregisterService(QStringLiteral("org.kde.kappmenuview"));
         }
         m_appMenuViewRegistered = false;
+    }
+    if (m_notificationServerOwned) {
+        if (bus.isConnected()) {
+            bus.unregisterObject(QStringLiteral("/org/freedesktop/Notifications"));
+            if (bus.interface()) {
+                bus.interface()->unregisterService(QStringLiteral("org.freedesktop.Notifications"));
+            }
+        }
+        m_notificationServerOwned = false;
     }
 }
 
@@ -279,13 +328,17 @@ void DockTopBarBackend::setEnabled(bool on)
     }
     m_enabled = on;
     syncAppMenuViewRegistration();
+    syncNotificationServerRegistration();
     if (m_enabled) {
         initWatchersIfNeeded();
         refreshActiveWindow();
         refreshTrayItems();
         refreshControlCenter();
-    } else if (m_batteryTimer) {
-        m_batteryTimer->stop();
+    } else {
+        if (m_batteryTimer) {
+            m_batteryTimer->stop();
+        }
+        releaseInhibitions();
     }
     emit enabledChanged();
 }
@@ -341,6 +394,39 @@ void DockTopBarBackend::syncAppMenuViewRegistration()
     }
 }
 
+void DockTopBarBackend::syncNotificationServerRegistration()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return;
+    }
+
+    if (m_enabled && !m_notificationServerOwned) {
+        // Só registra org.freedesktop.Notifications se nenhum outro daemon (ex.: painel KDE, mako, dunst) já for dono.
+        if (bus.interface()->isServiceRegistered(QStringLiteral("org.freedesktop.Notifications"))) {
+            return;
+        }
+        if (!m_notificationAdaptor) {
+            m_notificationAdaptor = new DockNotificationAdaptor(this);
+        }
+        const auto reply = bus.interface()->registerService(QStringLiteral("org.freedesktop.Notifications"),
+                                                            QDBusConnectionInterface::DontQueueService,
+                                                            QDBusConnectionInterface::DontAllowReplacement);
+        if (reply.isValid() && reply.value() == QDBusConnectionInterface::ServiceRegistered) {
+            bus.registerObject(QStringLiteral("/org/freedesktop/Notifications"),
+                               this,
+                               QDBusConnection::ExportAdaptors);
+            m_notificationServerOwned = true;
+            emit notificationsChanged();
+        }
+    } else if (!m_enabled && m_notificationServerOwned) {
+        bus.unregisterObject(QStringLiteral("/org/freedesktop/Notifications"));
+        bus.interface()->unregisterService(QStringLiteral("org.freedesktop.Notifications"));
+        m_notificationServerOwned = false;
+        emit notificationsChanged();
+    }
+}
+
 void DockTopBarBackend::initWatchersIfNeeded()
 {
     if (m_watchersInitialized) {
@@ -373,13 +459,47 @@ void DockTopBarBackend::initWatchersIfNeeded()
                         this,
                         SLOT(onSniItemUnregistered(QString)));
 
-        // Monitora entrada/saída de players MPRIS2 sem polling
+        // Monitora entrada/saída de players MPRIS2 e daemon de notificações sem polling
         session.connect(QStringLiteral("org.freedesktop.DBus"),
                         QStringLiteral("/org/freedesktop/DBus"),
                         QStringLiteral("org.freedesktop.DBus"),
                         QStringLiteral("NameOwnerChanged"),
                         this,
                         SLOT(onDbusNameOwnerChanged(QString,QString,QString)));
+
+        // Brilho da tela (KDE Plasma 6 ScreenBrightness — funciona em monitores externos DDC/CI e laptops)
+        session.connect(QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("/org/kde/ScreenBrightness"),
+                        QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("BrightnessChanged"),
+                        this,
+                        SLOT(onScreenBrightnessChanged(QString,int,QString,QString)));
+        session.connect(QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("/org/kde/ScreenBrightness"),
+                        QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("BrightnessRangeChanged"),
+                        this,
+                        SLOT(onScreenBrightnessRangeChanged(QString,int,int)));
+        session.connect(QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("/org/kde/ScreenBrightness"),
+                        QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("DisplayAdded"),
+                        this,
+                        SLOT(refreshControlCenter()));
+        session.connect(QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("/org/kde/ScreenBrightness"),
+                        QStringLiteral("org.kde.ScreenBrightness"),
+                        QStringLiteral("DisplayRemoved"),
+                        this,
+                        SLOT(refreshControlCenter()));
+
+        // Perfis de Energia (PowerDevil)
+        session.connect(QStringLiteral("org.kde.Solid.PowerManagement"),
+                        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/PowerProfile"),
+                        QStringLiteral("org.kde.Solid.PowerManagement.Actions.PowerProfile"),
+                        QStringLiteral("currentProfileChanged"),
+                        this,
+                        SLOT(onPowerProfileChanged(QString)));
     }
 
     QDBusConnection system = QDBusConnection::systemBus();
@@ -396,6 +516,12 @@ void DockTopBarBackend::initWatchersIfNeeded()
                        QStringLiteral("PropertiesChanged"),
                        this,
                        SLOT(onNetworkStateChanged()));
+        system.connect(QStringLiteral("org.freedesktop.UPower.PowerProfiles"),
+                       QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
+                       QStringLiteral("org.freedesktop.DBus.Properties"),
+                       QStringLiteral("PropertiesChanged"),
+                       this,
+                       SLOT(onUPowerProfilesChanged(QString,QVariantMap,QStringList)));
     }
 
     refreshBattery();
@@ -576,7 +702,7 @@ void DockTopBarBackend::setTopBarMapped(QQuickWindow *win,
     win->requestUpdate();
 }
 
-void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeName)
+void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive)
 {
     if (!win) {
         return;
@@ -587,7 +713,10 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     }
     lw->setScope(scopeName);
     lw->setLayer(LayerShellQt::Window::LayerOverlay);
-    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    lw->setKeyboardInteractivity(nonInteractive
+                                     ? LayerShellQt::Window::KeyboardInteractivityNone
+                                     : LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    lw->setActivateOnShow(!nonInteractive);
     lw->setCloseOnDismissed(true);
     lw->setExclusiveZone(-1);
     lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
@@ -1337,6 +1466,7 @@ void DockTopBarBackend::refreshControlCenter()
 {
     refreshAudio();
     refreshBrightness();
+    refreshPowerProfile();
     refreshNetwork();
     refreshBluetooth();
     refreshMprisPlayers();
@@ -1426,36 +1556,143 @@ void DockTopBarBackend::refreshBrightness()
     if (!bus.isConnected()) {
         return;
     }
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QStringLiteral("org.kde.Solid.PowerManagement"),
-        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
-        QStringLiteral("org.freedesktop.DBus.Properties"),
-        QStringLiteral("GetAll"));
-    msg << QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl");
 
-    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 800), this);
+    // 1) API moderna do KDE Plasma 6 (org.kde.ScreenBrightness): suporta tanto laptops quanto monitores HDMI/DP via DDC/CI e KWin!
+    QDBusMessage listMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.ScreenBrightness"),
+        QStringLiteral("/org/kde/ScreenBrightness"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("Get"));
+    listMsg << QStringLiteral("org.kde.ScreenBrightness") << QStringLiteral("DisplaysDBusNames");
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(listMsg, 800), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
-        const QDBusPendingReply<QVariantMap> reply = *watcher;
+        const QDBusPendingReply<QDBusVariant> reply = *watcher;
         watcher->deleteLater();
         if (reply.isError()) {
+            refreshBrightnessLegacy();
+            return;
+        }
+        const QStringList displays = reply.value().variant().toStringList();
+        if (displays.isEmpty()) {
+            refreshBrightnessLegacy();
+            return;
+        }
+        const QString dispName = displays.first();
+        QDBusMessage propMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.ScreenBrightness"),
+            QStringLiteral("/org/kde/ScreenBrightness/") + dispName,
+            QStringLiteral("org.freedesktop.DBus.Properties"),
+            QStringLiteral("GetAll"));
+        propMsg << QStringLiteral("org.kde.ScreenBrightness.Display");
+
+        auto *dw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(propMsg, 800), this);
+        connect(dw, &QDBusPendingCallWatcher::finished, this, [this, dw, dispName]() {
+            const QDBusPendingReply<QVariantMap> drep = *dw;
+            dw->deleteLater();
+            if (drep.isError()) {
+                refreshBrightnessLegacy();
+                return;
+            }
+            const QVariantMap props = drep.value();
+            const int maxVal = props.value(QStringLiteral("MaxBrightness")).toInt();
+            const int curVal = props.value(QStringLiteral("Brightness")).toInt();
+            const QString label = props.value(QStringLiteral("Label")).toString().trimmed();
+            const bool avail = (maxVal > 0);
+            const int pct = avail ? qBound(0, qRound((curVal * 100.0) / maxVal), 100) : 100;
+
+            m_brightnessUsesModernApi = avail;
+            m_brightnessDisplayName = avail ? dispName : QString();
+            m_brightnessMax = maxVal;
+            if (avail != m_hasBrightness || pct != m_brightnessPercent || label != m_brightnessDisplayLabel) {
+                m_hasBrightness = avail;
+                m_brightnessPercent = pct;
+                m_brightnessDisplayLabel = label;
+                emit brightnessChanged();
+            }
+        });
+    });
+}
+
+void DockTopBarBackend::refreshBrightnessLegacy()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    // Fallback PowerDevil legado: brightnessMax() e brightness() são MÉTODOS (não propriedades).
+    QDBusMessage maxMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.Solid.PowerManagement"),
+        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+        QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+        QStringLiteral("brightnessMax"));
+    auto *wMax = new QDBusPendingCallWatcher(bus.asyncCall(maxMsg, 800), this);
+    connect(wMax, &QDBusPendingCallWatcher::finished, this, [this, wMax]() {
+        const QDBusPendingReply<int> maxReply = *wMax;
+        wMax->deleteLater();
+        if (maxReply.isError() || maxReply.value() <= 0) {
+            m_brightnessUsesModernApi = false;
+            m_brightnessDisplayName.clear();
             if (m_hasBrightness) {
                 m_hasBrightness = false;
+                m_brightnessDisplayLabel.clear();
                 emit brightnessChanged();
             }
             return;
         }
-        const QVariantMap props = reply.value();
-        const int maxVal = props.value(QStringLiteral("brightnessMax")).toInt();
-        const int curVal = props.value(QStringLiteral("brightness")).toInt();
-        const bool avail = (maxVal > 0);
-        const int pct = avail ? qBound(0, qRound((curVal * 100.0) / maxVal), 100) : 100;
-        m_brightnessMax = maxVal;
-        if (avail != m_hasBrightness || pct != m_brightnessPercent) {
-            m_hasBrightness = avail;
-            m_brightnessPercent = pct;
-            emit brightnessChanged();
-        }
+        const int maxVal = maxReply.value();
+        QDBusMessage curMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.Solid.PowerManagement"),
+            QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+            QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+            QStringLiteral("brightness"));
+        auto *wCur = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(curMsg, 800), this);
+        connect(wCur, &QDBusPendingCallWatcher::finished, this, [this, wCur, maxVal]() {
+            const QDBusPendingReply<int> curReply = *wCur;
+            wCur->deleteLater();
+            if (curReply.isError()) {
+                return;
+            }
+            const int pct = qBound(0, qRound((curReply.value() * 100.0) / maxVal), 100);
+            m_brightnessUsesModernApi = false;
+            m_brightnessDisplayName.clear();
+            m_brightnessMax = maxVal;
+            if (!m_hasBrightness || pct != m_brightnessPercent || !m_brightnessDisplayLabel.isEmpty()) {
+                m_hasBrightness = true;
+                m_brightnessPercent = pct;
+                m_brightnessDisplayLabel.clear();
+                emit brightnessChanged();
+            }
+        });
     });
+}
+
+void DockTopBarBackend::onScreenBrightnessChanged(const QString &displayName, int brightness, const QString &clientName, const QString &context)
+{
+    Q_UNUSED(clientName);
+    Q_UNUSED(context);
+    if (!m_enabled || !m_brightnessUsesModernApi || displayName != m_brightnessDisplayName || m_brightnessMax <= 0) {
+        return;
+    }
+    const int pct = qBound(0, qRound((brightness * 100.0) / m_brightnessMax), 100);
+    if (pct != m_brightnessPercent) {
+        m_brightnessPercent = pct;
+        emit brightnessChanged();
+    }
+}
+
+void DockTopBarBackend::onScreenBrightnessRangeChanged(const QString &displayName, int maxBrightness, int brightness)
+{
+    if (!m_enabled || !m_brightnessUsesModernApi || displayName != m_brightnessDisplayName || maxBrightness <= 0) {
+        return;
+    }
+    m_brightnessMax = maxBrightness;
+    const int pct = qBound(0, qRound((brightness * 100.0) / m_brightnessMax), 100);
+    if (!m_hasBrightness || pct != m_brightnessPercent) {
+        m_hasBrightness = true;
+        m_brightnessPercent = pct;
+        emit brightnessChanged();
+    }
 }
 
 void DockTopBarBackend::setBrightnessPercent(int percent)
@@ -1468,18 +1705,517 @@ void DockTopBarBackend::setBrightnessPercent(int percent)
     if (!m_hasBrightness || m_brightnessMax <= 0) {
         return;
     }
+    m_pendingBrightnessPercent = clamped;
+    if (m_brightnessApplyTimer && !m_brightnessApplyTimer->isActive()) {
+        m_brightnessApplyTimer->start();
+    }
+}
+
+void DockTopBarBackend::flushPendingBrightness()
+{
+    if (m_pendingBrightnessPercent < 0 || !m_hasBrightness || m_brightnessMax <= 0) {
+        return;
+    }
+    const int targetPct = m_pendingBrightnessPercent;
+    m_pendingBrightnessPercent = -1;
+
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         return;
     }
-    const int rawTarget = qBound(1, qRound((clamped / 100.0) * m_brightnessMax), m_brightnessMax);
+    const int rawTarget = qBound(1, qRound((targetPct / 100.0) * m_brightnessMax), m_brightnessMax);
+    if (m_brightnessUsesModernApi && !m_brightnessDisplayName.isEmpty()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.ScreenBrightness"),
+            QStringLiteral("/org/kde/ScreenBrightness/") + m_brightnessDisplayName,
+            QStringLiteral("org.kde.ScreenBrightness.Display"),
+            QStringLiteral("SetBrightness"));
+        // Flag 1 = SuppressIndicator (evita spam de OSD do KDE durante o arrasto do slider)
+        msg << rawTarget << static_cast<uint>(1u);
+        bus.asyncCall(msg);
+        return;
+    }
+
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.Solid.PowerManagement"),
         QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
         QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
-        QStringLiteral("setBrightness"));
+        QStringLiteral("setBrightnessSilent"));
     msg << rawTarget;
     bus.asyncCall(msg);
+}
+
+// ────────────────────────── Perfil de Energia ──────────────────────────
+
+void DockTopBarBackend::refreshPowerProfile()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        refreshPowerProfileUPower();
+        return;
+    }
+
+    QDBusMessage choicesMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.Solid.PowerManagement"),
+        QStringLiteral("/org/kde/Solid/PowerManagement/Actions/PowerProfile"),
+        QStringLiteral("org.kde.Solid.PowerManagement.Actions.PowerProfile"),
+        QStringLiteral("profileChoices"));
+    auto *wChoices = new QDBusPendingCallWatcher(bus.asyncCall(choicesMsg, 800), this);
+    connect(wChoices, &QDBusPendingCallWatcher::finished, this, [this, wChoices]() {
+        const QDBusPendingReply<QStringList> rep = *wChoices;
+        wChoices->deleteLater();
+        if (rep.isError() || rep.value().isEmpty()) {
+            refreshPowerProfileUPower();
+            return;
+        }
+        const QStringList choices = rep.value();
+        QDBusMessage curMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.Solid.PowerManagement"),
+            QStringLiteral("/org/kde/Solid/PowerManagement/Actions/PowerProfile"),
+            QStringLiteral("org.kde.Solid.PowerManagement.Actions.PowerProfile"),
+            QStringLiteral("currentProfile"));
+        auto *wCur = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(curMsg, 800), this);
+        connect(wCur, &QDBusPendingCallWatcher::finished, this, [this, wCur, choices]() {
+            const QDBusPendingReply<QString> curRep = *wCur;
+            wCur->deleteLater();
+            if (curRep.isError()) {
+                refreshPowerProfileUPower();
+                return;
+            }
+            m_powerProfileUsesPowerDevil = true;
+            const QString nextCur = curRep.value();
+            if (choices != m_powerProfileChoices || nextCur != m_powerProfile) {
+                m_powerProfileChoices = choices;
+                m_powerProfile = nextCur;
+                emit powerProfileChanged();
+            }
+        });
+    });
+}
+
+void DockTopBarBackend::refreshPowerProfileUPower()
+{
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (!sys.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.UPower.PowerProfiles"),
+        QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.freedesktop.UPower.PowerProfiles");
+    auto *w = new QDBusPendingCallWatcher(sys.asyncCall(msg, 800), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+        const QDBusPendingReply<QVariantMap> rep = *w;
+        w->deleteLater();
+        if (rep.isError()) {
+            if (!m_powerProfileChoices.isEmpty()) {
+                m_powerProfileChoices.clear();
+                m_powerProfile.clear();
+                emit powerProfileChanged();
+            }
+            return;
+        }
+        const QVariantMap props = rep.value();
+        const QString active = props.value(QStringLiteral("ActiveProfile")).toString();
+        QStringList choices;
+        const QVariant profilesVar = props.value(QStringLiteral("Profiles"));
+        if (profilesVar.canConvert<QDBusArgument>()) {
+            const QDBusArgument arg = profilesVar.value<QDBusArgument>();
+            arg.beginArray();
+            while (!arg.atEnd()) {
+                QVariantMap entry;
+                arg >> entry;
+                const QString p = entry.value(QStringLiteral("Profile")).toString();
+                if (!p.isEmpty() && !choices.contains(p)) {
+                    choices.append(p);
+                }
+            }
+            arg.endArray();
+        }
+        if (choices.isEmpty() && !active.isEmpty()) {
+            choices = {QStringLiteral("power-saver"), QStringLiteral("balanced"), QStringLiteral("performance")};
+        }
+        m_powerProfileUsesPowerDevil = false;
+        if (choices != m_powerProfileChoices || active != m_powerProfile) {
+            m_powerProfileChoices = choices;
+            m_powerProfile = active;
+            emit powerProfileChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::onPowerProfileChanged(const QString &profile)
+{
+    if (!m_enabled || profile.isEmpty() || profile == m_powerProfile) {
+        return;
+    }
+    m_powerProfile = profile;
+    emit powerProfileChanged();
+}
+
+void DockTopBarBackend::onUPowerProfilesChanged(const QString &iface,
+                                                const QVariantMap &changed,
+                                                const QStringList &invalidated)
+{
+    Q_UNUSED(invalidated);
+    if (!m_enabled || iface != QLatin1String("org.freedesktop.UPower.PowerProfiles")) {
+        return;
+    }
+    if (changed.contains(QStringLiteral("ActiveProfile"))) {
+        const QString next = changed.value(QStringLiteral("ActiveProfile")).toString();
+        if (!next.isEmpty() && next != m_powerProfile) {
+            m_powerProfile = next;
+            emit powerProfileChanged();
+        }
+    }
+}
+
+void DockTopBarBackend::setPowerProfile(const QString &profile)
+{
+    if (profile.isEmpty() || !m_powerProfileChoices.contains(profile)) {
+        return;
+    }
+    if (m_powerProfile != profile) {
+        m_powerProfile = profile;
+        emit powerProfileChanged();
+    }
+    if (m_powerProfileUsesPowerDevil) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (bus.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.kde.Solid.PowerManagement"),
+                QStringLiteral("/org/kde/Solid/PowerManagement/Actions/PowerProfile"),
+                QStringLiteral("org.kde.Solid.PowerManagement.Actions.PowerProfile"),
+                QStringLiteral("setProfile"));
+            msg << profile;
+            bus.asyncCall(msg);
+            return;
+        }
+    }
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (sys.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.UPower.PowerProfiles"),
+            QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
+            QStringLiteral("org.freedesktop.DBus.Properties"),
+            QStringLiteral("Set"));
+        msg << QStringLiteral("org.freedesktop.UPower.PowerProfiles")
+            << QStringLiteral("ActiveProfile")
+            << QVariant::fromValue(QDBusVariant(profile));
+        sys.asyncCall(msg);
+    }
+}
+
+// ────────────────────────── Impedir Bloqueio de Tela & Suspensão ──────────────────────────
+
+void DockTopBarBackend::setScreenLockInhibited(bool inhibited)
+{
+    if (m_screenLockInhibited == inhibited) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!inhibited) {
+        releaseInhibitions();
+        m_screenLockInhibited = false;
+        emit screenLockInhibitedChanged();
+        return;
+    }
+
+    m_screenLockInhibited = true;
+    emit screenLockInhibitedChanged();
+
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    // 1) Inibe bloqueio e descanso de tela (KScreenLocker / FreeDesktop ScreenSaver)
+    QDBusMessage ssMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.ScreenSaver"),
+        QStringLiteral("/ScreenSaver"),
+        QStringLiteral("org.freedesktop.ScreenSaver"),
+        QStringLiteral("Inhibit"));
+    ssMsg << QStringLiteral("AgildoDock") << QStringLiteral("Manter tela acesa (bloqueio impedido pelo usuário)");
+    auto *wSs = new QDBusPendingCallWatcher(bus.asyncCall(ssMsg, 1000), this);
+    connect(wSs, &QDBusPendingCallWatcher::finished, this, [this, wSs]() {
+        const QDBusPendingReply<uint> rep = *wSs;
+        wSs->deleteLater();
+        if (!rep.isError()) {
+            const uint cookie = rep.value();
+            if (!m_screenLockInhibited) {
+                QDBusMessage unMsg = QDBusMessage::createMethodCall(
+                    QStringLiteral("org.freedesktop.ScreenSaver"),
+                    QStringLiteral("/ScreenSaver"),
+                    QStringLiteral("org.freedesktop.ScreenSaver"),
+                    QStringLiteral("UnInhibit"));
+                unMsg << cookie;
+                QDBusConnection::sessionBus().asyncCall(unMsg);
+            } else {
+                m_screenSaverInhibitCookie = cookie;
+            }
+        }
+    });
+
+    // 2) Inibe suspensão automática do sistema (PowerDevil / FreeDesktop PowerManagement)
+    QDBusMessage pmMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+        QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
+        QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+        QStringLiteral("Inhibit"));
+    pmMsg << QStringLiteral("AgildoDock") << QStringLiteral("Manter tela acesa (suspensão impedida pelo usuário)");
+    auto *wPm = new QDBusPendingCallWatcher(bus.asyncCall(pmMsg, 1000), this);
+    connect(wPm, &QDBusPendingCallWatcher::finished, this, [this, wPm]() {
+        const QDBusPendingReply<uint> rep = *wPm;
+        wPm->deleteLater();
+        if (!rep.isError()) {
+            const uint cookie = rep.value();
+            if (!m_screenLockInhibited) {
+                QDBusMessage unMsg = QDBusMessage::createMethodCall(
+                    QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+                    QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
+                    QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+                    QStringLiteral("UnInhibit"));
+                unMsg << cookie;
+                QDBusConnection::sessionBus().asyncCall(unMsg);
+            } else {
+                m_powerInhibitCookie = cookie;
+            }
+        }
+    });
+}
+
+void DockTopBarBackend::toggleScreenLockInhibited()
+{
+    setScreenLockInhibited(!m_screenLockInhibited);
+}
+
+void DockTopBarBackend::releaseInhibitions()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (m_screenSaverInhibitCookie != 0) {
+        if (bus.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                QStringLiteral("/ScreenSaver"),
+                QStringLiteral("org.freedesktop.ScreenSaver"),
+                QStringLiteral("UnInhibit"));
+            msg << m_screenSaverInhibitCookie;
+            bus.asyncCall(msg);
+        }
+        m_screenSaverInhibitCookie = 0;
+    }
+    if (m_powerInhibitCookie != 0) {
+        if (bus.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+                QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
+                QStringLiteral("org.freedesktop.PowerManagement.Inhibit"),
+                QStringLiteral("UnInhibit"));
+            msg << m_powerInhibitCookie;
+            bus.asyncCall(msg);
+        }
+        m_powerInhibitCookie = 0;
+    }
+}
+
+// ────────────────────────── Central de Notificações (org.freedesktop.Notifications) ──────────────────────────
+
+void DockTopBarBackend::setDoNotDisturb(bool on)
+{
+    if (m_doNotDisturb == on) {
+        return;
+    }
+    m_doNotDisturb = on;
+    if (m_doNotDisturb && !m_activeToast.isEmpty()) {
+        if (m_toastHideTimer) {
+            m_toastHideTimer->stop();
+        }
+        m_activeToast.clear();
+        emit activeToastChanged();
+    }
+    emit notificationsChanged();
+}
+
+void DockTopBarBackend::toggleDoNotDisturb()
+{
+    setDoNotDisturb(!m_doNotDisturb);
+}
+
+void DockTopBarBackend::markNotificationsRead()
+{
+    if (m_unreadNotificationCount != 0) {
+        m_unreadNotificationCount = 0;
+        emit notificationsChanged();
+    }
+}
+
+void DockTopBarBackend::dismissNotification(uint id)
+{
+    handleCloseNotification(id, 2u /* dismissed by user */);
+}
+
+void DockTopBarBackend::dismissActiveToast()
+{
+    if (m_toastHideTimer) {
+        m_toastHideTimer->stop();
+    }
+    m_toastHoverPaused = false;
+    if (!m_activeToast.isEmpty()) {
+        m_activeToast.clear();
+        emit activeToastChanged();
+    }
+}
+
+void DockTopBarBackend::setToastHoverPaused(bool paused)
+{
+    m_toastHoverPaused = paused;
+    if (!m_toastHideTimer || m_activeToast.isEmpty()) {
+        return;
+    }
+    if (paused) {
+        m_toastHideTimer->stop();
+    } else {
+        m_toastHideTimer->start(2600);
+    }
+}
+
+void DockTopBarBackend::clearAllNotifications()
+{
+    const QVariantList prev = m_notifications;
+    m_notifications.clear();
+    m_unreadNotificationCount = 0;
+    if (!m_activeToast.isEmpty()) {
+        if (m_toastHideTimer) {
+            m_toastHideTimer->stop();
+        }
+        m_activeToast.clear();
+        emit activeToastChanged();
+    }
+    if (m_notificationAdaptor) {
+        for (const QVariant &v : prev) {
+            const uint nid = v.toMap().value(QStringLiteral("id")).toUInt();
+            if (nid > 0) {
+                emit m_notificationAdaptor->NotificationClosed(nid, 2u);
+            }
+        }
+    }
+    emit notificationsChanged();
+}
+
+void DockTopBarBackend::invokeNotificationAction(uint id, const QString &actionKey)
+{
+    if (id == 0) {
+        return;
+    }
+    if (m_notificationAdaptor) {
+        emit m_notificationAdaptor->ActionInvoked(id, actionKey);
+    }
+    if (m_activeToast.value(QStringLiteral("id")).toUInt() == id) {
+        dismissActiveToast();
+    }
+}
+
+uint DockTopBarBackend::handleIncomingNotification(const QString &appName,
+                                                   uint replacesId,
+                                                   const QString &appIcon,
+                                                   const QString &summary,
+                                                   const QString &body,
+                                                   const QStringList &actions,
+                                                   const QVariantMap &hints,
+                                                   int expireTimeout)
+{
+    const uint id = (replacesId > 0) ? replacesId : m_nextNotificationId++;
+    if (m_nextNotificationId == 0) {
+        m_nextNotificationId = 1;
+    }
+
+    const QString cleanBody = stripNotificationMarkup(body);
+    const QString cleanSummary = summary.trimmed().isEmpty() ? appName.trimmed() : summary.trimmed();
+    QString resolvedIcon = appIcon.trimmed();
+    if (resolvedIcon.isEmpty()) {
+        resolvedIcon = hints.value(QStringLiteral("desktop-entry")).toString().trimmed();
+    }
+    if (resolvedIcon.isEmpty()) {
+        resolvedIcon = QStringLiteral("notifications-symbolic");
+    }
+    const int urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
+    const bool transient = hints.value(QStringLiteral("transient"), false).toBool();
+
+    QVariantList parsedActions;
+    for (int i = 0; i + 1 < actions.size(); i += 2) {
+        QVariantMap act;
+        act.insert(QStringLiteral("key"), actions.at(i));
+        act.insert(QStringLiteral("label"), actions.at(i + 1));
+        parsedActions.append(act);
+    }
+
+    QVariantMap item;
+    item.insert(QStringLiteral("id"), id);
+    item.insert(QStringLiteral("appName"), appName.trimmed().isEmpty() ? QStringLiteral("Sistema") : appName.trimmed());
+    item.insert(QStringLiteral("iconName"), resolvedIcon);
+    item.insert(QStringLiteral("summary"), cleanSummary);
+    item.insert(QStringLiteral("body"), cleanBody);
+    item.insert(QStringLiteral("urgency"), urgency);
+    item.insert(QStringLiteral("actions"), parsedActions);
+    item.insert(QStringLiteral("timestampSec"), QDateTime::currentSecsSinceEpoch());
+    item.insert(QStringLiteral("timeText"), QDateTime::currentDateTime().toString(QStringLiteral("HH:mm")));
+
+    if (!transient) {
+        bool replaced = false;
+        for (int i = 0; i < m_notifications.size(); ++i) {
+            if (m_notifications.at(i).toMap().value(QStringLiteral("id")).toUInt() == id) {
+                m_notifications[i] = item;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            m_notifications.prepend(item);
+            while (m_notifications.size() > 40) {
+                m_notifications.removeLast();
+            }
+            m_unreadNotificationCount = qMin(99, m_unreadNotificationCount + 1);
+        }
+        emit notificationsChanged();
+    }
+
+    // Exibe toast flutuante se Não Perturbe estiver desligado (ou se for notificação crítica urgency=2)
+    if (!m_doNotDisturb || urgency >= 2) {
+        m_activeToast = item;
+        m_toastHoverPaused = false;
+        emit activeToastChanged();
+        if (m_toastHideTimer) {
+            const int durMs = (expireTimeout > 0) ? qBound(2500, expireTimeout, 12000) : (urgency >= 2 ? 9000 : 5200);
+            m_toastHideTimer->start(durMs);
+        }
+    }
+
+    return id;
+}
+
+void DockTopBarBackend::handleCloseNotification(uint id, uint reason)
+{
+    if (id == 0) {
+        return;
+    }
+    bool changed = false;
+    for (int i = m_notifications.size() - 1; i >= 0; --i) {
+        if (m_notifications.at(i).toMap().value(QStringLiteral("id")).toUInt() == id) {
+            m_notifications.removeAt(i);
+            changed = true;
+        }
+    }
+    if (m_activeToast.value(QStringLiteral("id")).toUInt() == id) {
+        dismissActiveToast();
+    }
+    if (changed) {
+        m_unreadNotificationCount = qMin(m_unreadNotificationCount, static_cast<int>(m_notifications.size()));
+        emit notificationsChanged();
+    }
+    if (m_notificationAdaptor) {
+        emit m_notificationAdaptor->NotificationClosed(id, reason);
+    }
 }
 
 void DockTopBarBackend::onNetworkStateChanged()
@@ -1660,12 +2396,13 @@ void DockTopBarBackend::onDbusNameOwnerChanged(const QString &name,
                                                const QString &newOwner)
 {
     Q_UNUSED(oldOwner);
-    Q_UNUSED(newOwner);
     if (!m_enabled) {
         return;
     }
     if (name.startsWith(QLatin1String("org.mpris.MediaPlayer2."))) {
         refreshMprisPlayers();
+    } else if (name == QLatin1String("org.freedesktop.Notifications") && newOwner.isEmpty() && !m_notificationServerOwned) {
+        syncNotificationServerRegistration();
     }
 }
 
@@ -1979,6 +2716,55 @@ void DockTopBarBackend::openSystemMonitor()
     }
     if (!QStandardPaths::findExecutable(QStringLiteral("ksysguard")).isEmpty()) {
         startDetachedClean(QStringLiteral("ksysguard"), {});
+    }
+}
+
+// ────────────────────────── DockNotificationAdaptor ──────────────────────────
+
+DockNotificationAdaptor::DockNotificationAdaptor(DockTopBarBackend *parent)
+    : QDBusAbstractAdaptor(parent)
+    , m_backend(parent)
+{
+}
+
+QStringList DockNotificationAdaptor::GetCapabilities()
+{
+    return {
+        QStringLiteral("body"),
+        QStringLiteral("body-markup"),
+        QStringLiteral("actions"),
+        QStringLiteral("icon-static"),
+        QStringLiteral("persistence"),
+    };
+}
+
+QString DockNotificationAdaptor::GetServerInformation(QString &vendor, QString &version, QString &spec_version)
+{
+    vendor = QStringLiteral("AgildoSoft");
+    version = QStringLiteral(AGILDO_DOCK_VERSION);
+    spec_version = QStringLiteral("1.2");
+    return QStringLiteral("AgildoDock");
+}
+
+uint DockNotificationAdaptor::Notify(const QString &app_name,
+                                     uint replaces_id,
+                                     const QString &app_icon,
+                                     const QString &summary,
+                                     const QString &body,
+                                     const QStringList &actions,
+                                     const QVariantMap &hints,
+                                     int expire_timeout)
+{
+    if (!m_backend) {
+        return 0;
+    }
+    return m_backend->handleIncomingNotification(app_name, replaces_id, app_icon, summary, body, actions, hints, expire_timeout);
+}
+
+void DockNotificationAdaptor::CloseNotification(uint id)
+{
+    if (m_backend) {
+        m_backend->handleCloseNotification(id, 3u /* closed by CloseNotification call */);
     }
 }
 
