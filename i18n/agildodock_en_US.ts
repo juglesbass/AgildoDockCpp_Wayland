@@ -1432,12 +1432,12 @@
 <context>
     <name>DockTopBarCalendarPopup</name>
     <message>
-        <location filename="../DockTopBarCalendarPopup.qml" line="+289"/>
+        <location filename="../DockTopBarCalendarPopup.qml" line="+156"/>
         <source>Hoje</source>
         <translation>Today</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+113"/>
         <source>Configurações de Data e Hora…</source>
         <translation>Date &amp; Time Settings…</translation>
     </message>
@@ -1445,7 +1445,7 @@
 <context>
     <name>DockTopBarControlCenter</name>
     <message>
-        <location filename="../DockTopBarControlCenter.qml" line="+199"/>
+        <location filename="../DockTopBarControlCenter.qml" line="+59"/>
         <source>Wi-Fi</source>
         <translation>Wi-Fi</translation>
     </message>
@@ -1506,29 +1506,29 @@
     </message>
     <message>
         <location line="+33"/>
-        <location line="+74"/>
+        <location line="+69"/>
         <source>Economia</source>
         <translation>Power Saver</translation>
     </message>
     <message>
-        <location line="-73"/>
-        <location line="+75"/>
+        <location line="-68"/>
+        <location line="+70"/>
         <source>Desempenho</source>
         <translation>Performance</translation>
     </message>
     <message>
-        <location line="-74"/>
-        <location line="+75"/>
+        <location line="-69"/>
+        <location line="+70"/>
         <source>Equilibrado</source>
         <translation>Balanced</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-57"/>
         <source>Perfil de Energia</source>
         <translation>Power Profile</translation>
     </message>
     <message>
-        <location line="-76"/>
+        <location line="-70"/>
         <location line="+22"/>
         <source>Desativado</source>
         <translation>Off</translation>
@@ -1549,12 +1549,12 @@
         <translation>Dark</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+140"/>
         <source>Som</source>
         <translation>Sound</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+64"/>
         <source>Mudo</source>
         <translation>Muted</translation>
     </message>
@@ -1564,7 +1564,7 @@
         <translation>Audio Output</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Brilho · %1</source>
         <translation>Brightness · %1</translation>
     </message>
@@ -1589,7 +1589,7 @@
         <translation>Off</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+38"/>
         <source>Quente</source>
         <translation>Warm</translation>
     </message>
@@ -1604,7 +1604,7 @@
         <translation>Media</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+160"/>
         <source>Preferências da AgildoDock…</source>
         <translation>AgildoDock Preferences…</translation>
     </message>
@@ -1612,7 +1612,7 @@
 <context>
     <name>DockTopBarMediaPopup</name>
     <message>
-        <location filename="../DockTopBarMediaPopup.qml" line="+271"/>
+        <location filename="../DockTopBarMediaPopup.qml" line="+115"/>
         <source>Tocando Agora</source>
         <translation>Now Playing</translation>
     </message>
@@ -1620,7 +1620,7 @@
 <context>
     <name>DockTopBarMenuPopup</name>
     <message>
-        <location filename="../DockTopBarMenuPopup.qml" line="+325"/>
+        <location filename="../DockTopBarMenuPopup.qml" line="+156"/>
         <source>Sobre este sistema…</source>
         <translation>About This System…</translation>
     </message>
@@ -1723,7 +1723,7 @@
 <context>
     <name>DockTopBarNotificationsPopup</name>
     <message>
-        <location filename="../DockTopBarNotificationsPopup.qml" line="+202"/>
+        <location filename="../DockTopBarNotificationsPopup.qml" line="+50"/>
         <source>Notificações</source>
         <translation>Notifications</translation>
     </message>

@@ -193,7 +193,9 @@ public:
                                          int marginLeft,
                                          int marginTop,
                                          bool anchorRight = false,
-                                         int marginRight = 0);
+                                         int marginRight = 0,
+                                         int desiredWidth = 0,
+                                         int desiredHeight = 0);
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win,
                                    bool enable,
                                    int x = 0,

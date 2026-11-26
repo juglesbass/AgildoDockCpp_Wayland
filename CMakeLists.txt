@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(agildodock VERSION 1.6.4 LANGUAGES CXX C)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_AUTOMOC ON)
@@ -140,6 +140,7 @@ qt6_add_qml_module(agildodock
         DockContainer.qml
         DockGlassLens.qml
         DockTopBarWindow.qml
+        DockTopBarPopupHost.qml
         DockTopBarMenuPopup.qml
         DockTopBarControlCenter.qml
         DockTopBarCalendarPopup.qml
@@ -181,6 +182,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/DockWidgetPickerWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockWindowPreviewTooltip.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarPopupHost.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarMenuPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarControlCenter.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarCalendarPopup.qml"

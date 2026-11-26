@@ -784,7 +784,9 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
                                             int marginLeft,
                                             int marginTop,
                                             bool anchorRight,
-                                            int marginRight)
+                                            int marginRight,
+                                            int desiredWidth,
+                                            int desiredHeight)
 {
     if (!win) {
         return;
@@ -793,27 +795,50 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
     if (!lw) {
         return;
     }
-    if (m_topBarWindow && m_topBarWindow->screen() && (!win->isVisible() || win->screen() != m_topBarWindow->screen())) {
+
+    const auto targetAnchors = anchorRight
+        ? (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorRight)
+        : (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+    const QMargins targetMargins = anchorRight
+        ? QMargins(0, qMax(0, marginTop), qMax(0, marginRight), 0)
+        : QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0);
+
+    // Blindagem Wayland LayerShell: superfícies ancoradas em apenas um eixo não podem mapear com largura/altura 0.
+    const int safeW = qMax(1, desiredWidth > 0 ? desiredWidth : win->width());
+    const int safeH = qMax(1, desiredHeight > 0 ? desiredHeight : win->height());
+
+    const bool wasVisible = win->isVisible();
+    const bool screenMismatch = m_topBarWindow && m_topBarWindow->screen()
+        && (lw->screen() != m_topBarWindow->screen() || win->screen() != m_topBarWindow->screen());
+    const bool anchorChanged = (lw->anchors() != targetAnchors);
+
+    // Ao alternar âncora (ex.: Menu à esquerda → Centro de Controle à direita) ou monitor em uma janela
+    // LayerShell reutilizada, remapeia a superfície Wayland mantendo o mesmo QQuickWindow + contexto OpenGL!
+    if (wasVisible && (anchorChanged || screenMismatch)) {
+        if (win->handle()) {
+            KWindowEffects::enableBlurBehind(win, false);
+        }
+        win->hide();
+    }
+
+    if (m_topBarWindow && m_topBarWindow->screen() && (!win->isVisible() || screenMismatch)) {
         lw->setScreen(m_topBarWindow->screen());
         if (win->screen() != m_topBarWindow->screen()) {
             win->setScreen(m_topBarWindow->screen());
         }
     }
 
-    if (anchorRight) {
-        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorRight);
-        lw->setMargins(QMargins(0, qMax(0, marginTop), qMax(0, marginRight), 0));
-    } else {
-        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
-        lw->setMargins(QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0));
-    }
-    // Blindagem Wayland LayerShell: superfícies ancoradas em apenas um eixo não podem mapear com largura/altura 0.
-    const int safeW = qMax(1, win->width());
-    const int safeH = qMax(1, win->height());
+    lw->setAnchors(targetAnchors);
+    lw->setMargins(targetMargins);
     if (win->width() != safeW || win->height() != safeH) {
         win->resize(safeW, safeH);
     }
     lw->setDesiredSize(QSize(safeW, safeH));
+
+    if (wasVisible && !win->isVisible()) {
+        win->show();
+        win->requestActivate();
+    }
     if (win->isVisible()) {
         win->requestUpdate();
     }

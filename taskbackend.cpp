@@ -46,6 +46,7 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusVariant>
 #include <QSharedPointer>
 #include <QQuickWindow>
 #include <QScreen>
@@ -2591,26 +2592,60 @@ void TaskBackend::adjustBrightness(int deltaSteps)
     if (deltaSteps == 0) {
         return;
     }
-    (void)QtConcurrent::run([deltaSteps]() {
-        const QString connName = QStringLiteral("agildodock-brightness-%1").arg(QDateTime::currentMSecsSinceEpoch());
-        {
-            QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connName);
-            if (bus.isConnected()) {
-                QDBusInterface iface(QStringLiteral("org.kde.Solid.PowerManagement"),
-                                     QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
-                                     QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
-                                     bus);
-                if (iface.isValid()) {
-                    const int current = iface.property("brightness").toInt();
-                    const int step = qMax(1, iface.property("brightnessSteps").toInt() / 20);
-                    const int next = qBound(iface.property("brightnessMin").toInt(),
-                                            current + (deltaSteps * step),
-                                            iface.property("brightnessMax").toInt());
-                    iface.call(QStringLiteral("setBrightness"), next);
-                }
-            }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    // API moderna do KDE Plasma 6 (org.kde.ScreenBrightness) 100% assíncrona — suporta monitores HDMI/DP e laptops.
+    QDBusMessage listMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.ScreenBrightness"),
+        QStringLiteral("/org/kde/ScreenBrightness"),
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("Get"));
+    listMsg << QStringLiteral("org.kde.ScreenBrightness") << QStringLiteral("DisplaysDBusNames");
+
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(listMsg, 800), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, deltaSteps]() {
+        const QDBusPendingReply<QDBusVariant> rep = *w;
+        w->deleteLater();
+        if (rep.isError()) {
+            return;
         }
-        QDBusConnection::disconnectFromBus(connName);
+        const QStringList displays = rep.value().variant().toStringList();
+        if (displays.isEmpty()) {
+            return;
+        }
+        const QString disp = displays.first();
+        QDBusMessage propMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.ScreenBrightness"),
+            QStringLiteral("/org/kde/ScreenBrightness/") + disp,
+            QStringLiteral("org.freedesktop.DBus.Properties"),
+            QStringLiteral("GetAll"));
+        propMsg << QStringLiteral("org.kde.ScreenBrightness.Display");
+
+        auto *dw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(propMsg, 800), this);
+        connect(dw, &QDBusPendingCallWatcher::finished, this, [dw, disp, deltaSteps]() {
+            const QDBusPendingReply<QVariantMap> drep = *dw;
+            dw->deleteLater();
+            if (drep.isError()) {
+                return;
+            }
+            const QVariantMap props = drep.value();
+            const int maxVal = props.value(QStringLiteral("MaxBrightness")).toInt();
+            const int curVal = props.value(QStringLiteral("Brightness")).toInt();
+            if (maxVal <= 0) {
+                return;
+            }
+            const int step = qMax(1, qRound(maxVal * 0.05));
+            const int next = qBound(qMax(1, qRound(maxVal * 0.05)), curVal + deltaSteps * step, maxVal);
+            QDBusMessage setMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.kde.ScreenBrightness"),
+                QStringLiteral("/org/kde/ScreenBrightness/") + disp,
+                QStringLiteral("org.kde.ScreenBrightness.Display"),
+                QStringLiteral("SetBrightness"));
+            setMsg << next << static_cast<uint>(0u);
+            QDBusConnection::sessionBus().asyncCall(setMsg);
+        });
     });
 }
 

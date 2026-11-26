@@ -21,12 +21,8 @@ Window {
     readonly property int floatingSideMargin: 12
     readonly property int barCornerRadius: isFloating ? Math.min(Math.round(effectiveBarHeight / 2), Math.max(10, Math.round(dock.liveDockRadius * 0.65))) : 0
 
-    readonly property var menuPopup: menuPopupLoader.item
-    readonly property bool anyPopupOpen: Boolean(menuPopup && menuPopup.visible)
-        || (ccLoader.active && ccLoader.item && ccLoader.item.visible)
-        || (calLoader.active && calLoader.item && calLoader.item.visible)
-        || (notifLoader.active && notifLoader.item && notifLoader.item.visible)
-        || (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible)
+    readonly property var popupHost: popupHostLoader.item
+    readonly property bool anyPopupOpen: Boolean(popupHost && popupHost.visible)
 
     readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
     readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
@@ -258,160 +254,100 @@ Window {
         return (isFloating ? (floatingTopMargin + effectiveBarHeight + 6) : (effectiveBarHeight + 4))
     }
 
-    function openMenuPopupAt(mode, marginLeft, marginTop, anchorRight, marginRight, menuId) {
-        menuPopupUnloadTimer.stop()
-        if (menuPopupLoader.active && menuPopupLoader.item) {
-            menuPopupLoader.item.openAt(mode, marginLeft, marginTop, anchorRight, marginRight, menuId)
+    property var _pendingHostRequest: null
+
+    function openHostView(viewName, opts) {
+        popupHostUnloadTimer.stop()
+        if (popupHostLoader.active && popupHostLoader.item) {
+            popupHostLoader.item.openView(viewName, opts)
             return
         }
-        _pendingMenuArgs = {
-            mode: mode,
-            marginLeft: marginLeft,
-            marginTop: marginTop,
-            anchorRight: anchorRight,
-            marginRight: marginRight,
-            menuId: menuId
-        }
-        menuPopupLoader.active = true
+        _pendingHostRequest = { viewName: viewName, opts: opts }
+        popupHostLoader.active = true
     }
 
     function closeAllPopups() {
-        if (menuPopup && menuPopup.visible) menuPopup.closePopup()
-        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
+        if (popupHost && popupHost.visible) {
+            popupHost.closeHost()
+        }
     }
 
     function openSystemMenu(btnItem) {
-        if (menuPopup && menuPopup.visible && menuPopup.menuMode === "system") {
-            menuPopup.closePopup()
+        if (popupHost && popupHost.visible && popupHost.activeView === "menu" && popupHost.menuMode === "system") {
+            popupHost.closeHost()
             return
         }
-        closeAllPopups()
-        var pt = btnItem.mapToItem(null, 0, 0)
-        var leftX = (isFloating ? floatingSideMargin : 0) + pt.x
-        openMenuPopupAt("system", leftX, popupTopOffset(), false, 0, -1)
+        const pt = btnItem.mapToItem(null, 0, 0)
+        const leftX = (isFloating ? floatingSideMargin : 0) + pt.x
+        openHostView("menu", { menuMode: "system", marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: false, marginRight: 0, menuId: -1 })
     }
 
     function openActiveAppMenu(btnItem) {
-        if (menuPopup && menuPopup.visible && menuPopup.menuMode === "app") {
-            menuPopup.closePopup()
+        if (popupHost && popupHost.visible && popupHost.activeView === "menu" && popupHost.menuMode === "app") {
+            popupHost.closeHost()
             return
         }
-        closeAllPopups()
-        var pt = btnItem.mapToItem(null, 0, 0)
-        var leftX = (isFloating ? floatingSideMargin : 0) + pt.x
-        openMenuPopupAt("app", leftX, popupTopOffset(), false, 0, -1)
+        const pt = btnItem.mapToItem(null, 0, 0)
+        const leftX = (isFloating ? floatingSideMargin : 0) + pt.x
+        openHostView("menu", { menuMode: "app", marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: false, marginRight: 0, menuId: -1 })
     }
 
     function openGlobalMenuFor(btnItem, menuId) {
-        if (menuPopup && menuPopup.visible && menuPopup.menuMode === "dbusmenu" && menuPopup.openTopMenuId === menuId) {
-            menuPopup.closePopup()
+        if (popupHost && popupHost.visible && popupHost.activeView === "menu" && popupHost.menuMode === "dbusmenu" && popupHost.openTopMenuId === menuId) {
+            popupHost.closeHost()
             return
         }
-        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
-
-        var pt = btnItem.mapToItem(null, 0, 0)
-        var leftX = (isFloating ? floatingSideMargin : 0) + pt.x
+        const pt = btnItem.mapToItem(null, 0, 0)
+        const leftX = (isFloating ? floatingSideMargin : 0) + pt.x
         topBarBackend.requestGlobalMenuPopup(menuId)
-        openMenuPopupAt("dbusmenu", leftX, popupTopOffset(), false, 0, menuId)
+        openHostView("menu", { menuMode: "dbusmenu", marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: false, marginRight: 0, menuId: menuId })
     }
 
     function openBarContextMenu(localX) {
-        closeAllPopups()
-        var leftX = (isFloating ? floatingSideMargin : 0) + localX
-        openMenuPopupAt("bar", leftX, popupTopOffset(), false, 0, -1)
+        const leftX = (isFloating ? floatingSideMargin : 0) + localX
+        openHostView("menu", { menuMode: "bar", marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: false, marginRight: 0, menuId: -1 })
     }
 
     function toggleControlCenter() {
-        ccUnloadTimer.stop()
-        if (menuPopup && menuPopup.visible) menuPopup.closePopup()
-        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
-        if (ccLoader.active && ccLoader.item) {
-            if (ccLoader.item.visible) {
-                ccLoader.item.closePanel()
-            } else {
-                ccLoader.item.openPanel(popupTopOffset(), isFloating ? floatingSideMargin : 8)
-            }
+        if (popupHost && popupHost.visible && popupHost.activeView === "controlCenter") {
+            popupHost.closeHost()
             return
         }
-        ccLoader.active = true
+        openHostView("controlCenter", { marginLeft: 0, marginTop: popupTopOffset(), anchorRight: true, marginRight: isFloating ? floatingSideMargin : 8 })
     }
 
     function toggleNotifications() {
-        notifUnloadTimer.stop()
-        if (menuPopup && menuPopup.visible) menuPopup.closePopup()
-        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
-        if (notifLoader.active && notifLoader.item) {
-            if (notifLoader.item.visible) {
-                notifLoader.item.closePanel()
-            } else {
-                notifLoader.item.openPanel(popupTopOffset(), isFloating ? floatingSideMargin : 8)
-            }
+        if (popupHost && popupHost.visible && popupHost.activeView === "notifications") {
+            popupHost.closeHost()
             return
         }
-        notifLoader.active = true
+        openHostView("notifications", { marginLeft: 0, marginTop: popupTopOffset(), anchorRight: true, marginRight: isFloating ? floatingSideMargin : 8 })
     }
 
     function toggleMediaPopup() {
-        mediaUnloadTimer.stop()
-        if (menuPopup && menuPopup.visible) menuPopup.closePopup()
-        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-        if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-
-        var screenW = (dock && dock.screen) ? dock.screen.width : topBarWin.width
-        var leftX = Math.max(8, Math.round((screenW - 344) / 2))
-        if (mediaLoader.active && mediaLoader.item) {
-            if (mediaLoader.item.visible) {
-                mediaLoader.item.closePanel()
-            } else {
-                mediaLoader.item.openAt(leftX, popupTopOffset())
-            }
+        if (popupHost && popupHost.visible && popupHost.activeView === "media") {
+            popupHost.closeHost()
             return
         }
-        _pendingMediaLeftX = leftX
-        mediaLoader.active = true
+        const screenW = (dock && dock.screen) ? dock.screen.width : topBarWin.width
+        const leftX = Math.max(8, Math.round((screenW - 344) / 2))
+        openHostView("media", { marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: false, marginRight: 0 })
     }
 
     function toggleCalendar(clockBtn) {
-        calUnloadTimer.stop()
-        if (menuPopup && menuPopup.visible) menuPopup.closePopup()
-        if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-        if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-        if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
-
-        var anchorRight = dock.liveTopBarClockPosition === 0
-        var leftX = 0
-        if (!anchorRight && clockBtn) {
-            var pt = clockBtn.mapToItem(null, clockBtn.width / 2, 0)
-            leftX = Math.max(8, (isFloating ? floatingSideMargin : 0) + pt.x - 148)
-        }
-        var rightM = isFloating ? floatingSideMargin : 8
-
-        if (calLoader.active && calLoader.item) {
-            if (calLoader.item.visible) {
-                calLoader.item.closePopup()
-            } else {
-                calLoader.item.openAt(leftX, popupTopOffset(), anchorRight, rightM)
-            }
+        if (popupHost && popupHost.visible && popupHost.activeView === "calendar") {
+            popupHost.closeHost()
             return
         }
-        _pendingCalArgs = { leftX: leftX, anchorRight: anchorRight, rightM: rightM }
-        calLoader.active = true
+        const anchorRight = dock.liveTopBarClockPosition === 0
+        let leftX = 0
+        if (!anchorRight && clockBtn) {
+            const pt = clockBtn.mapToItem(null, clockBtn.width / 2, 0)
+            leftX = Math.max(8, (isFloating ? floatingSideMargin : 0) + pt.x - 148)
+        }
+        const rightM = isFloating ? floatingSideMargin : 8
+        openHostView("calendar", { marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: anchorRight, marginRight: rightM })
     }
-
-    property var _pendingCalArgs: null
-    property var _pendingMenuArgs: null
-    property real _pendingMediaLeftX: 0
 
     Timer {
         id: wsWheelCooldown
@@ -463,12 +399,8 @@ Window {
             topBarWin.syncTrayListModel()
         }
         function onTrayMenuReady(service, menuPath) {
-            if (ccLoader.active && ccLoader.item && ccLoader.item.visible) ccLoader.item.closePanel()
-            if (calLoader.active && calLoader.item && calLoader.item.visible) calLoader.item.closePopup()
-            if (notifLoader.active && notifLoader.item && notifLoader.item.visible) notifLoader.item.closePanel()
-            if (mediaLoader.active && mediaLoader.item && mediaLoader.item.visible) mediaLoader.item.closePanel()
-            var rightEdge = Math.max(8, (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + (topBarWin.width - topBarWin.pendingTrayPopupX) - 120)
-            topBarWin.openMenuPopupAt("dbusmenu", 0, topBarWin.popupTopOffset(), true, Math.max(8, rightEdge), -2)
+            const rightEdge = Math.max(8, (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + (topBarWin.width - topBarWin.pendingTrayPopupX) - 120)
+            topBarWin.openHostView("menu", { menuMode: "dbusmenu", marginLeft: 0, marginTop: topBarWin.popupTopOffset(), anchorRight: true, marginRight: Math.max(8, rightEdge), menuId: -2 })
         }
     }
 
@@ -681,7 +613,7 @@ Window {
             // Botão Logo da Distro (Menu do Sistema estilo Apple Menu)
             BarPillButton {
                 id: distroBtn
-                active: Boolean(menuPopup && menuPopup.visible && menuPopup.menuMode === "system")
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "system")
                 onClicked: topBarWin.openSystemMenu(distroBtn)
 
                 Kirigami.Icon {
@@ -695,7 +627,7 @@ Window {
             // Nome do App em Foco (Negrito, estilo macOS)
             BarPillButton {
                 id: activeAppBtn
-                active: Boolean(menuPopup && menuPopup.visible && menuPopup.menuMode === "app")
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "app")
                 onClicked: topBarWin.openActiveAppMenu(activeAppBtn)
 
                 Text {
@@ -721,11 +653,11 @@ Window {
                         id: gmBtn
                         required property var modelData
                         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                        active: Boolean(menuPopup && menuPopup.visible && menuPopup.menuMode === "dbusmenu" && menuPopup.openTopMenuId === Number(modelData.id))
+                        active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "dbusmenu" && topBarWin.popupHost.openTopMenuId === Number(modelData.id))
                         onClicked: topBarWin.openGlobalMenuFor(gmBtn, Number(modelData.id))
                         onEntered: {
                             // Comportamento macOS: se outro menu da barra já estiver aberto, passar o mouse troca na hora!
-                            if (menuPopup && menuPopup.visible && menuPopup.menuMode === "dbusmenu" && menuPopup.openTopMenuId >= 0 && menuPopup.openTopMenuId !== Number(modelData.id)) {
+                            if (topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "dbusmenu" && topBarWin.popupHost.openTopMenuId >= 0 && topBarWin.popupHost.openTopMenuId !== Number(modelData.id)) {
                                 topBarWin.openGlobalMenuFor(gmBtn, Number(modelData.id))
                             }
                         }
@@ -821,7 +753,7 @@ Window {
                 id: centerClockBtn
                 anchors.centerIn: parent
                 visible: dock.liveTopBarClockPosition === 1
-                active: calLoader.active && calLoader.item && calLoader.item.visible
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
                 onClicked: topBarWin.toggleCalendar(centerClockBtn)
 
                 Text {
@@ -836,7 +768,7 @@ Window {
             BarPillButton {
                 anchors.centerIn: parent
                 visible: dock.liveTopBarClockPosition === 0 && dock.liveTopBarShowMedia && topBarBackend.mediaActive
-                active: mediaLoader.active && mediaLoader.item && mediaLoader.item.visible
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "media")
                 maxContentWidth: parent.width - 12
                 onClicked: topBarWin.toggleMediaPopup()
                 onMiddleClicked: topBarBackend.mediaPlayPause()
@@ -1056,7 +988,7 @@ Window {
             // Ícone do Centro de Controle (dois seletores estilo macOS)
             BarPillButton {
                 horizontalPadding: 7
-                active: ccLoader.active && ccLoader.item && ccLoader.item.visible
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "controlCenter")
                 onClicked: topBarWin.toggleControlCenter()
 
                 Item {
@@ -1096,7 +1028,7 @@ Window {
             BarPillButton {
                 visible: dock.liveTopBarShowNotifications
                 horizontalPadding: 6
-                active: notifLoader.active && notifLoader.item && notifLoader.item.visible
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "notifications")
                 onClicked: topBarWin.toggleNotifications()
                 onMiddleClicked: {
                     topBarBackend.toggleDoNotDisturb()
@@ -1142,7 +1074,7 @@ Window {
             BarPillButton {
                 id: rightClockBtn
                 visible: dock.liveTopBarClockPosition === 0
-                active: calLoader.active && calLoader.item && calLoader.item.visible
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
                 onClicked: topBarWin.toggleCalendar(rightClockBtn)
 
                 Text {
@@ -1155,14 +1087,16 @@ Window {
         }
     }
 
-    // ────────────────────────── POPUPS DA BARRA SUPERIOR (CARREGAMENTO SOB DEMANDA) ──────────────────────────
+    // ────────────────────────── HOST ÚNICO DE POPUPS DA BARRA SUPERIOR ──────────────────────────
+    // Compartilha 1 única QQuickWindow + 1 único contexto OpenGL/Mesa entre todos os 5 popups;
+    // após 6s fechado, descarrega o host inteiro devolvendo memória ao sistema.
     Timer {
-        id: menuPopupUnloadTimer
+        id: popupHostUnloadTimer
         interval: 6000
         repeat: false
         onTriggered: {
-            if (menuPopupLoader.active && (!menuPopupLoader.item || !menuPopupLoader.item.visible)) {
-                menuPopupLoader.active = false
+            if (popupHostLoader.active && (!popupHostLoader.item || !popupHostLoader.item.visible)) {
+                popupHostLoader.active = false
                 gc()
                 taskBackend.trimMemory()
             }
@@ -1170,116 +1104,23 @@ Window {
     }
 
     Loader {
-        id: menuPopupLoader
+        id: popupHostLoader
         active: false
-        sourceComponent: DockTopBarMenuPopup {
+        sourceComponent: DockTopBarPopupHost {
             dock: topBarWin.dock
             topBar: topBarWin
+            backend: topBarBackend
+            task: taskBackend
             onVisibleChanged: {
-                if (visible) menuPopupUnloadTimer.stop()
-                else menuPopupUnloadTimer.restart()
+                if (visible) popupHostUnloadTimer.stop()
+                else popupHostUnloadTimer.restart()
             }
         }
         onLoaded: {
-            if (item && topBarWin._pendingMenuArgs) {
-                var a = topBarWin._pendingMenuArgs
-                topBarWin._pendingMenuArgs = null
-                item.openAt(a.mode, a.marginLeft, a.marginTop, a.anchorRight, a.marginRight, a.menuId)
-            }
-        }
-    }
-
-    Timer {
-        id: ccUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (ccLoader.active && (!ccLoader.item || !ccLoader.item.visible)) {
-                ccLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: ccLoader
-        active: false
-        sourceComponent: DockTopBarControlCenter {
-            dock: topBarWin.dock
-            topBar: topBarWin
-            onVisibleChanged: {
-                if (visible) ccUnloadTimer.stop()
-                else ccUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item) {
-                item.openPanel(topBarWin.popupTopOffset(), topBarWin.isFloating ? topBarWin.floatingSideMargin : 8)
-            }
-        }
-    }
-
-    Timer {
-        id: calUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (calLoader.active && (!calLoader.item || !calLoader.item.visible)) {
-                calLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: calLoader
-        active: false
-        sourceComponent: DockTopBarCalendarPopup {
-            dock: topBarWin.dock
-            topBar: topBarWin
-            onVisibleChanged: {
-                if (visible) calUnloadTimer.stop()
-                else calUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item && topBarWin._pendingCalArgs) {
-                var a = topBarWin._pendingCalArgs
-                topBarWin._pendingCalArgs = null
-                item.openAt(a.leftX, topBarWin.popupTopOffset(), a.anchorRight, a.rightM)
-            }
-        }
-    }
-
-    Timer {
-        id: notifUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (notifLoader.active && (!notifLoader.item || !notifLoader.item.visible)) {
-                notifLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: notifLoader
-        active: false
-        sourceComponent: DockTopBarNotificationsPopup {
-            dock: topBarWin.dock
-            topBar: topBarWin
-            onVisibleChanged: {
-                if (visible) notifUnloadTimer.stop()
-                else notifUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item) {
-                item.openPanel(topBarWin.popupTopOffset(), topBarWin.isFloating ? topBarWin.floatingSideMargin : 8)
+            if (item && topBarWin._pendingHostRequest) {
+                const req = topBarWin._pendingHostRequest
+                topBarWin._pendingHostRequest = null
+                item.openView(req.viewName, req.opts)
             }
         }
     }
@@ -1291,37 +1132,6 @@ Window {
         sourceComponent: DockTopBarNotificationToast {
             dock: topBarWin.dock
             topBar: topBarWin
-        }
-    }
-
-    Timer {
-        id: mediaUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (mediaLoader.active && (!mediaLoader.item || !mediaLoader.item.visible)) {
-                mediaLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: mediaLoader
-        active: false
-        sourceComponent: DockTopBarMediaPopup {
-            dock: topBarWin.dock
-            topBar: topBarWin
-            onVisibleChanged: {
-                if (visible) mediaUnloadTimer.stop()
-                else mediaUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item) {
-                item.openAt(topBarWin._pendingMediaLeftX, topBarWin.popupTopOffset())
-            }
         }
     }
 
