@@ -18,6 +18,10 @@ QtObject {
     property bool dockRetracted: false
     property bool dockAutoHideLatched: false
 
+    readonly property bool pureAutoHideMode: dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
+    readonly property bool dodgeMaximizedMode: dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+    readonly property bool dodgeActiveWindowMode: !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+
     property real waveAmplitude: 0.0
     property bool waveCollapseArmed: false
     readonly property bool waveBlurAnimating: waveAmpAnim.running || waveCollapseTimer.running || waveCollapseArmed
@@ -129,17 +133,26 @@ QtObject {
             logicalMouseX = -1000
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
+            dodgeLeaveTimer.stop()
             dockRetracted = false
             dockRoot.updateZone()
         } else {
             waveCollapseArmed = true
             dockRoot.hideDockIconTip()
             waveCollapseTimer.restart()
-            if (dockRoot.liveBehaviorAutoHide) {
+            if (pureAutoHideMode) {
                 restartAutoHideTimer()
+            } else if (dockRoot.liveBehaviorDodgeWindows) {
+                dodgeLeaveTimer.restart()
             }
         }
         applyDockRetractedState()
+    }
+
+    property var dodgeLeaveTimer: Timer {
+        interval: 360
+        repeat: false
+        onTriggered: physicsRoot.applyDockRetractedState()
     }
 
     property var waveCollapseTimer: Timer {
@@ -155,7 +168,7 @@ QtObject {
     property var autoHideDockTimer: Timer {
         repeat: false
         onTriggered: {
-            if (!dockRoot.liveBehaviorAutoHide) return
+            if (!physicsRoot.pureAutoHideMode) return
             if (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible) return
             if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
             if (physicsRoot.dockHovered) return
@@ -193,6 +206,9 @@ QtObject {
 
         if (dockRetracted && dockRevealEdgeHovered()) {
             dockAutoHideLatched = false
+            if (dockRoot.liveBehaviorDodgeWindows) {
+                dodgeLeaveTimer.restart()
+            }
             dockRetracted = false
             dockRoot.updateZone()
         }
@@ -214,7 +230,7 @@ QtObject {
     }
 
     function restartAutoHideTimer() {
-        if (!dockRoot.liveBehaviorAutoHide) {
+        if (!physicsRoot.pureAutoHideMode) {
             autoHideDockTimer.stop()
             dockAutoHideLatched = false
             return
@@ -235,7 +251,9 @@ QtObject {
 
     function dockRevealEdgeHovered() {
         if (!globalHover.hovered) return false
-        var band = dockRoot.dockRevealBandPx
+        var band = dockRoot.dockSurfaceRetracted
+            ? (dockRoot.dockPeekHeight + 2)
+            : Math.max(8, Math.round(10 * dockRoot.liveScaleFactor))
         switch (dockRoot.liveDockEdge) {
             case 1: return dockMouseY < band
             case 2: return dockMouseX < band
@@ -248,21 +266,29 @@ QtObject {
         if (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible) {
             dockRetracted = false
             dockAutoHideLatched = false
+            dodgeLeaveTimer.stop()
             dockRoot.updateZone()
             return
         }
         if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             dockRetracted = false
             dockAutoHideLatched = false
+            dodgeLeaveTimer.stop()
             dockRoot.updateZone()
             return
         }
         if (dockRoot.dockHiddenForFullscreen) {
             dockRetracted = true
+            dodgeLeaveTimer.stop()
             dockRoot.updateZone()
             return
         }
         if (dockHovered) {
+            dockRetracted = false
+            dockRoot.updateZone()
+            return
+        }
+        if (dodgeLeaveTimer.running) {
             dockRetracted = false
             dockRoot.updateZone()
             return
@@ -275,10 +301,11 @@ QtObject {
             return
         }
 
-        var dodgeHide = dockRoot.liveBehaviorDodgeWindows && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowCoversWorkArea)
-        var autoHideHide = dockRoot.liveBehaviorAutoHide && dockAutoHideLatched
+        var maxHide = dodgeMaximizedMode && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowMaximized)
+        var activeDodgeHide = dodgeActiveWindowMode && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowCoversWorkArea)
+        var autoHideHide = pureAutoHideMode && dockAutoHideLatched
 
-        var next = dodgeHide || autoHideHide
+        var next = maxHide || activeDodgeHide || autoHideHide
         if (next !== dockRetracted) {
             dockRetracted = next
         }

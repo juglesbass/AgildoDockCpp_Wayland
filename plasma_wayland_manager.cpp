@@ -1260,22 +1260,52 @@ bool PlasmaWaylandManager::hasMaximizedWindowOnScreen(const QRect &screenGeom) c
         return false;
     }
     QMutexLocker locker(&d->snapshotMutex);
+
+    // 1. Verifica primeiro a janela ativa (comportamento estilo macOS):
+    //    - Se a janela em foco está maximizada ou em tela cheia neste monitor -> oculta barra/dock.
+    //    - Se a janela em foco é um diálogo filho (hasParent) -> preserva estado caso haja janela maximizada no monitor.
+    //    - Se a janela em foco é flutuante normal (não maximizada, sem pai) -> NÃO oculta (devolve barra/dock ao focar janela solta).
+    bool foundActive = false;
+    bool activeIsChildDialog = false;
     for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
-        if (!isManageableWindow(w) || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
+        if (!isManageableWindow(w) || !w.isActive() || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
             continue;
+        }
+        foundActive = true;
+        if (w.hasParent) {
+            activeIsChildDialog = true;
+            break;
         }
         if (!Private::windowOnCurrentDesktop(w, /*filterEnabled=*/true, d->activeDesktopIdsSnapshot)) {
-            continue;
+            return false;
         }
         if (!DockWindowManagement::windowBelongsToScreen(w.geometry, screenGeom)) {
-            continue;
+            return false;
         }
-        if (w.isMaximized() || w.isFullscreen()) {
-            return true;
-        }
-        if (screenGeom.isValid() && !w.geometry.isEmpty()
-            && DockWindowManagement::activeWindowProbablyCoversWorkArea(w.geometry.size(), screenGeom.size(), 0.94, 0.86)) {
-            return true;
+        return w.isMaximized() || w.isFullscreen();
+    }
+
+    if (!foundActive) {
+        // Foco na área de trabalho (ou transição rápida de popup): só mantém oculto se houver tela cheia ativa.
+        return false;
+    }
+
+    // Diálogo filho ativo (ex.: "Renomear" / "Excluir" dentro do Dolphin maximizado):
+    // mantém oculto se existir janela maximizada visível neste monitor e desktop.
+    if (activeIsChildDialog) {
+        for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
+            if (!isManageableWindow(w) || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
+                continue;
+            }
+            if (!Private::windowOnCurrentDesktop(w, /*filterEnabled=*/true, d->activeDesktopIdsSnapshot)) {
+                continue;
+            }
+            if (!DockWindowManagement::windowBelongsToScreen(w.geometry, screenGeom)) {
+                continue;
+            }
+            if (w.isMaximized() || w.isFullscreen()) {
+                return true;
+            }
         }
     }
     return false;

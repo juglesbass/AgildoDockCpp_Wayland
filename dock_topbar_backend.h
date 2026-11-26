@@ -132,7 +132,8 @@ public:
                                            int sideMargin,
                                            const QString &screenName,
                                            bool autoHide,
-                                           bool reserveSpace);
+                                           bool reserveSpace,
+                                           bool retractedSensorStrip = false);
     Q_INVOKABLE void setTopBarMapped(QQuickWindow *win,
                                      bool mapped,
                                      bool floating,

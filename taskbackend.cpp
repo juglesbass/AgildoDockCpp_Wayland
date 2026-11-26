@@ -897,18 +897,22 @@ void TaskBackend::syncFromPlasmaWayland()
     const PlasmaWindowInfo active = m_waylandManager->activeWindow();
     const bool fullscreen = m_waylandManager->hasFullscreenWindowOnScreen(screenGeom)
         || (!active.uuid.isEmpty() && active.isFullscreen());
+    const bool maximized = fullscreen || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
 
     if (fullscreen != m_activeWindowFullscreen) {
         m_activeWindowFullscreen = fullscreen;
         emit activeWindowFullscreenChanged();
+    }
+    if (maximized != m_activeWindowMaximized) {
+        m_activeWindowMaximized = maximized;
+        emit activeWindowMaximizedChanged();
     }
 
     if (!active.uuid.isEmpty()) {
         m_activeAppClass = active.combinedClassLower();
         m_activeAppTitle = active.title.toLower();
 
-        bool covers = fullscreen || active.isFullscreen() || active.isMaximized()
-            || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
+        bool covers = maximized || active.isFullscreen() || active.isMaximized();
         if (!covers && active.geometry.isValid() && screenGeom.isValid()) {
             covers = DockWindowManagement::activeWindowProbablyCoversWorkArea(
                 active.geometry.size(), screenGeom.size());
@@ -920,7 +924,7 @@ void TaskBackend::syncFromPlasmaWayland()
     } else {
         m_activeAppClass.clear();
         m_activeAppTitle.clear();
-        const bool covers = fullscreen || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
+        const bool covers = maximized;
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();
@@ -938,11 +942,16 @@ void TaskBackend::pollActiveForegroundHints()
         const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
         const bool fullscreen = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        const bool maximized = fullscreen || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
         if (fullscreen != m_activeWindowFullscreen) {
             m_activeWindowFullscreen = fullscreen;
             emit activeWindowFullscreenChanged();
         }
-        const bool covers = fullscreen || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
+        if (maximized != m_activeWindowMaximized) {
+            m_activeWindowMaximized = maximized;
+            emit activeWindowMaximizedChanged();
+        }
+        const bool covers = maximized;
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();
@@ -1254,6 +1263,7 @@ void TaskBackend::flushBlurRegion()
     int safeH = qBound(0, adjH, m_mainWindow->height() - safeY);
 
     if (safeW < 10 || safeH < 10) {
+        clearBlurRegion();
         return;
     }
 

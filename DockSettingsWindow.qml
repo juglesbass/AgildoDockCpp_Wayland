@@ -1056,7 +1056,7 @@ Window {
                                 }
                                 SegmentedButton {
                                     labelText: qsTr("Desviar da Janela Ativa")
-                                    selected: dock.liveBehaviorDodgeWindows
+                                    selected: dock.liveBehaviorDodgeWindows && !dock.liveBehaviorAutoHide
                                     onClicked: { dock.liveBehaviorDodgeWindows = true; dock.liveBehaviorAutoHide = false }
                                 }
                                 SegmentedButton {

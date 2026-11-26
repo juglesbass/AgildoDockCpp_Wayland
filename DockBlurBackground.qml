@@ -123,6 +123,12 @@ Rectangle {
 
     Connections {
         target: dockRoot
+        function onDockRetractedChanged() {
+            if (dockRoot.dockRetracted) {
+                resetBlurCache()
+                taskBackend.clearBlurRegion()
+            }
+        }
         function onWaveBlurAnimatingChanged() {
             blurThrottleTimer.stop()
             if (dockRoot.waveBlurAnimating) {
@@ -232,6 +238,12 @@ Rectangle {
 
         if (dockContainer.startupOffsetY > 0.5)
             return
+
+        if (dockRoot.liveBg3dStyle === 0 || dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen) {
+            resetBlurCache()
+            taskBackend.clearBlurRegion()
+            return
+        }
 
         var bw = Math.round(dockBg.width)
         var bh = Math.round(dockBg.height)

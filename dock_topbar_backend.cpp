@@ -471,7 +471,8 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win,
                                               int sideMargin,
                                               const QString &screenName,
                                               bool autoHide,
-                                              bool reserveSpace)
+                                              bool reserveSpace,
+                                              bool retractedSensorStrip)
 {
     if (!win) {
         return;
@@ -494,8 +495,9 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win,
     lw->setAnchors(anchors);
 
     const int safeHeight = qBound(22, barHeight, 48);
-    const int safeTop = floating ? qBound(2, topMargin, 24) : 0;
-    const int safeSide = floating ? qBound(4, sideMargin, 64) : 0;
+    // Quando recolhida na faixa sensora (auto-ocultar / maximizada), encosta no topo real (y = 0) mesmo no estilo Flutuante.
+    const int safeTop = (floating && !retractedSensorStrip) ? qBound(2, topMargin, 24) : 0;
+    const int safeSide = (floating && !retractedSensorStrip) ? qBound(4, sideMargin, 64) : 0;
     lw->setMargins(QMargins(safeSide, safeTop, safeSide, 0));
 
     const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop);
@@ -676,8 +678,7 @@ void DockTopBarBackend::refreshActiveWindow()
         const PlasmaWindowInfo active = wm->activeWindow();
         const bool nextFull = wm->hasFullscreenWindowOnScreen(screenGeom)
             || (!active.uuid.isEmpty() && active.isFullscreen());
-        const bool nextMax = wm->hasMaximizedWindowOnScreen(screenGeom)
-            || (!active.uuid.isEmpty() && (active.isMaximized() || active.isFullscreen()));
+        const bool nextMax = nextFull || wm->hasMaximizedWindowOnScreen(screenGeom);
 
         if (!active.uuid.isEmpty()) {
             QVariantMap meta;

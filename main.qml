@@ -407,7 +407,14 @@ Window {
         && !root.isWidgetPickerOpen
 
     function computeDesiredExclusiveZonePx() {
-        if (root.dockRetracted || root.liveBehaviorAutoHide || root.dockHiddenForFullscreen) {
+        var pureAutoHide = root.liveBehaviorAutoHide && !root.liveBehaviorDodgeWindows
+        var dodgingMaximized = root.liveBehaviorAutoHide && root.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowMaximized
+        var dodgingActive = !root.liveBehaviorAutoHide && root.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowCoversWorkArea
+        if (root.dockRetracted || pureAutoHide || root.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
             return 0
         }
         var isVertical = (root.liveDockEdge === 2 || root.liveDockEdge === 3)
@@ -637,8 +644,9 @@ Window {
     )
 
     property real rawWinWidth: Math.max(baseRowWidth, animatedBaseRowWidth) + maxIconsExpansion + (winEdgeSlopPx * 2)
+    readonly property int dockExpandedVerticalWidth: Math.min(maxWinWidth, Math.max(DockConstants.minVerticalDockWidthPx, Math.round((dockBarHeightPx + liveDockMargin * 2) * liveScaleFactor + dockIconTopOverflowPx + DockConstants.verticalDockWidthPaddingPx)))
     width: dockLayoutVertical
-    ? Math.min(maxWinWidth, Math.max(DockConstants.minVerticalDockWidthPx, Math.round((dockBarHeightPx + liveDockMargin * 2) * liveScaleFactor + dockIconTopOverflowPx + DockConstants.verticalDockWidthPaddingPx)))
+    ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
     : Math.min(maxWinWidth, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(rawWinWidth / 2) * 2))
 
     readonly property real dockExpandedHeight: Math.round(
@@ -647,7 +655,9 @@ Window {
         + root.dockVerticalMotionSlopPx
     )
 
-    readonly property real dockPeekHeight: Math.round(Math.max(root.dockRevealBandPx, DockConstants.minDockPeekHeightPx) * root.liveScaleFactor)
+    // Faixa fina (5px lógicos) quando retraída: permite clicar livremente na barra inferior do Dolphin/navegador
+    // e revela a doca instantaneamente ao encostar o cursor na borda do monitor (estilo macOS).
+    readonly property real dockPeekHeight: Math.max(4, Math.round(6 * root.liveScaleFactor))
 
     // Deslocamento visual ao recolher (Translate no dockContainer); garante saída 100% fora da tela.
     readonly property real dockRetractSlidePixels: Math.max(
@@ -942,6 +952,10 @@ Window {
         }
         function onActiveWindowCoversWorkAreaChanged() {
             applyDockRetractedState()
+        }
+        function onActiveWindowMaximizedChanged() {
+            applyDockRetractedState()
+            taskBackend.updateExclusiveZone(root.computeDesiredExclusiveZonePx())
         }
         function onActiveWindowFullscreenChanged() {
             applyDockRetractedState()

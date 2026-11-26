@@ -30,6 +30,8 @@ Window {
     readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive
     property bool autoHideRevealed: false
     readonly property bool barRetracted: hiddenForFullscreen || (autoRevealMode && !autoHideRevealed && !anyPopupOpen)
+    property bool barSurfaceRetracted: false
+    readonly property int topSensorHeight: 3
     readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
@@ -125,10 +127,10 @@ Window {
         }
     }
 
-    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura reage ao modo retraído (auto-hide/maximizada).
+    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura só encolhe para 3px DEPOIS do deslize para cima.
     // A visibilidade é gerida via syncLayerShellAndBlur() para configurar LayerShell ANTES de mapear a superfície.
     width: (dock && dock.screen) ? (dock.screen.width - (isFloating ? floatingSideMargin * 2 : 0)) : 1920
-    height: (!hiddenForFullscreen && barRetracted) ? 4 : effectiveBarHeight
+    height: (!hiddenForFullscreen && barSurfaceRetracted) ? topSensorHeight : effectiveBarHeight
     visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
@@ -146,7 +148,7 @@ Window {
         if (typeof topBarBackend === "undefined" || !topBarBackend || !topBarWin.visible) {
             return
         }
-        if (!barRetracted && barSurface.width > 10 && barSurface.height > 10) {
+        if (!barRetracted && !barSurfaceRetracted && !topBarSlideAnim.running && barSurface.width > 10 && barSurface.height > 10) {
             topBarBackend.setTopBarBlur(
                 topBarWin,
                 dock.liveBg3dStyle !== 0,
@@ -168,6 +170,7 @@ Window {
         if (!shouldBeMapped) {
             blurSettleTimer.stop()
             closeAllPopups()
+            barSurfaceRetracted = false
             topBarBackend.setTopBarMapped(
                 topBarWin,
                 false,
@@ -183,6 +186,7 @@ Window {
         }
 
         if (!topBarWin.visible) {
+            barSurfaceRetracted = barRetracted
             topBarBackend.setTopBarMapped(
                 topBarWin,
                 true,
@@ -194,6 +198,19 @@ Window {
                 autoRevealMode,
                 shouldReserveSpace
             )
+            if (barSurfaceRetracted) {
+                topBarBackend.configureTopBarWindow(
+                    topBarWin,
+                    isFloating,
+                    effectiveBarHeight,
+                    floatingTopMargin,
+                    floatingSideMargin,
+                    dock.liveDockScreenName,
+                    autoRevealMode,
+                    shouldReserveSpace,
+                    true
+                )
+            }
             updateClockText()
             Qt.callLater(syncTopBarBlurOnly)
             blurSettleTimer.restart()
@@ -208,7 +225,8 @@ Window {
             floatingSideMargin,
             dock.liveDockScreenName,
             autoRevealMode,
-            shouldReserveSpace
+            shouldReserveSpace,
+            barSurfaceRetracted
         )
         syncTopBarBlurOnly()
     }
@@ -324,7 +342,7 @@ Window {
 
     Timer {
         id: autoHideLeaveTimer
-        interval: 650
+        interval: 420
         repeat: false
         onTriggered: {
             if (topBarWin.autoRevealMode && !barHoverHandler.hovered && !topBarWin.anyPopupOpen) {
@@ -379,9 +397,20 @@ Window {
     }
 
     onBarRetractedChanged: {
-        syncLayerShellAndBlur()
-        if (visible && !barRetracted) {
-            blurSettleTimer.restart()
+        if (!barRetracted) {
+            // Expande a superfície ANTES do deslize para baixo (estilo macOS)
+            barSurfaceRetracted = false
+            syncLayerShellAndBlur()
+            if (visible) {
+                blurSettleTimer.restart()
+            }
+        } else {
+            // Limpa blur imediatamente e libera exclusiveZone antes/durante o deslize para cima
+            syncLayerShellAndBlur()
+            if (!visible || hiddenForFullscreen || dock.liveAnimationProfile === 3) {
+                barSurfaceRetracted = !hiddenForFullscreen
+                syncLayerShellAndBlur()
+            }
         }
     }
 
@@ -414,11 +443,33 @@ Window {
     Rectangle {
         id: barSurface
         anchors.fill: parent
-        visible: !topBarWin.barRetracted
+        visible: !topBarWin.barSurfaceRetracted
+        opacity: topBarWin.barRetracted ? 0.0 : 1.0
         radius: topBarWin.barCornerRadius
         border.color: topBarWin.barBorderColor
         border.width: topBarWin.isFloating ? 1 : 0
         clip: true
+
+        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + 4) : 0
+        Behavior on slideOffsetY {
+            enabled: topBarWin.visible && !topBarWin.hiddenForFullscreen && dock.liveAnimationProfile !== 3
+            NumberAnimation {
+                id: topBarSlideAnim
+                duration: topBarWin.barRetracted ? 160 : 190
+                easing.type: topBarWin.barRetracted ? Easing.InCubic : Easing.OutCubic
+                onRunningChanged: {
+                    if (!running) {
+                        topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
+                        topBarWin.syncLayerShellAndBlur()
+                    }
+                }
+            }
+        }
+        Behavior on opacity {
+            enabled: topBarWin.visible && !topBarWin.hiddenForFullscreen && dock.liveAnimationProfile !== 3
+            NumberAnimation { duration: topBarWin.barRetracted ? 130 : 160; easing.type: Easing.OutCubic }
+        }
+        transform: Translate { y: barSurface.slideOffsetY }
 
         gradient: Gradient {
             orientation: Gradient.Vertical

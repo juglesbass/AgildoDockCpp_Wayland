@@ -30,6 +30,7 @@ class TaskBackend : public QObject
     Q_OBJECT
     friend class DockAppLauncher;
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
+    Q_PROPERTY(bool activeWindowMaximized READ activeWindowMaximized NOTIFY activeWindowMaximizedChanged)
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
@@ -48,6 +49,7 @@ public:
     void setMainWindow(QWindow *win);
 
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
+    bool activeWindowMaximized() const { return m_activeWindowMaximized; }
     bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
     bool isDockFullscreenHidden() const { return m_dockFullscreenHidden; }
     bool windowManagementAvailable() const;
@@ -159,6 +161,7 @@ public:
 signals:
     void windowsUpdated();
     void activeWindowCoversWorkAreaChanged();
+    void activeWindowMaximizedChanged();
     void activeWindowFullscreenChanged();
     void windowOverviewOnRefocusChanged();
     void notificationBadgesChanged();
@@ -244,6 +247,7 @@ private:
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;
+    bool m_activeWindowMaximized = false;
     bool m_activeWindowFullscreen = false;
     bool m_dockFullscreenHidden = false;
 
