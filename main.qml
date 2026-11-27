@@ -585,8 +585,12 @@ Window {
             autoHideDockTimer.stop()
         }
         updateZone()
+        dockBg.invalidateBlurGeometry()
     }
-    onLiveDockMarginChanged: updateZone()
+    onLiveDockMarginChanged: {
+        updateZone()
+        dockBg.invalidateBlurGeometry()
+    }
     onLiveDockThicknessChanged: {
         updateZone()
         dockBg.invalidateBlurGeometry()

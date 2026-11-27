@@ -174,10 +174,11 @@ Item {
         }
     }
 
-    property real startupOffsetY: (dockRoot.liveAnimationProfile === 3)
-        ? 0
-        : Math.round((dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 12) * dockRoot.liveScaleFactor)
-    property bool startupAnimating: startupOffsetY > 0.5
+    // Valor inicial imperativo (não binding reativo): NumberAnimation não quebra bindings
+    // no Qt Quick, então depender de liveScaleFactor/dockBarHeightPx/liveDockMargin aqui
+    // fazia a doca despencar para fora da tela ao ajustar Escala, Espessura ou Margem.
+    property real startupOffsetY: 0
+    property bool startupAnimating: false
 
     onStartupOffsetYChanged: {
         dockBg.updateBlurNative(true)
@@ -190,6 +191,7 @@ Item {
             startupAnimating = false
             dockBg.syncBlurAfterStyleChange()
         } else {
+            startupOffsetY = Math.round((dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 12) * dockRoot.liveScaleFactor)
             startupAnimating = true
             startupAnim.start()
         }
@@ -222,6 +224,7 @@ Item {
             easing.bezierCurve: DockConstants.dockSlideSmoothBezier
         }
         onFinished: {
+            containerRoot.startupOffsetY = 0
             containerRoot.startupAnimating = false
             dockBg.syncBlurAfterStyleChange()
             blurStartupSettleTimer.restart()
