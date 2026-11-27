@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import org.kde.kirigami as Kirigami
+import QtQuick.Window
 
 Item {
     id: delegateRoot
@@ -486,22 +486,35 @@ Item {
             onTriggered: delegateRoot.refreshNameTip()
         }
 
-        Kirigami.Icon {
+        // Renderização nativa em resolução física com mipmap trilinear na GPU (sem cintilação na onda).
+        Image {
             id: appIcon
-            source: delegateRoot.showDownloadFileIcon ? delegateRoot.downloadProgressIcon : (delegateRoot.isTrashSystemItem ? (taskBackend.trashIsEmpty ? "user-trash" : "user-trash-full") : model.icon)
-            // Padrão true: arredonda a 32/48/64… do tema; a onda volta a escalar → menos nitidez.
-            roundToIconSize: false
+            readonly property string rawIconSource: delegateRoot.showDownloadFileIcon
+                ? delegateRoot.downloadProgressIcon
+                : (delegateRoot.isTrashSystemItem
+                   ? (taskBackend.trashIsEmpty ? "user-trash" : "user-trash-full")
+                   : (model.icon ? String(model.icon) : ""))
+            readonly property string monoHex: dock.liveMonochromeIcons
+                ? String(delegateRoot.isFocused ? dock.accentFocus : dock.themeTextPrimary)
+                : ""
+            source: rawIconSource.length > 0
+                ? ("image://dockicon/" + encodeURIComponent(rawIconSource)
+                   + (monoHex.length > 0 ? ("?mono=" + encodeURIComponent(monoHex)) : ""))
+                : ""
             // Teto inteiro garante scale <= 1.0 no pico (evita upscale borrado) sem re-rasterizar na onda.
             property real maxVisualSize: Math.ceil(
                 Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor)
+            readonly property int maxPhysicalSize: Math.max(
+                32, Math.min(512, Math.ceil(maxVisualSize * Math.max(1.0, Screen.devicePixelRatio))))
+            sourceSize: Qt.size(maxPhysicalSize, maxPhysicalSize)
             width: maxVisualSize
             height: maxVisualSize
-            implicitWidth: maxVisualSize
-            implicitHeight: maxVisualSize
             scale: delegateRoot.targetIconSize / maxVisualSize
+            fillMode: Image.PreserveAspectFit
+            mipmap: true
             smooth: true
             antialiasing: true
-            color: dock.liveMonochromeIcons ? (delegateRoot.isFocused ? dock.accentFocus : dock.themeTextPrimary) : "transparent"
+            cache: true
             transformOrigin: dock.liveDockEdge === 1 ? Item.Top
                              : dock.liveDockEdge === 2 ? Item.Left
                              : dock.liveDockEdge === 3 ? Item.Right

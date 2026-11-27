@@ -27,6 +27,35 @@ Item {
         dockBg.syncBlurAfterStyleChange()
     }
 
+    // Expande as divisórias proporcionalmente com a mesma curva cos² dos ícones,
+    // evitando "afundamento" da largura total da fila ao atravessar separadores.
+    function dividerWaveSpan(logicalStart) {
+        var d = containerRoot.dockRoot
+        var baseW = d.dividerWidth
+        var effAmp = Math.max(0.0, Math.min(1.0, d.waveAmplitude * d.liveWaveIntensity))
+        if (effAmp === 0.0 || d.baseMinSize <= 0) {
+            return baseW
+        }
+        var maxSize = Math.max(d.liveMinIconSize, d.liveMaxIconSize) * d.liveScaleFactor
+        if (maxSize <= d.baseMinSize) {
+            return baseW
+        }
+        var center = logicalStart + (baseW * 0.5)
+        var dist = Math.abs(d.logicalMouseX - center)
+        var wRadius = d.baseStride * d.dockWaveRadiusStrideFactor
+        if (dist >= wRadius) {
+            return baseW
+        }
+        var curveT = Math.max(0, Math.min(1, dist / wRadius))
+        var c = Math.cos(curveT * (Math.PI / 2))
+        var baseHann = c * c
+        var factor = (d.liveWaveInertia === 0 || Math.abs(d.liveWaveFalloff - 1.0) < 0.001)
+            ? baseHann
+            : Math.pow(baseHann, Math.max(0.75, d.liveWaveFalloff))
+        var peakRatio = (maxSize - d.baseMinSize) / d.baseMinSize
+        return baseW * (1.0 + (peakRatio * factor * effAmp))
+    }
+
     function minimizedZoneAnchorItem() {
         var host = containerRoot.dockRoot.dockLayoutVertical ? mainColumnLoader.item : mainRowLoader.item
         if (!host) return null
@@ -229,12 +258,15 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.leftMinDivCount > 0 ? containerRoot.dockRoot.dividerWidth : 0
+                    width: containerRoot.dockRoot.leftMinDivCount > 0
+                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride)
+                           : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: width > 0.5
                     opacity: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
 
                     Behavior on width {
+                        enabled: containerRoot.dockRoot.waveAmplitude <= 0.01
                         NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
                     }
                     Behavior on opacity {
@@ -261,7 +293,9 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.dividerWidth
+                    width: containerRoot.dockRoot.div1Count > 0
+                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
+                           : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: containerRoot.dockRoot.div1Count > 0
 
@@ -298,12 +332,17 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.rightMinDivCount > 0 ? containerRoot.dockRoot.dividerWidth : 0
+                    width: containerRoot.dockRoot.rightMinDivCount > 0
+                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                                 + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                           : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: width > 0.5
                     opacity: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
 
                     Behavior on width {
+                        enabled: containerRoot.dockRoot.waveAmplitude <= 0.01
                         NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
                     }
                     Behavior on opacity {
@@ -327,7 +366,11 @@ Item {
 
                 Item {
                     id: hDiv2Divider
-                    width: containerRoot.dockRoot.dividerWidth
+                    width: containerRoot.dockRoot.div2Count > 0
+                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
+                                 + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                           : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: containerRoot.dockRoot.div2Count > 0
 
@@ -389,7 +432,9 @@ Item {
 
                 Item {
                     width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.dividerWidth
+                    height: containerRoot.dockRoot.leftMinDivCount > 0
+                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride)
+                            : 0
                     visible: containerRoot.dockRoot.leftMinDivCount > 0
                     Rectangle {
                         width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
@@ -411,7 +456,9 @@ Item {
 
                 Item {
                     width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.dividerWidth
+                    height: containerRoot.dockRoot.div1Count > 0
+                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
+                            : 0
                     visible: containerRoot.dockRoot.div1Count > 0
                     Rectangle {
                         width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
@@ -429,7 +476,11 @@ Item {
 
                 Item {
                     width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.dividerWidth
+                    height: containerRoot.dockRoot.rightMinDivCount > 0
+                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                                  + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                            : 0
                     visible: containerRoot.dockRoot.rightMinDivCount > 0
                     Rectangle {
                         width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
@@ -448,7 +499,11 @@ Item {
                 Item {
                     id: vDiv2Divider
                     width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.dividerWidth
+                    height: containerRoot.dockRoot.div2Count > 0
+                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
+                                  + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                            : 0
                     visible: containerRoot.dockRoot.div2Count > 0
                     Rectangle {
                         width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45

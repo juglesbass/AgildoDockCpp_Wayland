@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import org.kde.kirigami as Kirigami
+import QtQuick.Window
 
 // Miniatura de janela minimizada estilo macOS (card vítreo + snapshot leve via C++ PipeWire + badge do ícone do app).
 Item {
@@ -281,14 +281,19 @@ Item {
                         }
                     }
 
-                    Kirigami.Icon {
+                    Image {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.verticalCenterOffset: Math.round(parent.height * 0.08)
-                        source: model.icon || "preferences-system-windows"
+                        source: "image://dockicon/" + encodeURIComponent(String(model.icon || "preferences-system-windows"))
                         width: Math.round(parent.height * 0.50)
                         height: width
+                        readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
+                        sourceSize: Qt.size(physSz, physSz)
+                        fillMode: Image.PreserveAspectFit
+                        mipmap: true
                         smooth: true
+                        cache: true
                     }
                 }
 
@@ -322,13 +327,17 @@ Item {
                 border.width: 1
                 z: 4
 
-                Kirigami.Icon {
+                Image {
                     anchors.centerIn: parent
                     width: Math.round(parent.width * 0.82)
                     height: width
-                    source: model.icon || "preferences-system-windows"
-                    roundToIconSize: false
+                    source: "image://dockicon/" + encodeURIComponent(String(model.icon || "preferences-system-windows"))
+                    readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
+                    sourceSize: Qt.size(physSz, physSz)
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
                     smooth: true
+                    cache: true
                 }
             }
         }

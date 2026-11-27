@@ -1,0 +1,146 @@
+#include "dock_icon_provider.h"
+
+#include <QColor>
+#include <QFile>
+#include <QIcon>
+#include <QImageReader>
+#include <QPainter>
+#include <QPixmap>
+#include <QUrl>
+#include <QUrlQuery>
+#include <QtGlobal>
+
+namespace {
+
+QImage fitCenteredSquare(const QImage &src, int targetPx)
+{
+    if (src.isNull() || targetPx <= 0) {
+        return {};
+    }
+
+    QImage img = (src.format() == QImage::Format_ARGB32_Premultiplied)
+        ? src
+        : src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+    if (img.width() == targetPx && img.height() == targetPx) {
+        return img;
+    }
+
+    if (img.width() != targetPx || img.height() != targetPx) {
+        const QSize fitted = img.size().scaled(targetPx, targetPx, Qt::KeepAspectRatio);
+        if (fitted != img.size() && fitted.width() > 0 && fitted.height() > 0) {
+            img = img.scaled(fitted, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+    }
+
+    QImage canvas(targetPx, targetPx, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    const int dx = (targetPx - img.width()) / 2;
+    const int dy = (targetPx - img.height()) / 2;
+    p.drawImage(dx, dy, img);
+    return canvas;
+}
+
+QImage loadLocalOrResourceImage(const QString &path, int targetPx)
+{
+    if (path.isEmpty() || !QFile::exists(path)) {
+        return {};
+    }
+
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize native = reader.size();
+    if (native.isValid() && native.width() > 0 && native.height() > 0) {
+        const QSize scaled = native.scaled(targetPx, targetPx, Qt::KeepAspectRatio);
+        if (scaled.width() > 0 && scaled.height() > 0) {
+            reader.setScaledSize(scaled);
+        }
+    }
+
+    QImage img = reader.read();
+    if (!img.isNull()) {
+        return fitCenteredSquare(img, targetPx);
+    }
+
+    const QIcon directIcon(path);
+    if (!directIcon.isNull()) {
+        return fitCenteredSquare(directIcon.pixmap(QSize(targetPx, targetPx), 1.0).toImage(), targetPx);
+    }
+    return {};
+}
+
+} // namespace
+
+DockIconProvider::DockIconProvider()
+    : QQuickImageProvider(QQuickImageProvider::Image)
+{
+}
+
+QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
+{
+    const int reqMax = qMax(requestedSize.width(), requestedSize.height());
+    const int targetPx = qBound(32, reqMax > 0 ? reqMax : 128, 512);
+
+    QString rawSource = id;
+    QString monoColor;
+    const qsizetype qIdx = id.indexOf(QLatin1Char('?'));
+    if (qIdx >= 0) {
+        rawSource = id.left(qIdx);
+        const QUrlQuery query(id.mid(qIdx + 1));
+        monoColor = QUrl::fromPercentEncoding(query.queryItemValue(QStringLiteral("mono"), QUrl::FullyEncoded).toUtf8()).trimmed();
+    }
+
+    QString source = QUrl::fromPercentEncoding(rawSource.toUtf8()).trimmed();
+    QImage result;
+
+    if (source.startsWith(QLatin1String("file://"))) {
+        const QString localPath = QUrl(source).toLocalFile();
+        result = loadLocalOrResourceImage(localPath, targetPx);
+    } else if (source.startsWith(QLatin1String("qrc:/"))) {
+        result = loadLocalOrResourceImage(source.mid(3), targetPx);
+    } else if (source.startsWith(QLatin1String(":/")) || source.startsWith(QLatin1Char('/'))) {
+        result = loadLocalOrResourceImage(source, targetPx);
+    }
+
+    if (result.isNull() && !source.isEmpty()) {
+        QIcon themeIcon = QIcon::fromTheme(source);
+        if (themeIcon.isNull() && (source.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)
+                                   || source.endsWith(QLatin1String(".svg"), Qt::CaseInsensitive)
+                                   || source.endsWith(QLatin1String(".xpm"), Qt::CaseInsensitive))) {
+            result = loadLocalOrResourceImage(QStringLiteral("/usr/share/pixmaps/") + source, targetPx);
+            if (result.isNull()) {
+                themeIcon = QIcon::fromTheme(source.left(source.lastIndexOf(QLatin1Char('.'))));
+            }
+        }
+        if (result.isNull() && themeIcon.isNull() && source == QLatin1String("org.agildosoft.agildodock")) {
+            result = loadLocalOrResourceImage(QStringLiteral(":/icons/org.agildosoft.agildodock.svg"), targetPx);
+        }
+        if (result.isNull() && themeIcon.isNull()) {
+            themeIcon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+        }
+        if (result.isNull() && !themeIcon.isNull()) {
+            const QPixmap pm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
+            if (!pm.isNull()) {
+                result = fitCenteredSquare(pm.toImage(), targetPx);
+            }
+        }
+    }
+
+    if (result.isNull()) {
+        result = QImage(targetPx, targetPx, QImage::Format_ARGB32_Premultiplied);
+        result.fill(Qt::transparent);
+    }
+
+    if (!monoColor.isEmpty() && QColor::isValidColorName(monoColor)) {
+        QPainter p(&result);
+        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        p.fillRect(result.rect(), QColor(monoColor));
+    }
+
+    if (size) {
+        *size = result.size();
+    }
+    return result;
+}

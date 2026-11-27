@@ -70,6 +70,7 @@ add_library(agildodock_core STATIC
     dock_browser_downloads.cpp
     dock_browser_utils.cpp
     dock_hyprland_helper.cpp
+    dock_icon_provider.cpp
     dock_wallpaper_source.cpp
     dock_ipc_server.cpp
     dock_topbar_backend.cpp

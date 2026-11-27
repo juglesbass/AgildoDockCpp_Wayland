@@ -44,7 +44,7 @@ QtObject {
                       : (dockRoot.liveWaveInertia === 2
                          ? DockConstants.waveAmpButteryDurationMs
                          : DockConstants.waveAmpSmoothDurationMs)
-            easing.type: Easing.OutCubic
+            easing.type: Easing.OutQuart
             onRunningChanged: {
                 if (running)
                     physicsRoot.waveCollapseArmed = false
@@ -205,28 +205,14 @@ QtObject {
     }
 
     function _computeLogicalTarget() {
-        // Projeta o cursor proporcionalmente sobre a extensao REAL da fila expandida
-        // (em vez de usar apenas baseRowWidth em repouso), mantendo rastreamento 1:1
-        // do primeiro ao ultimo icone mesmo nas extremidades.
-        var activeSpan = dockRoot.baseRowWidth
-        if (waveAmplitude > 0.001) {
-            var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
-            if (liveRef) {
-                var measured = dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width
-                if (measured > 1) {
-                    activeSpan = measured
-                }
-            }
-        }
-
+        // Com a ancoragem estacionaria estilo macOS (waveCenterShift em DockBlurBackground),
+        // o ponto sob o cursor permanece exatamente em restStart + u em toda a extensao da dock:
+        // mapeamento 1:1 exato sem distorcao nem realimentacao.
         var axisSize = dockRoot.dockLayoutVertical ? dockRoot.height : dockRoot.width
         var axisOffset = dockRoot.dockLayoutVertical ? dockRoot.liveDockOffsetY : dockRoot.liveDockOffsetX
         var axisMouse = (dockRoot.dockLayoutVertical ? dockMouseY : dockMouseX) - axisOffset
-        var rowStart = (axisSize * 0.5) - (activeSpan * 0.5)
-        var lxRaw = (activeSpan > 0 && dockRoot.baseRowWidth > 0)
-            ? (((axisMouse - rowStart) / activeSpan) * dockRoot.baseRowWidth)
-            : 0
-        return Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
+        var restStart = (axisSize * 0.5) - (dockRoot.baseRowWidth * 0.5)
+        return Math.max(0, Math.min(dockRoot.baseRowWidth, axisMouse - restStart))
     }
 
     function _processHoverPoint(px, py) {

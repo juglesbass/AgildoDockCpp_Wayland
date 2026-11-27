@@ -107,28 +107,29 @@ Item {
 
         readonly property real marginGap: Math.round(DockConstants.tooltipMarginGapPx * overlayRoot.scaleFactor)
 
+        // Posicionamento subpixel contínuo para acompanhar o crescimento do ícone sem saltos de 2.25 px em 4K.
         x: {
             var edge = overlayRoot.dockEdge
             if (edge === 2) {
-                return Math.round(overlayRoot.bgX + overlayRoot.bgW + marginGap)
+                return overlayRoot.bgX + overlayRoot.bgW + marginGap
             } else if (edge === 3) {
-                return Math.round(overlayRoot.bgX - width - marginGap)
+                return overlayRoot.bgX - width - marginGap
             } else {
                 var targetX = overlayRoot.tipAnchorX - (width * 0.5)
-                return Math.round(Math.max(DockConstants.tooltipScreenMarginPx, Math.min(targetX, overlayRoot.width - width - DockConstants.tooltipScreenMarginPx)))
+                return Math.max(DockConstants.tooltipScreenMarginPx, Math.min(targetX, overlayRoot.width - width - DockConstants.tooltipScreenMarginPx))
             }
         }
 
         y: {
             var edge = overlayRoot.dockEdge
             if (edge === 1) {
-                return Math.round(overlayRoot.bgY + overlayRoot.bgH + marginGap)
+                return overlayRoot.bgY + overlayRoot.bgH + marginGap
             } else if (edge === 2 || edge === 3) {
                 var targetY = overlayRoot.tipAnchorY - (height * 0.5)
-                return Math.round(Math.max(DockConstants.tooltipScreenMarginPx, Math.min(targetY, overlayRoot.height - height - DockConstants.tooltipScreenMarginPx)))
+                return Math.max(DockConstants.tooltipScreenMarginPx, Math.min(targetY, overlayRoot.height - height - DockConstants.tooltipScreenMarginPx))
             } else {
                 var iconTop = Math.min(overlayRoot.bgY, overlayRoot.tipAnchorY)
-                return Math.round(iconTop - height - marginGap)
+                return iconTop - height - marginGap
             }
         }
 
