@@ -229,13 +229,13 @@ Item {
         if (isSystemItem) {
             return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count + dock.rightMinCount) * dock.baseStride)
-            + ((dock.div1Count + dock.rightMinDivCount + dock.div2Count) * dock.dividerWidth)
+            + ((dock.div1Count + dock.rightMinDivCount + dock.div2Count) * dock.dividerStride)
             + (itemIndex * dock.baseStride)
         }
         if (isDynamicItem) {
             return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count) * dock.baseStride)
-            + (dock.div1Count * dock.dividerWidth) + (itemIndex * dock.baseStride)
+            + (dock.div1Count * dock.dividerStride) + (itemIndex * dock.baseStride)
         }
         return dock.leftMinOffsetPx + (dock.launcherModel.count * dock.baseStride) + (itemIndex * dock.baseStride)
     }
@@ -255,15 +255,18 @@ Item {
             return minSize
         }
         var curveT = Math.max(0, Math.min(1, dist / wRadius))
-        // No modo estilo macOS (liveWaveInertia === 0), aplica a curva Cosseno Quadrado (cos²) exata do macOS Dock.app!
-        var falloff = (dock.liveWaveInertia === 0) ? 2.0 : Math.max(0.2, dock.liveWaveFalloff)
-        var factor = Math.pow(Math.cos(curveT * (Math.PI / 2)), falloff)
-        var v = minSize + ((maxSize - minSize) * factor * effAmp)
-        return v  // Precisão subpixel contínua ultra-fluida em todos os modos (Rápida, Suave e Amanteigada)
+        // Curva cosseno quadrado (Hann / macOS Dock): derivada zero no pico e nas bordas (C1),
+        // garantindo entrada/saída do raio sem arrancos bruscos em todos os perfis de inércia.
+        var c = Math.cos(curveT * (Math.PI / 2))
+        var baseHann = c * c
+        var factor = (dock.liveWaveInertia === 0 || Math.abs(dock.liveWaveFalloff - 1.0) < 0.001)
+            ? baseHann
+            : Math.pow(baseHann, Math.max(0.75, dock.liveWaveFalloff))
+        return minSize + ((maxSize - minSize) * factor * effAmp)
     }
 
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (targetIconSize + Math.round(15 * dock.liveScaleFactor))) : 0
-    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + Math.round(15 * dock.liveScaleFactor)) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (targetIconSize + dock.baseItemPadding)) : 0
+    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + dock.baseItemPadding) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
     implicitWidth: width
     implicitHeight: height
     z: reorderDragging ? 5000 : 0
@@ -488,8 +491,8 @@ Item {
             source: delegateRoot.showDownloadFileIcon ? delegateRoot.downloadProgressIcon : (delegateRoot.isTrashSystemItem ? (taskBackend.trashIsEmpty ? "user-trash" : "user-trash-full") : model.icon)
             // Padrão true: arredonda a 32/48/64… do tema; a onda volta a escalar → menos nitidez.
             roundToIconSize: false
-            // Mesmo critério que o pico da onda em targetIconSize (evita scale>1 se min>max nas definições).
-            property real maxVisualSize: Math.round(
+            // Teto inteiro garante scale <= 1.0 no pico (evita upscale borrado) sem re-rasterizar na onda.
+            property real maxVisualSize: Math.ceil(
                 Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor)
             width: maxVisualSize
             height: maxVisualSize
@@ -503,11 +506,12 @@ Item {
                              : dock.liveDockEdge === 2 ? Item.Left
                              : dock.liveDockEdge === 3 ? Item.Right
                              : Item.Bottom
+            // Eixo da onda 100% subpixel (sem Math.round) para eliminar saltos dente-de-serra em escalas fracionárias (ex.: 2.25x).
             x: dock.dockLayoutVertical
                ? (dock.liveDockEdge === 2 ? Math.round(10 * dock.liveScaleFactor) : Math.round(parent.width - maxVisualSize - 10 * dock.liveScaleFactor))
-               : Math.round((parent.width - maxVisualSize) / 2)
+               : ((parent.width - maxVisualSize) * 0.5)
             y: dock.dockLayoutVertical
-               ? Math.round((parent.height - maxVisualSize) / 2)
+               ? ((parent.height - maxVisualSize) * 0.5)
                : (dock.liveDockEdge === 1 ? Math.round(10 * dock.liveScaleFactor) : Math.round(parent.height - maxVisualSize - 10 * dock.liveScaleFactor))
 
             // Sombra suave ao arrastar (efeito “levitar”).
@@ -872,7 +876,7 @@ Item {
         Rectangle {
             id: fileDropRing
             anchors.centerIn: appIcon
-            width: Math.round(appIcon.width * appIcon.scale * 1.16)
+            width: visible ? Math.round(appIcon.width * appIcon.scale * 1.16) : 0
             height: width
             radius: Math.round(14 * dock.liveScaleFactor)
             color: delegateRoot.isTrashSystemItem
@@ -979,7 +983,7 @@ Item {
             anchors.horizontalCenter: appIcon.horizontalCenter
             anchors.bottom: appIcon.bottom
             anchors.bottomMargin: 1 * dock.liveScaleFactor
-            width: Math.round(appIcon.width * appIcon.scale * 0.84)
+            width: visible ? Math.round(appIcon.width * appIcon.scale * 0.84) : 0
             height: Math.max(2, Math.round(3 * dock.liveScaleFactor))
 
             Rectangle {

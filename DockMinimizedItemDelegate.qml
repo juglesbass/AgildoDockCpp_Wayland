@@ -26,7 +26,7 @@ Item {
         }
         return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
-            + ((dock.div1Count + dock.rightMinDivCount) * dock.dividerWidth)
+            + ((dock.div1Count + dock.rightMinDivCount) * dock.dividerStride)
             + (itemIndex * dock.baseStride)
     }
     property real myLogicalCenter: myLogicalX + (dock.baseItemWidth / 2)
@@ -44,14 +44,17 @@ Item {
             return minSize
         }
         var curveT = Math.max(0, Math.min(1, dist / wRadius))
-        var falloff = (dock.liveWaveInertia === 0) ? 2.0 : Math.max(0.2, dock.liveWaveFalloff)
-        var factor = Math.pow(Math.cos(curveT * (Math.PI / 2)), falloff)
+        var c = Math.cos(curveT * (Math.PI / 2))
+        var baseHann = c * c
+        var factor = (dock.liveWaveInertia === 0 || Math.abs(dock.liveWaveFalloff - 1.0) < 0.001)
+            ? baseHann
+            : Math.pow(baseHann, Math.max(0.75, dock.liveWaveFalloff))
         return minSize + ((maxSize - minSize) * factor * effAmp)
     }
 
-    readonly property real fullSpanPx: targetIconSize + Math.round(15 * dock.liveScaleFactor)
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : Math.round(fullSpanPx * slotProgress)) : 0
-    height: isValid ? (dock.dockLayoutVertical ? Math.round(fullSpanPx * slotProgress) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    readonly property real fullSpanPx: targetIconSize + dock.baseItemPadding
+    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (fullSpanPx * slotProgress)) : 0
+    height: isValid ? (dock.dockLayoutVertical ? (fullSpanPx * slotProgress) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
     implicitWidth: width
     implicitHeight: height
     visible: isValid && (dock.dockLayoutVertical ? height > 0.5 : width > 0.5)
@@ -195,7 +198,7 @@ Item {
         // Card de miniatura estilo macOS (proporção janela + borda vítrea + canto com ícone do app)
         Item {
             id: cardFrame
-            readonly property real maxVisualSize: Math.round(
+            readonly property real maxVisualSize: Math.ceil(
                 Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor)
             width: maxVisualSize
             height: Math.round(maxVisualSize * 0.84)
@@ -206,9 +209,9 @@ Item {
                              : Item.Bottom
             x: dock.dockLayoutVertical
                ? (dock.liveDockEdge === 2 ? Math.round(10 * dock.liveScaleFactor) : Math.round(parent.width - width - 10 * dock.liveScaleFactor))
-               : Math.round((parent.width - width) / 2)
+               : ((parent.width - width) * 0.5)
             y: dock.dockLayoutVertical
-               ? Math.round((parent.height - height) / 2)
+               ? ((parent.height - height) * 0.5)
                : (dock.liveDockEdge === 1 ? Math.round(12 * dock.liveScaleFactor) : Math.round(parent.height - height - 11 * dock.liveScaleFactor))
 
             Behavior on scale {

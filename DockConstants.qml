@@ -25,8 +25,8 @@ QtObject {
     // so' encolhe DEPOIS de a doca sair -- nunca corta a animacao a meio.
     readonly property int dockHeightAnimDurationMs: 0
     readonly property int waveAmpFastDurationMs: 120
-    readonly property int waveAmpSmoothDurationMs: 220
-    readonly property int waveAmpButteryDurationMs: 380
+    readonly property int waveAmpSmoothDurationMs: 200
+    readonly property int waveAmpButteryDurationMs: 280
     // Deslize do auto-ocultar. 280 ms fica proximo do dock do macOS: rapido o
     // bastante para nao parecer arrastado, longo o bastante para a curva de
     // desaceleracao ser percebida.
@@ -101,13 +101,14 @@ QtObject {
     // independente da taxa de quadros e da taxa do mouse: tau e' o tempo para
     // cobrir ~63% da distancia, igual em 60 Hz ou 144 Hz, com mouse de 125 Hz
     // ou de 1000 Hz.
-    readonly property int waveInertiaSmoothTauMs: 35
-    readonly property int waveInertiaButteryTauMs: 70
-    // Distancia abaixo da qual a onda assenta no alvo e o relogio de quadros
-    // para. E' o corte que falta a um filtro exponencial puro: sem ele a doca
-    // ficaria a pedir quadros a 60fps indefinidamente para mover frações de
-    // pixel que ninguem ve'.
-    readonly property real waveSnapThresholdPx: 0.25
+    // Constantes de tempo da mola criticamente amortecida (2a ordem, sem overshoot)
+    // que faz a onda seguir o ponteiro no VSync em qualquer taxa de atualizacao.
+    readonly property int waveInertiaSmoothTauMs: 28
+    readonly property int waveInertiaButteryTauMs: 48
+    // Distancia e velocidade abaixo das quais a onda assenta no alvo e o relogio de quadros
+    // para (0% CPU/GPU em repouso).
+    readonly property real waveSnapThresholdPx: 0.15
+    readonly property real waveSnapVelocityPxPerSec: 2.0
     readonly property real waveAmplitudeCutoff: 0.02
     readonly property real mouseInitializedThreshold: -100.0
     readonly property real waveExpansionMultiplier: 7.0

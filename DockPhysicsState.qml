@@ -14,6 +14,8 @@ QtObject {
     property real rawLogicalX: -1000
     // Valor filtrado: e' este que desenha o pico da onda.
     property real logicalMouseX: -1000
+    // Velocidade da mola criticamente amortecida (px/s) ao longo do eixo da onda.
+    property real waveVelocity: 0.0
 
     property bool dockRetracted: false
     property bool dockAutoHideLatched: false
@@ -25,6 +27,7 @@ QtObject {
     property real waveAmplitude: 0.0
     property bool waveCollapseArmed: false
     readonly property bool waveBlurAnimating: waveAmpAnim.running || waveCollapseTimer.running || waveCollapseArmed
+    readonly property bool waveActiveMotion: waveBlurAnimating || waveFollowClock.running
     readonly property alias waveAmpAnim: waveAmpAnim
 
     onWaveBlurAnimatingChanged: {
@@ -61,30 +64,40 @@ QtObject {
 
     readonly property bool waveFollowSettled:
         Math.abs(rawLogicalX - logicalMouseX) <= DockConstants.waveSnapThresholdPx
+        && (waveTauMs <= 0 || Math.abs(waveVelocity) <= DockConstants.waveSnapVelocityPxPerSec)
 
-    // Relogio da onda: corre so' enquanto ha' distancia para percorrer.
-    //
-    // O filtro vive aqui, e nao no tratador de eventos do ponteiro, para que a
-    // velocidade da onda dependa do tempo e nao da quantidade de eventos que o
-    // mouse mandou. E para quando assenta: com a doca parada nao fica a pedir
-    // quadros ao compositor.
+    // Relogio da onda sincronizado ao VSync (FrameAnimation):
+    // - No perfil Rapida/macOS (waveTauMs === 0), aplica o alvo 1x por quadro
+    //   (evita multiplos relayouts por quadro em mouses de 1000 Hz).
+    // - Nos perfis Suave/Amanteigada, integra analiticamente uma mola criticamente
+    //   amortecida (2a ordem, sem overshoot, velocidade C1 continua) e para assim
+    //   que assenta no alvo (0% consumo em repouso).
     property var waveFollowClock: FrameAnimation {
-        running: physicsRoot.waveTauMs > 0
-                 && physicsRoot.dockHovered
+        running: physicsRoot.dockHovered
                  && !physicsRoot.waveFollowSettled
                  && physicsRoot.rawLogicalX > DockConstants.mouseInitializedThreshold
                  && physicsRoot.logicalMouseX > DockConstants.mouseInitializedThreshold
 
         onTriggered: {
-            // frameTime limitado: um engasgo (troca de area de trabalho, GC)
-            // nao deve teletransportar a onda para o cursor.
-            var dt = Math.min(frameTime, 0.05) * 1000.0
-            var k = 1.0 - Math.exp(-dt / physicsRoot.waveTauMs)
-            var next = physicsRoot.logicalMouseX
-                     + (physicsRoot.rawLogicalX - physicsRoot.logicalMouseX) * k
-            if (Math.abs(physicsRoot.rawLogicalX - next) <= DockConstants.waveSnapThresholdPx) {
-                next = physicsRoot.rawLogicalX
+            if (physicsRoot.waveTauMs <= 0) {
+                physicsRoot.waveVelocity = 0.0
+                physicsRoot.logicalMouseX = physicsRoot.rawLogicalX
+                return
             }
+            // frameTime limitado: um engasgo nao teletransporta a onda.
+            var dtSec = Math.min(frameTime, 0.05)
+            var omega = 2000.0 / physicsRoot.waveTauMs
+            var delta = physicsRoot.logicalMouseX - physicsRoot.rawLogicalX
+            var expTerm = Math.exp(-omega * dtSec)
+            var c2 = physicsRoot.waveVelocity + (omega * delta)
+            var next = physicsRoot.rawLogicalX + ((delta + (c2 * dtSec)) * expTerm)
+            var nextVel = (physicsRoot.waveVelocity - (omega * c2 * dtSec)) * expTerm
+            if (Math.abs(physicsRoot.rawLogicalX - next) <= DockConstants.waveSnapThresholdPx
+                    && Math.abs(nextVel) <= DockConstants.waveSnapVelocityPxPerSec) {
+                next = physicsRoot.rawLogicalX
+                nextVel = 0.0
+            }
+            physicsRoot.waveVelocity = nextVel
             physicsRoot.logicalMouseX = next
         }
     }
@@ -124,19 +137,32 @@ QtObject {
 
     onDockHoveredChanged: {
         if (dockHovered) {
+            const wasCollapsed = waveAmplitude < DockConstants.waveAmplitudeCutoff
             waveCollapseArmed = false
             waveCollapseTimer.stop()
+            // Se a onda estava recolhida, ancora imediatamente sob o cursor atual
+            // (cobre entrada normal e revelacao do auto-hide mesmo com o mouse parado);
+            // se ainda estava recolhendo, preserva a posicao para deslizar sem salto.
+            if (wasCollapsed) {
+                waveVelocity = 0.0
+                if (dockMouseX > DockConstants.mouseInitializedThreshold
+                        && dockMouseY > DockConstants.mouseInitializedThreshold) {
+                    var entryLx = _computeLogicalTarget()
+                    rawLogicalX = entryLx
+                    logicalMouseX = entryLx
+                } else {
+                    rawLogicalX = -1000
+                    logicalMouseX = -1000
+                }
+            }
             waveAmplitude = 1.0
-            // Reposto no sentinela: o primeiro ponto depois de entrar assenta
-            // de imediato, em vez de a onda atravessar a doca de ponta a ponta.
-            rawLogicalX = -1000
-            logicalMouseX = -1000
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
             dodgeLeaveTimer.stop()
             dockRetracted = false
             dockRoot.updateZone()
         } else {
+            waveVelocity = 0.0
             waveCollapseArmed = true
             dockRoot.hideDockIconTip()
             waveCollapseTimer.restart()
@@ -178,29 +204,44 @@ QtObject {
         }
     }
 
+    function _computeLogicalTarget() {
+        // Projeta o cursor proporcionalmente sobre a extensao REAL da fila expandida
+        // (em vez de usar apenas baseRowWidth em repouso), mantendo rastreamento 1:1
+        // do primeiro ao ultimo icone mesmo nas extremidades.
+        var activeSpan = dockRoot.baseRowWidth
+        if (waveAmplitude > 0.001) {
+            var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
+            if (liveRef) {
+                var measured = dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width
+                if (measured > 1) {
+                    activeSpan = measured
+                }
+            }
+        }
+
+        var axisSize = dockRoot.dockLayoutVertical ? dockRoot.height : dockRoot.width
+        var axisOffset = dockRoot.dockLayoutVertical ? dockRoot.liveDockOffsetY : dockRoot.liveDockOffsetX
+        var axisMouse = (dockRoot.dockLayoutVertical ? dockMouseY : dockMouseX) - axisOffset
+        var rowStart = (axisSize * 0.5) - (activeSpan * 0.5)
+        var lxRaw = (activeSpan > 0 && dockRoot.baseRowWidth > 0)
+            ? (((axisMouse - rowStart) / activeSpan) * dockRoot.baseRowWidth)
+            : 0
+        return Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
+    }
+
     function _processHoverPoint(px, py) {
         if (px === undefined || py === undefined) return;
 
         dockMouseX = px
         dockMouseY = py
 
-        var lxRaw = 0
-        if (dockRoot.dockLayoutVertical) {
-            var colTop = (dockRoot.height * 0.5) - (dockRoot.baseRowWidth * 0.5)
-            lxRaw = dockMouseY - colTop
-        } else {
-            var rowLeft = (dockRoot.width * 0.5) - (dockRoot.baseRowWidth * 0.5)
-            lxRaw = dockMouseX - rowLeft
-        }
-        lxRaw = Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
+        var lxRaw = _computeLogicalTarget()
 
-        // Aqui so' se anota o alvo. Quem interpola e' o waveFollowClock, uma
-        // vez por quadro -- de proposito: este tratador corre a uma cadencia
-        // que nao controlamos (taxa do mouse, coalescencia do Qt.callLater,
-        // reentregas de hover quando os icones se redimensionam debaixo do
-        // cursor) e filtrar aqui amarrava a velocidade da onda a essa cadencia.
+        // Aqui so' se anota o alvo com latencia zero; o waveFollowClock sincroniza
+        // com o VSync 1x por quadro.
         rawLogicalX = lxRaw
-        if (waveTauMs <= 0 || logicalMouseX <= DockConstants.mouseInitializedThreshold) {
+        if (logicalMouseX <= DockConstants.mouseInitializedThreshold) {
+            waveVelocity = 0.0
             logicalMouseX = lxRaw
         }
 
@@ -225,6 +266,7 @@ QtObject {
      */
     function setWaveAnchorLogicalX(x) {
         if (x === undefined || isNaN(x)) return
+        waveVelocity = 0.0
         rawLogicalX = x
         logicalMouseX = x
     }

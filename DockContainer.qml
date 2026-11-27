@@ -49,7 +49,7 @@ Item {
         var sz = Math.max(36, Math.round(containerRoot.dockRoot.baseMinSize))
         var bgPt = dockBg.mapToItem(null, 0, 0)
         var sysSpan = (containerRoot.dockRoot.systemModel.count * containerRoot.dockRoot.baseStride)
-            + (containerRoot.dockRoot.div2Count * containerRoot.dockRoot.dividerWidth)
+            + (containerRoot.dockRoot.div2Count * containerRoot.dockRoot.dividerStride)
 
         if (containerRoot.dockRoot.dockLayoutVertical) {
             var vX = Math.round(bgPt.x + (dockBg.width - sz) * 0.5)
@@ -342,7 +342,7 @@ Item {
                             if (mx === undefined || isNaN(mx) || width <= 0) return
                             if (containerRoot.dockRoot.dockHovered || containerRoot.dockRoot.waveAmplitude > 0.02) return
                             var prevCount = containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount
-                            var logicalStart = containerRoot.dockRoot.leftMinOffsetPx + (prevCount * containerRoot.dockRoot.baseStride) + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerWidth) - (containerRoot.dockRoot.baseSpacing / 2)
+                            var logicalStart = containerRoot.dockRoot.leftMinOffsetPx + (prevCount * containerRoot.dockRoot.baseStride) + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride) - (containerRoot.dockRoot.baseSpacing / 2)
                             containerRoot.dockRoot.setWaveAnchorLogicalX(logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing)))
                         }
                         onPositionChanged: { updateLogicalMouse(mouseX) }

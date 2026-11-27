@@ -66,10 +66,22 @@ Item {
                     Math.round(lens.height))
     }
 
+    Timer {
+        id: windowBehindDebounce
+        interval: 120
+        repeat: false
+        onTriggered: lens.refreshWindowBehind()
+    }
+
     onOperacionalChanged: if (operacional) refreshWindowBehind()
     onVisibleChanged: if (visible) refreshWindowBehind()
-    onBarScreenXChanged: if (operacional && visible) refreshWindowBehind()
-    onBarRestScreenYChanged: if (operacional && visible) refreshWindowBehind()
+    // Evita consultar areaHasWindowBehind() em C++ a cada frame da onda enquanto a barra expande.
+    onBarScreenXChanged: {
+        if (operacional && visible && !dockRoot.waveActiveMotion && dockRoot.waveAmplitude < 0.01) {
+            windowBehindDebounce.restart()
+        }
+    }
+    onBarRestScreenYChanged: if (operacional && visible) windowBehindDebounce.restart()
     Component.onCompleted: if (operacional && visible) refreshWindowBehind()
 
     // Reativo a eventos de janela do compositor (Plasma Wayland nativo / Hyprland).

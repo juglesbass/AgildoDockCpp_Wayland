@@ -35,45 +35,26 @@ Rectangle {
     }
 
     readonly property real sidePad: 24 * dockRoot.liveScaleFactor
-    readonly property real waveMultiplier: (dockRoot.liveWaveInertia === 0) ? 3.0 : 4.2
-    readonly property real maxWaveExtraWidth: dockRoot.wavePeakDeltaPx * waveMultiplier * dockRoot.liveScaleFactor * dockRoot.liveWaveIntensity
-
-    readonly property real edgeContractFactor: {
-        var lx = dockRoot.logicalMouseX
-        if (lx < 0 || lx > dockRoot.baseRowWidth) return 1.0;
-        var edgeThreshold = dockRoot.baseStride * 2.5
-        var distFromEdge = Math.min(lx, dockRoot.baseRowWidth - lx)
-        if (distFromEdge >= edgeThreshold) return 1.0;
-        var norm = Math.max(0.0, Math.min(1.0, distFromEdge / edgeThreshold))
-        return 0.15 + (0.85 * Math.sin(norm * (Math.PI / 2)))
-    }
-
-    readonly property real rawBgSpan: dockRoot.animatedBaseRowWidth + sidePad + (maxWaveExtraWidth * edgeContractFactor * dockRoot.waveAmplitude)
-    readonly property int dockSpanEvenPx: {
-        var w = Math.round(rawBgSpan)
-        if ((w & 1) !== 0)
-            w += 1
-        return w
-    }
+    readonly property real actualContentSpan: dockRoot.dockLayoutVertical
+        ? (dockContainer.mainColumnRef ? dockContainer.mainColumnRef.height : 0)
+        : (dockContainer.mainRowRef ? dockContainer.mainRowRef.width : 0)
+    // Acompanha a expansão real da fila de ícones (inclusive nas extremidades e sobre separadores),
+    // preservando a animação suave de animatedBaseRowWidth ao adicionar/remover apps dinâmicos.
+    readonly property real waveExtraSpan: actualContentSpan > 0
+        ? Math.max(0, actualContentSpan - dockRoot.baseRowWidth)
+        : 0
+    readonly property real rawBgSpan: dockRoot.animatedBaseRowWidth + sidePad + waveExtraSpan
     readonly property real barThickness: Math.round(dockRoot.dockBarHeightPx * dockRoot.liveScaleFactor)
 
     readonly property bool waveBlurAnimating: dockRoot.waveBlurAnimating
+    readonly property bool waveActiveMotion: dockRoot.waveActiveMotion
 
     property int blurLastSentW: -1
     property int blurLastSentH: -1
     property int blurLastSentX: -1
     property int blurLastSentY: -1
     property int blurLastSentRadius: -1
-    property int blurStableCx: -1
-    property int blurStableCy: -1
-    property bool waveBlurLayerHold: false
-
-    Timer {
-        id: waveBlurLayerHoldTimer
-        interval: 48
-        repeat: false
-        onTriggered: dockBg.waveBlurLayerHold = false
-    }
+    property bool _blurSyncPending: false
 
     layer.enabled: false
 
@@ -130,32 +111,16 @@ Rectangle {
             }
         }
         function onWaveBlurAnimatingChanged() {
-            blurThrottleTimer.stop()
-            if (dockRoot.waveBlurAnimating) {
-                if (dockRoot.dockHovered) {
-                    waveBlurLayerHoldTimer.stop()
-                    waveBlurLayerHold = false
-                }
-                blurLastSentW = -1
-                blurLastSentH = -1
-                blurStableCx = Math.round(dockRoot.width / 2) + Math.round(dockRoot.liveDockOffsetX)
-                blurStableCy = Math.round(dockRoot.height / 2) + Math.round(dockRoot.liveDockOffsetY)
-            } else {
-                blurStableCx = -1
-                blurStableCy = -1
-                if (dockRoot.dockHovered) {
-                    waveBlurLayerHold = true
-                    waveBlurLayerHoldTimer.restart()
-                } else {
-                    waveBlurLayerHoldTimer.stop()
-                    waveBlurLayerHold = false
-                    blurLastSentW = -1
-                    blurLastSentH = -1
-                }
-            }
-            updateBlurNative(true)
-            if (!dockRoot.dockHovered)
+            if (!dockRoot.waveBlurAnimating && !dockRoot.dockHovered) {
                 dockBg.flushCollapseBlur()
+                return
+            }
+            scheduleBlurSync()
+        }
+        function onWaveActiveMotionChanged() {
+            if (!dockRoot.waveActiveMotion) {
+                scheduleBlurSync()
+            }
         }
     }
 
@@ -208,8 +173,9 @@ Rectangle {
                                            ? Math.max(0.0, Math.min(1.0, (adaptiveWallLum - 0.48) / 0.38))
                                            : 0.0
 
-    width: dockRoot.dockLayoutVertical ? barThickness : dockSpanEvenPx
-    height: dockRoot.dockLayoutVertical ? dockSpanEvenPx : barThickness
+    // Largura/altura contínua subpixel na barra visual; arredondamento inteiro ocorre só na região de blur do KWin.
+    width: dockRoot.dockLayoutVertical ? barThickness : rawBgSpan
+    height: dockRoot.dockLayoutVertical ? rawBgSpan : barThickness
 
     color: "transparent"
     radius: Math.round(dockRoot.liveDockRadius * dockRoot.liveScaleFactor)
@@ -223,23 +189,29 @@ Rectangle {
     antialiasing: true
     clip: true
 
-    Timer {
-        id: blurThrottleTimer
-        interval: 16
-        repeat: false
-        onTriggered: dockBg.updateBlurNative()
+    // Coalesce por frame via Qt.callLater: executa 1x após width e x das âncoras
+    // resolverem juntos no mesmo ciclo de quadro, evitando blur defasado ou fora de fase com 60 Hz.
+    function _flushScheduledBlurSync() {
+        _blurSyncPending = false
+        updateBlurNative(true)
+    }
+
+    function scheduleBlurSync() {
+        if (_blurSyncPending)
+            return
+        _blurSyncPending = true
+        Qt.callLater(_flushScheduledBlurSync)
     }
 
     function requestBlurUpdate() {
-        if (waveBlurAnimating)
-            return
-        if (!blurThrottleTimer.running)
-            blurThrottleTimer.start()
+        scheduleBlurSync()
     }
 
     function updateBlurNative(immediate) {
         if (immediate === undefined)
             immediate = false
+        if (immediate)
+            _blurSyncPending = false
 
         if (dockRoot.liveBg3dStyle === 0 || dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen) {
             resetBlurCache()
@@ -267,34 +239,14 @@ Rectangle {
         blurLastSentY = by
         blurLastSentRadius = radius
         taskBackend.setBlurRegion(bx, by, bw, bh, radius,
-                                  immediate || waveBlurAnimating || dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
+                                  immediate || waveActiveMotion || dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
     }
 
-    onXChanged: {
-        if (dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
-            updateBlurNative(true)
-        else
-            requestBlurUpdate()
-    }
-    onYChanged: {
-        if (dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
-            updateBlurNative(true)
-        else
-            requestBlurUpdate()
-    }
-    onWidthChanged: {
-        if (waveBlurAnimating || dockRoot.rowSpanAnimating)
-            updateBlurNative(true)
-        else
-            requestBlurUpdate()
-    }
-    onHeightChanged: {
-        if (waveBlurAnimating || dockRoot.rowSpanAnimating)
-            updateBlurNative(true)
-        else
-            requestBlurUpdate()
-    }
-    onRadiusChanged: requestBlurUpdate()
+    onXChanged: scheduleBlurSync()
+    onYChanged: scheduleBlurSync()
+    onWidthChanged: scheduleBlurSync()
+    onHeightChanged: scheduleBlurSync()
+    onRadiusChanged: scheduleBlurSync()
 
     Component.onCompleted: syncBlurAfterStyleChange()
 

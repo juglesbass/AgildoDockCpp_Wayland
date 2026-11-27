@@ -188,6 +188,7 @@ Window {
 
     property alias dockAutoHideLatched: physicsState.dockAutoHideLatched
     property alias waveBlurAnimating: physicsState.waveBlurAnimating
+    property alias waveActiveMotion: physicsState.waveActiveMotion
     property alias waveAmpAnim: physicsState.waveAmpAnim
     property alias autoHideDockTimer: physicsState.autoHideDockTimer
     property alias waveCollapseTimer: physicsState.waveCollapseTimer
@@ -597,21 +598,24 @@ Window {
     property real baseMinSize: root.liveMinIconSize * root.liveScaleFactor
 
     property real baseSpacing: root.liveIconSpacing * root.liveScaleFactor
-    property real baseItemWidth: baseMinSize + (DockConstants.baseItemPaddingPx * root.liveScaleFactor)
+    property real baseItemPadding: DockConstants.baseItemPaddingPx * root.liveScaleFactor
+    property real baseItemWidth: baseMinSize + baseItemPadding
     property real baseStride: baseItemWidth + baseSpacing
 
     property real dividerWidth: baseStride * DockConstants.dividerWidthRatio
+    property real dividerStride: dividerWidth + baseSpacing
     property int div1Count: dynamicModel.count > 0 ? 1 : 0
     property int div2Count: systemModel.count > 0 ? 1 : 0
     property int leftMinCount: liveMinimizedWindowsPosition === 1 ? modelsStore.activeMinimizedCount : 0
     property int rightMinCount: liveMinimizedWindowsPosition === 2 ? modelsStore.activeMinimizedCount : 0
     property int leftMinDivCount: leftMinCount > 0 ? 1 : 0
     property int rightMinDivCount: rightMinCount > 0 ? 1 : 0
-    property real leftMinOffsetPx: (leftMinCount * baseStride) + (leftMinDivCount * dividerWidth)
-    property real dividersWidth: (div1Count + div2Count + leftMinDivCount + rightMinDivCount) * dividerWidth
+    property real leftMinOffsetPx: (leftMinCount * baseStride) + (leftMinDivCount * dividerStride)
+    property int totalDivCount: div1Count + div2Count + leftMinDivCount + rightMinDivCount
+    property real dividersWidth: totalDivCount * dividerWidth
 
     property int totalItemsCount: modelsStore.totalItemsCount
-    property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount - 1) * baseSpacing) + dividersWidth
+    property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth
     property real animatedBaseRowWidth: baseRowWidth
     readonly property bool rowSpanAnimating: baseRowSpanAnim.running
 
@@ -761,15 +765,11 @@ Window {
 
     HoverHandler {
         id: globalHover
-        property bool updatePending: false
 
+        // Registra a coordenada bruta sem atraso extra de Qt.callLater; o waveFollowClock
+        // (FrameAnimation) consome o alvo mais recente 1x por VSync.
         onPointChanged: {
-            if (updatePending) return
-            updatePending = true
-            Qt.callLater(function() {
-                updatePending = false
-                root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
-            })
+            root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
         }
     }
 
