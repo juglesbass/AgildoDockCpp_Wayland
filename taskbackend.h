@@ -299,6 +299,10 @@ private:
     bool m_trashIsEmpty = true;
     bool m_dockWaveAnimating = false;
     int m_downloadProgressDisplayMode = 2;
+    bool m_hasPointerMask = false;
+    int m_lastPointerMaskExcludeTop = -1;
+    QSize m_lastPointerMaskWindowSize;
+    int m_lastPointerMaskAnchors = -1;
 
     void evictWindowThumbnail(const QString &uuid);
     void startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial);

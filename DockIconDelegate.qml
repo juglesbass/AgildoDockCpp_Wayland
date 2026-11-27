@@ -1088,19 +1088,6 @@ Item {
             }
         }
 
-        function updateLogicalMouse(mx, my) {
-            if (dock.dockHovered || dock.waveAmplitude > 0.02) {
-                return
-            }
-            var logicalStart = delegateRoot.myLogicalX - (dock.baseSpacing / 2)
-            var logicalWidth = dock.baseItemWidth + dock.baseSpacing
-            if (dock.dockLayoutVertical) {
-                dock.setWaveAnchorLogicalX(logicalStart + ((my / height) * logicalWidth))
-            } else {
-                dock.setWaveAnchorLogicalX(logicalStart + ((mx / width) * logicalWidth))
-            }
-        }
-
         onPressed: (mouse) => {
             if (mouse.button !== Qt.LeftButton) {
                 return
@@ -1115,8 +1102,6 @@ Item {
         }
 
         onPositionChanged: (mouse) => {
-            updateLogicalMouse(mouse.x, mouse.y)
-
             if ((mouse.buttons & Qt.LeftButton) && delegateRoot.isPinned) {
                 const curAxis = dock.dockLayoutVertical ? mouse.y : mouse.x
                 const curCross = dock.dockLayoutVertical ? mouse.x : mouse.y
@@ -1157,8 +1142,6 @@ Item {
                 delegateRoot.refreshNameTip()
             }
         }
-
-        onEntered: updateLogicalMouse(mouseX, mouseY)
 
         onContainsMouseChanged: {
             if (!mouseArea.containsMouse) {

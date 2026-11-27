@@ -299,23 +299,6 @@ Item {
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: containerRoot.dockRoot.div1Count > 0
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-
-                        anchors.topMargin: -containerRoot.dockRoot.dividerExtraHitArea
-                        anchors.bottomMargin: -DockConstants.dividerHitBottomMarginPx
-
-                        function updateLogicalMouse(mx) {
-                            if (mx === undefined || isNaN(mx) || width <= 0) return
-                            if (containerRoot.dockRoot.dockHovered || containerRoot.dockRoot.waveAmplitude > 0.02) return
-                            var logicalStart = containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride) - (containerRoot.dockRoot.baseSpacing / 2)
-                            containerRoot.dockRoot.setWaveAnchorLogicalX(logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing)))
-                        }
-                        onPositionChanged: { updateLogicalMouse(mouseX) }
-                        onEntered: { updateLogicalMouse(mouseX) }
-                    }
-
                     Rectangle {
                         width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
                         height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * DockConstants.dividerLineHeightRatio
@@ -373,24 +356,6 @@ Item {
                            : 0
                     height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
                     visible: containerRoot.dockRoot.div2Count > 0
-
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-
-                        anchors.topMargin: -containerRoot.dockRoot.dividerExtraHitArea
-                        anchors.bottomMargin: -DockConstants.dividerHitBottomMarginPx
-
-                        function updateLogicalMouse(mx) {
-                            if (mx === undefined || isNaN(mx) || width <= 0) return
-                            if (containerRoot.dockRoot.dockHovered || containerRoot.dockRoot.waveAmplitude > 0.02) return
-                            var prevCount = containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount
-                            var logicalStart = containerRoot.dockRoot.leftMinOffsetPx + (prevCount * containerRoot.dockRoot.baseStride) + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride) - (containerRoot.dockRoot.baseSpacing / 2)
-                            containerRoot.dockRoot.setWaveAnchorLogicalX(logicalStart + ((mx / width) * (containerRoot.dockRoot.dividerWidth + containerRoot.dockRoot.baseSpacing)))
-                        }
-                        onPositionChanged: { updateLogicalMouse(mouseX) }
-                        onEntered: { updateLogicalMouse(mouseX) }
-                    }
 
                     Rectangle {
                         width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))

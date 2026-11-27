@@ -105,34 +105,49 @@ QtObject {
     property bool dockHovered: {
         if (!globalHover.hovered && !isDraggingOverDock) return false
         if (physicsRoot.dockRetracted) return false
+        if (dockMouseX <= DockConstants.mouseInitializedThreshold
+                || dockMouseY <= DockConstants.mouseInitializedThreshold) {
+            return false
+        }
 
+        // Histerese de entrada/saída: antes de a onda acender, exige que o ponteiro
+        // realmente entre na área visual da barra (sem "acordar cedo" 20px acima como ímã);
+        // com a onda ativa, amplia a área para cobrir o topo dos ícones ampliados.
+        var activeWave = waveAmplitude >= 0.05
         var maxIcon = Math.max(dockRoot.liveMinIconSize, dockRoot.liveMaxIconSize) * dockRoot.liveScaleFactor
-        var waveExtra = dockRoot.wavePeakDeltaPx * DockConstants.waveHoverSpanFactor * dockRoot.liveScaleFactor * dockRoot.liveWaveIntensity
-        var hoverSpan = dockRoot.baseRowWidth + (DockConstants.dockHoverPaddingPx * dockRoot.liveScaleFactor) + waveExtra
+        var barReach = (dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor
+        var activeReach = Math.max(barReach, maxIcon + ((dockRoot.liveDockMargin + 14) * dockRoot.liveScaleFactor))
+        var hitReach = activeWave ? activeReach : barReach
+
+        var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
+        var liveSpan = liveRef ? (dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width) : 0
+        var baseSpan = dockRoot.baseRowWidth + (24 * dockRoot.liveScaleFactor)
+        var hoverSpan = activeWave
+            ? Math.max(baseSpan, liveSpan + (32 * dockRoot.liveScaleFactor))
+            : baseSpan
 
         if (dockRoot.dockLayoutVertical) {
             var safeHitX = dockRoot.liveDockEdge === 2
-                ? (maxIcon + DockConstants.dockHoverMarginPx)
-                : (dockRoot.width - (maxIcon + DockConstants.dockHoverMarginPx))
-            var dockTop = (dockRoot.height / 2) - (hoverSpan / 2)
+                ? hitReach
+                : (dockRoot.width - hitReach)
+            var dockTop = (dockRoot.height / 2) - (hoverSpan / 2) + dockRoot.liveDockOffsetY
             var dockBottom = dockTop + hoverSpan
             if (dockRoot.liveDockEdge === 2) {
-                return (dockMouseX < safeHitX) && (dockMouseY >= dockTop) && (dockMouseY <= dockBottom)
+                return (dockMouseX <= safeHitX) && (dockMouseY >= dockTop) && (dockMouseY <= dockBottom)
             }
-            return (dockMouseX > safeHitX) && (dockMouseY >= dockTop) && (dockMouseY <= dockBottom)
+            return (dockMouseX >= safeHitX) && (dockMouseY >= dockTop) && (dockMouseY <= dockBottom)
         }
 
-        var safeHitY = dockRoot.height - (maxIcon + DockConstants.dockHoverMarginPx)
-        if (dockRoot.liveDockEdge === 1) {
-            safeHitY = maxIcon + DockConstants.dockHoverMarginPx
-        }
-        var dockLeft = (dockRoot.width / 2) - (hoverSpan / 2)
+        var safeHitY = dockRoot.liveDockEdge === 1
+            ? hitReach
+            : (dockRoot.height - hitReach)
+        var dockLeft = (dockRoot.width / 2) - (hoverSpan / 2) + dockRoot.liveDockOffsetX
         var dockRight = dockLeft + hoverSpan
 
         if (dockRoot.liveDockEdge === 1) {
-            return (dockMouseY < safeHitY) && (dockMouseX >= dockLeft) && (dockMouseX <= dockRight)
+            return (dockMouseY <= safeHitY) && (dockMouseX >= dockLeft) && (dockMouseX <= dockRight)
         }
-        return (dockMouseY > safeHitY) && (dockMouseX >= dockLeft) && (dockMouseX <= dockRight)
+        return (dockMouseY >= safeHitY) && (dockMouseX >= dockLeft) && (dockMouseX <= dockRight)
     }
 
     onDockHoveredChanged: {
@@ -140,9 +155,7 @@ QtObject {
             const wasCollapsed = waveAmplitude < DockConstants.waveAmplitudeCutoff
             waveCollapseArmed = false
             waveCollapseTimer.stop()
-            // Se a onda estava recolhida, ancora imediatamente sob o cursor atual
-            // (cobre entrada normal e revelacao do auto-hide mesmo com o mouse parado);
-            // se ainda estava recolhendo, preserva a posicao para deslizar sem salto.
+            // Com clearHoverCoordinates() ao sair, dockMouseX/Y aqui já são sempre da entrada atual.
             if (wasCollapsed) {
                 waveVelocity = 0.0
                 if (dockMouseX > DockConstants.mouseInitializedThreshold
@@ -159,8 +172,10 @@ QtObject {
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
             dodgeLeaveTimer.stop()
-            dockRetracted = false
-            dockRoot.updateZone()
+            if (dockRetracted) {
+                dockRetracted = false
+                dockRoot.updateZone()
+            }
         } else {
             waveVelocity = 0.0
             waveCollapseArmed = true
@@ -204,15 +219,32 @@ QtObject {
         }
     }
 
+    function clearHoverCoordinates() {
+        dockMouseX = -1000
+        dockMouseY = -1000
+    }
+
     function _computeLogicalTarget() {
-        // Com a ancoragem estacionaria estilo macOS (waveCenterShift em DockBlurBackground),
-        // o ponto sob o cursor permanece exatamente em restStart + u em toda a extensao da dock:
-        // mapeamento 1:1 exato sem distorcao nem realimentacao.
+        // Projeta o cursor proporcionalmente sobre a extensao real centrada da fila expandida
+        // (sem deslocar a barra na direcao oposta ao mouse), mantendo fluidez natural nas pontas.
+        var activeSpan = dockRoot.baseRowWidth
+        if (waveAmplitude > 0.001) {
+            var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
+            if (liveRef) {
+                var measured = dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width
+                if (measured > 1) {
+                    activeSpan = measured
+                }
+            }
+        }
         var axisSize = dockRoot.dockLayoutVertical ? dockRoot.height : dockRoot.width
         var axisOffset = dockRoot.dockLayoutVertical ? dockRoot.liveDockOffsetY : dockRoot.liveDockOffsetX
         var axisMouse = (dockRoot.dockLayoutVertical ? dockMouseY : dockMouseX) - axisOffset
-        var restStart = (axisSize * 0.5) - (dockRoot.baseRowWidth * 0.5)
-        return Math.max(0, Math.min(dockRoot.baseRowWidth, axisMouse - restStart))
+        var rowStart = (axisSize * 0.5) - (activeSpan * 0.5)
+        var lxRaw = (activeSpan > 0 && dockRoot.baseRowWidth > 0)
+            ? (((axisMouse - rowStart) / activeSpan) * dockRoot.baseRowWidth)
+            : 0
+        return Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
     }
 
     function _processHoverPoint(px, py) {
@@ -220,6 +252,24 @@ QtObject {
 
         dockMouseX = px
         dockMouseY = py
+
+        if (dockRetracted && dockRevealEdgeHovered()) {
+            // Converte a coordenada da faixa de espreita (5px) para a geometria expandida
+            // ANTES de expandir a janela, evitando o salto de y=3 -> y=209 no auto-ocultar.
+            if (dockRoot.dockSurfaceRetracted) {
+                if (dockRoot.liveDockEdge === 0) {
+                    dockMouseY = Math.max(0, dockRoot.dockExpandedHeight - Math.max(0, dockRoot.dockPeekHeight - py))
+                } else if (dockRoot.liveDockEdge === 3) {
+                    dockMouseX = Math.max(0, dockRoot.dockExpandedVerticalWidth - Math.max(0, dockRoot.dockPeekHeight - px))
+                }
+            }
+            dockAutoHideLatched = false
+            if (dockRoot.liveBehaviorDodgeWindows) {
+                dodgeLeaveTimer.restart()
+            }
+            dockRetracted = false
+            dockRoot.updateZone()
+        }
 
         var lxRaw = _computeLogicalTarget()
 
@@ -229,15 +279,6 @@ QtObject {
         if (logicalMouseX <= DockConstants.mouseInitializedThreshold) {
             waveVelocity = 0.0
             logicalMouseX = lxRaw
-        }
-
-        if (dockRetracted && dockRevealEdgeHovered()) {
-            dockAutoHideLatched = false
-            if (dockRoot.liveBehaviorDodgeWindows) {
-                dodgeLeaveTimer.restart()
-            }
-            dockRetracted = false
-            dockRoot.updateZone()
         }
     }
 

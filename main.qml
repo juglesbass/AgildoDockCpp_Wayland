@@ -503,8 +503,10 @@ Window {
     onDockRetractedChanged: {
         // Ao revelar, a superficie precisa de espaco ANTES de a doca entrar;
         // ao ocultar, quem encolhe e' o fim do deslize (DockContainer.qml).
-        if (!root.dockRetracted)
+        if (!root.dockRetracted) {
             root.dockSurfaceRetracted = false
+            applyPointerInputMaskNow()
+        }
     }
 
     onLiveDockEditModeChanged: {
@@ -766,10 +768,22 @@ Window {
     HoverHandler {
         id: globalHover
 
+        // Sincroniza entrada/saída imediatamente para evitar coordenadas antigas
+        // de uma passagem anterior dispararem a onda no ícone errado.
+        onHoveredChanged: {
+            if (hovered) {
+                root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
+            } else {
+                root.physicsState.clearHoverCoordinates()
+            }
+        }
+
         // Registra a coordenada bruta sem atraso extra de Qt.callLater; o waveFollowClock
         // (FrameAnimation) consome o alvo mais recente 1x por VSync.
         onPointChanged: {
-            root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
+            if (hovered) {
+                root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
+            }
         }
     }
 
@@ -893,22 +907,24 @@ Window {
         }
     }
 
+    function applyPointerInputMaskNow() {
+        if (root.dockRetracted) {
+            taskBackend.setPointerInputExcludeTop(0)
+            return
+        }
+        var ex = Math.round(root.dockVerticalMotionSlopPx)
+        if (ex <= 0 || root.height < ex + DockConstants.pointerMaskMinMarginPx) {
+            taskBackend.setPointerInputExcludeTop(0)
+        } else {
+            taskBackend.setPointerInputExcludeTop(ex)
+        }
+    }
+
     Timer {
         id: pointerMaskDebouncer
         interval: DockConstants.pointerMaskDebounceMs
         repeat: false
-        onTriggered: {
-            if (root.dockRetracted) {
-                taskBackend.setPointerInputExcludeTop(0)
-                return
-            }
-            var ex = Math.round(root.dockVerticalMotionSlopPx)
-            if (ex <= 0 || root.height < ex + DockConstants.pointerMaskMinMarginPx) {
-                taskBackend.setPointerInputExcludeTop(0)
-            } else {
-                taskBackend.setPointerInputExcludeTop(ex)
-            }
-        }
+        onTriggered: root.applyPointerInputMaskNow()
     }
 
     function updateZone() {

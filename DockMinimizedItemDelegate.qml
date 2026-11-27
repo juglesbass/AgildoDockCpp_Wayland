@@ -355,26 +355,8 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
 
-        function updateLogicalMouse(mx, my) {
-            if (dock.dockHovered || dock.waveAmplitude > 0.02) {
-                return
-            }
-            var logicalStart = minRoot.myLogicalX - (dock.baseSpacing / 2)
-            var logicalWidth = dock.baseItemWidth + dock.baseSpacing
-            if (dock.dockLayoutVertical) {
-                dock.setWaveAnchorLogicalX(logicalStart + ((my / height) * logicalWidth))
-            } else {
-                dock.setWaveAnchorLogicalX(logicalStart + ((mx / width) * logicalWidth))
-            }
-        }
-
         onEntered: {
-            updateLogicalMouse(mouseX, mouseY)
             minHoverTipTimer.restart()
-        }
-
-        onPositionChanged: (mouse) => {
-            updateLogicalMouse(mouse.x, mouse.y)
         }
 
         onExited: {

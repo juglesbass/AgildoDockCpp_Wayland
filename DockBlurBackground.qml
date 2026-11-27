@@ -12,9 +12,7 @@ Rectangle {
     signal surfaceContextMenuRequested(var surface, real globalX, real globalY)
 
     anchors.horizontalCenter: (dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? parent.horizontalCenter : undefined
-    anchors.horizontalCenterOffset: (dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? waveCenterShift : 0
     anchors.verticalCenter: (dockRoot.liveDockEdge === 2 || dockRoot.liveDockEdge === 3) ? parent.verticalCenter : undefined
-    anchors.verticalCenterOffset: (dockRoot.liveDockEdge === 2 || dockRoot.liveDockEdge === 3) ? waveCenterShift : 0
     anchors.bottom: dockRoot.liveDockEdge === 0 ? parent.bottom : undefined
     anchors.top: dockRoot.liveDockEdge === 1 ? parent.top : undefined
     anchors.left: dockRoot.liveDockEdge === 2 ? parent.left : undefined
@@ -45,32 +43,6 @@ Rectangle {
     readonly property real waveExtraSpan: actualContentSpan > 0
         ? Math.max(0, actualContentSpan - dockRoot.baseRowWidth)
         : 0
-    // Ancoragem estilo macOS Dock.app: mantém o ponto sob o cursor fixo (1:1) deslocando
-    // o centro da barra pelo desequilíbrio analítico da integral cos² à direita vs esquerda.
-    // Assim, ao passar o mouse numa extremidade, os ícones da outra extremidade ficam imóveis (0 px).
-    readonly property real waveCenterShift: {
-        var extra = waveExtraSpan
-        if (extra <= 0.001) {
-            return 0
-        }
-        var u = dockRoot.logicalMouseX
-        var L = dockRoot.baseRowWidth
-        var R = dockRoot.baseStride * dockRoot.dockWaveRadiusStrideFactor
-        if (u <= DockConstants.mouseInitializedThreshold || L <= 1 || R <= 1) {
-            return 0
-        }
-        var clampedU = Math.max(0, Math.min(L, u))
-        var dL = Math.min(clampedU, R)
-        var dR = Math.min(L - clampedU, R)
-        var invTwoPi = 0.15915494309189535
-        var intL = (dL * 0.5) + (R * invTwoPi * Math.sin(Math.PI * dL / R))
-        var intR = (dR * 0.5) + (R * invTwoPi * Math.sin(Math.PI * dR / R))
-        var total = intL + intR
-        if (total <= 0.0001) {
-            return 0
-        }
-        return (extra * 0.5) * ((intR - intL) / total)
-    }
     readonly property real rawBgSpan: dockRoot.animatedBaseRowWidth + sidePad + waveExtraSpan
     readonly property real barThickness: Math.round(dockRoot.dockBarHeightPx * dockRoot.liveScaleFactor)
 
@@ -158,12 +130,12 @@ Rectangle {
     // de proposito antes da chamada: a barra cresce a partir do centro durante a
     // onda, e uma origem desactualizada faria a lente deslizar sobre o fundo.
     readonly property real sceneOriginX: {
-        dockBg.x; dockBg.width; dockBg.waveCenterShift; dockRoot.liveDockOffsetX; dockRoot.liveDockEdge
+        dockBg.x; dockBg.width; dockRoot.liveDockOffsetX; dockRoot.liveDockEdge
         dockContainer.startupOffsetY
         return dockBg.mapToItem(null, 0, 0).x
     }
     readonly property real sceneOriginY: {
-        dockBg.y; dockBg.height; dockBg.waveCenterShift; dockRoot.liveDockOffsetY; dockRoot.liveDockEdge
+        dockBg.y; dockBg.height; dockRoot.liveDockOffsetY; dockRoot.liveDockEdge
         dockContainer.startupOffsetY
         return dockBg.mapToItem(null, 0, 0).y
     }

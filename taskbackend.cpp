@@ -1164,6 +1164,7 @@ void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
             }
         }
         m_hasLastBlur = false;
+        m_hasPointerMask = false;
         if (!m_mainWindow->isVisible()) {
             m_mainWindow->show();
         }
@@ -1183,27 +1184,44 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
 
     const int w = m_mainWindow->width();
     const int h = m_mainWindow->height();
-    if (w <= 10 || h <= 10 || excludeTopPixels <= 0) {
+    LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
+    const LayerShellQt::Window::Anchors anchors = layerWindow ? layerWindow->anchors() : LayerShellQt::Window::AnchorBottom;
+    const int effectiveExclude = (w <= 10 || h <= 10 || excludeTopPixels <= 0) ? 0 : excludeTopPixels;
+    const QSize curSize(w, h);
+    const int anchorsInt = static_cast<int>(anchors);
+
+    // Evita reenviar wl_surface.set_input_region + requestUpdate() quando a máscara não mudou
+    // (antes disparava 48ms após cada hover, causando micro-solavanco de foco no KWin Wayland).
+    if (m_hasPointerMask
+        && m_lastPointerMaskExcludeTop == effectiveExclude
+        && m_lastPointerMaskWindowSize == curSize
+        && m_lastPointerMaskAnchors == anchorsInt) {
+        return;
+    }
+
+    m_hasPointerMask = true;
+    m_lastPointerMaskExcludeTop = effectiveExclude;
+    m_lastPointerMaskWindowSize = curSize;
+    m_lastPointerMaskAnchors = anchorsInt;
+
+    if (effectiveExclude <= 0) {
         m_mainWindow->setMask(QRegion());
         m_mainWindow->requestUpdate();
         return;
     }
 
-    LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
-    LayerShellQt::Window::Anchors anchors = layerWindow ? layerWindow->anchors() : LayerShellQt::Window::AnchorBottom;
-
     QRegion maskRegion;
     if (anchors.testFlag(LayerShellQt::Window::AnchorBottom)) {
-        const int safeY = qBound(0, excludeTopPixels, h - 10);
+        const int safeY = qBound(0, effectiveExclude, h - 10);
         maskRegion = QRegion(0, safeY, w, h - safeY);
     } else if (anchors.testFlag(LayerShellQt::Window::AnchorTop)) {
-        const int safeH = qMax(10, h - excludeTopPixels);
+        const int safeH = qMax(10, h - effectiveExclude);
         maskRegion = QRegion(0, 0, w, safeH);
     } else if (anchors.testFlag(LayerShellQt::Window::AnchorLeft)) {
-        const int safeW = qMax(10, w - excludeTopPixels);
+        const int safeW = qMax(10, w - effectiveExclude);
         maskRegion = QRegion(0, 0, safeW, h);
     } else if (anchors.testFlag(LayerShellQt::Window::AnchorRight)) {
-        const int safeX = qBound(0, excludeTopPixels, w - 10);
+        const int safeX = qBound(0, effectiveExclude, w - 10);
         maskRegion = QRegion(safeX, 0, w - safeX, h);
     } else {
         maskRegion = QRegion(0, 0, w, h);
