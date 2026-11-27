@@ -4,7 +4,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../DockAppMenuWindow.qml" line="+421"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+421"/>
         <source>Todos</source>
         <translation>All</translation>
     </message>
@@ -114,7 +114,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../DockContainer.qml" line="+102"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+102"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -142,7 +142,7 @@
 <context>
     <name>DockFolderStackWindow</name>
     <message>
-        <location filename="../DockFolderStackWindow.qml" line="+13"/>
+        <location filename="../qml/popups/DockFolderStackWindow.qml" line="+13"/>
         <location line="+113"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
@@ -166,7 +166,7 @@
 <context>
     <name>DockGlobalShortcuts</name>
     <message>
-        <location filename="../dock_global_shortcuts.cpp" line="+102"/>
+        <location filename="../src/core/dock_global_shortcuts.cpp" line="+102"/>
         <source>AgildoDock — Preferências</source>
         <translation>AgildoDock — Preferences</translation>
     </message>
@@ -179,7 +179,7 @@
 <context>
     <name>DockIconContextMenu</name>
     <message>
-        <location filename="../DockIconContextMenu.qml" line="+470"/>
+        <location filename="../qml/popups/DockIconContextMenu.qml" line="+470"/>
         <source>Atalhos de aplicação (*.desktop)</source>
         <translation>Application shortcuts (*.desktop)</translation>
     </message>
@@ -359,7 +359,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../DockIconDelegate.qml" line="+133"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+133"/>
         <source>Lançador na doca</source>
         <translation>Dock launcher</translation>
     </message>
@@ -407,7 +407,7 @@
 <context>
     <name>DockModelsStore</name>
     <message>
-        <location filename="../DockModelsStore.qml" line="+12"/>
+        <location filename="../qml/dock/DockModelsStore.qml" line="+12"/>
         <source>Menu de Aplicativos</source>
         <translation>Application Menu</translation>
     </message>
@@ -425,7 +425,7 @@
 <context>
     <name>DockSettingsWindow</name>
     <message>
-        <location filename="../DockSettingsWindow.qml" line="+20"/>
+        <location filename="../qml/popups/DockSettingsWindow.qml" line="+20"/>
         <source>Configurações — AgildoDock</source>
         <translation>Settings — AgildoDock</translation>
     </message>
@@ -1388,7 +1388,7 @@
 <context>
     <name>DockTheme</name>
     <message>
-        <location filename="../DockTheme.qml" line="+82"/>
+        <location filename="../qml/dock/DockTheme.qml" line="+82"/>
         <source>Vidro Escuro</source>
         <translation>Dark Glass</translation>
     </message>
@@ -1456,7 +1456,7 @@
 <context>
     <name>DockTopBarCalendarPopup</name>
     <message>
-        <location filename="../DockTopBarCalendarPopup.qml" line="+156"/>
+        <location filename="../qml/topbar/DockTopBarCalendarPopup.qml" line="+156"/>
         <source>Hoje</source>
         <translation>Today</translation>
     </message>
@@ -1469,7 +1469,7 @@
 <context>
     <name>DockTopBarControlCenter</name>
     <message>
-        <location filename="../DockTopBarControlCenter.qml" line="+59"/>
+        <location filename="../qml/topbar/DockTopBarControlCenter.qml" line="+59"/>
         <source>Wi-Fi</source>
         <translation>Wi-Fi</translation>
     </message>
@@ -1636,7 +1636,7 @@
 <context>
     <name>DockTopBarMediaPopup</name>
     <message>
-        <location filename="../DockTopBarMediaPopup.qml" line="+115"/>
+        <location filename="../qml/topbar/DockTopBarMediaPopup.qml" line="+115"/>
         <source>Tocando Agora</source>
         <translation>Now Playing</translation>
     </message>
@@ -1644,7 +1644,7 @@
 <context>
     <name>DockTopBarMenuPopup</name>
     <message>
-        <location filename="../DockTopBarMenuPopup.qml" line="+156"/>
+        <location filename="../qml/topbar/DockTopBarMenuPopup.qml" line="+156"/>
         <source>Sobre este sistema…</source>
         <translation>About This System…</translation>
     </message>
@@ -1747,7 +1747,7 @@
 <context>
     <name>DockTopBarNotificationsPopup</name>
     <message>
-        <location filename="../DockTopBarNotificationsPopup.qml" line="+50"/>
+        <location filename="../qml/topbar/DockTopBarNotificationsPopup.qml" line="+50"/>
         <source>Notificações</source>
         <translation>Notifications</translation>
     </message>
@@ -1780,7 +1780,7 @@
 <context>
     <name>DockWidgetPickerWindow</name>
     <message>
-        <location filename="../DockWidgetPickerWindow.qml" line="+22"/>
+        <location filename="../qml/popups/DockWidgetPickerWindow.qml" line="+22"/>
         <source>Adicionar Widgets &amp; Atalhos — AgildoDock</source>
         <translation>Add Widgets &amp; Shortcuts — AgildoDock</translation>
     </message>
@@ -1919,7 +1919,7 @@
 <context>
     <name>DockWindowPreviewTooltip</name>
     <message>
-        <location filename="../DockWindowPreviewTooltip.qml" line="+67"/>
+        <location filename="../qml/popups/DockWindowPreviewTooltip.qml" line="+67"/>
         <source>Janela Ativa</source>
         <translation>Active Window</translation>
     </message>
@@ -1942,7 +1942,7 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../DockWindowPreviewWindow.qml" line="+454"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+454"/>
         <source>Janela minimizada</source>
         <translation>Minimized window</translation>
     </message>
@@ -1960,7 +1960,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../main.qml" line="+733"/>
+        <location filename="../qml/main.qml" line="+737"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>

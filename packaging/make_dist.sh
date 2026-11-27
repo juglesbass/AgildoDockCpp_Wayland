@@ -13,8 +13,12 @@ mkdir -p "$STAGED"
 
 rsync -a \
   --exclude='/build' \
+  --exclude='/build-asan' \
+  --exclude='/.backup' \
   --exclude='/.git' \
   --exclude='/.cursor' \
+  --exclude='/.claude' \
+  --exclude='/pacote_aur' \
   --exclude='/agildodock-*.tar.gz' \
   "$ROOT/" "$STAGED/"
 

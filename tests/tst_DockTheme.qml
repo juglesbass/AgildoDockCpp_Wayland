@@ -7,7 +7,7 @@ TestCase {
     property var theme: null
 
     function initTestCase() {
-        var comp = Qt.createComponent("../DockTheme.qml")
+        var comp = Qt.createComponent("../qml/dock/DockTheme.qml")
         theme = comp.createObject()
     }
 

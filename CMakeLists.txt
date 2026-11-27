@@ -58,24 +58,34 @@ set(WAYLAND_PROTOCOLS
 )
 
 add_library(agildodock_core STATIC
-    taskbackend.cpp
-    dock_config_manager.cpp
-    dock_app_launcher.cpp
-    dock_process_scanner.cpp
-    taskbackend_launcher_progress.cpp
-    dock_window_management.cpp
-    dock_global_shortcuts.cpp
-    dock_unity_launcher.cpp
-    dock_browser_integration.cpp
-    dock_browser_downloads.cpp
-    dock_browser_utils.cpp
-    dock_hyprland_helper.cpp
-    dock_icon_provider.cpp
-    dock_wallpaper_source.cpp
-    dock_ipc_server.cpp
-    dock_topbar_backend.cpp
-    kwin_dbus_helper.cpp
-    plasma_wayland_manager.cpp
+    src/core/taskbackend.cpp
+    src/core/taskbackend_launcher_progress.cpp
+    src/core/dock_config_manager.cpp
+    src/core/dock_app_launcher.cpp
+    src/core/dock_process_scanner.cpp
+    src/core/dock_global_shortcuts.cpp
+    src/core/dock_ipc_server.cpp
+    src/core/dock_icon_provider.cpp
+    src/wayland/plasma_wayland_manager.cpp
+    src/wayland/kwin_dbus_helper.cpp
+    src/wayland/dock_hyprland_helper.cpp
+    src/wayland/dock_window_management.cpp
+    src/topbar/dock_topbar_backend.cpp
+    src/media/dock_wallpaper_source.cpp
+    src/downloads/dock_browser_downloads.cpp
+    src/downloads/dock_browser_integration.cpp
+    src/downloads/dock_browser_utils.cpp
+    src/downloads/dock_unity_launcher.cpp
+)
+
+target_include_directories(agildodock_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/wayland"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/topbar"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/media"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/downloads"
+    "${CMAKE_CURRENT_BINARY_DIR}"
 )
 
 qt6_generate_wayland_protocol_client_sources(agildodock_core FILES ${WAYLAND_PROTOCOLS})
@@ -109,46 +119,55 @@ target_link_libraries(agildodock_core PUBLIC
     K::KPipeWire
 )
 
-add_executable(agildodock main.cpp)
+add_executable(agildodock src/main.cpp)
 target_link_libraries(agildodock PRIVATE agildodock_core)
 target_compile_definitions(agildodock PRIVATE AGILDO_DOCK_VERSION="${PROJECT_VERSION}")
 
-set_source_files_properties(DockConstants.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(DockTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set(AGILDO_DOCK_QML_FILES
+    qml/main.qml
+    qml/dock/DockConstants.qml
+    qml/dock/DockTheme.qml
+    qml/dock/DockAppRules.qml
+    qml/dock/DockModelsStore.qml
+    qml/dock/DockPhysicsState.qml
+    qml/dock/DockContainer.qml
+    qml/dock/DockBlurBackground.qml
+    qml/dock/DockGlassLens.qml
+    qml/dock/DockOverlayLayer.qml
+    qml/dock/DockIconDelegate.qml
+    qml/dock/DockMinimizedItemDelegate.qml
+    qml/popups/DockSettingsWindow.qml
+    qml/popups/LatteSliderRow.qml
+    qml/popups/DockAppMenuWindow.qml
+    qml/popups/DockIconContextMenu.qml
+    qml/popups/DockFolderStackWindow.qml
+    qml/popups/DockWindowPreviewWindow.qml
+    qml/popups/DockWindowPreviewTooltip.qml
+    qml/popups/DockWidgetPickerWindow.qml
+    qml/topbar/DockTopBarWindow.qml
+    qml/topbar/DockTopBarPopupHost.qml
+    qml/topbar/DockTopBarControlCenter.qml
+    qml/topbar/DockTopBarCalendarPopup.qml
+    qml/topbar/DockTopBarMediaPopup.qml
+    qml/topbar/DockTopBarMenuPopup.qml
+    qml/topbar/DockTopBarNotificationsPopup.qml
+    qml/topbar/DockTopBarNotificationToast.qml
+)
+
+# Mantém todos os tipos no nível raiz do módulo QML (qrc:/qt/qml/AgildoDock/<Arquivo>.qml)
+# mesmo com os arquivos organizados em subpastas no repositório.
+foreach(_qml_file IN LISTS AGILDO_DOCK_QML_FILES)
+    get_filename_component(_qml_alias "${_qml_file}" NAME)
+    set_source_files_properties("${_qml_file}" PROPERTIES QT_RESOURCE_ALIAS "${_qml_alias}")
+endforeach()
+set_source_files_properties(qml/dock/DockConstants.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/dock/DockTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt6_add_qml_module(agildodock
     URI AgildoDock
     VERSION 1.0
-    QML_FILES
-        main.qml
-        DockConstants.qml
-        DockTheme.qml
-        DockAppRules.qml
-        DockBlurBackground.qml
-        DockSettingsWindow.qml
-        LatteSliderRow.qml
-        DockIconDelegate.qml
-        DockMinimizedItemDelegate.qml
-        DockIconContextMenu.qml
-        DockFolderStackWindow.qml
-        DockWindowPreviewWindow.qml
-        DockAppMenuWindow.qml
-        DockWidgetPickerWindow.qml
-        DockWindowPreviewTooltip.qml
-        DockOverlayLayer.qml
-        DockModelsStore.qml
-        DockPhysicsState.qml
-        DockContainer.qml
-        DockGlassLens.qml
-        DockTopBarWindow.qml
-        DockTopBarPopupHost.qml
-        DockTopBarMenuPopup.qml
-        DockTopBarControlCenter.qml
-        DockTopBarCalendarPopup.qml
-        DockTopBarNotificationsPopup.qml
-        DockTopBarNotificationToast.qml
-        DockTopBarMediaPopup.qml
-    )
+    QML_FILES ${AGILDO_DOCK_QML_FILES}
+)
 
 # Lente de vidro: o shader que refracta o wallpaper no rebordo da doca.
 qt6_add_shaders(agildodock "agildodock_shaders"
@@ -165,32 +184,32 @@ qt_add_resources(agildodock "agildodock_app_icon"
 )
 
 set(AGILDO_DOCK_QML_I18N_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/main.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockAppRules.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockAppMenuWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockBlurBackground.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockContainer.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockIconContextMenu.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockFolderStackWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockWindowPreviewWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockIconDelegate.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockMinimizedItemDelegate.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockModelsStore.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockOverlayLayer.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockPhysicsState.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockSettingsWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTheme.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockWidgetPickerWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockWindowPreviewTooltip.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarWindow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarPopupHost.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarMenuPopup.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarControlCenter.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarCalendarPopup.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarNotificationsPopup.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarNotificationToast.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/DockTopBarMediaPopup.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/LatteSliderRow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/main.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockAppRules.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockBlurBackground.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockContainer.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockIconDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockMinimizedItemDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockModelsStore.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockOverlayLayer.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPhysicsState.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockTheme.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockAppMenuWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockFolderStackWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockIconContextMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockSettingsWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWidgetPickerWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWindowPreviewTooltip.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWindowPreviewWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/LatteSliderRow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarPopupHost.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarMenuPopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarControlCenter.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarCalendarPopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarNotificationsPopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarNotificationToast.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarMediaPopup.qml"
 )
 
 qt_add_translations(agildodock
@@ -284,7 +303,7 @@ add_executable(test_qml_components
 )
 target_include_directories(test_qml_components PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_qml_components PRIVATE agildodock_core Qt6::Test Qt6::QuickTest Qt6::Quick)
-add_test(NAME qml_components COMMAND test_qml_components -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -import "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME qml_components COMMAND test_qml_components -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock")
 
 set_tests_properties(dock_browser_utils taskbackend qml_components PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

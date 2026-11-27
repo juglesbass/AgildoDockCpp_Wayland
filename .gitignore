@@ -13,7 +13,8 @@ transcript_full.jsonl
 *.tar.gz
 *.pkg.tar.zst
 /pkg/
-/src/
+packaging/pkg/
+packaging/src/
 packaging/aur/pkg/
 packaging/aur/src/
 

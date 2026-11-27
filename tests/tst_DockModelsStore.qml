@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtTest 1.15
-import ".."
+import "../qml/dock"
 
 TestCase {
     name: "DockModelsStoreTests"
