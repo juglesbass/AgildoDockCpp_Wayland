@@ -761,14 +761,42 @@ Item {
                    : (delegateRoot.isFocused
                       ? (appRule.indicatorColorFocused ? appRule.indicatorColorFocused : dock.accentFocus)
                       : (appRule.indicatorColor ? appRule.indicatorColor : dock.accentIdle))
-            opacity: delegateRoot.isRunning ? 1.0 : 0.0
+            property real pulseScale: 1.0
+            property real pulseAlpha: 1.0
+            readonly property bool pulseActive: dock.liveIndicatorStyle === 4
+                                                && delegateRoot.isRunning
+                                                && delegateRoot.isFocused
+                                                && !delegateRoot.isDemandingAttention
+                                                && dock.liveAnimationProfile !== 3
+
+            opacity: delegateRoot.isRunning ? pulseAlpha : 0.0
             scale: delegateRoot.isDemandingAttention
                    ? 1.25
-                   : ((dock.liveIndicatorStyle === 4 && delegateRoot.isRunning) ? (delegateRoot.isFocused ? 1.12 : 1.0) : 1.0)
+                   : (pulseActive ? pulseScale : 1.0)
+
+            SequentialAnimation {
+                id: indicatorPulseAnim
+                running: activeIndicator.pulseActive
+                loops: Animation.Infinite
+                onRunningChanged: {
+                    if (!running) {
+                        activeIndicator.pulseScale = 1.0
+                        activeIndicator.pulseAlpha = 1.0
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation { target: activeIndicator; property: "pulseScale"; to: 1.24; duration: 750; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeIndicator; property: "pulseAlpha"; to: 0.65; duration: 750; easing.type: Easing.InOutSine }
+                }
+                ParallelAnimation {
+                    NumberAnimation { target: activeIndicator; property: "pulseScale"; to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: activeIndicator; property: "pulseAlpha"; to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                }
+            }
 
             Behavior on width  { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
             Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
-            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
+            Behavior on opacity { enabled: !activeIndicator.pulseActive; NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
             Behavior on color  { ColorAnimation  { duration: 280 } }
         }
 

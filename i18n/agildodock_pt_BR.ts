@@ -114,7 +114,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../DockContainer.qml" line="+73"/>
+        <location filename="../DockContainer.qml" line="+102"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -379,7 +379,7 @@
         <translation>Aplicativo fixado na dock</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+186"/>
         <source>Em foco</source>
         <translation>Em foco</translation>
     </message>
@@ -399,7 +399,7 @@
         <translation>Baixando… %1%</translation>
     </message>
     <message>
-        <location line="+574"/>
+        <location line="+616"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -430,7 +430,7 @@
         <translation>Configurações — AgildoDock</translation>
     </message>
     <message>
-        <location line="+789"/>
+        <location line="+884"/>
         <source>Comportamento</source>
         <translation>Comportamento</translation>
     </message>
@@ -445,7 +445,7 @@
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+644"/>
+        <location line="+718"/>
         <source>Tema</source>
         <translation>Tema</translation>
     </message>
@@ -490,7 +490,7 @@
         <translation>Rosa</translation>
     </message>
     <message>
-        <location line="+422"/>
+        <location line="+449"/>
         <source>Brilho da Borda: %1%</source>
         <translation>Brilho da Borda: %1%</translation>
     </message>
@@ -521,12 +521,12 @@
     </message>
     <message>
         <location line="+17"/>
-        <location line="+542"/>
+        <location line="+539"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="-538"/>
+        <location line="-535"/>
         <source>Salvar</source>
         <translation>Salvar</translation>
     </message>
@@ -561,14 +561,14 @@
         <translation>Atalho abrir ajustes</translation>
     </message>
     <message>
-        <location line="-804"/>
+        <location line="-905"/>
         <location line="+12"/>
-        <location line="+596"/>
+        <location line="+697"/>
         <source>Padrão</source>
         <translation>Padrão</translation>
     </message>
     <message>
-        <location line="-582"/>
+        <location line="-683"/>
         <source>Scroll no ícone</source>
         <translation>Scroll no ícone</translation>
     </message>
@@ -608,27 +608,17 @@
         <translation>Downloads com ícone do arquivo (macOS)</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+179"/>
         <source>Prévia</source>
         <translation>Prévia</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>Presets e Temas</source>
         <translation>Presets e Temas</translation>
     </message>
     <message>
-        <location line="+36"/>
-        <source>Escuro Translúcido</source>
-        <translation>Escuro Translúcido</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Neon</source>
-        <translation>Neon</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+48"/>
         <source>Wallpaper (Dinâmico)</source>
         <translation>Wallpaper (Dinâmico)</translation>
     </message>
@@ -638,23 +628,22 @@
         <translation>Seguir tema do sistema (Claro/Escuro automaticamente)</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Itens</source>
         <translation>Itens</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+115"/>
         <source>Tamanho</source>
         <translation>Tamanho</translation>
     </message>
     <message>
-        <location line="-108"/>
+        <location line="+7"/>
         <source>Absoluto</source>
         <translation>Absoluto</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+18"/>
         <source>Efeitos</source>
         <translation>Efeitos</translation>
     </message>
@@ -679,22 +668,12 @@
         <translation>Tamanho dos ícones dentro do menu de aplicativos. Acima de 96 px alguns ícones antigos, que só existem em imagem pequena, podem ficar menos nítidos.</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Comprimento</source>
-        <translation>Comprimento</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Máximo</source>
-        <translation>Máximo</translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+49"/>
         <source>Plano de fundo</source>
         <translation>Plano de fundo</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+31"/>
         <source>Contorno</source>
         <translation>Contorno</translation>
     </message>
@@ -709,17 +688,17 @@
         <translation>Lente de Vidro</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+14"/>
         <source>Refractar o papel de parede no rebordo</source>
         <translation>Refratar o papel de parede na borda</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Exclusivo do tema Vidro Líquido. O vidro deixa ver o papel de parede atravessando a barra, dobrando-o na aresta como uma lente grossa. Só funciona sobre a área de trabalho: com uma janela atrás, o efeito se apaga sozinho.</source>
         <translation>Exclusivo do tema Vidro Líquido. O vidro deixa ver o papel de parede atravessando a barra, dobrando-o na aresta como uma lente grossa. Só funciona sobre a área de trabalho: com uma janela atrás, o efeito se apaga sozinho.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Intensidade da lente</source>
         <translation>Intensidade da lente</translation>
     </message>
@@ -729,7 +708,7 @@
         <translation>Cores do Gradiente (Estilo Vidro)</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Cor A</source>
         <translation>Cor A</translation>
     </message>
@@ -744,7 +723,7 @@
         <translation>Cor C</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+30"/>
         <source>Indicadores de Tarefas</source>
         <translation>Indicadores de Tarefas</translation>
     </message>
@@ -754,7 +733,7 @@
         <translation>A marca que indica um aplicativo aberto.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+41"/>
         <source>Efeito Magnético e Animações</source>
         <translation>Efeito Magnético e Animações</translation>
     </message>
@@ -899,8 +878,8 @@
         <translation>Mostrar segundos no relógio</translation>
     </message>
     <message>
-        <location line="-1259"/>
-        <location line="+1294"/>
+        <location line="-1360"/>
+        <location line="+1395"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Ocultar automaticamente em janelas em tela cheia</translation>
     </message>
@@ -925,12 +904,12 @@
         <translation>Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+54"/>
         <source>Aplicar &amp; Fechar</source>
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-750"/>
+        <location line="-745"/>
         <source>Ponto</source>
         <translation>Ponto</translation>
     </message>
@@ -955,17 +934,17 @@
         <translation>Pulso</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+114"/>
         <source>Ícones monocromáticos</source>
         <translation>Ícones monocromáticos</translation>
     </message>
     <message>
-        <location line="-652"/>
+        <location line="-753"/>
         <source>Não roubar foco do teclado</source>
         <translation>Não roubar foco do teclado</translation>
     </message>
     <message>
-        <location line="+601"/>
+        <location line="+702"/>
         <source>Suave</source>
         <translation>Suave</translation>
     </message>
@@ -985,12 +964,12 @@
         <translation>Sem animação</translation>
     </message>
     <message>
-        <location line="-567"/>
+        <location line="-668"/>
         <source>Ação clique esquerdo</source>
         <translation>Ação clique esquerdo</translation>
     </message>
     <message>
-        <location line="-918"/>
+        <location line="-955"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1025,7 +1004,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+367"/>
+        <location line="+404"/>
         <source>Avançado</source>
         <translation>Avançado</translation>
     </message>
@@ -1231,7 +1210,52 @@
         <translation>Minimizar/Restaurar</translation>
     </message>
     <message>
-        <location line="+631"/>
+        <location line="+260"/>
+        <source>Noite Azul</source>
+        <translation>Noite Azul</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Ametista</source>
+        <translation>Ametista</translation>
+    </message>
+    <message>
+        <location line="+121"/>
+        <source>Escala</source>
+        <translation>Escala</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Escala global</source>
+        <translation>Escala global</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).</source>
+        <translation>Amplia ou reduz proporcionalmente toda a dock (ícones, altura da barra, margens e raio).</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Modo Vidro (desfoque)</source>
+        <translation>Modo Vidro (desfoque)</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Espessura</source>
+        <translation>Espessura</translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>Exclusivo do tema Vidro Líquido com Modo Vidro ativado. Selecione o preset &quot;Vidro Líquido&quot; acima para habilitar a refração de lente.</source>
+        <translation>Exclusivo do tema Vidro Líquido com Modo Vidro ativado. Selecione o preset &quot;Vidro Líquido&quot; acima para habilitar a refração de lente.</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Ative o Modo Vidro acima para personalizar as cores do gradiente (no modo sólido, a cor segue o Tema escolhido).</source>
+        <translation>Ative o Modo Vidro acima para personalizar as cores do gradiente (no modo sólido, a cor segue o Tema escolhido).</translation>
+    </message>
+    <message>
+        <location line="+175"/>
         <source>Offset X: %1 px</source>
         <translation>Offset X: %1 px</translation>
     </message>
@@ -1936,12 +1960,12 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../main.qml" line="+723"/>
+        <location filename="../main.qml" line="+733"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
     </message>
     <message>
-        <location line="+417"/>
+        <location line="+427"/>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>

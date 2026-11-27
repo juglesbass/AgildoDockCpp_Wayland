@@ -332,7 +332,11 @@ Window {
         pushCustomizationHistory()
         livePresetName = presetName
 
-        liveThemeMode = t.themeMode
+        if (!liveFollowSystemTheme) {
+            liveThemeMode = t.themeMode
+        } else {
+            syncThemeWithSystem()
+        }
         liveAccentMode = t.accent
         liveBg3dStyle = t.bg3d
         liveIndicatorStyle = t.indicator
