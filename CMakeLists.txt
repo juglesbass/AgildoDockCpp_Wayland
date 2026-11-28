@@ -44,6 +44,7 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick WaylandClient Concurrent DBus Network Sql LinguistTools Test QuickTest ShaderTools)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0006 NEW)
+find_package(KF6Config REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6Kirigami REQUIRED)
@@ -67,7 +68,6 @@ add_library(agildodock_core STATIC
     src/core/dock_ipc_server.cpp
     src/core/dock_icon_provider.cpp
     src/wayland/plasma_wayland_manager.cpp
-    src/wayland/kwin_dbus_helper.cpp
     src/wayland/dock_hyprland_helper.cpp
     src/wayland/dock_window_management.cpp
     src/topbar/dock_topbar_backend.cpp
@@ -110,9 +110,10 @@ target_link_libraries(agildodock_core PUBLIC
     Qt6::Concurrent
     Qt6::DBus
     # QLocalServer/QLocalSocket: canal de instancia unica (dock_ipc_server) e
-    # socket de eventos do Hyprland (DockHyprlandEventListener).
+    # sockets IPC/eventos do Hyprland (.socket.sock e .socket2.sock).
     Qt6::Network
     Qt6::Sql
+    KF6::ConfigCore
     KF6::WindowSystem
     KF6::GlobalAccel
     KF6::Kirigami

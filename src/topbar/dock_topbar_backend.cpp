@@ -41,8 +41,11 @@
 #include <algorithm>
 #include <fcntl.h>
 #include <functional>
+#include <optional>
 #include <unistd.h>
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
 
@@ -1895,32 +1898,24 @@ void DockTopBarBackend::setDefaultAudioOutput(const QString &sinkName)
 
 namespace {
 
-void runKWriteConfigChain(QObject *ctx, const QList<QStringList> &argBatches, const std::function<void()> &onDone)
+void writeNightLightConfig(std::optional<bool> active, std::optional<int> kelvin, bool setConstantMode)
 {
-    QString exe = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
-    if (exe.isEmpty()) {
-        exe = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig5"));
-    }
-    if (exe.isEmpty() || argBatches.isEmpty()) {
-        if (onDone) {
-            onDone();
-        }
+    KSharedConfig::Ptr cfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    if (!cfg) {
         return;
     }
-    auto *proc = new QProcess(ctx);
-    const QStringList current = argBatches.first();
-    const QList<QStringList> remaining = argBatches.mid(1);
-    QObject::connect(proc, &QProcess::finished, ctx, [ctx, proc, remaining, onDone](int, QProcess::ExitStatus) {
-        proc->deleteLater();
-        runKWriteConfigChain(ctx, remaining, onDone);
-    });
-    QObject::connect(proc, &QProcess::errorOccurred, ctx, [proc, onDone](QProcess::ProcessError) {
-        proc->deleteLater();
-        if (onDone) {
-            onDone();
-        }
-    });
-    proc->start(exe, current);
+    cfg->reparseConfiguration();
+    KConfigGroup group = cfg->group(QStringLiteral("NightColor"));
+    if (setConstantMode) {
+        group.writeEntry(QStringLiteral("Mode"), QStringLiteral("Constant"));
+    }
+    if (kelvin.has_value()) {
+        group.writeEntry(QStringLiteral("NightTemperature"), *kelvin);
+    }
+    if (active.has_value()) {
+        group.writeEntry(QStringLiteral("Active"), *active);
+    }
+    group.sync();
 }
 
 void reconfigureKWinAsync()
@@ -1939,29 +1934,14 @@ void reconfigureKWinAsync()
 
 int readSavedNightLightTempFromKwinrc(int fallbackKelvin)
 {
-    const QString kwinrcPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-        + QStringLiteral("/kwinrc");
-    QFile f(kwinrcPath);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    KSharedConfig::Ptr cfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    if (!cfg) {
         return fallbackKelvin;
     }
-    bool inNightGroup = false;
-    QTextStream in(&f);
-    while (!in.atEnd()) {
-        const QString line = in.readLine().trimmed();
-        if (line.startsWith(QLatin1Char('['))) {
-            inNightGroup = (line == QLatin1String("[NightColor]"));
-            continue;
-        }
-        if (inNightGroup && line.startsWith(QLatin1String("NightTemperature="))) {
-            bool ok = false;
-            const int v = line.mid(17).trimmed().toInt(&ok);
-            if (ok && v >= 2000 && v <= 6000) {
-                return v;
-            }
-        }
-    }
-    return fallbackKelvin;
+    cfg->reparseConfiguration();
+    const KConfigGroup group = cfg->group(QStringLiteral("NightColor"));
+    const int v = group.readEntry(QStringLiteral("NightTemperature"), fallbackKelvin);
+    return (v >= 2000 && v <= 6000) ? v : fallbackKelvin;
 }
 
 } // namespace
@@ -2037,27 +2017,12 @@ void DockTopBarBackend::toggleNightLight()
     m_nightLightActive = nextActive;
     emit nightLightChanged();
 
-    QList<QStringList> batches;
-    if (nextActive) {
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("Mode"), QStringLiteral("Constant")});
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("NightTemperature"),
-                        QString::number(qBound(2500, m_nightLightTemperature, 5500))});
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("true")});
-    } else {
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("false")});
-    }
-    runKWriteConfigChain(this, batches, [this]() {
-        reconfigureKWinAsync();
-        QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
-    });
+    writeNightLightConfig(
+        nextActive,
+        nextActive ? std::optional<int>(qBound(2500, m_nightLightTemperature, 5500)) : std::nullopt,
+        nextActive);
+    reconfigureKWinAsync();
+    QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
 }
 
 void DockTopBarBackend::setNightLightTemperature(int kelvin)
@@ -2097,33 +2062,22 @@ void DockTopBarBackend::commitPendingNightLightTemp()
     const int kelvin = qBound(2500, m_pendingNightLightTemp, 5500);
     m_pendingNightLightTemp = -1;
 
-    QList<QStringList> batches;
-    batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                    QStringLiteral("--group"), QStringLiteral("NightColor"),
-                    QStringLiteral("--key"), QStringLiteral("NightTemperature"),
-                    QString::number(kelvin)});
-    if (m_nightLightActive) {
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("Mode"), QStringLiteral("Constant")});
-        batches.append({QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                        QStringLiteral("--group"), QStringLiteral("NightColor"),
-                        QStringLiteral("--key"), QStringLiteral("Active"), QStringLiteral("true")});
-    }
+    writeNightLightConfig(
+        m_nightLightActive ? std::optional<bool>(true) : std::nullopt,
+        kelvin,
+        m_nightLightActive);
 
-    runKWriteConfigChain(this, batches, [this]() {
-        QDBusConnection bus = QDBusConnection::sessionBus();
-        if (bus.isConnected()) {
-            QDBusMessage stopMsg = QDBusMessage::createMethodCall(
-                QStringLiteral("org.kde.KWin"),
-                QStringLiteral("/org/kde/KWin/NightLight"),
-                QStringLiteral("org.kde.KWin.NightLight"),
-                QStringLiteral("stopPreview"));
-            bus.asyncCall(stopMsg);
-        }
-        reconfigureKWinAsync();
-        QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
-    });
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage stopMsg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.KWin"),
+            QStringLiteral("/org/kde/KWin/NightLight"),
+            QStringLiteral("org.kde.KWin.NightLight"),
+            QStringLiteral("stopPreview"));
+        bus.asyncCall(stopMsg);
+    }
+    reconfigureKWinAsync();
+    QTimer::singleShot(250, this, &DockTopBarBackend::refreshNightLight);
 }
 
 void DockTopBarBackend::refreshBrightness()
@@ -4118,16 +4072,47 @@ void DockTopBarBackend::refreshBattery()
 
 void DockTopBarBackend::lockScreen()
 {
+    auto lockViaLogin1 = []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (!sys.isConnected()) {
+            return;
+        }
+        const QString sid = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+        if (!sid.isEmpty()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"),
+                QStringLiteral("LockSession"));
+            msg << sid;
+            sys.asyncCall(msg);
+            return;
+        }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"),
+            QStringLiteral("/org/freedesktop/login1/session/auto"),
+            QStringLiteral("org.freedesktop.login1.Session"),
+            QStringLiteral("Lock"));
+        sys.asyncCall(msg);
+    };
+
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected()) {
         QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.ScreenSaver"),
                                                           QStringLiteral("/ScreenSaver"),
                                                           QStringLiteral("org.freedesktop.ScreenSaver"),
                                                           QStringLiteral("Lock"));
-        bus.asyncCall(msg);
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1500), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [w, lockViaLogin1]() {
+            const bool err = w->isError();
+            w->deleteLater();
+            if (err) {
+                lockViaLogin1();
+            }
+        });
         return;
     }
-    startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("lock-session")});
+    lockViaLogin1();
 }
 
 void DockTopBarBackend::suspendSystem()
@@ -4140,9 +4125,7 @@ void DockTopBarBackend::suspendSystem()
                                                           QStringLiteral("Suspend"));
         msg << true;
         sys.asyncCall(msg);
-        return;
     }
-    startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("suspend")});
 }
 
 namespace {
@@ -4208,9 +4191,7 @@ void DockTopBarBackend::rebootSystem()
                 QStringLiteral("Reboot"));
             msg << true;
             sys.asyncCall(msg);
-            return;
         }
-        startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
     });
 }
 
@@ -4226,9 +4207,7 @@ void DockTopBarBackend::shutdownSystem()
                 QStringLiteral("PowerOff"));
             msg << true;
             sys.asyncCall(msg);
-            return;
         }
-        startDetachedClean(QStringLiteral("systemctl"), {QStringLiteral("poweroff")});
     });
 }
 
@@ -4236,13 +4215,30 @@ void DockTopBarBackend::logoutSession()
 {
     callPlasmaPowerOrFallback(this, QStringLiteral("promptLogout"), QStringLiteral("logout"), []() {
         if (DockHyprlandHelper::isHyprlandActive()) {
-            startDetachedClean(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("exit")});
+            DockHyprlandHelper::dispatch(QStringLiteral("exit"));
+            return;
+        }
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (!sys.isConnected()) {
             return;
         }
         const QString sid = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
         if (!sid.isEmpty()) {
-            startDetachedClean(QStringLiteral("loginctl"), {QStringLiteral("terminate-session"), sid});
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"),
+                QStringLiteral("TerminateSession"));
+            msg << sid;
+            sys.asyncCall(msg);
+            return;
         }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"),
+            QStringLiteral("/org/freedesktop/login1/session/auto"),
+            QStringLiteral("org.freedesktop.login1.Session"),
+            QStringLiteral("Terminate"));
+        sys.asyncCall(msg);
     });
 }
 
@@ -4320,7 +4316,7 @@ void DockTopBarBackend::triggerWindowOverview()
         return;
     }
     if (DockHyprlandHelper::isHyprlandActive()) {
-        startDetachedClean(QStringLiteral("hyprctl"), {QStringLiteral("dispatch"), QStringLiteral("overview:toggle")});
+        DockHyprlandHelper::dispatch(QStringLiteral("overview:toggle"));
     }
 }
 

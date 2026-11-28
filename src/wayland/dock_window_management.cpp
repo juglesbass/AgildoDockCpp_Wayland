@@ -1,6 +1,5 @@
 #include "dock_window_management.h"
 #include "dock_browser_utils.h"
-#include "kwin_dbus_helper.h"
 #include "dock_hyprland_helper.h"
 
 #include <QCoreApplication>
@@ -93,7 +92,7 @@ bool fullForeignWindowCtlAvailable()
     if (DockHyprlandHelper::isHyprlandActive()) {
         return true;
     }
-    return nativeX11ClientUsable() || KWinDBusHelper::instance()->isAvailable();
+    return nativeX11ClientUsable();
 }
 
 bool commandMatchesForegroundHints(const QString &command,
@@ -401,9 +400,6 @@ bool closePackedWindow(const QString &packedWin)
     }
 #endif
 
-    if (KWinDBusHelper::instance()->isAvailable()) {
-        return KWinDBusHelper::instance()->closeWindow(QString::number(wid));
-    }
     return false;
 }
 

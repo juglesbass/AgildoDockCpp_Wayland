@@ -2,7 +2,6 @@
 #include "dock_browser_utils.h"
 #include "dock_window_management.h"
 #include "dock_browser_integration.h"
-#include "kwin_dbus_helper.h"
 #include "plasma_wayland_manager.h"
 #include "dock_config_manager.h"
 #include "dock_app_launcher.h"
@@ -22,6 +21,7 @@
 #include <QMetaObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QStyleHints>
 #include <QPainterPath>
 #include <QProcessEnvironment>
@@ -1012,57 +1012,6 @@ void TaskBackend::pollActiveForegroundHints()
         if (applyActiveWindowHints(clsNative, ttlNative, innerGeom)) {
             emitWindowsUpdatedCoalesced();
         }
-        return;
-    }
-
-    if (m_foregroundPollRunning) {
-        return;
-    }
-
-    if (KWinDBusHelper::instance()->isAvailable()) {
-        m_foregroundPollRunning = true;
-        QPointer<TaskBackend> guard = this;
-        (void)QtConcurrent::run([guard]() {
-            // Chamada bloqueante (até 1000ms) — roda fora da GUI thread.
-            const QString info = KWinDBusHelper::instance()->getActiveWindowInfo();
-
-            QString classLower;
-            QString titleLower;
-            QSize windowSize;
-            bool valid = false;
-
-            if (!info.isEmpty()) {
-                const QStringList lines = info.split(QLatin1Char('\n'));
-                if (lines.size() >= 4) {
-                    classLower = lines[1].toLower();
-                    titleLower = lines[2].toLower();
-                    const QStringList geomParts = lines[3].split(QLatin1Char('x'));
-                    if (geomParts.size() == 2) {
-                        windowSize = QSize(geomParts[0].toInt(), geomParts[1].toInt());
-                    }
-                    valid = true;
-                }
-            }
-
-            TaskBackend *self = guard.data();
-            if (!self) {
-                return;
-            }
-            QMetaObject::invokeMethod(
-                self,
-                [guard, valid, classLower, titleLower, windowSize]() {
-                    TaskBackend *alvo = guard.data();
-                    if (!alvo) {
-                        return;
-                    }
-                    alvo->m_foregroundPollRunning = false;
-                    if (valid && alvo->applyActiveWindowHints(classLower, titleLower, windowSize)) {
-                        alvo->emitWindowsUpdatedCoalesced();
-                    }
-                },
-                Qt::QueuedConnection);
-        });
-        return;
     }
 }
 
@@ -3426,25 +3375,17 @@ void TaskBackend::emptyTrash()
 {
     QPointer<TaskBackend> guard = this;
     (void)QtConcurrent::run([guard]() {
-        // Tenta primeiro a ferramenta padrão do ambiente (KDE/GNOME)
-        bool emptied = QProcess::execute(QStringLiteral("kioclient6"), {QStringLiteral("emptyTrash")}) == 0;
-        if (!emptied) {
-            emptied = QProcess::execute(QStringLiteral("gio"), {QStringLiteral("trash"), QStringLiteral("--empty")}) == 0;
-        }
-        if (!emptied) {
-            emptied = QProcess::execute(QStringLiteral("trash-empty"), {}) == 0;
-        }
-
-        // Limpa resíduos diretamente no disco se necessário (tudo em background)
-        const QString filesPath = QDir::homePath() + QStringLiteral("/.local/share/Trash/files");
-        const QString infoPath = QDir::homePath() + QStringLiteral("/.local/share/Trash/info");
-
+        // Limpeza 100% nativa conforme especificação FreeDesktop Trash (home + volumes montados),
+        // sempre fora da thread da GUI e sem invocar kioclient6/gio/trash-empty.
         auto clearDir = [](const QString &dirPath) {
             QDir dir(dirPath);
-            if (!dir.exists()) return;
-            const QFileInfoList entries = dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+            if (!dir.exists()) {
+                return;
+            }
+            const QFileInfoList entries = dir.entryInfoList(
+                QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
             for (const QFileInfo &fi : entries) {
-                if (fi.isDir()) {
+                if (fi.isDir() && !fi.isSymLink()) {
                     QDir(fi.absoluteFilePath()).removeRecursively();
                 } else {
                     QFile::remove(fi.absoluteFilePath());
@@ -3452,8 +3393,48 @@ void TaskBackend::emptyTrash()
             }
         };
 
-        clearDir(filesPath);
-        clearDir(infoPath);
+        auto clearTrashRoot = [&clearDir](const QString &trashRoot) {
+            const QFileInfo rootInfo(trashRoot);
+            if (!rootInfo.exists() || !rootInfo.isDir() || rootInfo.isSymLink()) {
+                return;
+            }
+            clearDir(trashRoot + QStringLiteral("/files"));
+            clearDir(trashRoot + QStringLiteral("/info"));
+            QFile::remove(trashRoot + QStringLiteral("/directorysizes"));
+        };
+
+        QSet<QString> trashRoots;
+        const QString xdgData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        if (!xdgData.isEmpty()) {
+            trashRoots.insert(QDir::cleanPath(xdgData + QStringLiteral("/Trash")));
+        }
+        trashRoots.insert(QDir::cleanPath(QDir::homePath() + QStringLiteral("/.local/share/Trash")));
+
+        const uint uid = static_cast<uint>(::getuid());
+        const QString uidStr = QString::number(uid);
+        for (const QStorageInfo &vol : QStorageInfo::mountedVolumes()) {
+            if (!vol.isValid() || !vol.isReady() || vol.isReadOnly()) {
+                continue;
+            }
+            const QString mountRoot = vol.rootPath();
+            if (mountRoot.isEmpty()) {
+                continue;
+            }
+            const QString candidates[2] = {
+                QDir::cleanPath(mountRoot + QStringLiteral("/.Trash-") + uidStr),
+                QDir::cleanPath(mountRoot + QStringLiteral("/.Trash/") + uidStr),
+            };
+            for (const QString &cand : candidates) {
+                const QFileInfo fi(cand);
+                if (fi.exists() && fi.isDir() && !fi.isSymLink() && fi.ownerId() == uid) {
+                    trashRoots.insert(cand);
+                }
+            }
+        }
+
+        for (const QString &root : std::as_const(trashRoots)) {
+            clearTrashRoot(root);
+        }
 
         if (guard) {
             QMetaObject::invokeMethod(guard, &TaskBackend::updateTrashStatus, Qt::QueuedConnection);
@@ -3467,6 +3448,7 @@ void TaskBackend::moveToTrash(const QVariantList &urlsOrPaths)
         return;
     }
     QStringList paths;
+    paths.reserve(urlsOrPaths.size());
     for (const QVariant &item : urlsOrPaths) {
         QString s = item.toString().trimmed();
         if (s.startsWith(QStringLiteral("file://"))) {
@@ -3481,13 +3463,18 @@ void TaskBackend::moveToTrash(const QVariantList &urlsOrPaths)
         return;
     }
 
-    QStringList gioArgs;
-    gioArgs << QStringLiteral("trash") << paths;
-    bool started = QProcess::startDetached(QStringLiteral("gio"), gioArgs);
-    if (!started) {
-        QStringList kioArgs;
-        kioArgs << QStringLiteral("move") << paths << QStringLiteral("trash:/");
-        QProcess::startDetached(QStringLiteral("kioclient6"), kioArgs);
-    }
-    QTimer::singleShot(500, this, &TaskBackend::updateTrashStatus);
+    QPointer<TaskBackend> guard = this;
+    (void)QtConcurrent::run([guard, paths]() {
+        for (const QString &path : paths) {
+            if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) {
+                continue;
+            }
+            if (!QFile::moveToTrash(path)) {
+                qWarning() << "AgildoDock: falha ao mover para a lixeira:" << path;
+            }
+        }
+        if (guard) {
+            QMetaObject::invokeMethod(guard, &TaskBackend::updateTrashStatus, Qt::QueuedConnection);
+        }
+    });
 }

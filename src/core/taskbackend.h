@@ -278,11 +278,9 @@ private:
 
     /// Evita filas de escaneamentos /proc sobrepostos em máquinas lentas.
     bool m_procScanRunning = false;
-    /// Evita polls de janela ativa sobrepostos.
-    bool m_foregroundPollRunning = false;
     /// Evita varreduras SNI D-Bus sobrepostas.
     bool m_sniBadgeRefreshRunning = false;
-    /// Evita releituras sobrepostas de `hyprctl clients` numa rajada de eventos.
+    /// Evita releituras sobrepostas do IPC de janelas do Hyprland numa rajada de eventos.
     bool m_externalWindowRefreshRunning = false;
     /// Última região de blur aplicada — evita recomposição quando x/y/w/h não mudam.
     bool m_hasLastBlur = false;

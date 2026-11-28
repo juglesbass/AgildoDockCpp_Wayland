@@ -39,7 +39,7 @@ public:
 
     static QList<HyprClient> getClients();
 
-    // Forca uma releitura de `hyprctl clients -j`, ignorando a cache.
+    // Forca uma releitura dos clientes via .socket.sock, ignorando a cache.
     //
     // Pensada para ser chamada de uma thread secundaria: a leitura em si e'
     // bloqueante, e o objetivo e' precisamente que o bloqueio aconteca fora da
@@ -80,20 +80,23 @@ public:
     static void minimizeWindow(const QString &address);
     static void closeWindow(const QString &address);
 
-    // --- Configuracao em runtime do compositor -------------------------------
+    // --- Configuracao em runtime do compositor (.socket.sock) ----------------
     //
-    // Tudo o que segue usa `hyprctl keyword`, que aplica na hora e NAO escreve
-    // no ~/.config/hypr/hyprland.conf. A contrapartida e' que se perde num
-    // `hyprctl reload` -- por isso o DockHyprlandEventListener abaixo existe.
+    // Tudo o que segue fala direto com o socket IPC do Hyprland, sem fork/exec
+    // de `hyprctl`. Alteracoes em runtime nao escrevem no hyprland.conf e
+    // perdem-se num reload -- por isso o DockHyprlandEventListener existe.
 
-    // Executa `hyprctl keyword <args...>`. No-op fora do Hyprland.
+    // Envia `/dispatch <dispatcher> [args]` pelo .socket.sock. No-op fora do Hyprland.
+    static void dispatch(const QString &dispatcher, const QString &args = QString());
+
+    // Envia `/keyword <args...>` pelo .socket.sock. No-op fora do Hyprland.
     static void applyKeyword(const QStringList &keywordArgs);
 
-    // O Hyprland 0.57 trocou o hyprlang por Lua: `hyprctl keyword` deixou de
-    // existir e `hyprctl dispatch` passou a esperar dispatchers hl.dsp.*.
-    // Sondado uma vez por sessao (`hyprctl eval` so' existe nas versoes Lua).
+    // O Hyprland 0.57 trocou o hyprlang por Lua: `keyword` deixou de existir e
+    // `dispatch` passou a esperar dispatchers hl.dsp.*. Sondado uma vez por
+    // sessao (`/eval` so' existe nas versoes Lua).
     static bool usesLuaIpc();
-    // Executa `hyprctl eval <codigo>`. No-op fora do Hyprland.
+    // Envia `/eval <codigo>` pelo .socket.sock. No-op fora do Hyprland.
     static void runLua(const QString &code);
     // Literal de string Lua entre aspas simples, com escapes.
     static QString luaString(const QString &text);

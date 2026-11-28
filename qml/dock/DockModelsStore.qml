@@ -11,7 +11,7 @@ QtObject {
         ListElement {
             name: qsTr("Menu de Aplicativos")
             icon: "start-here-kde"
-            cmd: "qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu"
+            cmd: "agildodock:launcher"
             isLauncher: true
         }
     }

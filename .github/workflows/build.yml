@@ -27,6 +27,7 @@ jobs:
             ninja \
             git \
             extra-cmake-modules \
+            kconfig \
             kglobalaccel \
             kirigami \
             kpipewire \

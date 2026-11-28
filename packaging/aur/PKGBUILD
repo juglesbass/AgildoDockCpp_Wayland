@@ -23,6 +23,7 @@ license=("GPL-3.0-or-later")
 depends=(
   "gcc-libs"
   "glibc"
+  "kconfig"
   "kglobalaccel"
   "kirigami"
   "kpipewire"

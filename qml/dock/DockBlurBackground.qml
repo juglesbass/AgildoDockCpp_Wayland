@@ -147,10 +147,6 @@ Rectangle {
         dockContainer.startupOffsetY
         return dockBg.mapToItem(null, 0, 0).y
     }
-    // Posição Y final de repouso (sem startupOffsetY): evita que a DockGlassLens recorte/recarregue
-    // a textura do wallpaper várias vezes durante o deslize inicial da doca (elimina piscada!).
-    readonly property real restSceneOriginY: sceneOriginY
-        - ((dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? dockContainer.startupOffsetY : 0)
 
     // A leitura do wallpaper ativa para a lente Liquid Glass, cor de destaque dinâmica ou contraste adaptativo da barra superior.
     Binding {

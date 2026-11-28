@@ -1,6 +1,7 @@
 #include "dock_wallpaper_source.h"
 #include "dock_hyprland_helper.h"
 
+#include <QCryptographicHash>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -8,6 +9,7 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -15,10 +17,13 @@
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 #include <QMutexLocker>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
@@ -28,6 +33,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstring>
 
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -40,6 +46,215 @@ void trimHeapIfSupported()
 #if defined(__GLIBC__)
     ::malloc_trim(0);
 #endif
+}
+
+QString wallpaperCacheDir()
+{
+    QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (base.isEmpty()) {
+        base = QDir::homePath() + QStringLiteral("/.cache/agildodock");
+    }
+    return base + QStringLiteral("/wallpaper_lens");
+}
+
+struct CachedWallpaperMeta {
+    QString path;
+    qint64 fileSize = -1;
+    qint64 mtimeMs = -1;
+    int natW = 0;
+    int natH = 0;
+    qreal bottomLuminance = 0.35;
+    qreal topLuminance = 0.35;
+    QColor accentIdle = QColor(QStringLiteral("#00E5FF"));
+    QColor accentFocus = QColor(QStringLiteral("#00FFCC"));
+    bool valid = false;
+};
+
+CachedWallpaperMeta loadCachedWallpaperMeta(const QString &path, qint64 fileSize, qint64 mtimeMs)
+{
+    CachedWallpaperMeta out;
+    QFile f(wallpaperCacheDir() + QStringLiteral("/meta.json"));
+    if (!f.open(QIODevice::ReadOnly)) {
+        return out;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject()) {
+        return out;
+    }
+    const QJsonObject obj = doc.object();
+    if (obj.value(QStringLiteral("path")).toString() != path
+        || obj.value(QStringLiteral("fileSize")).toInteger(-1) != fileSize
+        || obj.value(QStringLiteral("mtimeMs")).toInteger(-1) != mtimeMs) {
+        return out;
+    }
+    const int natW = obj.value(QStringLiteral("natW")).toInt(0);
+    const int natH = obj.value(QStringLiteral("natH")).toInt(0);
+    if (natW <= 0 || natH <= 0) {
+        return out;
+    }
+    out.path = path;
+    out.fileSize = fileSize;
+    out.mtimeMs = mtimeMs;
+    out.natW = natW;
+    out.natH = natH;
+    out.bottomLuminance = qBound(0.0, obj.value(QStringLiteral("bottomLum")).toDouble(0.35), 1.0);
+    out.topLuminance = qBound(0.0, obj.value(QStringLiteral("topLum")).toDouble(0.35), 1.0);
+    const QColor idle(obj.value(QStringLiteral("accentIdle")).toString());
+    const QColor focus(obj.value(QStringLiteral("accentFocus")).toString());
+    if (idle.isValid()) {
+        out.accentIdle = idle;
+    }
+    if (focus.isValid()) {
+        out.accentFocus = focus;
+    }
+    out.valid = true;
+    return out;
+}
+
+void saveCachedWallpaperMeta(const CachedWallpaperMeta &meta)
+{
+    if (!meta.valid || meta.path.isEmpty() || meta.natW <= 0 || meta.natH <= 0) {
+        return;
+    }
+    const QString dirPath = wallpaperCacheDir();
+    QDir().mkpath(dirPath);
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("path"), meta.path);
+    obj.insert(QStringLiteral("fileSize"), meta.fileSize);
+    obj.insert(QStringLiteral("mtimeMs"), meta.mtimeMs);
+    obj.insert(QStringLiteral("natW"), meta.natW);
+    obj.insert(QStringLiteral("natH"), meta.natH);
+    obj.insert(QStringLiteral("bottomLum"), meta.bottomLuminance);
+    obj.insert(QStringLiteral("topLum"), meta.topLuminance);
+    obj.insert(QStringLiteral("accentIdle"), meta.accentIdle.name(QColor::HexRgb));
+    obj.insert(QStringLiteral("accentFocus"), meta.accentFocus.name(QColor::HexRgb));
+
+    QSaveFile sf(dirPath + QStringLiteral("/meta.json"));
+    if (!sf.open(QIODevice::WriteOnly)) {
+        return;
+    }
+    sf.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    sf.commit();
+}
+
+constexpr quint32 kStripCacheMagic = 0x41474C53u; // "AGLS"
+constexpr quint32 kStripCacheVersion = 1u;
+
+struct StripCacheHeader {
+    quint32 magic = 0;
+    quint32 version = 0;
+    quint32 width = 0;
+    quint32 height = 0;
+    quint32 format = 0;
+    quint32 byteCount = 0;
+};
+
+QString stripCacheFilePath(const QString &path, qint64 fileSize, qint64 mtimeMs,
+                           int rx, int ry, int rw, int rh, int maxW, int maxH)
+{
+    const QString key = QStringLiteral("%1|%2|%3|%4,%5,%6,%7,%8,%9")
+                            .arg(path)
+                            .arg(fileSize)
+                            .arg(mtimeMs)
+                            .arg(rx)
+                            .arg(ry)
+                            .arg(rw)
+                            .arg(rh)
+                            .arg(maxW)
+                            .arg(maxH);
+    const QByteArray hash = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex().left(16);
+    return wallpaperCacheDir() + QStringLiteral("/strip_") + QString::fromLatin1(hash) + QStringLiteral(".dat");
+}
+
+QImage loadCachedStrip(const QString &cachePath)
+{
+    QFile f(cachePath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    StripCacheHeader hdr;
+    if (f.read(reinterpret_cast<char *>(&hdr), sizeof(hdr)) != static_cast<qint64>(sizeof(hdr))) {
+        return {};
+    }
+    if (hdr.magic != kStripCacheMagic || hdr.version != kStripCacheVersion
+        || hdr.width == 0 || hdr.width > 4096 || hdr.height == 0 || hdr.height > 4096
+        || hdr.format != static_cast<quint32>(QImage::Format_RGB32)) {
+        return {};
+    }
+    const quint64 expectedBytes = static_cast<quint64>(hdr.width) * static_cast<quint64>(hdr.height) * 4ull;
+    if (hdr.byteCount != expectedBytes
+        || f.size() != static_cast<qint64>(sizeof(hdr) + expectedBytes)) {
+        return {};
+    }
+
+    QImage img(static_cast<int>(hdr.width), static_cast<int>(hdr.height), QImage::Format_RGB32);
+    if (img.isNull()) {
+        return {};
+    }
+    const qint64 rowBytes = static_cast<qint64>(hdr.width) * 4;
+    if (img.bytesPerLine() == rowBytes) {
+        if (f.read(reinterpret_cast<char *>(img.bits()), static_cast<qint64>(expectedBytes))
+            != static_cast<qint64>(expectedBytes)) {
+            return {};
+        }
+    } else {
+        for (int y = 0; y < img.height(); ++y) {
+            if (f.read(reinterpret_cast<char *>(img.scanLine(y)), rowBytes) != rowBytes) {
+                return {};
+            }
+        }
+    }
+    return img;
+}
+
+void saveCachedStrip(const QString &cachePath, const QImage &src)
+{
+    if (src.isNull() || src.width() <= 0 || src.height() <= 0 || src.width() > 4096 || src.height() > 4096) {
+        return;
+    }
+    const QImage rgb = (src.format() == QImage::Format_RGB32)
+        ? src
+        : src.convertToFormat(QImage::Format_RGB32);
+    if (rgb.isNull()) {
+        return;
+    }
+
+    const QString dirPath = wallpaperCacheDir();
+    QDir().mkpath(dirPath);
+
+    const quint32 rowBytes = static_cast<quint32>(rgb.width()) * 4u;
+    const quint32 totalBytes = rowBytes * static_cast<quint32>(rgb.height());
+
+    StripCacheHeader hdr;
+    hdr.magic = kStripCacheMagic;
+    hdr.version = kStripCacheVersion;
+    hdr.width = static_cast<quint32>(rgb.width());
+    hdr.height = static_cast<quint32>(rgb.height());
+    hdr.format = static_cast<quint32>(QImage::Format_RGB32);
+    hdr.byteCount = totalBytes;
+
+    QSaveFile sf(cachePath);
+    if (!sf.open(QIODevice::WriteOnly)) {
+        return;
+    }
+    sf.write(reinterpret_cast<const char *>(&hdr), sizeof(hdr));
+    if (rgb.bytesPerLine() == static_cast<int>(rowBytes)) {
+        sf.write(reinterpret_cast<const char *>(rgb.constBits()), static_cast<qint64>(totalBytes));
+    } else {
+        for (int y = 0; y < rgb.height(); ++y) {
+            sf.write(reinterpret_cast<const char *>(rgb.constScanLine(y)), static_cast<qint64>(rowBytes));
+        }
+    }
+    sf.commit();
+
+    // Mantém no máximo 4 faixas em cache (1 por borda da doca), removendo as mais antigas.
+    QDir dir(dirPath);
+    const QFileInfoList strips = dir.entryInfoList(
+        {QStringLiteral("strip_*.dat")}, QDir::Files, QDir::Time);
+    for (int i = 4; i < strips.size(); ++i) {
+        QFile::remove(strips.at(i).absoluteFilePath());
+    }
 }
 
 // Ficheiros que mudam quando o wallpaper muda. Nenhum e' obrigatorio; observa-se
@@ -348,6 +563,18 @@ void DockWallpaperSource::setActive(bool on)
     rearmWatcher();
     m_safetyNet->setInterval(m_plasmaDbusConnected ? 60000 : 3000);
     m_safetyNet->start();
+
+    // Pré-carrega imediatamente o caminho salvo em disco (appletsrc / hyprpaper / waypaper)
+    // antes do roundtrip D-Bus/swww: com o cache de faixa da lente, o vidro líquido já nasce
+    // refratando no primeiro quadro sem ficar fosco esperando o compositor responder.
+    if (m_imagePath.isEmpty()) {
+        const QString instantPath = isKdePlasmaSession()
+            ? plasmaWallpaperFromConfig()
+            : fallbackFromFiles();
+        if (!instantPath.isEmpty()) {
+            applyPath(instantPath);
+        }
+    }
     refresh();
 }
 
@@ -659,7 +886,8 @@ void DockWallpaperSource::applyPath(const QString &path)
     if (limpo == m_imagePath) {
         return;
     }
-    if (!limpo.isEmpty() && !QFileInfo::exists(limpo)) {
+    const QFileInfo fi(limpo);
+    if (!limpo.isEmpty() && !fi.exists()) {
         return;
     }
     {
@@ -667,24 +895,74 @@ void DockWallpaperSource::applyPath(const QString &path)
         m_imagePath = limpo;
     }
     m_imageSize = QSize();
+
+    bool metaCacheHit = false;
+    bool analysisUpdated = false;
     if (!limpo.isEmpty()) {
-        QImageReader leitor(limpo);
-        leitor.setAutoTransform(true);
-        m_imageSize = leitor.size();
+        const qint64 fSize = fi.size();
+        const qint64 fMtime = fi.lastModified().toMSecsSinceEpoch();
+        const CachedWallpaperMeta cached = loadCachedWallpaperMeta(limpo, fSize, fMtime);
+        if (cached.valid) {
+            metaCacheHit = true;
+            m_imageSize = QSize(cached.natW, cached.natH);
+            analysisUpdated = !qFuzzyCompare(m_dockStripLuminance + 1.0, cached.bottomLuminance + 1.0)
+                || !qFuzzyCompare(m_topStripLuminance + 1.0, cached.topLuminance + 1.0)
+                || m_accentColor != cached.accentIdle
+                || m_accentFocusColor != cached.accentFocus;
+            m_dockStripLuminance = cached.bottomLuminance;
+            m_topStripLuminance = cached.topLuminance;
+            m_accentColor = cached.accentIdle;
+            m_accentFocusColor = cached.accentFocus;
+        } else {
+            QImageReader leitor(limpo);
+            leitor.setAutoTransform(true);
+            m_imageSize = leitor.size();
+        }
     }
     ++m_revision;
     Q_EMIT imagePathChanged();
+    if (analysisUpdated) {
+        Q_EMIT analysisChanged();
+    }
 
-    if (!limpo.isEmpty()) {
-        analyzeWallpaperAsync(limpo, m_revision);
+    if (!limpo.isEmpty() && !metaCacheHit) {
+        // Adia levemente a análise 64x64 em wallpapers inéditos para que o recorte da lente
+        // (DockWallpaperProvider) decodifique primeiro com 100% da CPU sem disputar I/O/libpng.
+        const int targetRev = m_revision;
+        QPointer<DockWallpaperSource> guard = this;
+        QTimer::singleShot(180, this, [guard, limpo, targetRev]() {
+            if (DockWallpaperSource *self = guard.data()) {
+                if (self->m_revision == targetRev && self->m_active) {
+                    self->analyzeWallpaperAsync(limpo, targetRev);
+                }
+            }
+        });
     }
 }
 
 void DockWallpaperSource::analyzeWallpaperAsync(const QString &path, int rev)
 {
+    const QSize natSize = m_imageSize;
     QPointer<DockWallpaperSource> guard = this;
-    (void)QtConcurrent::run([guard, path, rev]() {
+    (void)QtConcurrent::run([guard, path, rev, natSize]() {
         const WallpaperAnalysisResult res = computeWallpaperAnalysis(path);
+        if (res.valid) {
+            const QFileInfo fi(path);
+            if (fi.exists() && natSize.isValid()) {
+                CachedWallpaperMeta meta;
+                meta.path = path;
+                meta.fileSize = fi.size();
+                meta.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
+                meta.natW = natSize.width();
+                meta.natH = natSize.height();
+                meta.bottomLuminance = res.bottomLuminance;
+                meta.topLuminance = res.topLuminance;
+                meta.accentIdle = res.accentIdle;
+                meta.accentFocus = res.accentFocus;
+                meta.valid = true;
+                saveCachedWallpaperMeta(meta);
+            }
+        }
         DockWallpaperSource *self = guard.data();
         if (!self || !res.valid) {
             return;
@@ -746,8 +1024,20 @@ QImage DockWallpaperProvider::requestImage(const QString &id, QSize *size, const
     }
 
     const QString path = m_source->currentImagePathThreadSafe();
-    if (path.isEmpty() || !QFileInfo::exists(path)) {
+    const QFileInfo fi(path);
+    if (path.isEmpty() || !fi.exists()) {
         return {};
+    }
+
+    // Cache em disco da faixa já recortada (~1 ms vs ~520-1000 ms decodificando PNG 8K).
+    const QString cachePath = stripCacheFilePath(
+        path, fi.size(), fi.lastModified().toMSecsSinceEpoch(), rx, ry, rw, rh, maxW, maxH);
+    const QImage cached = loadCachedStrip(cachePath);
+    if (!cached.isNull()) {
+        if (size) {
+            *size = cached.size();
+        }
+        return cached;
     }
 
     QImageReader reader(path);
@@ -770,6 +1060,12 @@ QImage DockWallpaperProvider::requestImage(const QString &id, QSize *size, const
     reader.setScaledSize(scaledNat);
     reader.setScaledClipRect(QRect(sx, sy, sw, sh));
     QImage img = reader.read();
+    if (!img.isNull()) {
+        if (img.format() != QImage::Format_RGB32) {
+            img = img.convertToFormat(QImage::Format_RGB32);
+        }
+        saveCachedStrip(cachePath, img);
+    }
     trimHeapIfSupported();
 
     if (size && !img.isNull()) {

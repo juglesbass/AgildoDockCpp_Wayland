@@ -26,7 +26,8 @@ Item {
     readonly property bool temImagem: wallpaperSource.imagePath !== ""
                                       && wallpaperSource.imageSize.width > 0
                                       && wallpaperSource.imageSize.height > 0
-    readonly property bool operacional: temImagem && intensity > 0.001
+    readonly property bool operacional: visible && (!dockRoot || dockRoot.settingsApplied !== false)
+                                        && temImagem && intensity > 0.001
                                         && width > 4 && height > 4
                                         && Screen.width > 0 && Screen.height > 0
 
@@ -59,9 +60,11 @@ Item {
         //
         // O rebordo chega a amostrar uns pixeis para fora da barra, mas sao
         // poucos e no extremo da curva -- nao se ve' a diferenca.
+        const probeX = lens.vertical ? lens.barRestScreenX : lens.barScreenX
+        const probeY = lens.vertical ? lens.barScreenY : lens.barRestScreenY
         lens.haJanelaAtras = taskBackend.areaHasWindowBehind(
-                    Math.round(lens.barScreenX),
-                    Math.round(lens.barScreenY),
+                    Math.round(probeX),
+                    Math.round(probeY),
                     Math.round(lens.width),
                     Math.round(lens.height))
     }
@@ -122,7 +125,19 @@ Item {
 
     readonly property real barScreenX: winScreenX + dockBg.sceneOriginX
     readonly property real barScreenY: winScreenY + dockBg.sceneOriginY
-    readonly property real barRestScreenY: winScreenY + dockBg.restSceneOriginY
+    // Coordenadas de repouso puramente determinísticas no ecrã (independentes de winW/winH,
+    // startupOffsetY e mapToItem): impedem que a faixa da lente mude durante o deslize inicial
+    // da doca e garantem 100% de acerto no cache em disco já no primeiro quadro.
+    readonly property real barRestScreenX: dockRoot.liveDockEdge === 2
+            ? (dockBg.edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+            : (dockRoot.liveDockEdge === 3
+               ? (Screen.width - dockBg.barThickness - dockBg.edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+               : barScreenX)
+    readonly property real barRestScreenY: dockRoot.liveDockEdge === 0
+            ? (Screen.height - dockBg.barThickness - dockBg.edgeMarginPx - Math.round(dockRoot.liveDockOffsetY))
+            : (dockRoot.liveDockEdge === 1
+               ? (dockBg.edgeMarginPx + Math.round(dockRoot.liveDockOffsetY))
+               : barScreenY)
 
     // ---- Geometria: como o wallpaper esta' esticado no ecra' -------------
     readonly property real natW: wallpaperSource.imageSize.width
@@ -144,14 +159,14 @@ Item {
     function quantizaBaixo(v, passo) { return Math.floor(v / passo) * passo }
     function quantizaCima(v, passo) { return Math.ceil(v / passo) * passo }
 
-    // Extremos da banda, ja' presos aos limites da imagem. Usa barRestScreenY no eixo vertical
-    // para que a textura decodificada não seja recarregada a cada frame do deslize inicial (sem piscar!).
+    // Extremos da banda, ja' presos aos limites da imagem. Usa barRestScreenX/Y determinísticos
+    // para que a textura decodificada nunca seja recarregada durante o deslize inicial nem na onda.
     readonly property real bandaIni: vertical
-            ? quantizaBaixo((barScreenX - folga - desenhoX) / coverScale, 16)
+            ? quantizaBaixo((barRestScreenX - folga - desenhoX) / coverScale, 16)
             : quantizaBaixo((barRestScreenY - folga - desenhoY) / coverScale, 16)
     readonly property real bandaFim: vertical
-            ? quantizaCima((barScreenX + dockBg.width + folga - desenhoX) / coverScale, 16)
-            : quantizaCima((barRestScreenY + dockBg.height + folga - desenhoY) / coverScale, 16)
+            ? quantizaCima((barRestScreenX + dockBg.barThickness + folga - desenhoX) / coverScale, 16)
+            : quantizaCima((barRestScreenY + dockBg.barThickness + folga - desenhoY) / coverScale, 16)
 
     readonly property real limite: vertical ? natW : natH
     readonly property real iniPreso: Math.max(0, Math.min(limite - 1, bandaIni))

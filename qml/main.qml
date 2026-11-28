@@ -98,6 +98,7 @@ Window {
     property string liveProfilesJson: "{}"
     property string liveWidgetsJson: "[]"
     property string livePresetName: "Dark Glass"
+    property bool settingsApplied: false
     property var customizationUndoStack: []
     property var customizationRedoStack: []
 
@@ -1380,6 +1381,7 @@ Window {
         root.liveCustomCommandsJson = dockSettings.customCommandsJson
         root.liveWidgetsJson = dockSettings.userWidgetsJson
         root.livePresetName = dockSettings.presetName
+        root.settingsApplied = true
         if (root.liveProfilesJson === "{}") {
             const persistedProfiles = taskBackend.readUserJsonFile("profiles.json")
             if (persistedProfiles !== "") root.liveProfilesJson = persistedProfiles
