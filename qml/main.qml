@@ -586,7 +586,6 @@ Window {
 
     function lockDockForContextMenu(locked, anchorLogicalX) {
         dockContextMenuOpen = locked
-        pointerMaskDebouncer.restart()
         if (locked) {
             waveCollapseTimer.stop()
             waveAmplitude = 0
@@ -594,12 +593,14 @@ Window {
                 setWaveAnchorLogicalX(anchorLogicalX)
             }
             hideDockIconTip()
+            applyPointerInputMaskNow()
         } else {
             if (dockHovered) {
                 waveAmplitude = 1.0
             } else {
                 waveCollapseTimer.restart()
             }
+            applyPointerInputMaskNow()
         }
     }
 
@@ -1988,6 +1989,7 @@ Window {
                     autoHideDockTimer.stop()
                     root.dockRetracted = false
                     root.updateZone()
+                    Qt.callLater(root.applyPointerInputMaskNow)
                 } else {
                     settingsUnloadTimer.restart()
                     if (root.liveBehaviorAutoHide) {

@@ -52,6 +52,10 @@
 #include <QSharedPointer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <wayland-client.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QtGui/qpa/qplatformwindow_p.h>
+#endif
 
 #include <LayerShellQt/Window>
 #include <KWindowEffects>
@@ -1201,6 +1205,38 @@ void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
     }
 }
 
+static wl_surface *waylandSurfaceForWindow(QWindow *window)
+{
+    if (!window) {
+        return nullptr;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (auto *waylandWindow = window->nativeInterface<QNativeInterface::Private::QWaylandWindow>()) {
+        return waylandWindow->surface();
+    }
+#endif
+    return nullptr;
+}
+
+static bool commitWaylandWindowInputRegion(QWindow *window)
+{
+    wl_surface *surface = waylandSurfaceForWindow(window);
+    if (!surface) {
+        return false;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    wl_surface_commit(surface);
+    if (auto *waylandApp = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() : nullptr) {
+        if (wl_display *display = waylandApp->display()) {
+            wl_display_flush(display);
+        }
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
 void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
 {
     if (!m_mainWindow) {
@@ -1208,6 +1244,11 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
     }
 
     if (!QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
+        return;
+    }
+
+    if (!waylandSurfaceForWindow(m_mainWindow)) {
+        m_hasPointerMask = false;
         return;
     }
 
@@ -1219,8 +1260,7 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
     const QSize curSize(w, h);
     const int anchorsInt = static_cast<int>(anchors);
 
-    // Evita reenviar wl_surface.set_input_region + requestUpdate() quando a máscara não mudou
-    // (antes disparava 48ms após cada hover, causando micro-solavanco de foco no KWin Wayland).
+    // Evita reenviar wl_surface.set_input_region + commit quando a máscara não mudou.
     if (m_hasPointerMask
         && !m_lastPointerMaskUsesRect
         && m_lastPointerMaskExcludeTop == effectiveExclude
@@ -1229,38 +1269,41 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
         return;
     }
 
-    m_hasPointerMask = true;
-    m_lastPointerMaskUsesRect = false;
-    m_lastPointerMaskExcludeTop = effectiveExclude;
-    m_lastPointerMaskRect = QRect();
-    m_lastPointerMaskWindowSize = curSize;
-    m_lastPointerMaskAnchors = anchorsInt;
-
     if (effectiveExclude <= 0) {
         m_mainWindow->setMask(QRegion());
-        m_mainWindow->requestUpdate();
-        return;
-    }
-
-    QRegion maskRegion;
-    if (anchors.testFlag(LayerShellQt::Window::AnchorBottom)) {
-        const int safeY = qBound(0, effectiveExclude, h - 10);
-        maskRegion = QRegion(0, safeY, w, h - safeY);
-    } else if (anchors.testFlag(LayerShellQt::Window::AnchorTop)) {
-        const int safeH = qMax(10, h - effectiveExclude);
-        maskRegion = QRegion(0, 0, w, safeH);
-    } else if (anchors.testFlag(LayerShellQt::Window::AnchorLeft)) {
-        const int safeW = qMax(10, w - effectiveExclude);
-        maskRegion = QRegion(0, 0, safeW, h);
-    } else if (anchors.testFlag(LayerShellQt::Window::AnchorRight)) {
-        const int safeX = qBound(0, effectiveExclude, w - 10);
-        maskRegion = QRegion(safeX, 0, w - safeX, h);
     } else {
-        maskRegion = QRegion(0, 0, w, h);
+        QRegion maskRegion;
+        if (anchors.testFlag(LayerShellQt::Window::AnchorBottom)) {
+            const int safeY = qBound(0, effectiveExclude, h - 10);
+            maskRegion = QRegion(0, safeY, w, h - safeY);
+        } else if (anchors.testFlag(LayerShellQt::Window::AnchorTop)) {
+            const int safeH = qMax(10, h - effectiveExclude);
+            maskRegion = QRegion(0, 0, w, safeH);
+        } else if (anchors.testFlag(LayerShellQt::Window::AnchorLeft)) {
+            const int safeW = qMax(10, w - effectiveExclude);
+            maskRegion = QRegion(0, 0, safeW, h);
+        } else if (anchors.testFlag(LayerShellQt::Window::AnchorRight)) {
+            const int safeX = qBound(0, effectiveExclude, w - 10);
+            maskRegion = QRegion(safeX, 0, w - safeX, h);
+        } else {
+            maskRegion = QRegion(0, 0, w, h);
+        }
+        m_mainWindow->setMask(maskRegion);
     }
 
-    m_mainWindow->setMask(maskRegion);
-    m_mainWindow->requestUpdate();
+    // QWaylandWindow::setMask() envia wl_surface.set_input_region sem wl_surface.commit();
+    // em cena QML parada, requestUpdate() não faz swap/commit e o compositor nunca aplica a máscara.
+    if (commitWaylandWindowInputRegion(m_mainWindow)) {
+        m_hasPointerMask = true;
+        m_lastPointerMaskUsesRect = false;
+        m_lastPointerMaskExcludeTop = effectiveExclude;
+        m_lastPointerMaskRect = QRect();
+        m_lastPointerMaskWindowSize = curSize;
+        m_lastPointerMaskAnchors = anchorsInt;
+    } else {
+        m_hasPointerMask = false;
+        m_mainWindow->requestUpdate();
+    }
 }
 
 void TaskBackend::setPointerInputRect(int x, int y, int w, int h)
@@ -1270,6 +1313,11 @@ void TaskBackend::setPointerInputRect(int x, int y, int w, int h)
     }
 
     if (!QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
+        return;
+    }
+
+    if (!waylandSurfaceForWindow(m_mainWindow)) {
+        m_hasPointerMask = false;
         return;
     }
 
@@ -1296,18 +1344,24 @@ void TaskBackend::setPointerInputRect(int x, int y, int w, int h)
         return;
     }
 
-    m_hasPointerMask = true;
-    m_lastPointerMaskUsesRect = true;
-    m_lastPointerMaskExcludeTop = -1;
-    m_lastPointerMaskRect = clamped;
-    m_lastPointerMaskWindowSize = curSize;
-
     if (clamped.isEmpty()) {
         m_mainWindow->setMask(QRegion());
     } else {
         m_mainWindow->setMask(QRegion(clamped));
     }
-    m_mainWindow->requestUpdate();
+
+    // Garante que wl_surface.set_input_region (estado double-buffered no Wayland) entre em vigor
+    // imediatamente no compositor mesmo com a doca parada (sem frame QSG sujo).
+    if (commitWaylandWindowInputRegion(m_mainWindow)) {
+        m_hasPointerMask = true;
+        m_lastPointerMaskUsesRect = true;
+        m_lastPointerMaskExcludeTop = -1;
+        m_lastPointerMaskRect = clamped;
+        m_lastPointerMaskWindowSize = curSize;
+    } else {
+        m_hasPointerMask = false;
+        m_mainWindow->requestUpdate();
+    }
 }
 
 bool TaskBackend::areaHasWindowBehind(int x, int y, int w, int h) const
