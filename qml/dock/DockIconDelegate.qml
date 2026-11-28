@@ -727,6 +727,91 @@ Item {
                 }
                 PauseAnimation { duration: 2200 }
             }
+
+            // Contador de múltiplas janelas (ancorado dentro do appIcon para acompanhar escala da onda e bounce)
+            Rectangle {
+                visible: delegateRoot.windowCount >= 2 && dock.liveBehaviorWindowOverviewOnRefocus
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Math.round(parent.width * 0.02)
+                anchors.bottomMargin: Math.round(parent.height * 0.02)
+                readonly property real badgeH: Math.max(15, Math.round(parent.height * 0.27))
+                width: Math.max(badgeH, winCountLabel.implicitWidth + Math.round(badgeH * 0.5))
+                height: badgeH
+                radius: badgeH / 2
+                color: "#455A64"
+                border.color: Qt.rgba(1, 1, 1, 0.45)
+                border.width: 1
+                z: 5
+
+                Text {
+                    id: winCountLabel
+                    anchors.centerIn: parent
+                    text: String(delegateRoot.windowCount)
+                    color: "white"
+                    font.pixelSize: Math.max(9, Math.round(parent.badgeH * 0.58))
+                    font.bold: true
+                }
+            }
+
+            // Badge estilo macOS colado ao canto superior direito do ícone (acompanha zoom da onda e bounce!)
+            Rectangle {
+                id: appNotificationBadge
+                visible: delegateRoot.effectiveBadgeText.length > 0 && !delegateRoot.isTrashSystemItem
+                readonly property real badgeH: Math.max(16, Math.round(parent.height * 0.30))
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: -Math.round(badgeH * 0.12)
+                anchors.topMargin: -Math.round(badgeH * 0.12)
+                width: Math.max(badgeH, badgeLabel.implicitWidth + Math.round(badgeH * 0.55))
+                height: badgeH
+                radius: badgeH / 2
+                color: (appRule && appRule.badgeColor) ? appRule.badgeColor : "#FF3B30"
+                border.color: Qt.rgba(1, 1, 1, 0.40)
+                border.width: 1
+                z: 6
+                scale: visible ? 1.0 : 0.6
+                Behavior on scale {
+                    enabled: dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: 170; easing.type: Easing.OutBack }
+                }
+
+                Text {
+                    id: badgeLabel
+                    anchors.centerIn: parent
+                    text: delegateRoot.effectiveBadgeText
+                    color: "white"
+                    font.pixelSize: Math.max(9, Math.round(parent.badgeH * 0.58))
+                    font.bold: true
+                }
+            }
+
+            // Contador de itens na Lixeira (também dentro do appIcon para alinhar perfeitamente)
+            Rectangle {
+                id: trashBadge
+                visible: delegateRoot.isTrashSystemItem && taskBackend.trashCount > 0 && (!appRule || !appRule.badgeText)
+                readonly property real badgeH: Math.max(16, Math.round(parent.height * 0.28))
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: Math.round(parent.width * 0.02)
+                anchors.topMargin: Math.round(parent.height * 0.02)
+                width: Math.max(badgeH, trashBadgeLabel.implicitWidth + Math.round(badgeH * 0.5))
+                height: badgeH
+                radius: badgeH / 2
+                color: dock.accentFocus
+                border.color: Qt.rgba(1, 1, 1, 0.45)
+                border.width: 1
+                z: 5
+
+                Text {
+                    id: trashBadgeLabel
+                    anchors.centerIn: parent
+                    text: String(taskBackend.trashCount)
+                    color: "white"
+                    font.pixelSize: Math.max(9, Math.round(parent.badgeH * 0.58))
+                    font.bold: true
+                }
+            }
         }
 
         Rectangle {
@@ -850,85 +935,6 @@ Item {
                 to: 0.0
                 duration: 480
                 easing.type: Easing.OutCubic
-            }
-        }
-
-        Rectangle {
-            visible: delegateRoot.windowCount >= 2 && dock.liveBehaviorWindowOverviewOnRefocus
-            anchors.left: appIcon.left
-            anchors.bottom: appIcon.bottom
-            anchors.leftMargin: -3
-            anchors.bottomMargin: -2
-            width: Math.max(14, winCountLabel.implicitWidth + 8)
-            height: 14
-            radius: 7
-            color: "#455A64"
-            border.color: "#88FFFFFF"
-            border.width: 1
-            z: 5
-
-            Text {
-                id: winCountLabel
-                anchors.centerIn: parent
-                text: String(delegateRoot.windowCount)
-                color: "white"
-                font.pixelSize: 9
-                font.bold: true
-            }
-        }
-
-        Rectangle {
-            id: appNotificationBadge
-            visible: delegateRoot.effectiveBadgeText.length > 0 && !delegateRoot.isTrashSystemItem
-            anchors.right: appIcon.right
-            anchors.top: appIcon.top
-            anchors.rightMargin: -3
-            anchors.topMargin: -2
-            width: Math.max(16, badgeLabel.implicitWidth + 8)
-            height: 16
-            radius: 8
-            color: (appRule && appRule.badgeColor) ? appRule.badgeColor : "#EF4444"
-            border.color: "#AAFFFFFF"
-            border.width: 1
-            z: 6
-            scale: visible ? 1.0 : 0.6
-            Behavior on scale {
-                enabled: dock.liveAnimationProfile !== 3
-                NumberAnimation { duration: 170; easing.type: Easing.OutBack }
-            }
-
-            Text {
-                id: badgeLabel
-                anchors.centerIn: parent
-                text: delegateRoot.effectiveBadgeText
-                color: "white"
-                font.pixelSize: 9
-                font.bold: true
-            }
-        }
-
-        Rectangle {
-            id: trashBadge
-            visible: delegateRoot.isTrashSystemItem && taskBackend.trashCount > 0 && (!appRule || !appRule.badgeText)
-            anchors.right: appIcon.right
-            anchors.top: appIcon.top
-            anchors.rightMargin: 2
-            anchors.topMargin: 2
-            width: Math.max(16, trashBadgeLabel.implicitWidth + 8)
-            height: 16
-            radius: 8
-            color: dock.accentFocus
-            border.color: "#88FFFFFF"
-            border.width: 1
-            z: 5
-
-            Text {
-                id: trashBadgeLabel
-                anchors.centerIn: parent
-                text: String(taskBackend.trashCount)
-                color: "white"
-                font.pixelSize: 9
-                font.bold: true
             }
         }
 

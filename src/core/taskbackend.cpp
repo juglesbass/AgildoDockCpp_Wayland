@@ -2992,7 +2992,7 @@ QString TaskBackend::matchNotificationAppToCommand(const QString &appName, const
 void TaskBackend::recordDesktopNotification(const QString &appName, const QString &desktopEntry)
 {
     const QString cmd = matchNotificationAppToCommand(appName, desktopEntry);
-    if (cmd.isEmpty()) {
+    if (cmd.isEmpty() || isAppFocused(cmd)) {
         return;
     }
     const int next = qMin(99, m_desktopNotificationBadges.value(cmd, 0) + 1);
