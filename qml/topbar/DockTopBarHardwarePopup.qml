@@ -416,22 +416,23 @@ Item {
         property var historyPoints: []
 
         Layout.fillWidth: true
-        implicitHeight: showBar ? 78 : 72
+        implicitHeight: showBar ? 88 : 74
         radius: 12
         color: hwView.host.tileBgColor
         border.color: hwView.host.panelBorderColor
         border.width: 1
         clip: true
 
-        // Mini gráfico sparkline sutil ao fundo (repinta somente quando chegam amostras com popup aberto)
+        // Mini gráfico sparkline posicionado ACIMA da barra de progresso (sem cruzar a barra!)
         Canvas {
             id: sparkCanvas
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 28
+            anchors.bottomMargin: card.showBar ? 18 : 2
+            height: card.showBar ? 22 : 28
             visible: card.historyPoints && card.historyPoints.length >= 2
-            opacity: 0.72
+            opacity: 0.78
             readonly property var pts: card.historyPoints
             readonly property color lineClr: card.accentColor
             onPtsChanged: if (visible) requestPaint()
@@ -507,6 +508,8 @@ Item {
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }
+
+            Item { Layout.fillHeight: true }
 
             Rectangle {
                 visible: card.showBar

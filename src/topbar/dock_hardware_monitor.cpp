@@ -151,6 +151,12 @@ void DockHardwareMonitor::setTopProcessesExpanded(bool expanded)
     emit topProcessesChanged();
     if (m_topProcessesExpanded && m_popupOpen) {
         refreshTopProcesses();
+        // Faz uma segunda leitura rápida (450ms) para exibir % de CPU real sem esperar o ciclo de 2s.
+        QTimer::singleShot(450, this, [this]() {
+            if (m_popupOpen && m_topProcessesExpanded) {
+                refreshTopProcesses();
+            }
+        });
     }
 }
 
@@ -187,12 +193,12 @@ QVariantList DockHardwareMonitor::normalizeSparkline(const QList<double> &values
 
 QVariantList DockHardwareMonitor::cpuHistory() const
 {
-    return m_popupOpen ? normalizeSparkline(m_cpuHist, 0.0, 100.0) : QVariantList{};
+    return m_popupOpen ? normalizeSparkline(m_cpuHist, 0.0, 0.0) : QVariantList{};
 }
 
 QVariantList DockHardwareMonitor::gpuHistory() const
 {
-    return m_popupOpen ? normalizeSparkline(m_gpuHist, 0.0, 100.0) : QVariantList{};
+    return m_popupOpen ? normalizeSparkline(m_gpuHist, 0.0, 0.0) : QVariantList{};
 }
 
 QVariantList DockHardwareMonitor::ramHistory() const
@@ -768,8 +774,21 @@ void DockHardwareMonitor::refreshTopProcesses()
                     cpuPct = (static_cast<double>(procTicks - prevT) * 100.0) / static_cast<double>(dSys);
                 }
             }
-            const int memMb = qMax(0, qRound(static_cast<double>(qMax<qint64>(0, rssPages)) * pageToMb));
-            if (memMb < 10 && cpuPct < 0.5) {
+            // Memória privada real via /proc/<pid>/statm (resident - shared), alinhada ao Monitor do Sistema.
+            qint64 privatePages = qMax<qint64>(0, rssPages);
+            QFile statmFile(QStringLiteral("/proc/%1/statm").arg(pid));
+            if (statmFile.open(QIODevice::ReadOnly)) {
+                const QList<QByteArray> sm = statmFile.read(128).trimmed().split(' ');
+                if (sm.size() >= 3) {
+                    const qint64 resP = sm.at(1).toLongLong();
+                    const qint64 shrP = sm.at(2).toLongLong();
+                    if (resP >= shrP) {
+                        privatePages = resP - shrP;
+                    }
+                }
+            }
+            const int memMb = qMax(0, qRound(static_cast<double>(privatePages) * pageToMb));
+            if (memMb < 8 && cpuPct < 0.5) {
                 continue;
             }
             ProcRow r;
@@ -782,6 +801,7 @@ void DockHardwareMonitor::refreshTopProcesses()
         closedir(dir);
     }
 
+    const bool hasBaseline = (dSys > 0);
     m_prevProcTicks = std::move(nextTicks);
     m_prevProcSystemTicks = sysTotal;
 
@@ -794,7 +814,8 @@ void DockHardwareMonitor::refreshTopProcesses()
     for (int i = 0; i < limit; ++i) {
         QVariantMap m;
         m.insert(QStringLiteral("name"), rows.at(i).name);
-        m.insert(QStringLiteral("cpuText"), QString::number(rows.at(i).cpuPct, 'f', 1) + QLatin1Char('%'));
+        m.insert(QStringLiteral("cpuText"),
+                 hasBaseline ? (QString::number(rows.at(i).cpuPct, 'f', 1) + QLatin1Char('%')) : QStringLiteral("…"));
         m.insert(QStringLiteral("memText"), QString::number(rows.at(i).memMb) + QStringLiteral(" MB"));
         top.append(m);
     }

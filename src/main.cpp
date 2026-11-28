@@ -14,6 +14,9 @@
 #include <QWindow>
 #include <QtGlobal>
 #include <LayerShellQt/Window>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include "taskbackend.h"
 #include "dock_global_shortcuts.h"
 #include "dock_hyprland_helper.h"
@@ -86,6 +89,20 @@ QIcon carregarIconeAgildoDock()
 } // namespace
 
 int main(int argc, char *argv[]) {
+#if defined(__GLIBC__)
+    // Limita arenas malloc por thread (evita múltiplos blocos anônimos de 64 MB retidos pelo Mesa/Qt)
+    // e força mmap direto para blocos grandes para que free() devolva páginas imediatamente ao kernel.
+    ::mallopt(M_ARENA_MAX, 2);
+    ::mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+    ::mallopt(M_TRIM_THRESHOLD, 128 * 1024);
+#endif
+
+    // Loop de renderização básico compartilha 1 único contexto OpenGL/Mesa entre a dock, barra superior
+    // e todos os popups (economiza dezenas de MB de RAM e dezenas de threads duplicadas do driver GPU).
+    if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP")) {
+        qputenv("QSG_RENDER_LOOP", "basic");
+    }
+
     // Sem a variável global qputenv aqui para manter as configurações flutuando pequenas.
 
     QCoreApplication::setOrganizationName("AgildoSoft");
