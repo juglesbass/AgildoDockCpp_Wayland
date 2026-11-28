@@ -140,13 +140,13 @@ Window {
     readonly property color menuBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.28)
     readonly property color menuDivider: isLightTheme ? Qt.rgba(0, 0, 0, 0.11) : Qt.rgba(1, 1, 1, 0.14)
 
-    // Proporção exata da janela "Aplicativos" do macOS 26 Tahoe (7 colunas compactas)
+    // Proporção exata da janela "Aplicativos" do macOS 26 Tahoe (largura fixa de 7 colunas; altura expansível para baixo)
     readonly property real defaultMenuWidth: Math.round(850 * dock.liveScaleFactor)
     readonly property real defaultMenuHeight: Math.round(525 * dock.liveScaleFactor)
 
-    property real userMenuWidth: defaultMenuWidth
+    readonly property real userMenuWidth: defaultMenuWidth
     property real userMenuHeight: defaultMenuHeight
-    property int lastCenteredTopMargin: 0
+    property int fixedPanelTopY: 0
     property bool isResizing: false
 
     readonly property real menuShadowPad: 24 * dock.liveScaleFactor
@@ -269,9 +269,8 @@ Window {
             var raw = taskBackend.readUserJsonFile("appmenu_size.json")
             if (raw && raw.length > 0) {
                 var obj = JSON.parse(raw)
-                // layoutVersion 3: restaura dimensões salvas válidas (e descarta tamanhos corrompidos anteriores)
-                if (obj && obj.layoutVersion === 3 && obj.width > 0 && obj.height > 0) {
-                    userMenuWidth = Math.round(obj.width)
+                // layoutVersion 4: largura fixa estilo Tahoe; persiste apenas altura vertical e viewMode
+                if (obj && obj.layoutVersion === 4 && obj.height > 0) {
                     userMenuHeight = Math.round(obj.height)
                 }
                 if (obj && (obj.viewMode === "grid" || obj.viewMode === "list")) {
@@ -286,8 +285,7 @@ Window {
     function saveUserSize() {
         try {
             var data = JSON.stringify({
-                layoutVersion: 3,
-                width: Math.round(userMenuWidth),
+                layoutVersion: 4,
                 height: Math.round(userMenuHeight),
                 viewMode: viewMode
             })
@@ -297,25 +295,25 @@ Window {
         }
     }
 
+    function maxAllowedMenuHeight() {
+        var sc = appMenuWin.screen || dock.screen
+        var screenHeight = sc ? sc.height : 1080
+        var bottomDockSafe = (dock.liveDockEdge === 0)
+            ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 18)
+            : 20
+        var topY = fixedPanelTopY > 0 ? fixedPanelTopY : Math.round((screenHeight - defaultMenuHeight) * 0.44)
+        return Math.max(defaultMenuHeight, Math.round(screenHeight - bottomDockSafe - topY))
+    }
+
     function resetToDefaultSize() {
-        userMenuWidth = defaultMenuWidth
         userMenuHeight = defaultMenuHeight
         saveUserSize()
-        repositionCenteredTahoe()
         applyWindowBlur()
     }
 
-    // Trava o canto superior esquerdo durante o arrasto de redimensionamento no Wayland:
-    // como a janela já está ancorada em AnchorTop|AnchorLeft, o canto superior-esquerdo
-    // permanece 100% imóvel durante todo o arrasto (rastreamento 1:1 sem oscilação).
-    function beginAnchorTopLeftForResize() {
-        isResizing = true
-    }
-
-    function finishResizeAndRecenter() {
+    function finishVerticalResize() {
         isResizing = false
         saveUserSize()
-        repositionCenteredTahoe()
         Qt.callLater(applyWindowBlur)
     }
 
@@ -463,7 +461,8 @@ Window {
         repositionTimer.restart()
     }
 
-    // Posição exata do macOS 26 Tahoe: centralizado horizontalmente e no centro da tela (~48%).
+    // Posição fixa estilo macOS 26 Tahoe: sempre centralizada horizontalmente e com topo estável
+    // calculado a partir da altura padrão (nunca muda de lugar ao expandir a borda inferior para baixo!).
     function repositionCenteredTahoe() {
         var sc = appMenuWin.screen || dock.screen
         var screenVirtualX = sc ? sc.virtualX : 0
@@ -473,24 +472,28 @@ Window {
 
         var topBarSafe = (dock.liveTopBarEnabled ? (dock.liveTopBarHeight + 18) : 20)
         var bottomDockSafe = (dock.liveDockEdge === 0)
-            ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 22)
-            : 24
+            ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 18)
+            : 20
         var topDockSafe = (dock.liveDockEdge === 1)
             ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 22)
             : 0
         var minPanelY = Math.max(topBarSafe, topDockSafe)
-        var maxPanelY = Math.max(minPanelY, screenHeight - userMenuHeight - bottomDockSafe)
+        var maxPanelY = Math.max(minPanelY, screenHeight - defaultMenuHeight - bottomDockSafe)
 
-        var idealPanelY = Math.round((screenHeight - userMenuHeight) * 0.47)
+        var idealPanelY = Math.round((screenHeight - defaultMenuHeight) * 0.44)
         var panelY = Math.max(minPanelY, Math.min(maxPanelY, idealPanelY))
-        var panelX = Math.round((screenWidth - userMenuWidth) * 0.5)
+        fixedPanelTopY = panelY
 
-        var layerLeftMargin = Math.max(0, Math.round(panelX - menuShadowPad))
+        var minH = Math.round(360 * dock.liveScaleFactor)
+        var maxH = maxAllowedMenuHeight()
+        if (userMenuHeight < minH || userMenuHeight > maxH) {
+            userMenuHeight = Math.round(Math.max(minH, Math.min(maxH, userMenuHeight)))
+        }
+
+        var panelX = Math.round((screenWidth - userMenuWidth) * 0.5)
         var layerTopMargin = Math.max(0, Math.round(panelY - menuShadowPad))
-        lastCenteredTopMargin = layerTopMargin
-        // AnchorTop | AnchorLeft na posição exata centralizada: garante centralização precisa
-        // e canto superior-esquerdo estável para redimensionamento 1:1 sem oscilação no Wayland.
-        taskBackend.repositionLayerShellPopup(appMenuWin, 1, layerLeftMargin, layerTopMargin)
+        // edge = 4 (AnchorTop sem Left/Right): centralização horizontal nativa e topo 100% imóvel!
+        taskBackend.repositionLayerShellPopup(appMenuWin, 4, 0, layerTopMargin)
 
         appMenuWin.x = Math.round(screenVirtualX + panelX - menuShadowPad)
         appMenuWin.y = Math.round(screenVirtualY + panelY - menuShadowPad)
@@ -1949,97 +1952,34 @@ Window {
                 }
             }
 
-            // Pegas de redimensionamento com canto superior-esquerdo travado (1:1 com o cursor, zero oscilação!)
+            // Pega exclusivamente na borda inferior (estilo macOS Tahoe):
+            // largura fixa e posição central/topo 100% imóveis — só expande ou retrai suavemente para baixo!
             MouseArea {
-                width: 10 * dock.liveScaleFactor
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.right: parent.right
-                anchors.topMargin: 28 * dock.liveScaleFactor
-                anchors.bottomMargin: 24 * dock.liveScaleFactor
-                cursorShape: Qt.SizeHorCursor
-                z: 101
-                property real grabOffsetX: 0
-                onPressed: (mouse) => {
-                    var pt = mapToItem(panel, mouse.x, mouse.y)
-                    grabOffsetX = panel.width - pt.x
-                    appMenuWin.beginAnchorTopLeftForResize()
-                }
-                onPositionChanged: (mouse) => {
-                    if (!pressed) return
-                    var pt = mapToItem(panel, mouse.x, mouse.y)
-                    var minW = Math.round(540 * dock.liveScaleFactor)
-                    var maxW = Math.round((dock.screen ? dock.screen.width * 0.88 : 1200))
-                    var nextW = Math.round(Math.max(minW, Math.min(maxW, pt.x + grabOffsetX)))
-                    if (nextW !== appMenuWin.userMenuWidth) {
-                        appMenuWin.userMenuWidth = nextW
-                    }
-                }
-                onReleased: appMenuWin.finishResizeAndRecenter()
-                onDoubleClicked: appMenuWin.resetToDefaultSize()
-            }
-
-            MouseArea {
-                height: 10 * dock.liveScaleFactor
+                height: Math.round(12 * dock.liveScaleFactor)
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.leftMargin: 24 * dock.liveScaleFactor
-                anchors.rightMargin: 24 * dock.liveScaleFactor
+                anchors.leftMargin: Math.round(24 * dock.liveScaleFactor)
+                anchors.rightMargin: Math.round(24 * dock.liveScaleFactor)
                 cursorShape: Qt.SizeVerCursor
-                z: 101
-                property real grabOffsetY: 0
-                onPressed: (mouse) => {
-                    var pt = mapToItem(panel, mouse.x, mouse.y)
-                    grabOffsetY = panel.height - pt.y
-                    appMenuWin.beginAnchorTopLeftForResize()
-                }
-                onPositionChanged: (mouse) => {
-                    if (!pressed) return
-                    var pt = mapToItem(panel, mouse.x, mouse.y)
-                    var minH = Math.round(360 * dock.liveScaleFactor)
-                    var maxH = Math.round((dock.screen ? dock.screen.height * 0.80 : 800))
-                    var nextH = Math.round(Math.max(minH, Math.min(maxH, pt.y + grabOffsetY)))
-                    if (nextH !== appMenuWin.userMenuHeight) {
-                        appMenuWin.userMenuHeight = nextH
-                    }
-                }
-                onReleased: appMenuWin.finishResizeAndRecenter()
-                onDoubleClicked: appMenuWin.resetToDefaultSize()
-            }
-
-            MouseArea {
-                width: 24 * dock.liveScaleFactor
-                height: 24 * dock.liveScaleFactor
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                cursorShape: Qt.SizeFDiagCursor
                 z: 102
-                property real grabOffsetX: 0
                 property real grabOffsetY: 0
                 onPressed: (mouse) => {
                     var pt = mapToItem(panel, mouse.x, mouse.y)
-                    grabOffsetX = panel.width - pt.x
                     grabOffsetY = panel.height - pt.y
-                    appMenuWin.beginAnchorTopLeftForResize()
+                    appMenuWin.isResizing = true
                 }
                 onPositionChanged: (mouse) => {
                     if (!pressed) return
                     var pt = mapToItem(panel, mouse.x, mouse.y)
-                    var minW = Math.round(540 * dock.liveScaleFactor)
                     var minH = Math.round(360 * dock.liveScaleFactor)
-                    var maxW = Math.round((dock.screen ? dock.screen.width * 0.88 : 1200))
-                    var maxH = Math.round((dock.screen ? dock.screen.height * 0.80 : 800))
-                    var nextW = Math.round(Math.max(minW, Math.min(maxW, pt.x + grabOffsetX)))
+                    var maxH = appMenuWin.maxAllowedMenuHeight()
                     var nextH = Math.round(Math.max(minH, Math.min(maxH, pt.y + grabOffsetY)))
-                    if (nextW !== appMenuWin.userMenuWidth) {
-                        appMenuWin.userMenuWidth = nextW
-                    }
                     if (nextH !== appMenuWin.userMenuHeight) {
                         appMenuWin.userMenuHeight = nextH
                     }
                 }
-                onReleased: appMenuWin.finishResizeAndRecenter()
+                onReleased: appMenuWin.finishVerticalResize()
                 onDoubleClicked: appMenuWin.resetToDefaultSize()
             }
         }
