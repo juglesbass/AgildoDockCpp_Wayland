@@ -12,7 +12,7 @@ pkgname=agildodock
 _githubuser=juglesbass
 _repo=AgildoDockCpp_Wayland # pasta ao extrair: ${_repo}-${pkgver}
 
-pkgver=2.0.1
+pkgver=2.1.0
 pkgrel=1
 
 pkgdesc="Dock Liquid Glass e Barra Superior integrada para Wayland (KDE Plasma / Hyprland)"

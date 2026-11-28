@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.1.0" date="2026-11-28">
+      <description>
+        <p>Novo lançador de aplicativos estilo macOS 26 Tahoe Liquid Glass (grade de 7 colunas, 7 categorias, sugeridos e redimensionamento vertical centralizado), atalho do Agildo Monitor na Top Bar, arranque instantâneo da lente Liquid Glass com cache em disco e refatoração 100% nativa sem subprocessos.</p>
+      </description>
+    </release>
     <release version="2.0.1" date="2026-11-28">
       <description>
         <p>Correção do commit imediato da região de input Wayland (set_input_region + wl_surface_commit), máscara justa da doca em repouso e confiabilidade total nos botões do rodapé das Preferências.</p>

@@ -3,7 +3,7 @@
 [![Build & Test](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/build.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![Code Quality](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/lint.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.0.1-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.1.0-green.svg)](#)
 
 Doca Liquid Glass e Barra Superior integrada para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda magnética, Monitor de Hardware nativo e integração completa com janelas.
 

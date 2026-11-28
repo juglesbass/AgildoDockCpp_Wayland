@@ -2,6 +2,22 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.1.0] — 2026-11-28
+
+### Adicionado
+- **Lançador de Aplicativos estilo macOS 26 Tahoe (Liquid Glass):**
+  - Novo ícone nativo Tahoe Apps (`tahoe-apps.svg`) posicionado na posição #2 da dock (logo após o gerenciador de arquivos) tanto no modo horizontal quanto vertical, com suporte completo à onda e reordenação por arrasto.
+  - Cabeçalho minimalista *Aplicativos* com busca integrada, menu `•••` (Grade/Lista/Ocultos/Redefinir Tamanho), as 7 pílulas de categoria do Tahoe com alternância por clique e grade fixa de **7 colunas** com faixa superior de 7 aplicativos sugeridos e divisor sutil.
+  - Ancoragem centralizada no Wayland (`AnchorTop`) com largura fixa no padrão Tahoe, redimensionamento suave exclusivamente para baixo em 1:1 (sem oscilação lateral) e controle de tamanho dos ícones conectado em tempo real às Preferências (`liveAppMenuIconSize`).
+- **Atalho rápido para o Agildo Monitor na Top Bar:** novo botão *Abrir Agildo Monitor* no popup de Monitor de Hardware da Barra Superior quando o `agildomonitor` está instalado.
+
+### Otimizado & Refatorado
+- **Eliminação completa de subprocessos auxiliares:** remoção do `kwin_dbus_helper`, lixeira 100% nativa (`QFile::moveToTrash()` + esvaziamento FreeDesktop por ponto de montagem), ações de sessão puramente via D-Bus (sem `loginctl`/`systemctl`), IPC direto no socket UNIX do Hyprland (sem `hyprctl`) e Luz Noturna via `KF6::ConfigCore` (sem `kwriteconfig6`).
+- **Arranque instantâneo do Liquid Glass:** remoção de decodificações redundantes do wallpaper na inicialização e cache binário de faixa em disco (`~/.cache/AgildoSoft/AgildoDock/wallpaper_lens/`), reduzindo o pico de memória inicial de ~612 MB para ~107 MB e o tempo de CPU no arranque de 2,71 s para 0,79 s.
+
+### Corrigido
+- Troca dinâmica de borda da dock (quadrado de blur residual, remapeamento LayerShell, auto-ajuste vertical e áreas de clique).
+
 ## [2.0.1] — 2026-11-28
 
 ### Corrigido
