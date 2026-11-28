@@ -179,16 +179,19 @@ qt6_add_shaders(agildodock "agildodock_shaders"
     FILES shaders/glasslens.frag
 )
 
-# Ícones embutidos: fallback da doca e ícone nativo "Aplicativos" estilo macOS Tahoe.
+# Ícones embutidos: fallback da doca e ícones nativos "Aplicativos" estilo macOS Tahoe.
 set(_agildo_icon_svg "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps/org.agildosoft.agildodock.svg")
 set(_agildo_tahoe_apps_svg "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/tahoe-apps.svg")
+set(_agildo_tahoe_glyph_svg "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/tahoe-apps-glyph.svg")
 set_source_files_properties("${_agildo_icon_svg}" PROPERTIES QT_RESOURCE_ALIAS "org.agildosoft.agildodock.svg")
 set_source_files_properties("${_agildo_tahoe_apps_svg}" PROPERTIES QT_RESOURCE_ALIAS "tahoe-apps.svg")
+set_source_files_properties("${_agildo_tahoe_glyph_svg}" PROPERTIES QT_RESOURCE_ALIAS "tahoe-apps-glyph.svg")
 qt_add_resources(agildodock "agildodock_app_icon"
     PREFIX "/icons"
     FILES
         "${_agildo_icon_svg}"
         "${_agildo_tahoe_apps_svg}"
+        "${_agildo_tahoe_glyph_svg}"
 )
 
 set(AGILDO_DOCK_QML_I18N_SOURCES
