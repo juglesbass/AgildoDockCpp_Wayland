@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
-// Menu de Aplicativos Estilo macOS: Restaurado exatamente ao comportamento original amado pelo utilizador + Blur KWin.
+// Lançador de Aplicativos estilo macOS 26 Tahoe (Spotlight → Apps em Liquid Glass centralizado).
 Window {
     id: appMenuWin
 
@@ -15,6 +15,7 @@ Window {
     property real anchorGlobalY: 0
     property string searchText: ""
     property string selectedCategory: "all"
+    property string viewMode: "grid" // "grid" ou "list" (como o seletor do macOS Tahoe)
     property var allAppsList: []
     property var mostUsedApps: []
     property var pinnedCmdMap: ({})
@@ -53,41 +54,57 @@ Window {
             if (!a || !a.cmd || isAppHidden(a)) continue
             var c = Number(counts[a.cmd] || 0)
             if (c > 0) {
-                scored.push({ name: a.name, icon: a.icon, cmd: a.cmd, count: c })
+                scored.push({
+                    name: a.name,
+                    icon: a.icon,
+                    cmd: a.cmd,
+                    comment: a.comment || "",
+                    count: c
+                })
             }
         }
         scored.sort(function(x, y) { return y.count - x.count })
-        mostUsedApps = scored.slice(0, 6)
+        mostUsedApps = scored.slice(0, 5)
     }
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
-    readonly property color menuPanelBg: isLightTheme
-        ? Qt.rgba(0.95, 0.96, 0.98, 0.72)
-        : (dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
-           ? Qt.rgba(0.08, 0.09, 0.12, 0.56)
-           : Qt.rgba(0.08, 0.10, 0.14, 0.64))
-    readonly property color menuTextPrimary: isLightTheme ? "#111827" : "#FFFFFF"
-    readonly property color menuTextSecondary: isLightTheme ? "#4B5563" : Qt.rgba(1, 1, 1, 0.70)
-    readonly property color menuBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.20)
-    readonly property color menuPillBg: isLightTheme ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.09)
-    readonly property color menuPillHoverBg: isLightTheme ? Qt.rgba(0, 0, 0, 0.11) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property bool isLiquidGlass: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
 
-    // Tamanho padrão base (em pixels)
-    readonly property real defaultMenuWidth: 800 * dock.liveScaleFactor
-    readonly property real defaultMenuHeight: 560 * dock.liveScaleFactor
+    readonly property color menuPanelBg: isLightTheme
+        ? Qt.rgba(0.95, 0.96, 0.98, 0.78)
+        : (isLiquidGlass
+           ? Qt.rgba(0.09, 0.10, 0.14, 0.60)
+           : Qt.rgba(0.08, 0.10, 0.14, 0.70))
+    readonly property color menuSurfaceTint: isLightTheme
+        ? Qt.rgba(0.0, 0.0, 0.0, 0.055)
+        : Qt.rgba(1.0, 1.0, 1.0, 0.085)
+    readonly property color menuSurfaceHover: isLightTheme
+        ? Qt.rgba(0.0, 0.0, 0.0, 0.10)
+        : Qt.rgba(1.0, 1.0, 1.0, 0.14)
+    readonly property color menuActivePillBg: isLightTheme
+        ? Qt.rgba(0.07, 0.08, 0.12, 0.14)
+        : Qt.rgba(1.0, 1.0, 1.0, 0.22)
+    readonly property color menuTextPrimary: isLightTheme ? "#111827" : "#FFFFFF"
+    readonly property color menuTextSecondary: isLightTheme ? "#4B5563" : Qt.rgba(1, 1, 1, 0.66)
+    readonly property color menuBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.22)
+    readonly property color menuSubtleBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.13)
+
+    // Proporção fiel ao lançador Apps do macOS Tahoe (flutuante centralizado estilo Spotlight)
+    readonly property real defaultMenuWidth: 740 * dock.liveScaleFactor
+    readonly property real defaultMenuHeight: 540 * dock.liveScaleFactor
 
     // Tamanho customizado pelo utilizador
     property real userMenuWidth: defaultMenuWidth
     property real userMenuHeight: defaultMenuHeight
 
-    readonly property real menuPad: 20 * dock.liveScaleFactor
+    readonly property real menuPad: 18 * dock.liveScaleFactor
     readonly property real menuShadowPad: 24 * dock.liveScaleFactor
-    
+
     title: "AgildoDock App Menu"
     objectName: "agildodock-appmenu"
     width: Math.round(userMenuWidth + (menuShadowPad * 2))
     height: Math.round(userMenuHeight + (menuShadowPad * 2))
-    // Sem Qt.Popup e com transientParent: null: a janela já usa LayerShellPopup (evita "Cannot attach popup of unknown type").
+    // Sem Qt.Popup e com transientParent: null: a janela usa LayerShellOverlay (evita "Cannot attach popup of unknown type").
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
@@ -102,7 +119,6 @@ Window {
         loadHiddenApps()
     }
 
-    // Declarativo para desconectar automaticamente quando o Loader descarrega a janela.
     Connections {
         target: taskBackend
         function onInstalledAppsChanged() {
@@ -176,6 +192,7 @@ Window {
         newMap[key] = true
         hiddenAppsMap = newMap
         saveHiddenApps()
+        rebuildMostUsedApps()
         updateFilteredModel()
     }
 
@@ -186,12 +203,14 @@ Window {
         delete newMap[key]
         hiddenAppsMap = newMap
         saveHiddenApps()
+        rebuildMostUsedApps()
         updateFilteredModel()
     }
 
     function restoreAllHiddenApps() {
         hiddenAppsMap = {}
         saveHiddenApps()
+        rebuildMostUsedApps()
         updateFilteredModel()
     }
 
@@ -204,19 +223,33 @@ Window {
                     userMenuWidth = obj.width
                     userMenuHeight = obj.height
                 }
+                if (obj && (obj.viewMode === "grid" || obj.viewMode === "list")) {
+                    viewMode = obj.viewMode
+                }
             }
         } catch (e) {
-            taskBackend.debugLog("appmenu", "Sem tamanho salvo; usando padrão.")
+            taskBackend.debugLog("appmenu", "Sem tamanho salvo; usando padrão Tahoe.")
         }
     }
 
     function saveUserSize() {
         try {
-            var data = JSON.stringify({ width: userMenuWidth, height: userMenuHeight })
+            var data = JSON.stringify({
+                width: userMenuWidth,
+                height: userMenuHeight,
+                viewMode: viewMode
+            })
             taskBackend.writeUserJsonFile("appmenu_size.json", data)
         } catch (e) {
             taskBackend.debugLog("appmenu", "Falha ao salvar tamanho do menu.")
         }
+    }
+
+    function setViewMode(mode) {
+        if (mode !== "grid" && mode !== "list") return
+        if (viewMode === mode) return
+        viewMode = mode
+        saveUserSize()
     }
 
     function applyWindowBlur() {
@@ -252,7 +285,11 @@ Window {
         } else {
             keyboardIndex = Math.max(0, Math.min(total - 1, keyboardIndex + delta))
         }
-        macAppsGrid.positionViewAtIndex(keyboardIndex, GridView.Contain)
+        if (viewMode === "list") {
+            tahoeAppsList.positionViewAtIndex(keyboardIndex, ListView.Contain)
+        } else {
+            macAppsGrid.positionViewAtIndex(keyboardIndex, GridView.Contain)
+        }
     }
 
     function launchSelectedApp() {
@@ -306,13 +343,14 @@ Window {
         rebuildPinnedCmdMap()
         rebuildMostUsedApps()
         macAppsGrid.cancelSmoothScroll()
+        tahoeAppsList.contentY = 0
         searchText = ""
         selectedCategory = "all"
         keyboardIndex = -1
         if (filteredAppsModel.count === 0 && allAppsList && allAppsList.length > 0) {
             updateFilteredModel()
         }
-        repositionAboveIcon()
+        repositionCenteredTahoe()
         appMenuWin.show()
         appMenuWin.requestActivate()
         applyWindowBlur()
@@ -336,12 +374,12 @@ Window {
 
     Timer {
         id: closeAnimTimer
-        interval: 220
+        interval: 210
         repeat: false
         onTriggered: {
             appMenuWin.visible = false
             taskBackend.enableWindowBlur(appMenuWin, false)
-            // Libera os delegates e texturas de ícones do GridView enquanto o menu estiver fechado.
+            // Libera os delegates e texturas de ícones enquanto o lançador estiver fechado.
             filteredAppsModel.clear()
             appMenuWin.mostUsedApps = []
             if (typeof taskBackend !== "undefined" && taskBackend) {
@@ -354,82 +392,48 @@ Window {
         repositionTimer.restart()
     }
 
-    function repositionAboveIcon() {
-        var edge = dock.liveDockEdge
-        var targetX = 0
-        var targetY = 0
-        var gap = Math.round(14 * dock.liveScaleFactor)
+    // Posição fiel ao macOS 26 Tahoe (Spotlight / Apps): centralizado horizontalmente
+    // no terço central-superior do monitor, com folga limpa para a Barra Superior e a Dock.
+    function repositionCenteredTahoe() {
         var sc = appMenuWin.screen || dock.screen
-
         var screenVirtualX = sc ? sc.virtualX : 0
         var screenVirtualY = sc ? sc.virtualY : 0
         var screenWidth = sc ? sc.width : 1920
         var screenHeight = sc ? sc.height : 1080
 
-        var anchorRelX = 0
-        var anchorRelY = 0
+        var topBarSafe = (dock.liveTopBarEnabled ? (dock.liveTopBarHeight + 16) : 20)
+        var bottomDockSafe = (dock.liveDockEdge === 0)
+            ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 22)
+            : 24
+        var topDockSafe = (dock.liveDockEdge === 1)
+            ? Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 22)
+            : 0
+        var minPanelY = Math.max(topBarSafe, topDockSafe)
+        var maxPanelY = Math.max(minPanelY, screenHeight - userMenuHeight - bottomDockSafe)
 
-        if (anchorItem) {
-            var g = anchorItem.mapToItem(null, anchorItem.width / 2, anchorItem.height / 2)
-            anchorRelX = g.x
-            anchorRelY = g.y
-        } else {
-            anchorRelX = anchorGlobalX
-            anchorRelY = anchorGlobalY
-        }
+        // Centralizado verticalmente ligeiramente acima do meio (42%), igual ao Spotlight/Apps no Tahoe
+        var idealPanelY = Math.round((screenHeight - userMenuHeight) * 0.42)
+        var panelY = Math.max(minPanelY, Math.min(maxPanelY, idealPanelY))
+        var panelX = Math.round((screenWidth - userMenuWidth) * 0.5)
 
-        // Determina a posição global da doca na tela (Wayland LayerShell / X11)
-        var dockGlobalX = (dock.x > 0) ? dock.x : (screenVirtualX + Math.max(0, (screenWidth - dock.width) / 2))
-        var dockGlobalY = (dock.y > 0) ? dock.y : (screenVirtualY + Math.max(0, screenHeight - dock.height))
+        var layerTopMargin = Math.max(0, Math.round(panelY - menuShadowPad))
+        // edge = 4: LayerShell AnchorTop sem AnchorLeft/AnchorRight -> centralizado perfeitamente pelo compositor Wayland
+        taskBackend.repositionLayerShellPopup(appMenuWin, 4, 0, layerTopMargin)
 
-        // Alinhamento do lado esquerdo do menu com o final esquerdo da barra visual da dock
-        var dockVisualLeftX = dockGlobalX
-        if (dock.dockBg) {
-            var bgPos = dock.dockBg.mapToItem(null, 0, 0)
-            dockVisualLeftX = dockGlobalX + bgPos.x
-        }
-
-        if (edge === 2) {
-            // Lateral esquerda
-            targetX = Math.round(screenVirtualX + dock.width + gap)
-            targetY = Math.round(dockGlobalY + (dock.dockBg ? dock.dockBg.mapToItem(null, 0, 0).y : 0))
-        } else if (edge === 3) {
-            // Lateral direita
-            targetX = Math.round(screenVirtualX + screenWidth - dock.width - userMenuWidth - gap)
-            targetY = Math.round(dockGlobalY + (dock.dockBg ? dock.dockBg.mapToItem(null, 0, 0).y : 0))
-        } else if (edge === 1) {
-            // Topo
-            targetX = Math.round(dockVisualLeftX)
-            targetY = Math.round(screenVirtualY + dock.height + gap)
-        } else {
-            // Base (Padrão): lado esquerdo do menu alinhado com o final esquerdo da doca
-            targetX = Math.round(dockVisualLeftX)
-            targetY = Math.round(screenVirtualY + screenHeight - dock.height - userMenuHeight - gap)
-        }
-
-        if (sc) {
-            targetX = Math.max(screenVirtualX + 12, Math.min(targetX, screenVirtualX + screenWidth - userMenuWidth - 12))
-            targetY = Math.max(screenVirtualY + 12, Math.min(targetY, screenVirtualY + screenHeight - userMenuHeight - 12))
-        }
-
-        var marginX = targetX
-        var marginY = Math.round((dock.dockBarHeightPx * dock.liveScaleFactor) + gap)
-        if (edge === 2 || edge === 3) {
-            marginY = Math.round(targetY)
-            marginX = Math.round((dock.dockBarHeightPx * dock.liveScaleFactor) + gap)
-        }
-        taskBackend.repositionLayerShellPopup(appMenuWin, edge, marginX, marginY)
-
-        appMenuWin.x = targetX - menuShadowPad
-        appMenuWin.y = targetY - menuShadowPad
+        appMenuWin.x = Math.round(screenVirtualX + panelX - menuShadowPad)
+        appMenuWin.y = Math.round(screenVirtualY + panelY - menuShadowPad)
         applyWindowBlur()
+    }
+
+    function repositionAboveIcon() {
+        repositionCenteredTahoe()
     }
 
     Timer {
         id: repositionTimer
         interval: 16
         repeat: false
-        onTriggered: appMenuWin.repositionAboveIcon()
+        onTriggered: appMenuWin.repositionCenteredTahoe()
     }
 
     Shortcut {
@@ -437,38 +441,14 @@ Window {
         onActivated: appMenuWin.closeMenu()
     }
 
-    // Ocultar automaticamente quando o mouse sai de cima do menu (exceto se menu de contexto estiver aberto)
-    HoverHandler {
-        id: menuHover
-        target: appMenuWin.contentItem
-        onHoveredChanged: {
-            if (!hovered && menuOpen && !appContextMenu.opened) {
-                mouseLeaveDismissTimer.restart()
-            } else {
-                mouseLeaveDismissTimer.stop()
-            }
-        }
-    }
-
-    Timer {
-        id: mouseLeaveDismissTimer
-        interval: 400
-        repeat: false
-        onTriggered: {
-            if (menuOpen && !menuHover.hovered && !appContextMenu.opened) {
-                appMenuWin.closeMenu()
-            }
-        }
-    }
-
-    // Categorias em Português BR
+    // Categorias estilo macOS Tahoe Apps
     readonly property var baseCategories: [
         { id: "all", label: qsTr("Todos") },
         { id: "office", label: qsTr("Produtividade & Finanças") },
         { id: "utility", label: qsTr("Utilitários") },
-        { id: "internet", label: qsTr("Redes Sociais & Internet") },
-        { id: "graphics", label: qsTr("Criatividade & Design") },
-        { id: "multimedia", label: qsTr("Entretenimento & Mídia") },
+        { id: "internet", label: qsTr("Social & Internet") },
+        { id: "graphics", label: qsTr("Criatividade") },
+        { id: "multimedia", label: qsTr("Entretenimento") },
         { id: "development", label: qsTr("Desenvolvimento") },
         { id: "other", label: qsTr("Outros") }
     ]
@@ -490,7 +470,6 @@ Window {
         const query = searchText.trim().toLowerCase()
         const hidden = isAppHidden(app)
 
-        // Se estiver na aba de Ocultos
         if (selectedCategory === "hidden") {
             if (!hidden) return false
             if (query.length > 0) {
@@ -499,7 +478,6 @@ Window {
             return true
         }
 
-        // Em todas as outras abas/geral: itens ocultos NÃO aparecem na tela principal
         if (hidden) return false
 
         if (query.length > 0) {
@@ -541,7 +519,7 @@ Window {
 
     Timer {
         id: filterDebounceTimer
-        interval: 60
+        interval: 55
         repeat: false
         onTriggered: appMenuWin.updateFilteredModel()
     }
@@ -550,95 +528,124 @@ Window {
     onSelectedCategoryChanged: updateFilteredModel()
     onAllAppsListChanged: updateFilteredModel()
 
+    readonly property bool showSuggestedSection: searchText.trim().length === 0
+                                                 && selectedCategory === "all"
+                                                 && mostUsedApps.length >= 1
+
     Item {
         id: menuRoot
         anchors.fill: parent
 
-        // Painel Principal Estilo macOS Applications (Vidro Escuro Vidrado + Brilho Especular)
+        // Painel Principal Liquid Glass estilo macOS 26 Tahoe
         Rectangle {
             id: panel
             x: appMenuWin.menuShadowPad
             y: appMenuWin.menuShadowPad
             width: appMenuWin.userMenuWidth
             height: appMenuWin.userMenuHeight
-            radius: 24 * dock.liveScaleFactor
+            radius: Math.round(28 * dock.liveScaleFactor)
             color: appMenuWin.menuPanelBg
             border.color: appMenuWin.menuBorder
             border.width: 1
             clip: true
             z: 1
 
-            // Animação Estilo Hyprland — Wind curve (Scale + Opacity + Translate suave)
-            scale: appMenuWin.menuOpen ? 1.0 : 0.90
+            // Entrada suave centralizada estilo Spotlight/Apps do macOS Tahoe
+            scale: appMenuWin.menuOpen ? 1.0 : 0.94
             opacity: appMenuWin.menuOpen ? 1.0 : 0.0
-            transformOrigin: dock.liveDockEdge === 1 ? Item.Top
-                             : dock.liveDockEdge === 2 ? Item.Left
-                             : dock.liveDockEdge === 3 ? Item.Right
-                             : Item.Bottom
+            transformOrigin: Item.Center
 
             transform: Translate {
-                x: dock.liveDockEdge === 2 ? (appMenuWin.menuOpen ? 0 : Math.round(-18 * dock.liveScaleFactor))
-                 : dock.liveDockEdge === 3 ? (appMenuWin.menuOpen ? 0 : Math.round(18 * dock.liveScaleFactor))
-                 : 0
-                y: dock.liveDockEdge === 0 ? (appMenuWin.menuOpen ? 0 : Math.round(18 * dock.liveScaleFactor))
-                 : dock.liveDockEdge === 1 ? (appMenuWin.menuOpen ? 0 : Math.round(-18 * dock.liveScaleFactor))
-                 : 0
-
-                Behavior on x { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
-                Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+                y: appMenuWin.menuOpen ? 0 : Math.round(10 * dock.liveScaleFactor)
+                Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             }
 
-            Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
-            Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+            // Brilho especular superior Liquid Glass (reflexo de borda macOS Tahoe)
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 1
+                height: Math.round(parent.height * 0.22)
+                radius: Math.max(0, panel.radius - 1)
+                visible: !appMenuWin.isLightTheme
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.085) }
+                    GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.018) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            // Linha luminosa interna no rebordo superior
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: panel.radius * 0.8
+                anchors.rightMargin: panel.radius * 0.8
+                anchors.topMargin: 1
+                height: 1
+                color: appMenuWin.isLightTheme ? Qt.rgba(1, 1, 1, 0.70) : Qt.rgba(1, 1, 1, 0.20)
+            }
+
+            // Sombra interna suave no rodapé (profundidade do bloco de vidro)
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 1
+                height: Math.round(parent.height * 0.14)
+                radius: Math.max(0, panel.radius - 1)
+                visible: !appMenuWin.isLightTheme
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.16) }
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: appMenuWin.menuPad
-                spacing: 12 * dock.liveScaleFactor
+                spacing: 11 * dock.liveScaleFactor
 
-                // 1. TÍTULO SUPERIOR ESTILO MACOS: "Aplicativos" + Campo de Pesquisa Seguro
+                // 1. BARRA SPOTLIGHT DE PESQUISA + ALTERNADOR GRADE/LISTA (macOS Tahoe)
                 RowLayout {
                     Layout.fillWidth: true
-                    height: Math.round(38 * dock.liveScaleFactor)
-                    spacing: 10
+                    spacing: 10 * dock.liveScaleFactor
 
-                    Kirigami.Icon {
-                        source: "applications-other"
-                        implicitWidth: 26 * dock.liveScaleFactor
-                        implicitHeight: 26 * dock.liveScaleFactor
-                        color: dock.accentIdle
-                    }
-
-                    Text {
-                        text: qsTr("Aplicativos")
-                        color: appMenuWin.menuTextPrimary
-                        font.pixelSize: 20 * dock.liveScaleFactor
-                        font.bold: true
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    // Campo de Pesquisa Estilo Pílula
+                    // Pílula Spotlight ampla de vidro líquido
                     Rectangle {
-                        Layout.preferredWidth: Math.round(230 * dock.liveScaleFactor)
-                        height: Math.round(34 * dock.liveScaleFactor)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.round(42 * dock.liveScaleFactor)
                         radius: height / 2
-                        color: appMenuWin.menuPillBg
-                        border.color: searchInput.activeFocus ? dock.accentFocus : appMenuWin.menuBorder
+                        color: appMenuWin.isLightTheme
+                               ? Qt.rgba(0, 0, 0, searchInput.activeFocus ? 0.075 : 0.055)
+                               : Qt.rgba(1, 1, 1, searchInput.activeFocus ? 0.12 : 0.085)
+                        border.color: searchInput.activeFocus
+                                      ? Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.75)
+                                      : appMenuWin.menuSubtleBorder
                         border.width: 1
+
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            spacing: 6
+                            anchors.leftMargin: 15 * dock.liveScaleFactor
+                            anchors.rightMargin: 12 * dock.liveScaleFactor
+                            spacing: 9 * dock.liveScaleFactor
 
                             Kirigami.Icon {
                                 source: "search"
-                                implicitWidth: 16 * dock.liveScaleFactor
-                                implicitHeight: 16 * dock.liveScaleFactor
+                                implicitWidth: Math.round(17 * dock.liveScaleFactor)
+                                implicitHeight: implicitWidth
                                 isMask: true
-                                color: searchInput.activeFocus ? dock.accentFocus : appMenuWin.menuTextSecondary
+                                color: searchInput.activeFocus ? appMenuWin.menuTextPrimary : appMenuWin.menuTextSecondary
                             }
 
                             TextInput {
@@ -647,23 +654,29 @@ Window {
                                 text: appMenuWin.searchText
                                 onTextChanged: appMenuWin.searchText = text
                                 color: appMenuWin.menuTextPrimary
-                                font.pixelSize: 13 * dock.liveScaleFactor
-                                font.bold: true
+                                font.pixelSize: 15 * dock.liveScaleFactor
+                                font.weight: Font.Medium
                                 selectByMouse: true
                                 clip: true
 
                                 Keys.onReturnPressed: (event) => { appMenuWin.launchSelectedApp(); event.accepted = true }
                                 Keys.onEnterPressed: (event) => { appMenuWin.launchSelectedApp(); event.accepted = true }
-                                Keys.onDownPressed: (event) => { appMenuWin.moveSelection(macAppsGrid.dynamicCols); event.accepted = true }
-                                Keys.onUpPressed: (event) => { appMenuWin.moveSelection(-macAppsGrid.dynamicCols); event.accepted = true }
+                                Keys.onDownPressed: (event) => {
+                                    appMenuWin.moveSelection(appMenuWin.viewMode === "list" ? 1 : macAppsGrid.dynamicCols)
+                                    event.accepted = true
+                                }
+                                Keys.onUpPressed: (event) => {
+                                    appMenuWin.moveSelection(appMenuWin.viewMode === "list" ? -1 : -macAppsGrid.dynamicCols)
+                                    event.accepted = true
+                                }
                                 Keys.onRightPressed: (event) => {
-                                    if (cursorPosition === text.length || appMenuWin.keyboardIndex >= 0) {
+                                    if (appMenuWin.viewMode === "grid" && (cursorPosition === text.length || appMenuWin.keyboardIndex >= 0)) {
                                         appMenuWin.moveSelection(1)
                                         event.accepted = true
                                     }
                                 }
                                 Keys.onLeftPressed: (event) => {
-                                    if (cursorPosition === 0 || appMenuWin.keyboardIndex >= 0) {
+                                    if (appMenuWin.viewMode === "grid" && (cursorPosition === 0 || appMenuWin.keyboardIndex >= 0)) {
                                         appMenuWin.moveSelection(-1)
                                         event.accepted = true
                                     }
@@ -680,37 +693,148 @@ Window {
                                 }
 
                                 Text {
-                                    text: qsTr("Pesquisar… (Enter abre)")
+                                    text: qsTr("Buscar Aplicativos")
                                     color: appMenuWin.menuTextSecondary
-                                    opacity: 0.65
+                                    opacity: 0.72
                                     font: searchInput.font
                                     visible: searchInput.text.length === 0
                                 }
                             }
 
-                            Kirigami.Icon {
-                                source: "edit-clear"
-                                implicitWidth: 14 * dock.liveScaleFactor
-                                implicitHeight: 14 * dock.liveScaleFactor
-                                isMask: true
-                                color: appMenuWin.menuTextSecondary
+                            // Botão limpar busca
+                            Rectangle {
                                 visible: searchInput.text.length > 0
+                                implicitWidth: Math.round(20 * dock.liveScaleFactor)
+                                implicitHeight: implicitWidth
+                                radius: implicitWidth / 2
+                                color: clearMa.containsMouse ? appMenuWin.menuSurfaceHover : appMenuWin.menuSurfaceTint
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    source: "edit-clear"
+                                    implicitWidth: Math.round(12 * dock.liveScaleFactor)
+                                    implicitHeight: implicitWidth
+                                    isMask: true
+                                    color: appMenuWin.menuTextSecondary
+                                }
 
                                 MouseArea {
+                                    id: clearMa
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: searchInput.text = ""
                                 }
+                            }
+
+                            // Pílula sutil "Apps" estilo Spotlight Tahoe
+                            Rectangle {
+                                visible: searchInput.text.length === 0
+                                implicitWidth: appsTagText.implicitWidth + Math.round(16 * dock.liveScaleFactor)
+                                implicitHeight: Math.round(22 * dock.liveScaleFactor)
+                                radius: implicitHeight / 2
+                                color: appMenuWin.menuSurfaceTint
+                                border.color: appMenuWin.menuSubtleBorder
+                                border.width: 1
+
+                                Text {
+                                    id: appsTagText
+                                    anchors.centerIn: parent
+                                    text: qsTr("Apps")
+                                    color: appMenuWin.menuTextSecondary
+                                    font.pixelSize: 11 * dock.liveScaleFactor
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
+
+                    // Controle segmentado Liquid Glass: Grade | Lista (assinatura do macOS Tahoe)
+                    Rectangle {
+                        Layout.preferredWidth: Math.round(76 * dock.liveScaleFactor)
+                        Layout.preferredHeight: Math.round(36 * dock.liveScaleFactor)
+                        radius: height / 2
+                        color: appMenuWin.menuSurfaceTint
+                        border.color: appMenuWin.menuSubtleBorder
+                        border.width: 1
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            spacing: 2
+
+                            // Modo Grade
+                            Rectangle {
+                                width: (parent.width - 2) / 2
+                                height: parent.height
+                                radius: height / 2
+                                color: appMenuWin.viewMode === "grid"
+                                       ? appMenuWin.menuActivePillBg
+                                       : (gridBtnMa.containsMouse ? appMenuWin.menuSurfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    source: "view-grid-symbolic"
+                                    implicitWidth: Math.round(15 * dock.liveScaleFactor)
+                                    implicitHeight: implicitWidth
+                                    isMask: true
+                                    color: appMenuWin.viewMode === "grid" ? appMenuWin.menuTextPrimary : appMenuWin.menuTextSecondary
+                                }
+
+                                MouseArea {
+                                    id: gridBtnMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: appMenuWin.setViewMode("grid")
+                                }
+
+                                ToolTip.visible: gridBtnMa.containsMouse
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("Visualização em Grade")
+                            }
+
+                            // Modo Lista
+                            Rectangle {
+                                width: (parent.width - 2) / 2
+                                height: parent.height
+                                radius: height / 2
+                                color: appMenuWin.viewMode === "list"
+                                       ? appMenuWin.menuActivePillBg
+                                       : (listBtnMa.containsMouse ? appMenuWin.menuSurfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    source: "view-list-details-symbolic"
+                                    implicitWidth: Math.round(15 * dock.liveScaleFactor)
+                                    implicitHeight: implicitWidth
+                                    isMask: true
+                                    color: appMenuWin.viewMode === "list" ? appMenuWin.menuTextPrimary : appMenuWin.menuTextSecondary
+                                }
+
+                                MouseArea {
+                                    id: listBtnMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: appMenuWin.setViewMode("list")
+                                }
+
+                                ToolTip.visible: listBtnMa.containsMouse
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("Visualização em Lista")
                             }
                         }
                     }
                 }
 
-                // 2. SELETOR DE CATEGORIAS EM PÍLULAS TRANSLÚCIDAS
+                // 2. PÍLULAS DE CATEGORIAS TRANSLÚCIDAS (Tahoe Filter Pills)
                 ScrollView {
                     id: categoriesScroll
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.round(34 * dock.liveScaleFactor)
+                    Layout.preferredHeight: Math.round(30 * dock.liveScaleFactor)
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     ScrollBar.vertical.policy: ScrollBar.AlwaysOff
 
@@ -725,9 +849,7 @@ Window {
                                       : (evento.pixelDelta.y !== 0 ? evento.pixelDelta.y
                                       : (evento.angleDelta.x !== 0 ? (evento.angleDelta.x / 120) * 80
                                       : (evento.angleDelta.y / 120) * 80))
-                            if (delta === 0) {
-                                return
-                            }
+                            if (delta === 0) return
                             var maxX = Math.max(0, flick.contentWidth - flick.width)
                             flick.contentX = Math.max(0, Math.min(maxX, flick.contentX - delta))
                             evento.accepted = true
@@ -735,33 +857,38 @@ Window {
                     }
 
                     Row {
-                        spacing: 8 * dock.liveScaleFactor
+                        spacing: 7 * dock.liveScaleFactor
 
                         Repeater {
                             model: appMenuWin.categoriesList
 
                             delegate: ItemDelegate {
-                                height: Math.round(30 * dock.liveScaleFactor)
-                                padding: 12 * dock.liveScaleFactor
+                                height: Math.round(28 * dock.liveScaleFactor)
+                                leftPadding: Math.round(12 * dock.liveScaleFactor)
+                                rightPadding: Math.round(12 * dock.liveScaleFactor)
+                                topPadding: 0
+                                bottomPadding: 0
                                 highlighted: appMenuWin.selectedCategory === modelData.id
 
                                 background: Rectangle {
                                     radius: height / 2
                                     color: highlighted
-                                           ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.22 : 0.28)
-                                           : (parent.hovered ? appMenuWin.menuPillHoverBg : appMenuWin.menuPillBg)
+                                           ? appMenuWin.menuActivePillBg
+                                           : (parent.hovered ? appMenuWin.menuSurfaceHover : appMenuWin.menuSurfaceTint)
                                     border.color: highlighted
-                                           ? Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.65)
-                                           : appMenuWin.menuBorder
+                                           ? appMenuWin.menuBorder
+                                           : appMenuWin.menuSubtleBorder
                                     border.width: 1
+                                    Behavior on color { ColorAnimation { duration: 120 } }
                                 }
 
                                 contentItem: Text {
                                     text: modelData.label
-                                    color: highlighted && !appMenuWin.isLightTheme ? dock.accentFocus : appMenuWin.menuTextPrimary
+                                    color: highlighted ? appMenuWin.menuTextPrimary : appMenuWin.menuTextSecondary
                                     font.pixelSize: 12 * dock.liveScaleFactor
-                                    font.bold: highlighted
+                                    font.weight: highlighted ? Font.DemiBold : Font.Medium
                                     verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignHCenter
                                 }
 
                                 onClicked: {
@@ -777,28 +904,28 @@ Window {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: Math.round(34 * dock.liveScaleFactor)
-                    radius: 10 * dock.liveScaleFactor
-                    color: Qt.rgba(1, 1, 1, 0.08)
-                    border.color: Qt.rgba(1, 1, 1, 0.15)
+                    radius: Math.round(12 * dock.liveScaleFactor)
+                    color: appMenuWin.menuSurfaceTint
+                    border.color: appMenuWin.menuSubtleBorder
                     border.width: 1
                     visible: appMenuWin.selectedCategory === "hidden"
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12 * dock.liveScaleFactor
-                        anchors.rightMargin: 12 * dock.liveScaleFactor
+                        anchors.rightMargin: 10 * dock.liveScaleFactor
                         spacing: 8 * dock.liveScaleFactor
 
                         Kirigami.Icon {
                             source: "view-hidden"
-                            implicitWidth: 16 * dock.liveScaleFactor
-                            implicitHeight: 16 * dock.liveScaleFactor
+                            implicitWidth: 15 * dock.liveScaleFactor
+                            implicitHeight: 15 * dock.liveScaleFactor
                             color: "#FFAAAA"
                         }
 
                         Text {
-                            text: qsTr("Estes aplicativos estão ocultos da tela inicial do menu.")
-                            color: "#FFFFFF"
+                            text: qsTr("Estes aplicativos estão ocultos da tela inicial do lançador.")
+                            color: appMenuWin.menuTextPrimary
                             font.pixelSize: 12 * dock.liveScaleFactor
                             opacity: 0.85
                             Layout.fillWidth: true
@@ -820,8 +947,8 @@ Window {
                             }
 
                             background: Rectangle {
-                                implicitHeight: 24 * dock.liveScaleFactor
-                                radius: 6 * dock.liveScaleFactor
+                                implicitHeight: 22 * dock.liveScaleFactor
+                                radius: height / 2
                                 color: parent.hovered ? Qt.rgba(0.2, 0.7, 0.4, 0.35) : Qt.rgba(1, 1, 1, 0.10)
                                 border.color: parent.hovered ? Qt.rgba(0.2, 0.7, 0.4, 0.7) : Qt.rgba(1, 1, 1, 0.20)
                                 border.width: 1
@@ -830,115 +957,158 @@ Window {
                     }
                 }
 
-                // 2.5. FAIXA "MAIS USADOS" (somente na tela inicial sem busca e quando há >= 2 apps usados)
-                Rectangle {
-                    visible: appMenuWin.searchText.trim().length === 0
-                             && appMenuWin.selectedCategory === "all"
-                             && appMenuWin.mostUsedApps.length >= 2
+                // 3. SEÇÃO "SUGERIDOS" (macOS Tahoe — ícones grandes em destaque no topo!)
+                ColumnLayout {
+                    visible: appMenuWin.showSuggestedSection
                     Layout.fillWidth: true
-                    implicitHeight: Math.round(46 * dock.liveScaleFactor)
-                    radius: Math.round(12 * dock.liveScaleFactor)
-                    color: appMenuWin.menuPillBg
-                    border.color: appMenuWin.menuBorder
-                    border.width: 1
+                    spacing: 6 * dock.liveScaleFactor
+
+                    Text {
+                        text: qsTr("Sugeridos")
+                        color: appMenuWin.menuTextSecondary
+                        font.pixelSize: 11.5 * dock.liveScaleFactor
+                        font.weight: Font.DemiBold
+                        Layout.leftMargin: 4 * dock.liveScaleFactor
+                    }
 
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 8
+                        Layout.fillWidth: true
+                        spacing: 6 * dock.liveScaleFactor
 
-                        Text {
-                            text: qsTr("Mais usados:")
-                            color: appMenuWin.menuTextSecondary
-                            font.pixelSize: 11 * dock.liveScaleFactor
-                            font.weight: Font.DemiBold
-                            Layout.alignment: Qt.AlignVCenter
-                        }
+                        Repeater {
+                            model: appMenuWin.mostUsedApps
+                            delegate: Rectangle {
+                                id: sugTile
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: Math.round(138 * dock.liveScaleFactor)
+                                Layout.preferredHeight: Math.round(86 * dock.liveScaleFactor)
+                                radius: Math.round(16 * dock.liveScaleFactor)
+                                color: sugMa.containsMouse ? appMenuWin.menuSurfaceHover : "transparent"
+                                border.color: sugMa.containsMouse ? appMenuWin.menuSubtleBorder : "transparent"
+                                border.width: 1
+                                Behavior on color { ColorAnimation { duration: 130 } }
 
-                        Row {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            clip: true
-                            Layout.alignment: Qt.AlignVCenter
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6 * dock.liveScaleFactor
+                                    spacing: 5 * dock.liveScaleFactor
 
-                            Repeater {
-                                model: appMenuWin.mostUsedApps
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    implicitWidth: Math.min(Math.round(140 * dock.liveScaleFactor), muRow.implicitWidth + 14)
-                                    implicitHeight: Math.round(30 * dock.liveScaleFactor)
-                                    radius: Math.round(8 * dock.liveScaleFactor)
-                                    color: muMa.containsMouse ? appMenuWin.menuPillHoverBg : "transparent"
-                                    border.color: muMa.containsMouse ? appMenuWin.menuBorder : "transparent"
-                                    border.width: 1
-
-                                    Row {
-                                        id: muRow
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Kirigami.Icon {
-                                            source: modelData.icon || "application-x-executable"
-                                            implicitWidth: Math.round(18 * dock.liveScaleFactor)
-                                            implicitHeight: implicitWidth
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        Text {
-                                            text: String(modelData.name || "")
-                                            color: appMenuWin.menuTextPrimary
-                                            font.pixelSize: 11.5 * dock.liveScaleFactor
-                                            font.weight: Font.Medium
-                                            elide: Text.ElideRight
-                                            width: Math.min(implicitWidth, Math.round(92 * dock.liveScaleFactor))
-                                            anchors.verticalCenter: parent.verticalCenter
+                                    Kirigami.Icon {
+                                        source: sugTile.modelData.icon || "application-x-executable"
+                                        Layout.alignment: Qt.AlignHCenter
+                                        implicitWidth: Math.round(48 * dock.liveScaleFactor)
+                                        implicitHeight: implicitWidth
+                                        roundToIconSize: false
+                                        smooth: true
+                                        scale: sugMa.containsMouse ? 1.07 : 1.0
+                                        Behavior on scale {
+                                            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                                         }
                                     }
 
-                                    MouseArea {
-                                        id: muMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            taskBackend.launchApp(String(modelData.cmd || ""))
+                                    Text {
+                                        text: String(sugTile.modelData.name || "")
+                                        color: appMenuWin.menuTextPrimary
+                                        font.pixelSize: 11.5 * dock.liveScaleFactor
+                                        font.weight: Font.Medium
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: sugMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            var gp = mapToItem(panel, mouse.x, mouse.y)
+                                            appContextMenu.openAt(gp.x, gp.y, {
+                                                name: sugTile.modelData.name,
+                                                icon: sugTile.modelData.icon,
+                                                cmd: sugTile.modelData.cmd,
+                                                comment: sugTile.modelData.comment || "",
+                                                isHidden: false
+                                            })
+                                        } else {
+                                            taskBackend.launchApp(String(sugTile.modelData.cmd || ""))
                                             appMenuWin.closeMenu()
                                         }
                                     }
                                 }
                             }
                         }
+
+                        Item { Layout.fillWidth: true }
+                    }
+
+                    // Divisória fina Liquid Glass entre "Sugeridos" e "Aplicativos"
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 2 * dock.liveScaleFactor
+                        height: 1
+                        color: appMenuWin.menuSubtleBorder
                     }
                 }
 
-                // 3. GRELHA DE APLICATIVOS — Rolagem Suave Hyprland + Animações Escalonadas
+                // Cabeçalho discreto da lista principal ("Aplicativos" + contagem)
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4 * dock.liveScaleFactor
+                    Layout.rightMargin: 4 * dock.liveScaleFactor
+                    visible: filteredAppsModel.count > 0
+
+                    Text {
+                        text: appMenuWin.searchText.trim().length > 0
+                              ? qsTr("Resultados")
+                              : (appMenuWin.selectedCategory === "hidden"
+                                 ? qsTr("Aplicativos Ocultos")
+                                 : qsTr("Aplicativos"))
+                        color: appMenuWin.menuTextSecondary
+                        font.pixelSize: 11.5 * dock.liveScaleFactor
+                        font.weight: Font.DemiBold
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: filteredAppsModel.count === 1
+                              ? qsTr("1 aplicativo")
+                              : qsTr("%1 aplicativos").arg(filteredAppsModel.count)
+                        color: appMenuWin.menuTextSecondary
+                        opacity: 0.72
+                        font.pixelSize: 11 * dock.liveScaleFactor
+                    }
+                }
+
+                // 4. CONTEÚDO PRINCIPAL: GRADE TAHOE OU LISTA TAHOE
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: "transparent"
                     clip: true
 
-                    // Contador de geração para animação de entrada ao trocar filtro/categoria
-                    property int filterGeneration: 0
-
+                    // ---- MODO GRADE (macOS Tahoe 5 colunas espaçosas) ----
                     GridView {
                         id: macAppsGrid
                         anchors.fill: parent
-                        anchors.margins: 4 * dock.liveScaleFactor
+                        anchors.margins: 2 * dock.liveScaleFactor
+                        visible: appMenuWin.viewMode === "grid"
 
-                        // Tamanho do ícone do app arredondado para pixel inteiro: pedir um
-                        // tamanho fracionário obriga o Qt a reamostrar e borra o desenho.
-                        readonly property int iconPx: Math.round(dock.liveAppMenuIconSize * dock.liveScaleFactor)
-
-                        // A célula acompanha o ícone: sobra fixa embaixo para o nome do app
-                        // e uma margem lateral constante para o texto não colar nas bordas.
-                        readonly property int colMinWidth: iconPx + Math.round(72 * dock.liveScaleFactor)
-                        readonly property int dynamicCols: Math.max(3, Math.min(8, Math.floor(width / colMinWidth)))
+                        readonly property int iconPx: Math.round(Math.min(72, Math.max(48, dock.liveAppMenuIconSize * 0.76)) * dock.liveScaleFactor)
+                        readonly property int colMinWidth: iconPx + Math.round(64 * dock.liveScaleFactor)
+                        readonly property int dynamicCols: Math.max(4, Math.min(7, Math.floor(width / colMinWidth)))
                         cellWidth: Math.floor(width / dynamicCols)
-                        cellHeight: iconPx + Math.round(54 * dock.liveScaleFactor)
+                        cellHeight: iconPx + Math.round(46 * dock.liveScaleFactor)
                         model: filteredAppsModel
 
-                        // --- Física de Rolagem Inercial Estilo Touch / Trackpad macOS (60fps VSync) ---
-                        cacheBuffer: Math.round(cellHeight * 6)
+                        // Física de rolagem inercial estilo trackpad macOS (60fps VSync, 0% CPU parada)
+                        cacheBuffer: Math.round(cellHeight * 5)
                         reuseItems: true
                         flickDeceleration: 1500
                         maximumFlickVelocity: 16000
@@ -960,10 +1130,9 @@ Window {
                             onTriggered: macAppsGrid.wheelScrolling = false
                         }
 
-                        // Integrador VSync com atrito exponencial (0% CPU quando parado!)
                         FrameAnimation {
                             id: macInertialScrollClock
-                            running: appMenuWin.visible && Math.abs(macAppsGrid.scrollVelocity) > 6
+                            running: appMenuWin.visible && macAppsGrid.visible && Math.abs(macAppsGrid.scrollVelocity) > 6
                             onTriggered: {
                                 var dt = Math.min(0.05, Math.max(0.001, frameTime))
                                 var lim = macAppsGrid.maxContentY()
@@ -983,7 +1152,6 @@ Window {
                                     return
                                 }
                                 macAppsGrid.contentY = nextY
-                                // Atrito exponencial macio (estilo trackpad/touch macOS: deslize leve e natural)
                                 macAppsGrid.scrollVelocity *= Math.exp(-5.4 * dt)
                                 if (Math.abs(macAppsGrid.scrollVelocity) <= 6) {
                                     macAppsGrid.scrollVelocity = 0
@@ -1003,14 +1171,11 @@ Window {
 
                         function applyTouchMomentum(stepPx, isDiscreteWheel) {
                             var lim = maxContentY()
-                            if (lim <= 0 || stepPx === 0) {
-                                return
-                            }
+                            if (lim <= 0 || stepPx === 0) return
                             var now = Date.now()
                             var dtMs = now - lastWheelTimeMs
                             lastWheelTimeMs = now
 
-                            // Se o usuário inverteu a direção, zera a inércia oposta na hora (resposta instantânea)
                             if ((scrollVelocity > 0 && stepPx < 0) || (scrollVelocity < 0 && stepPx > 0)) {
                                 scrollVelocity = 0
                                 wheelBoost = 1.0
@@ -1020,7 +1185,6 @@ Window {
                             wheelScrollCooldown.restart()
 
                             if (isDiscreteWheel) {
-                                // Aceleração progressiva macOS para giros rápidos da roda do mouse
                                 if (dtMs > 0 && dtMs < 140) {
                                     wheelBoost = Math.min(2.6, wheelBoost + 0.35)
                                 } else if (dtMs > 240) {
@@ -1029,7 +1193,6 @@ Window {
                                 var impulse = stepPx * 6.8 * wheelBoost
                                 scrollVelocity = Math.max(-5600, Math.min(5600, scrollVelocity * 0.55 + impulse))
                             } else {
-                                // Touchpad / K400 Plus: resposta imediata + inércia fluida ao soltar o dedo
                                 var instantMove = stepPx * 0.65
                                 contentY = Math.max(0, Math.min(lim, contentY + instantMove))
                                 var dtSec = Math.max(0.012, Math.min(0.12, dtMs > 0 ? (dtMs / 1000.0) : 0.032))
@@ -1039,7 +1202,6 @@ Window {
                             }
                         }
 
-                        // O arrasto com o dedo/mouse manda mais que a inércia
                         onDragStarted: cancelSmoothScroll()
                         onContentHeightChanged: {
                             var lim = maxContentY()
@@ -1050,32 +1212,21 @@ Window {
                             id: gridWheelHandler
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: function(evento) {
-                                if (macAppsGrid.maxContentY() <= 0) {
-                                    return
-                                }
-
-                                // 1) Touchpad de alta precisão com pixelDelta: resposta leve + deslize inercial estilo macOS
+                                if (macAppsGrid.maxContentY() <= 0) return
                                 var pixels = evento.pixelDelta.y !== 0 ? evento.pixelDelta.y : evento.pixelDelta.x
                                 if (pixels !== 0) {
                                     macAppsGrid.applyTouchMomentum(-pixels * 1.65, false)
                                     evento.accepted = true
                                     return
                                 }
-
                                 var graus = evento.angleDelta.y !== 0 ? evento.angleDelta.y : evento.angleDelta.x
-                                if (graus === 0) {
-                                    return
-                                }
+                                if (graus === 0) return
                                 var cliques = graus / 120.0
-
-                                // 2) Touchpad de alta resolução via angleDelta fracionário (ex.: Logitech K400 Plus)
                                 if (Math.abs(graus) < 120) {
                                     macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight * 2.15, false)
                                     evento.accepted = true
                                     return
                                 }
-
-                                // 3) Roda de mouse tradicional: impulso suave com aceleração e inércia macOS
                                 macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight, true)
                                 evento.accepted = true
                             }
@@ -1088,8 +1239,10 @@ Window {
                             contentItem: Rectangle {
                                 implicitWidth: 5 * dock.liveScaleFactor
                                 radius: width / 2
-                                color: Qt.rgba(1, 1, 1, parent.parent.active ? 0.45 : 0.20)
-                                Behavior on color { ColorAnimation { duration: 200 } }
+                                color: appMenuWin.isLightTheme
+                                       ? Qt.rgba(0, 0, 0, parent.parent.active ? 0.36 : 0.16)
+                                       : Qt.rgba(1, 1, 1, parent.parent.active ? 0.42 : 0.18)
+                                Behavior on color { ColorAnimation { duration: 180 } }
                             }
                         }
 
@@ -1103,59 +1256,21 @@ Window {
                             readonly property bool itemHovered: (hoverHandler.hovered || actionHover.hovered) && !macAppsGrid.isScrolling
                             readonly property bool itemHighlighted: itemHovered || isKeyboardSelected
 
-                            // --- Animação de entrada escalonada Hyprland ---
-                            opacity: 1.0
-                            scale: 1.0
-
-                            GridView.onAdd: {
-                                if (!macAppsGrid.isScrolling && macAppsGrid.contentY <= 2 && dock.liveAnimationProfile !== 3) {
-                                    appDelegate.opacity = 0
-                                    appDelegate.scale = 0.90
-                                    entranceAnim.start()
-                                } else {
-                                    appDelegate.opacity = 1.0
-                                    appDelegate.scale = 1.0
-                                }
-                            }
-
-                            GridView.onReused: {
-                                entranceAnim.stop()
-                                appDelegate.opacity = 1.0
-                                appDelegate.scale = 1.0
-                            }
-
-                            ParallelAnimation {
-                                id: entranceAnim
-                                NumberAnimation {
-                                    target: appDelegate; property: "opacity"
-                                    from: 0; to: 1.0
-                                    duration: 280
-                                    easing.type: Easing.OutCubic
-                                }
-                                NumberAnimation {
-                                    target: appDelegate; property: "scale"
-                                    from: 0.88; to: 1.0
-                                    duration: 320
-                                    easing.type: Easing.OutBack
-                                    easing.overshoot: 1.1
-                                }
-                            }
-
                             Rectangle {
                                 id: delegateBg
                                 anchors.fill: parent
-                                anchors.margins: 4
-                                radius: 14 * dock.liveScaleFactor
+                                anchors.margins: 3
+                                radius: Math.round(16 * dock.liveScaleFactor)
                                 color: appDelegate.isKeyboardSelected
                                        ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.18 : 0.24)
-                                       : (appDelegate.itemHovered ? appMenuWin.menuPillHoverBg : "transparent")
+                                       : (appDelegate.itemHovered ? appMenuWin.menuSurfaceHover : "transparent")
                                 border.color: appDelegate.isKeyboardSelected
                                        ? dock.accentFocus
-                                       : (appDelegate.itemHovered ? appMenuWin.menuBorder : "transparent")
+                                       : (appDelegate.itemHovered ? appMenuWin.menuSubtleBorder : "transparent")
                                 border.width: 1
 
-                                Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                                Behavior on border.color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                Behavior on border.color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
                             }
 
                             HoverHandler {
@@ -1186,8 +1301,8 @@ Window {
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.margins: 4
-                                spacing: 6
+                                anchors.margins: 6 * dock.liveScaleFactor
+                                spacing: 5 * dock.liveScaleFactor
 
                                 Item {
                                     Layout.alignment: Qt.AlignHCenter
@@ -1200,42 +1315,24 @@ Window {
                                         anchors.centerIn: parent
                                         implicitWidth: macAppsGrid.iconPx
                                         implicitHeight: macAppsGrid.iconPx
-                                        // Sem arredondar para os tamanhos padrão (16/22/32/48): a maioria
-                                        // dos ícones é SVG e fica mais nítida desenhada no tamanho exato.
                                         roundToIconSize: false
                                         smooth: true
-                                        scale: appDelegate.itemHighlighted ? 1.12 : 1.0
+                                        scale: appDelegate.itemHighlighted ? 1.07 : 1.0
                                         Behavior on scale {
                                             NumberAnimation {
-                                                duration: 180
-                                                easing.type: Easing.OutBack
-                                                easing.overshoot: 1.4
+                                                duration: 160
+                                                easing.type: Easing.OutCubic
                                             }
                                         }
                                     }
 
-                                    // Brilho sutil ao hover
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        width: appIcon.width * 1.3
-                                        height: appIcon.height * 1.3
-                                        radius: width / 2
-                                        color: Qt.rgba(1, 1, 1, 0.06)
-                                        visible: appDelegate.itemHovered
-                                        z: -1
-                                        scale: appDelegate.itemHovered ? 1.0 : 0.6
-                                        opacity: appDelegate.itemHovered ? 1.0 : 0.0
-                                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                                    }
-
-                                    // Selo discreto indicando que o app já está fixado na dock
+                                    // Selo discreto indicando app já fixado na dock
                                     Rectangle {
                                         visible: appMenuWin.isCmdPinnedFast(model.cmd)
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
                                         anchors.margins: -2
-                                        width: Math.round(14 * dock.liveScaleFactor)
+                                        width: Math.round(13 * dock.liveScaleFactor)
                                         height: width
                                         radius: width / 2
                                         color: dock.accentFocus
@@ -1246,7 +1343,7 @@ Window {
                                         Kirigami.Icon {
                                             anchors.centerIn: parent
                                             source: "pin-symbolic"
-                                            implicitWidth: Math.round(8 * dock.liveScaleFactor)
+                                            implicitWidth: Math.round(7.5 * dock.liveScaleFactor)
                                             implicitHeight: implicitWidth
                                             isMask: true
                                             color: "#12141A"
@@ -1257,23 +1354,22 @@ Window {
                                 Text {
                                     text: model.name
                                     color: appMenuWin.menuTextPrimary
-                                    font.pixelSize: 13 * dock.liveScaleFactor
-                                    font.bold: true
+                                    font.pixelSize: 12 * dock.liveScaleFactor
+                                    font.weight: Font.Medium
                                     horizontalAlignment: Text.AlignHCenter
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
                                     Layout.fillWidth: true
                                     Layout.alignment: Qt.AlignHCenter
-                                    opacity: appDelegate.itemHighlighted ? 1.0 : 0.90
-                                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                                    opacity: appDelegate.itemHighlighted ? 1.0 : 0.92
                                 }
                             }
 
-                            // Botão Rápido de Ocultar / Restaurar no Canto Superior Direito
+                            // Botão rápido de ocultar / restaurar ao passar o mouse
                             Rectangle {
                                 id: quickActionButton
-                                width: 22 * dock.liveScaleFactor
-                                height: 22 * dock.liveScaleFactor
+                                width: Math.round(20 * dock.liveScaleFactor)
+                                height: width
                                 radius: width / 2
                                 anchors.top: parent.top
                                 anchors.right: parent.right
@@ -1281,29 +1377,27 @@ Window {
                                 anchors.rightMargin: 6 * dock.liveScaleFactor
                                 z: 20
                                 visible: appDelegate.itemHovered
-                                scale: actionHover.hovered ? 1.15 : 1.0
+                                scale: actionHover.hovered ? 1.12 : 1.0
                                 opacity: appDelegate.itemHovered ? 1.0 : 0.0
 
-                                color: appDelegate.isHidden ? (actionHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.9) : Qt.rgba(0.2, 0.7, 0.4, 0.6))
-                                                            : (actionHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.9) : Qt.rgba(1, 1, 1, 0.25))
-                                border.color: Qt.rgba(1, 1, 1, 0.4)
+                                color: appDelegate.isHidden
+                                       ? (actionHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.9) : Qt.rgba(0.2, 0.7, 0.4, 0.6))
+                                       : (actionHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.9) : Qt.rgba(1, 1, 1, 0.22))
+                                border.color: Qt.rgba(1, 1, 1, 0.36)
                                 border.width: 1
 
-                                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                                Behavior on opacity { NumberAnimation { duration: 150 } }
-                                Behavior on color { ColorAnimation { duration: 150 } }
+                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Kirigami.Icon {
                                     anchors.centerIn: parent
-                                    implicitWidth: 12 * dock.liveScaleFactor
-                                    implicitHeight: 12 * dock.liveScaleFactor
+                                    implicitWidth: Math.round(11 * dock.liveScaleFactor)
+                                    implicitHeight: implicitWidth
                                     source: appDelegate.isHidden ? "view-refresh" : "edit-delete"
                                     color: "#FFFFFF"
                                 }
 
-                                HoverHandler {
-                                    id: actionHover
-                                }
+                                HoverHandler { id: actionHover }
 
                                 TapHandler {
                                     onTapped: {
@@ -1322,11 +1416,167 @@ Window {
                         }
                     }
 
+                    // ---- MODO LISTA (macOS Tahoe Apps List View) ----
+                    ListView {
+                        id: tahoeAppsList
+                        anchors.fill: parent
+                        anchors.margins: 2 * dock.liveScaleFactor
+                        visible: appMenuWin.viewMode === "list"
+                        model: filteredAppsModel
+                        spacing: 3 * dock.liveScaleFactor
+                        reuseItems: true
+                        clip: true
+
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                            width: 5 * dock.liveScaleFactor
+
+                            contentItem: Rectangle {
+                                implicitWidth: 5 * dock.liveScaleFactor
+                                radius: width / 2
+                                color: appMenuWin.isLightTheme
+                                       ? Qt.rgba(0, 0, 0, parent.parent.active ? 0.36 : 0.16)
+                                       : Qt.rgba(1, 1, 1, parent.parent.active ? 0.42 : 0.18)
+                            }
+                        }
+
+                        delegate: Rectangle {
+                            id: listRow
+                            width: tahoeAppsList.width - Math.round(8 * dock.liveScaleFactor)
+                            height: Math.round(48 * dock.liveScaleFactor)
+                            radius: Math.round(12 * dock.liveScaleFactor)
+
+                            readonly property bool isHidden: appMenuWin.isAppHiddenFields(model.name, model.cmd)
+                            readonly property bool isKeyboardSelected: appMenuWin.keyboardIndex === index
+                            readonly property bool rowHovered: listRowHover.hovered || listHideHover.hovered
+
+                            color: isKeyboardSelected
+                                   ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.18 : 0.24)
+                                   : (rowHovered ? appMenuWin.menuSurfaceHover : "transparent")
+                            border.color: isKeyboardSelected
+                                   ? dock.accentFocus
+                                   : (rowHovered ? appMenuWin.menuSubtleBorder : "transparent")
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            HoverHandler { id: listRowHover }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        var gp = mapToItem(panel, mouse.x, mouse.y)
+                                        appContextMenu.openAt(gp.x, gp.y, {
+                                            name: model.name,
+                                            icon: model.icon,
+                                            cmd: model.cmd,
+                                            comment: model.comment || "",
+                                            isHidden: listRow.isHidden
+                                        })
+                                    } else {
+                                        taskBackend.launchApp(model.cmd)
+                                        appMenuWin.closeMenu()
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10 * dock.liveScaleFactor
+                                anchors.rightMargin: 10 * dock.liveScaleFactor
+                                spacing: 12 * dock.liveScaleFactor
+
+                                Kirigami.Icon {
+                                    source: model.icon
+                                    implicitWidth: Math.round(32 * dock.liveScaleFactor)
+                                    implicitHeight: implicitWidth
+                                    roundToIconSize: false
+                                    smooth: true
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Text {
+                                        text: model.name
+                                        color: appMenuWin.menuTextPrimary
+                                        font.pixelSize: 13.5 * dock.liveScaleFactor
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: model.comment || ""
+                                        visible: text.length > 0
+                                        color: appMenuWin.menuTextSecondary
+                                        font.pixelSize: 11 * dock.liveScaleFactor
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                // Etiqueta discreta "Fixado"
+                                Rectangle {
+                                    visible: appMenuWin.isCmdPinnedFast(model.cmd)
+                                    implicitWidth: pinnedLbl.implicitWidth + 12
+                                    implicitHeight: Math.round(20 * dock.liveScaleFactor)
+                                    radius: implicitHeight / 2
+                                    color: Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, 0.22)
+                                    border.color: Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.45)
+                                    border.width: 1
+
+                                    Text {
+                                        id: pinnedLbl
+                                        anchors.centerIn: parent
+                                        text: qsTr("Na Dock")
+                                        color: appMenuWin.isLightTheme ? appMenuWin.menuTextPrimary : dock.accentFocus
+                                        font.pixelSize: 10 * dock.liveScaleFactor
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: Math.round(22 * dock.liveScaleFactor)
+                                    height: width
+                                    radius: width / 2
+                                    visible: listRow.rowHovered
+                                    color: listRow.isHidden
+                                           ? (listHideHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.85) : Qt.rgba(0.2, 0.7, 0.4, 0.55))
+                                           : (listHideHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.85) : appMenuWin.menuSurfaceTint)
+
+                                    Kirigami.Icon {
+                                        anchors.centerIn: parent
+                                        implicitWidth: Math.round(12 * dock.liveScaleFactor)
+                                        implicitHeight: implicitWidth
+                                        source: listRow.isHidden ? "view-refresh" : "edit-delete"
+                                        color: "#FFFFFF"
+                                    }
+
+                                    HoverHandler { id: listHideHover }
+                                    TapHandler {
+                                        onTapped: {
+                                            if (listRow.isHidden) {
+                                                appMenuWin.unhideApp({ name: model.name, cmd: model.cmd })
+                                            } else {
+                                                appMenuWin.hideApp({ name: model.name, cmd: model.cmd })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Label {
                         anchors.centerIn: parent
-                        text: appMenuWin.selectedCategory === "hidden" ? qsTr("Nenhum aplicativo oculto") : qsTr("Nenhum aplicativo encontrado")
-                        color: "#FFFFFF"
-                        opacity: 0.55
+                        text: appMenuWin.selectedCategory === "hidden"
+                              ? qsTr("Nenhum aplicativo oculto")
+                              : qsTr("Nenhum aplicativo encontrado")
+                        color: appMenuWin.menuTextSecondary
                         font.pixelSize: 14 * dock.liveScaleFactor
                         visible: filteredAppsModel.count === 0
                     }
@@ -1343,24 +1593,24 @@ Window {
                 onClicked: appContextMenu.close()
             }
 
-            // Menu de Contexto Flutuante para Aplicativos (Estilo Hyprland)
+            // Menu de Contexto Flutuante para Aplicativos (Liquid Glass)
             Rectangle {
                 id: appContextMenu
                 z: 300
                 width: Math.round(220 * dock.liveScaleFactor)
                 implicitHeight: ctxMenuCol.implicitHeight + Math.round(16 * dock.liveScaleFactor)
-                radius: 14 * dock.liveScaleFactor
-                color: Qt.rgba(0.08, 0.12, 0.16, 0.96)
-                border.color: Qt.rgba(1, 1, 1, 0.25)
+                radius: Math.round(14 * dock.liveScaleFactor)
+                color: appMenuWin.isLightTheme ? Qt.rgba(0.96, 0.97, 0.99, 0.96) : Qt.rgba(0.10, 0.12, 0.16, 0.96)
+                border.color: appMenuWin.menuBorder
                 border.width: 1
                 clip: true
                 visible: opacity > 0.01
                 opacity: opened ? 1.0 : 0.0
-                scale: opened ? 1.0 : 0.88
+                scale: opened ? 1.0 : 0.90
                 transformOrigin: Item.TopLeft
 
-                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
                 property bool opened: false
                 property var targetApp: ({})
@@ -1384,7 +1634,6 @@ Window {
                     anchors.margins: 8 * dock.liveScaleFactor
                     spacing: 4 * dock.liveScaleFactor
 
-                    // Cabeçalho com Ícone e Nome do App
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8 * dock.liveScaleFactor
@@ -1397,7 +1646,7 @@ Window {
 
                         Text {
                             text: appContextMenu.targetApp ? (appContextMenu.targetApp.name || "") : ""
-                            color: "#FFFFFF"
+                            color: appMenuWin.menuTextPrimary
                             font.pixelSize: 13 * dock.liveScaleFactor
                             font.bold: true
                             Layout.fillWidth: true
@@ -1408,10 +1657,9 @@ Window {
                     Rectangle {
                         Layout.fillWidth: true
                         height: 1
-                        color: Qt.rgba(1, 1, 1, 0.15)
+                        color: appMenuWin.menuSubtleBorder
                     }
 
-                    // Opção 1: Executar / Abrir
                     ItemDelegate {
                         Layout.fillWidth: true
                         implicitHeight: 28 * dock.liveScaleFactor
@@ -1419,7 +1667,7 @@ Window {
 
                         background: Rectangle {
                             radius: 8 * dock.liveScaleFactor
-                            color: parent.hovered ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                            color: parent.hovered ? appMenuWin.menuSurfaceHover : "transparent"
                         }
 
                         contentItem: RowLayout {
@@ -1432,7 +1680,7 @@ Window {
                             }
                             Text {
                                 text: qsTr("Abrir aplicativo")
-                                color: "#FFFFFF"
+                                color: appMenuWin.menuTextPrimary
                                 font.pixelSize: 12 * dock.liveScaleFactor
                                 Layout.fillWidth: true
                             }
@@ -1447,7 +1695,6 @@ Window {
                         }
                     }
 
-                    // Opção 2: Fixar / Desafixar da Dock
                     ItemDelegate {
                         id: pinItemDelegate
                         Layout.fillWidth: true
@@ -1458,7 +1705,7 @@ Window {
 
                         background: Rectangle {
                             radius: 8 * dock.liveScaleFactor
-                            color: parent.hovered ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                            color: parent.hovered ? appMenuWin.menuSurfaceHover : "transparent"
                         }
 
                         contentItem: RowLayout {
@@ -1467,11 +1714,11 @@ Window {
                                 source: pinItemDelegate.isPinned ? "bookmark-remove" : "bookmark-new"
                                 implicitWidth: 14 * dock.liveScaleFactor
                                 implicitHeight: 14 * dock.liveScaleFactor
-                                color: "#FFFFFF"
+                                color: appMenuWin.menuTextPrimary
                             }
                             Text {
                                 text: pinItemDelegate.isPinned ? qsTr("Desafixar da dock") : qsTr("Fixar na dock")
-                                color: "#FFFFFF"
+                                color: appMenuWin.menuTextPrimary
                                 font.pixelSize: 12 * dock.liveScaleFactor
                                 Layout.fillWidth: true
                             }
@@ -1495,12 +1742,12 @@ Window {
                                     })
                                     dock.saveApps()
                                 }
+                                appMenuWin.rebuildPinnedCmdMap()
                             }
                             appContextMenu.close()
                         }
                     }
 
-                    // Opção 3: Ocultar ou Restaurar
                     ItemDelegate {
                         id: hideItemDelegate
                         Layout.fillWidth: true
@@ -1544,138 +1791,14 @@ Window {
                 }
             }
 
-            // ================= INDICADOR E PEGA DE ARRASTO NO TOPO (Pílula Central Superior) =================
-            Rectangle {
-                width: 48 * dock.liveScaleFactor
-                height: 5 * dock.liveScaleFactor
-                radius: height / 2
-                color: topResizeHandle.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.40)
-                anchors.top: parent.top
-                anchors.topMargin: 6 * dock.liveScaleFactor
-                anchors.horizontalCenter: parent.horizontalCenter
-                z: 100
-                Behavior on color { ColorAnimation { duration: 120 } }
-            }
-
-            // ================= PEGA DE REDIMENSIONAMENTO: BORDA SUPERIOR =================
+            // ================= PEGAS DISCRETAS DE REDIMENSIONAMENTO (mantém centralizado!) =================
             MouseArea {
-                id: topResizeHandle
-                height: 16 * dock.liveScaleFactor
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 24 * dock.liveScaleFactor
-                anchors.rightMargin: 24 * dock.liveScaleFactor
-                cursorShape: Qt.SizeVerCursor
-                z: 101
-
-                property real dragStartY: 0
-                property real startHeight: 0
-
-                onPressed: (mouse) => {
-                    dragStartY = mouse.y
-                    startHeight = appMenuWin.userMenuHeight
-                }
-
-                onPositionChanged: (mouse) => {
-                    if (pressed) {
-                        var dy = dragStartY - mouse.y
-                        var minH = Math.round(380 * dock.liveScaleFactor)
-                        var maxH = Math.round((dock.screen ? dock.screen.height * 0.88 : 900))
-                        appMenuWin.userMenuHeight = Math.max(minH, Math.min(maxH, startHeight + dy))
-                        appMenuWin.repositionAboveIcon()
-                    }
-                }
-
-                onReleased: appMenuWin.saveUserSize()
-            }
-
-            // ================= PEGA DE REDIMENSIONAMENTO: CANTO SUPERIOR DIREITO =================
-            MouseArea {
-                width: 24 * dock.liveScaleFactor
-                height: 24 * dock.liveScaleFactor
-                anchors.top: parent.top
-                anchors.right: parent.right
-                cursorShape: Qt.SizeBDiagCursor
-                z: 101
-
-                property real dragStartX: 0
-                property real dragStartY: 0
-                property real startWidth: 0
-                property real startHeight: 0
-
-                onPressed: (mouse) => {
-                    dragStartX = mouse.x
-                    dragStartY = mouse.y
-                    startWidth = appMenuWin.userMenuWidth
-                    startHeight = appMenuWin.userMenuHeight
-                }
-
-                onPositionChanged: (mouse) => {
-                    if (pressed) {
-                        var dx = mouse.x - dragStartX
-                        var dy = dragStartY - mouse.y
-                        var minW = Math.round(520 * dock.liveScaleFactor)
-                        var minH = Math.round(380 * dock.liveScaleFactor)
-                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.92 : 1200))
-                        var maxH = Math.round((dock.screen ? dock.screen.height * 0.88 : 900))
-
-                        appMenuWin.userMenuWidth = Math.max(minW, Math.min(maxW, startWidth + dx))
-                        appMenuWin.userMenuHeight = Math.max(minH, Math.min(maxH, startHeight + dy))
-                        appMenuWin.repositionAboveIcon()
-                    }
-                }
-
-                onReleased: appMenuWin.saveUserSize()
-            }
-
-            // ================= PEGA DE REDIMENSIONAMENTO: CANTO SUPERIOR ESQUERDO =================
-            MouseArea {
-                width: 24 * dock.liveScaleFactor
-                height: 24 * dock.liveScaleFactor
-                anchors.top: parent.top
-                anchors.left: parent.left
-                cursorShape: Qt.SizeFDiagCursor
-                z: 101
-
-                property real dragStartX: 0
-                property real dragStartY: 0
-                property real startWidth: 0
-                property real startHeight: 0
-
-                onPressed: (mouse) => {
-                    dragStartX = mouse.x
-                    dragStartY = mouse.y
-                    startWidth = appMenuWin.userMenuWidth
-                    startHeight = appMenuWin.userMenuHeight
-                }
-
-                onPositionChanged: (mouse) => {
-                    if (pressed) {
-                        var dx = dragStartX - mouse.x
-                        var dy = dragStartY - mouse.y
-                        var minW = Math.round(520 * dock.liveScaleFactor)
-                        var minH = Math.round(380 * dock.liveScaleFactor)
-                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.92 : 1200))
-                        var maxH = Math.round((dock.screen ? dock.screen.height * 0.88 : 900))
-
-                        appMenuWin.userMenuWidth = Math.max(minW, Math.min(maxW, startWidth + dx))
-                        appMenuWin.userMenuHeight = Math.max(minH, Math.min(maxH, startHeight + dy))
-                        appMenuWin.repositionAboveIcon()
-                    }
-                }
-
-                onReleased: appMenuWin.saveUserSize()
-            }
-
-            // ================= PEGA DE REDIMENSIONAMENTO: BORDA DIREITA =================
-            MouseArea {
-                width: 12 * dock.liveScaleFactor
+                width: 10 * dock.liveScaleFactor
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
-                anchors.topMargin: 24 * dock.liveScaleFactor
-                anchors.bottomMargin: 24 * dock.liveScaleFactor
+                anchors.topMargin: 28 * dock.liveScaleFactor
+                anchors.bottomMargin: 28 * dock.liveScaleFactor
                 cursorShape: Qt.SizeHorCursor
                 z: 101
 
@@ -1686,28 +1809,25 @@ Window {
                     dragStartX = mouse.x
                     startWidth = appMenuWin.userMenuWidth
                 }
-
                 onPositionChanged: (mouse) => {
                     if (pressed) {
-                        var dx = mouse.x - dragStartX
-                        var minW = Math.round(520 * dock.liveScaleFactor)
-                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.92 : 1200))
+                        var dx = (mouse.x - dragStartX) * 2
+                        var minW = Math.round(540 * dock.liveScaleFactor)
+                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.88 : 1200))
                         appMenuWin.userMenuWidth = Math.max(minW, Math.min(maxW, startWidth + dx))
-                        appMenuWin.repositionAboveIcon()
+                        appMenuWin.repositionCenteredTahoe()
                     }
                 }
-
                 onReleased: appMenuWin.saveUserSize()
             }
 
-            // ================= PEGA DE REDIMENSIONAMENTO: BORDA ESQUERDA =================
             MouseArea {
-                width: 12 * dock.liveScaleFactor
+                width: 10 * dock.liveScaleFactor
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
-                anchors.topMargin: 24 * dock.liveScaleFactor
-                anchors.bottomMargin: 24 * dock.liveScaleFactor
+                anchors.topMargin: 28 * dock.liveScaleFactor
+                anchors.bottomMargin: 28 * dock.liveScaleFactor
                 cursorShape: Qt.SizeHorCursor
                 z: 101
 
@@ -1718,21 +1838,18 @@ Window {
                     dragStartX = mouse.x
                     startWidth = appMenuWin.userMenuWidth
                 }
-
                 onPositionChanged: (mouse) => {
                     if (pressed) {
-                        var dx = dragStartX - mouse.x
-                        var minW = Math.round(520 * dock.liveScaleFactor)
-                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.92 : 1200))
+                        var dx = (dragStartX - mouse.x) * 2
+                        var minW = Math.round(540 * dock.liveScaleFactor)
+                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.88 : 1200))
                         appMenuWin.userMenuWidth = Math.max(minW, Math.min(maxW, startWidth + dx))
-                        appMenuWin.repositionAboveIcon()
+                        appMenuWin.repositionCenteredTahoe()
                     }
                 }
-
                 onReleased: appMenuWin.saveUserSize()
             }
 
-            // ================= PEGA DE REDIMENSIONAMENTO: CANTO INFERIOR DIREITO =================
             MouseArea {
                 width: 24 * dock.liveScaleFactor
                 height: 24 * dock.liveScaleFactor
@@ -1752,22 +1869,19 @@ Window {
                     startWidth = appMenuWin.userMenuWidth
                     startHeight = appMenuWin.userMenuHeight
                 }
-
                 onPositionChanged: (mouse) => {
                     if (pressed) {
-                        var dx = mouse.x - dragStartX
+                        var dx = (mouse.x - dragStartX) * 2
                         var dy = mouse.y - dragStartY
-                        var minW = Math.round(520 * dock.liveScaleFactor)
+                        var minW = Math.round(540 * dock.liveScaleFactor)
                         var minH = Math.round(380 * dock.liveScaleFactor)
-                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.92 : 1200))
-                        var maxH = Math.round((dock.screen ? dock.screen.height * 0.88 : 900))
-
+                        var maxW = Math.round((dock.screen ? dock.screen.width * 0.88 : 1200))
+                        var maxH = Math.round((dock.screen ? dock.screen.height * 0.82 : 820))
                         appMenuWin.userMenuWidth = Math.max(minW, Math.min(maxW, startWidth + dx))
                         appMenuWin.userMenuHeight = Math.max(minH, Math.min(maxH, startHeight + dy))
-                        appMenuWin.repositionAboveIcon()
+                        appMenuWin.repositionCenteredTahoe()
                     }
                 }
-
                 onReleased: appMenuWin.saveUserSize()
             }
         }

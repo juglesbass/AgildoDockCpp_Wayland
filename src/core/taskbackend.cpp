@@ -898,7 +898,10 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
     LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) | LayerShellQt::Window::AnchorLeft;
     QMargins margins(0, 0, 0, 0);
 
-    if (edge == 1) { // Top
+    if (edge == 4) { // Centralizado horizontalmente no ecrã (estilo Spotlight / Apps macOS Tahoe)
+        anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop);
+        margins = QMargins(0, qMax(0, marginY), 0, 0);
+    } else if (edge == 1) { // Top
         anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft;
         margins = QMargins(marginX, marginY, 0, 0);
     } else if (edge == 2) { // Left

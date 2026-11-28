@@ -338,13 +338,31 @@ Item {
                     spacing: containerRoot.dockRoot.baseSpacing
                     z: containerRoot.dockRoot.draggingPinnedIndex >= 0 ? 10 : 0
 
+                    // Posição macOS Tahoe: 1º ícone = 1º app fixado (Gerenciador/Finder),
+                    // 2º ícone = Aplicativos (launcherModel), 3º+ = demais apps fixados.
                     Repeater {
-                        model: containerRoot.dockRoot.launcherModel
+                        model: containerRoot.dockRoot.appModel.count === 0 ? containerRoot.dockRoot.launcherModel : null
                         delegate: DockIconDelegate { dock: containerRoot.dockRoot }
                     }
                     Repeater {
                         model: containerRoot.dockRoot.appModel
-                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                        delegate: Row {
+                            id: hPinnedSlot
+                            required property int index
+                            required property var model
+                            height: mainRow.height
+                            spacing: containerRoot.dockRoot.baseSpacing
+
+                            DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: hPinnedSlot.index
+                                model: hPinnedSlot.model
+                            }
+                            Repeater {
+                                model: hPinnedSlot.index === 0 ? containerRoot.dockRoot.launcherModel : null
+                                delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                            }
+                        }
                     }
 
                     Item {
@@ -575,13 +593,30 @@ Item {
                     spacing: containerRoot.dockRoot.baseSpacing
                     z: containerRoot.dockRoot.draggingPinnedIndex >= 0 ? 10 : 0
 
+                    // Posição macOS Tahoe na doca vertical: 1º app (Gerenciador/Finder) → Aplicativos → demais apps.
                     Repeater {
-                        model: containerRoot.dockRoot.launcherModel
+                        model: containerRoot.dockRoot.appModel.count === 0 ? containerRoot.dockRoot.launcherModel : null
                         delegate: DockIconDelegate { dock: containerRoot.dockRoot }
                     }
                     Repeater {
                         model: containerRoot.dockRoot.appModel
-                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                        delegate: Column {
+                            id: vPinnedSlot
+                            required property int index
+                            required property var model
+                            width: mainColumn.width
+                            spacing: containerRoot.dockRoot.baseSpacing
+
+                            DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: vPinnedSlot.index
+                                model: vPinnedSlot.model
+                            }
+                            Repeater {
+                                model: vPinnedSlot.index === 0 ? containerRoot.dockRoot.launcherModel : null
+                                delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                            }
+                        }
                     }
 
                     Item {

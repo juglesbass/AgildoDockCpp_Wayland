@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- macOS Tahoe satin Liquid Glass squircle base -->
+    <linearGradient id="bgGlass" x1="0.12" y1="0.0" x2="0.88" y2="1.0">
+      <stop offset="0%" stop-color="#3A4150"/>
+      <stop offset="48%" stop-color="#222733"/>
+      <stop offset="100%" stop-color="#141821"/>
+    </linearGradient>
+
+    <!-- Top Liquid Glass specular sheen -->
+    <linearGradient id="topSheen" x1="0.5" y1="0.0" x2="0.5" y2="1.0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Outer luminous glass rim -->
+    <linearGradient id="rimStroke" x1="0.15" y1="0.0" x2="0.85" y2="1.0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="40%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="80%" stop-color="#A8C7FF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+    </linearGradient>
+
+    <!-- Colorful macOS Tahoe mini app tile gradients -->
+    <linearGradient id="t1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF6B6B"/>
+      <stop offset="100%" stop-color="#FF3B30"/>
+    </linearGradient>
+    <linearGradient id="t2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5AC8FA"/>
+      <stop offset="100%" stop-color="#0A84FF"/>
+    </linearGradient>
+    <linearGradient id="t3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#63E686"/>
+      <stop offset="100%" stop-color="#28CD41"/>
+    </linearGradient>
+    <linearGradient id="t4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFD426"/>
+      <stop offset="100%" stop-color="#FF9500"/>
+    </linearGradient>
+    <linearGradient id="t5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#5E5CE6"/>
+    </linearGradient>
+    <linearGradient id="t6" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64D2FF"/>
+      <stop offset="100%" stop-color="#00B4D8"/>
+    </linearGradient>
+    <linearGradient id="t7" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF7AA2"/>
+      <stop offset="100%" stop-color="#FF2D55"/>
+    </linearGradient>
+    <linearGradient id="t8" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F3F4F6"/>
+      <stop offset="100%" stop-color="#9CA3AF"/>
+    </linearGradient>
+    <linearGradient id="t9" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#007AFF"/>
+    </linearGradient>
+
+    <linearGradient id="tileGloss" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle container (91% fill for balanced macOS Dock presence) -->
+  <rect x="23" y="23" width="466" height="466" rx="108" ry="108" fill="url(#bgGlass)"/>
+  <rect x="23" y="23" width="466" height="466" rx="108" ry="108" fill="url(#topSheen)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="105.5" ry="105.5" fill="none" stroke="url(#rimStroke)" stroke-width="5"/>
+
+  <!-- 3x3 macOS Tahoe Liquid Glass mini app squircles (pure QtSvg-safe geometry) -->
+  <g>
+    <!-- Soft depth shadows under each tile -->
+    <rect x="88" y="94" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="210" y="94" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="332" y="94" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="88" y="216" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="210" y="216" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="332" y="216" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="88" y="338" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="210" y="338" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+    <rect x="332" y="338" width="92" height="92" rx="24" fill="#000000" fill-opacity="0.34"/>
+
+    <!-- Row 1 -->
+    <g transform="translate(88, 88)">
+      <rect width="92" height="92" rx="24" fill="url(#t1)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(210, 88)">
+      <rect width="92" height="92" rx="24" fill="url(#t2)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(332, 88)">
+      <rect width="92" height="92" rx="24" fill="url(#t3)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+
+    <!-- Row 2 -->
+    <g transform="translate(88, 210)">
+      <rect width="92" height="92" rx="24" fill="url(#t4)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(210, 210)">
+      <rect width="92" height="92" rx="24" fill="url(#t5)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(332, 210)">
+      <rect width="92" height="92" rx="24" fill="url(#t6)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+
+    <!-- Row 3 -->
+    <g transform="translate(88, 332)">
+      <rect width="92" height="92" rx="24" fill="url(#t7)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(210, 332)">
+      <rect width="92" height="92" rx="24" fill="url(#t8)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.40" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(332, 332)">
+      <rect width="92" height="92" rx="24" fill="url(#t9)"/>
+      <rect width="92" height="92" rx="24" fill="url(#tileGloss)"/>
+      <rect x="1.5" y="1.5" width="89" height="89" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

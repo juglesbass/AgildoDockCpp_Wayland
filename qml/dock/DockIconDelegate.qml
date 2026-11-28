@@ -56,11 +56,18 @@ Item {
         if (from < 0 || to < 0 || from === to) {
             return 0
         }
+        const launcherSlots = dock.launcherModel.count
         if (from < to && itemIndex > from && itemIndex <= to) {
-            return -dock.baseStride
+            // Item 1 cruza por cima do ícone "Aplicativos" ao assumir a 1ª posição (estilo macOS Tahoe)
+            return (itemIndex === 1 && from === 0)
+                ? -(dock.baseStride * (1 + launcherSlots))
+                : -dock.baseStride
         }
         if (from > to && itemIndex >= to && itemIndex < from) {
-            return dock.baseStride
+            // Item 0 cruza por cima do ícone "Aplicativos" ao ceder a 1ª posição
+            return (itemIndex === 0 && to === 0)
+                ? (dock.baseStride * (1 + launcherSlots))
+                : dock.baseStride
         }
         return 0
     }
@@ -235,8 +242,10 @@ Item {
     }
 
     property real myLogicalX: {
+        const hasFirstPinned = dock.appModel.count > 0
         if (isLauncherItem) {
-            return dock.leftMinOffsetPx + (itemIndex * dock.baseStride)
+            // Posição macOS Tahoe: logo após o 1º ícone fixado (Finder / Gerenciador)
+            return dock.leftMinOffsetPx + (((hasFirstPinned ? 1 : 0) + itemIndex) * dock.baseStride)
         }
         if (isSystemItem) {
             return dock.leftMinOffsetPx
@@ -249,7 +258,8 @@ Item {
             + ((dock.launcherModel.count + dock.appModel.count) * dock.baseStride)
             + (dock.div1Count * dock.dividerStride) + (itemIndex * dock.baseStride)
         }
-        return dock.leftMinOffsetPx + (dock.launcherModel.count * dock.baseStride) + (itemIndex * dock.baseStride)
+        // Apps fixados: índice 0 fica na 1ª posição; índices >= 1 vêm após o lançador Aplicativos
+        return dock.leftMinOffsetPx + ((itemIndex === 0 ? 0 : (dock.launcherModel.count + itemIndex)) * dock.baseStride)
     }
 
     property real myLogicalCenter: myLogicalX + (dock.baseItemWidth / 2)
@@ -1190,8 +1200,18 @@ Item {
                     if (willUnpin) {
                         dock.draggingTargetIndex = reorderStartIndex
                     } else {
-                        const liveStep = Math.round(delta / Math.max(1, dock.baseStride))
-                        dock.draggingTargetIndex = Math.max(0, Math.min(dock.appModel.count - 1, reorderStartIndex + liveStep))
+                        const launcherSlots = dock.launcherModel.count
+                        const startVisual = reorderStartIndex === 0 ? 0 : (reorderStartIndex + launcherSlots)
+                        const liveVisual = Math.round(startVisual + (delta / Math.max(1, dock.baseStride)))
+                        let mappedTarget = 0
+                        if (liveVisual <= 0) {
+                            mappedTarget = 0
+                        } else if (liveVisual <= launcherSlots) {
+                            mappedTarget = reorderStartIndex === 0 ? Math.min(1, dock.appModel.count - 1) : 0
+                        } else {
+                            mappedTarget = Math.min(dock.appModel.count - 1, liveVisual - launcherSlots)
+                        }
+                        dock.draggingTargetIndex = Math.max(0, mappedTarget)
                     }
                 }
             }
@@ -1218,9 +1238,19 @@ Item {
                 const startIdx = reorderStartIndex
                 const shouldUnpin = delegateRoot.dragWillUnpin
                 const axisOffset = dock.dockLayoutVertical ? visualItem.y : visualItem.x
-                const stride = dock.baseStride
-                const delta = Math.round(axisOffset / stride)
-                const target = Math.max(0, Math.min(dock.appModel.count - 1, startIdx + delta))
+                const stride = Math.max(1, dock.baseStride)
+                const launcherSlots = dock.launcherModel.count
+                const startVisual = startIdx === 0 ? 0 : (startIdx + launcherSlots)
+                const endVisual = Math.round(startVisual + (axisOffset / stride))
+                let target = 0
+                if (endVisual <= 0) {
+                    target = 0
+                } else if (endVisual <= launcherSlots) {
+                    target = startIdx === 0 ? Math.min(1, dock.appModel.count - 1) : 0
+                } else {
+                    target = Math.min(dock.appModel.count - 1, endVisual - launcherSlots)
+                }
+                target = Math.max(0, target)
 
                 visualItem.x = 0
                 visualItem.y = 0

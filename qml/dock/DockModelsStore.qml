@@ -6,22 +6,13 @@ QtObject {
 
     required property var dockRoot
 
-    // Modelos
+    // Modelos — ícone e rótulo fiéis ao lançador "Apps" do macOS Tahoe
     readonly property ListModel launcherModel: ListModel {
         ListElement {
-            name: qsTr("Menu de Aplicativos")
-            icon: "start-here-kde"
+            name: qsTr("Aplicativos")
+            icon: "qrc:/icons/tahoe-apps.svg"
             cmd: "agildodock:launcher"
             isLauncher: true
-        }
-    }
-
-    Component.onCompleted: {
-        if (typeof taskBackend !== "undefined" && taskBackend && launcherModel.count > 0) {
-            const detected = taskBackend.detectDistroLogoIcon()
-            if (detected && detected.length > 0) {
-                launcherModel.setProperty(0, "icon", detected)
-            }
         }
     }
     readonly property ListModel appModel: ListModel {}
