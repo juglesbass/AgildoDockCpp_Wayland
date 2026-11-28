@@ -2,6 +2,32 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.0.0] — 2026-11-27
+
+### Barra Superior Integrada (Liquid Glass Top Bar)
+- **Top Bar Nativa estilo macOS**: modos Clássico e Flutuante com contraste adaptativo baseado na luminosidade do wallpaper, ocultação automática com borda de 1 px + dwell anti-overshoot, desvio de janelas maximizadas (Modo Foco) e ocultação confiável em tela cheia.
+- **Host Unificado de Popups (`DockTopBarPopupHost`)**: todos os popups da barra superior compartilham uma única janela LayerShell leve e animada:
+  - **Monitor de Hardware Nativo em C++**: temperaturas e uso de CPU/GPU/RAM/Rede na barra (com larguras fixas e algarismos tabulares sem trepidação), gráficos sparkline em tempo real, NVMe/Hotspot e lista retrátil de Top 3 processos por memória privada.
+  - **Centro de Controle**: Wi-Fi/VPN (`nmcli`) e Bluetooth (`BlueZ`) expansíveis, brilho de tela, volume e seletores de saída de áudio, Modo Não Perturbe, Luz Noturna, Manter Tela Acesa e Perfis de Energia.
+  - **Calendário, Clima & Timer Pomodoro**: previsão Open-Meteo (com suporte a cidade manual via geocodificação) e timer de foco integrado com contagem ao vivo na barra.
+  - **Mídia (MPRIS2)**: capa com brilho ambiente estilo Apple Music, equalizador animado na barra quando em reprodução e ajuste de volume pela roda do mouse.
+  - **Central de Notificações & Toasts**: histórico de notificações nativas, detecção automática de códigos **2FA/OTP** com botão de cópia em 1 clique e horários relativos.
+  - **Busca Spotlight**: pesquisa rápida de aplicativos e ações do sistema.
+  - **Menu Global nativo** (`org.kde.kappmenuview`), bandeja SNI com ícones pixmap, indicador de áreas de trabalho e diálogo de sessão nativo do KDE (`org.kde.LogoutPrompt` / `org.kde.Shutdown`).
+- **Liquid Glass OSD**: indicadores flutuantes translúcidos para Volume, Brilho e Caps Lock (carregados sob demanda).
+
+### Dock, Liquid Glass, Launchpad & Janelas Minimizadas
+- **Vidro Líquido (Liquid Glass) e Temas**: lente de refração real do wallpaper, 13 presets de tema, cor de destaque dinâmica, sincronização automática com o tema claro/escuro do sistema e janela de Preferências redesenhada com barra lateral, busca, pré-visualização ao vivo e backup/restauração completa em 1 clique.
+- **Janelas Minimizadas estilo macOS**: miniaturas reais via `KPipeWire` (`PipeWireSourceStream`) sob demanda com badge do aplicativo, abertura e fechamento sedosos do espaço na barra em 1:1 com o blur KWin sem redimensionamento da superfície Wayland (via `setPointerInputRect`) e sem saltos sob a onda do cursor.
+- **Motor de Onda & Ícones**: ícones mipmapped na GPU sem jitter subpixel, ancoragem do cursor estilo macOS, divisórias participantes da onda, reordenação por arrasto com abertura de espaço em tempo real e badges (notificações automáticas via `org.freedesktop.Notifications` + SNI, lixeira e contagem de janelas) ancorados ao ícone escalado.
+- **Launchpad (Menu de Aplicativos)**: atualização automática ao instalar apps, seção *Mais Usados*, selo de apps fixados e rolagem inercial VSync estilo trackpad/touch do macOS.
+- **Pilhas de Pastas (Folder Stacks)**: modo Grade (3 colunas), miniaturas assíncronas de imagem e ações rápidas ao passar o mouse (copiar caminho, abrir pasta, mover para lixeira).
+- **Multi-monitor & Desktop Virtual**: recuperação de hotplug LayerShell, filtro por área de trabalho virtual e autodetecção do logo da distro.
+
+### Desempenho, Memória & Arquitetura
+- **~47% menos RAM privada**: loop de renderização unificado (`QSG_RENDER_LOOP=basic`), limitação de arenas glibc (`M_ARENA_MAX=2`), carregamento preguiçoso (*lazy-load*) de todos os popups e janelas auxiliares, eliminação de polling D-Bus bloqueante e compilação C++20 com LTO.
+- **Organização & Qualidade**: reorganização limpa em `src/` e `qml/`, remoção do fallback legado `kdotool`, traduções 100% completas (`en_US`, `pt_BR`, `pt_PT`) e suíte de testes unitários C++/QML passando integralmente.
+
 ## [1.6.4] — 2026-08-27
 
 ### Corrigido / Suporte Nativo ao Hyprland

@@ -12,13 +12,13 @@ pkgname=agildodock
 _githubuser=juglesbass
 _repo=AgildoDockCpp_Wayland # pasta ao extrair: ${_repo}-${pkgver}
 
-pkgver=1.6.4
+pkgver=2.0.0
 pkgrel=1
 
-pkgdesc="Dock de aplicativos para KDE Plasma com Layer Shell, Kirigami e efeito de onda"
+pkgdesc="Dock Liquid Glass e Barra Superior integrada para Wayland (KDE Plasma / Hyprland)"
 arch=("x86_64")
 url="https://github.com/${_githubuser}/${_repo}"
-license=("GPL-3.0-or-later") # ajustar à licença real / adicionar ficheiro custom em package()
+license=("GPL-3.0-or-later")
 
 depends=(
   "gcc-libs"
@@ -32,8 +32,20 @@ depends=(
   "qt6-declarative"
   "qt6-shadertools"
   "qt6-wayland"
+  "wayland"
 )
-makedepends=("cmake" "ninja" "extra-cmake-modules" "plasma-wayland-protocols")
+makedepends=(
+  "cmake"
+  "extra-cmake-modules"
+  "ninja"
+  "plasma-wayland-protocols"
+  "qt6-tools"
+)
+optdepends=(
+  "networkmanager: controles rápidos de Wi-Fi e VPN no Centro de Controle"
+  "bluez: controles rápidos de Bluetooth no Centro de Controle"
+  "power-profiles-daemon: seletor de perfis de energia no Centro de Controle"
+)
 
 install="${pkgname}.install"
 

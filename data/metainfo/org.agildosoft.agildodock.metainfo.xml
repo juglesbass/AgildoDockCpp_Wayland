@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.0.0" date="2026-11-27">
+      <description>
+        <p>Barra Superior Liquid Glass integrada (Monitor de Hardware, Centro de Controle, Clima/Pomodoro, Mídia, Notificações com 2FA/OTP, Spotlight e OSD), janelas minimizadas estilo macOS com abertura/fechamento sedosos, Launchpad com rolagem inercial, Folder Stacks em grade, backup completo e redução de ~47% no uso de RAM privada.</p>
+      </description>
+    </release>
     <release version="1.6.4" date="2026-08-27">
       <description>
         <p>Suporte nativo ao Hyprland para detecção de janelas do Dolphin e desfoque no menu de apps.</p>

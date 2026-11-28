@@ -2,23 +2,24 @@
 
 Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
-Versão actual: **1.6.3** (ver `CHANGELOG.md`).
+Versão actual: **2.0.0** (ver `CHANGELOG.md`).
 
 ## Requisitos
 
-- Qt 6 (Quick, Sql, WaylandClient, ShaderTools), KF6 (KWindowSystem, Kirigami, KGlobalAccel), KPipeWire, LayerShellQt  
+- Qt 6 (Quick, Sql, WaylandClient, ShaderTools, LinguistTools), KF6 (KWindowSystem, Kirigami, KGlobalAccel), KPipeWire, LayerShellQt, Wayland  
 - Protocolos Wayland `plasma-window-management`, `org-kde-plasma-virtual-desktop` e `zkde-screencast-unstable-v1` (nativos no KDE Plasma 6) ou Hyprland  
 - Testado em **Plasma 6 + Wayland** (CachyOS / Arch Linux); outros compositores podem diferir em blur, região de input e layer-shell  
 
 ## Funcionalidades principais
 
+- **Barra Superior Liquid Glass integrada** (Clássica ou Flutuante) com Monitor de Hardware nativo (CPU/GPU/RAM/Rede + sparklines + Top Processos), Centro de Controle (Wi-Fi/VPN, Bluetooth, Áudio, Brilho, Luz Noturna, Perfis de Energia), Calendário com Clima e Timer Pomodoro, Mídia MPRIS2, Central de Notificações com cópia de **2FA/OTP**, Busca Spotlight, Menu Global e OSD translúcido  
 - Dock em **quatro bordas** (inferior, superior, esquerda, direita) e **multi-monitor** com recuperação automática de hotplug via Layer Shell  
-- Estilos **Padrão** (fill opaco + blur) e **Vidro Líquido** (lente de refração do wallpaper + destaque dinâmico + blur KWin)  
-- Sincronização automática com o **tema Claro/Escuro do sistema** (`QStyleHints::colorScheme`), tema agendado dia/noite e presets  
-- Onda magnética nos ícones, reordenação com abertura de espaço em tempo real, auto-ocultar e desviar janelas maximizadas  
-- **Janelas minimizadas estilo macOS** (miniaturas reais via PipeWire sob demanda), previews opcionais ao passar o mouse e **filtro opcional por área de trabalho virtual**  
-- **Pilhas de pastas (Folder Stacks)** para Transferências ou qualquer pasta arrastada na dock, mais progresso de download estilo macOS  
-- Badges SNI, Unity DBus, perfis/presets, regras JSON, widgets leves e unidade systemd de usuário (`agildodock.service`)  
+- Estilos **Padrão** (fill opaco + blur) e **Vidro Líquido** (lente de refração do wallpaper + destaque dinâmico + 13 presets + blur KWin)  
+- Sincronização automática com o **tema Claro/Escuro do sistema** (`QStyleHints::colorScheme`), tema agendado dia/noite e backup/restauração completa em 1 clique  
+- Onda magnética fluida na GPU, reordenação com abertura de espaço em tempo real, auto-ocultar, desviar janelas maximizadas e Launchpad com rolagem inercial estilo touch do macOS  
+- **Janelas minimizadas estilo macOS** (miniaturas reais via PipeWire sob demanda com abertura/fechamento suaves), previews opcionais ao passar o mouse e **filtro opcional por área de trabalho virtual**  
+- **Pilhas de pastas (Folder Stacks)** em lista ou grade com miniaturas assíncronas e ações rápidas, mais progresso de download estilo macOS  
+- Badges automáticos de notificações (`org.freedesktop.Notifications` + SNI), Unity DBus, perfis/presets, regras JSON, widgets leves e unidade systemd de usuário (`agildodock.service`)  
 - i18n: **en_US**, **pt_PT**, **pt_BR**  
 
 ## Comportamento de processos

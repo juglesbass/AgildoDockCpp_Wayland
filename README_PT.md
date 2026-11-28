@@ -3,18 +3,19 @@
 [![Build & Test](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/build.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![Code Quality](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/lint.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.6.2-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.0.0-green.svg)](#)
 
-Doca de aplicações para **Plasma (KDE) em Wayland**, com Layer Shell, blur KWin, efeito de onda magnética e integração completa com janelas.
+Doca Liquid Glass e Barra Superior integrada para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda magnética, Monitor de Hardware nativo e integração completa com janelas.
 
 ## 📋 Características Principais
 
-- 🎨 **Quatro Bordas** — Inferior, superior, esquerda ou direita via Layer Shell
-- ✨ **Efeitos Visuais** — Onda magnética nos ícones, blur KWin e temas customizáveis
-- 🎯 **Inteligente** — Auto-ocultar, desviar janelas maximizadas, progresso de downloads
+- 🖥️ **Barra Superior Integrada** — Monitor de Hardware (CPU/GPU/RAM/Rede), Centro de Controle (Wi-Fi/VPN, Bluetooth, Áudio, Brilho, Luz Noturna), Clima & Pomodoro, Mídia MPRIS2, Notificações com cópia de 2FA/OTP, Spotlight, Menu Global e Liquid Glass OSD
+- 🎨 **Quatro Bordas & Liquid Glass** — Inferior, superior, esquerda ou direita via Layer Shell, lente de refração real do wallpaper e 13 presets de tema
+- ✨ **Animações estilo macOS** — Onda magnética na GPU, miniaturas de janelas minimizadas (PipeWire) com abertura/fechamento sedosos, Launchpad com rolagem inercial e Folder Stacks em grade
+- 🎯 **Inteligente & Leve** — Auto-ocultar, desviar janelas maximizadas, badges automáticos de notificação, progresso de downloads e ~105 MB de RAM privada
 - 🌐 **i18n Completo** — Português (PT/BR), Inglês (US)
-- ⚙️ **Configurável** — Presets, perfis, regras JSON, widgets personalizados
-- 🔐 **Temas Agendados** — Dia/noite automático conforme a hora
+- ⚙️ **Configurável** — Presets, perfis, regras JSON, widgets personalizados e backup/restauração completa em 1 clique
+- 🔐 **Temas Agendados** — Dia/noite automático ou sincronizado com o tema do sistema
 - 📱 **Acessibilidade** — Papéis ARIA, contraste reforçado
 
 ## 🚀 Quick Start
@@ -65,7 +66,8 @@ makepkg -sic
 sudo pacman -S --needed \
   base-devel cmake ninja extra-cmake-modules \
   kglobalaccel kirigami kpipewire kwindowsystem layer-shell-qt \
-  qt6-base qt6-declarative qt6-shadertools qt6-wayland plasma-wayland-protocols
+  qt6-base qt6-declarative qt6-shadertools qt6-tools qt6-wayland \
+  plasma-wayland-protocols wayland
 ```
 
 **Fedora/RHEL:**

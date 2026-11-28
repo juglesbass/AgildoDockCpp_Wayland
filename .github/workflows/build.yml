@@ -29,12 +29,16 @@ jobs:
             extra-cmake-modules \
             kglobalaccel \
             kirigami \
+            kpipewire \
             kwindowsystem \
             layer-shell-qt \
+            plasma-wayland-protocols \
             qt6-base \
             qt6-declarative \
             qt6-shadertools \
+            qt6-tools \
             qt6-wayland \
+            wayland \
             gcc
 
       - name: Create build directory
