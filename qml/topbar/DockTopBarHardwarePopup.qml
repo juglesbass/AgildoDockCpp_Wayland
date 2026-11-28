@@ -375,6 +375,16 @@ Item {
             spacing: 4
 
             QuickActionRow {
+                visible: Boolean(hwView.hw && hwView.hw.hasAgildoMonitor)
+                iconName: "speedometer-symbolic"
+                label: qsTr("Abrir Agildo Monitor")
+                onTriggered: {
+                    if (hwView.hw) hwView.hw.launchTool("agildomonitor")
+                    hwView.host.closeHost()
+                }
+            }
+
+            QuickActionRow {
                 iconName: "utilities-system-monitor-symbolic"
                 label: qsTr("Abrir Monitor do Sistema")
                 onTriggered: {
