@@ -2,6 +2,13 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.0.1] — 2026-11-28
+
+### Corrigido
+- **Região de clique Wayland (`wl_surface.commit` imediato após `setMask`)**: no Qt 6 Wayland, `QWaylandWindow::setMask()` atualiza `wl_surface.set_input_region` sem enviar `wl_surface.commit()`, fazendo o KWin manter a faixa transparente superior da camada `LayerTop` (~223 px) bloqueando cliques em janelas atrás da doca (incluindo o rodapé *Aplicar & Fechar* das Preferências) sempre que a cena da doca estava parada. Agora o `commit` e o `wl_display_flush` são enviados imediatamente.
+- **Máscara justa em repouso**: quando a doca não está sob o cursor, a área clicável cobre apenas a pílula visível da barra (expandindo para os ícones ampliados somente durante a onda), garantindo cliques livres nas barras inferiores de qualquer janela acima da doca.
+- **Rodapé da janela de Preferências**: altura padrão ajustada para folga acima da doca, `Layout.preferredHeight`/`z` explícitos no cabeçalho e rodapé, gravação imediata do campo de cidade do clima ao salvar e fechamento limpo de `_closingByApply`.
+
 ## [2.0.0] — 2026-11-27
 
 ### Barra Superior Integrada (Liquid Glass Top Bar)
