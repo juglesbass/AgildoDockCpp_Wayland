@@ -75,8 +75,10 @@ QtObject {
         }
         rule = (rule && typeof rule === "object") ? Object.assign({}, rule) : {}
         const nb = (typeof taskBackend !== "undefined" && taskBackend) ? taskBackend.notificationBadges[cmd] : undefined
-        if (nb !== undefined && Number(nb) > 0) {
-            rule.badgeText = String(nb)
+        if (nb !== undefined && Number(nb) > 0 && (!rule.badgeText || String(rule.badgeText).length === 0)) {
+            const count = Number(nb)
+            rule.badgeText = count > 99 ? "99+" : String(count)
+            rule._autoBadge = true
         }
         return rule
     }

@@ -13,12 +13,16 @@ Item {
     required property var backend
 
     property bool audioOutputsExpanded: false
+    property bool networkExpanded: false
+    property bool bluetoothExpanded: false
 
     readonly property real popupWidth: 336
     readonly property real popupHeight: Math.round(mainCol.implicitHeight + 24)
 
     function onReopened() {
         ccView.audioOutputsExpanded = false
+        ccView.networkExpanded = false
+        ccView.bluetoothExpanded = false
         if (ccView.backend) {
             ccView.backend.refreshControlCenter()
         }
@@ -35,6 +39,8 @@ Item {
         function onVisibleChanged() {
             if (!ccView.host.visible) {
                 ccView.audioOutputsExpanded = false
+                ccView.networkExpanded = false
+                ccView.bluetoothExpanded = false
             }
         }
     }
@@ -61,9 +67,23 @@ Item {
                           ? (ccView.backend.networkName || qsTr("Conectado"))
                           : qsTr("Desconectado")
                 active: ccView.backend.networkConnected
+                expandable: true
+                expanded: ccView.networkExpanded
                 onTileClicked: {
-                    ccView.backend.openSystemSettings("kcm_networkmanagement")
-                    ccView.host.closeHost()
+                    ccView.networkExpanded = !ccView.networkExpanded
+                    if (ccView.networkExpanded) {
+                        ccView.bluetoothExpanded = false
+                        ccView.audioOutputsExpanded = false
+                        ccView.backend.refreshNetworkDetails(false)
+                    }
+                }
+                onExpandClicked: {
+                    ccView.networkExpanded = !ccView.networkExpanded
+                    if (ccView.networkExpanded) {
+                        ccView.bluetoothExpanded = false
+                        ccView.audioOutputsExpanded = false
+                        ccView.backend.refreshNetworkDetails(false)
+                    }
                 }
             }
 
@@ -96,9 +116,33 @@ Item {
                 visible: ccView.backend.bluetoothAvailable
                 iconName: "network-bluetooth-symbolic"
                 title: qsTr("Bluetooth")
-                subtitle: ccView.backend.bluetoothPowered ? qsTr("Ativado") : qsTr("Desativado")
+                subtitle: {
+                    if (!ccView.backend.bluetoothPowered) return qsTr("Desativado")
+                    const devs = ccView.backend.bluetoothDevices || []
+                    let connCount = 0
+                    let firstName = ""
+                    for (let i = 0; i < devs.length; ++i) {
+                        if (devs[i] && devs[i].connected === true) {
+                            connCount++
+                            if (firstName.length === 0) firstName = String(devs[i].name || "")
+                        }
+                    }
+                    if (connCount === 1 && firstName.length > 0) return firstName
+                    if (connCount > 1) return qsTr("%1 conectados").arg(connCount)
+                    return qsTr("Ativado")
+                }
                 active: ccView.backend.bluetoothPowered
+                expandable: true
+                expanded: ccView.bluetoothExpanded
                 onTileClicked: ccView.backend.toggleBluetooth()
+                onExpandClicked: {
+                    ccView.bluetoothExpanded = !ccView.bluetoothExpanded
+                    if (ccView.bluetoothExpanded) {
+                        ccView.networkExpanded = false
+                        ccView.audioOutputsExpanded = false
+                        ccView.backend.refreshBluetoothDevices()
+                    }
+                }
             }
 
             QuickTile {
@@ -113,6 +157,355 @@ Item {
                     ccView.dock.appSettings.followSystemTheme = false
                     ccView.dock.appSettings.themeMode = ccView.dock.liveThemeMode
                     if (typeof ccView.dock.appSettings.sync === "function") ccView.dock.appSettings.sync()
+                }
+            }
+        }
+
+        // ─────── PAINEL EXPANSÍVEL DE REDE (WI-FI & VPN) ───────
+        Rectangle {
+            visible: ccView.networkExpanded
+            Layout.fillWidth: true
+            implicitHeight: Math.round(netExpCol.implicitHeight + 18)
+            radius: 13
+            color: ccView.host.tileBgColor
+            border.color: ccView.host.panelBorderColor
+            border.width: 1
+            clip: true
+
+            ColumnLayout {
+                id: netExpCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 9
+                spacing: 5
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: ccView.backend.networkDetailsBusy ? qsTr("Procurando redes…") : qsTr("Redes Wi-Fi e VPN")
+                        color: ccView.dock.themeTextPrimary
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+
+                    Rectangle {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        radius: 6
+                        color: netScanMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            source: "view-refresh-symbolic"
+                            implicitWidth: 12
+                            implicitHeight: 12
+                            isMask: true
+                            color: ccView.dock.themeTextSecondary
+                        }
+                        MouseArea {
+                            id: netScanMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ccView.backend.refreshNetworkDetails(true)
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        radius: 6
+                        color: netCfgMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            source: "configure"
+                            implicitWidth: 12
+                            implicitHeight: 12
+                            isMask: true
+                            color: ccView.dock.themeTextSecondary
+                        }
+                        MouseArea {
+                            id: netCfgMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ccView.backend.openSystemSettings("kcm_networkmanagement")
+                                ccView.host.closeHost()
+                            }
+                        }
+                    }
+                }
+
+                // VPNs salvas
+                Repeater {
+                    model: ccView.networkExpanded ? ccView.backend.vpnConnections : []
+                    delegate: Rectangle {
+                        id: vpnRow
+                        required property var modelData
+                        readonly property bool isActive: vpnRow.modelData.active === true
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 8
+                        color: vpnRow.isActive
+                               ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
+                               : (vpnRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 7
+
+                            Kirigami.Icon {
+                                source: "network-vpn-symbolic"
+                                implicitWidth: 14
+                                implicitHeight: 14
+                                isMask: true
+                                color: vpnRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(vpnRow.modelData.name || "")
+                                color: ccView.dock.themeTextPrimary
+                                font.pixelSize: 12
+                                font.weight: vpnRow.isActive ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                text: vpnRow.isActive ? qsTr("VPN Ativa") : qsTr("Conectar")
+                                color: vpnRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: vpnRowMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ccView.backend.toggleVpnConnection(String(vpnRow.modelData.name || ""), vpnRow.isActive)
+                        }
+                    }
+                }
+
+                // Redes Wi-Fi detectadas
+                Repeater {
+                    model: ccView.networkExpanded ? ccView.backend.wifiNetworks : []
+                    delegate: Rectangle {
+                        id: wifiRow
+                        required property var modelData
+                        readonly property bool isActive: wifiRow.modelData.active === true
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 8
+                        color: wifiRow.isActive
+                               ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
+                               : (wifiRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 7
+
+                            Kirigami.Icon {
+                                source: String(wifiRow.modelData.iconName || "network-wireless-signal-good-symbolic")
+                                implicitWidth: 14
+                                implicitHeight: 14
+                                isMask: true
+                                color: wifiRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(wifiRow.modelData.ssid || "")
+                                color: ccView.dock.themeTextPrimary
+                                font.pixelSize: 12
+                                font.weight: wifiRow.isActive ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
+
+                            Kirigami.Icon {
+                                visible: wifiRow.modelData.secured === true
+                                source: "object-locked-symbolic"
+                                implicitWidth: 11
+                                implicitHeight: 11
+                                isMask: true
+                                color: ccView.dock.themeTextSecondary
+                                opacity: 0.75
+                            }
+
+                            Kirigami.Icon {
+                                visible: wifiRow.isActive
+                                source: "checkmark-symbolic"
+                                implicitWidth: 13
+                                implicitHeight: 13
+                                isMask: true
+                                color: ccView.dock.accentFocus
+                            }
+                        }
+
+                        MouseArea {
+                            id: wifiRowMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!wifiRow.isActive) {
+                                    ccView.backend.connectWifiNetwork(String(wifiRow.modelData.ssid || ""))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: !ccView.backend.networkDetailsBusy
+                             && (!ccView.backend.wifiNetworks || ccView.backend.wifiNetworks.length === 0)
+                             && (!ccView.backend.vpnConnections || ccView.backend.vpnConnections.length === 0)
+                    Layout.fillWidth: true
+                    text: ccView.backend.networkType === "ethernet"
+                          ? qsTr("Conectado via cabo Ethernet (%1).").arg(ccView.backend.networkName || qsTr("ativo"))
+                          : qsTr("Nenhuma rede Wi-Fi ou VPN encontrada.")
+                    color: ccView.dock.themeTextSecondary
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // ─────── PAINEL EXPANSÍVEL DE DISPOSITIVOS BLUETOOTH ───────
+        Rectangle {
+            visible: ccView.bluetoothExpanded && ccView.backend.bluetoothAvailable
+            Layout.fillWidth: true
+            implicitHeight: Math.round(btExpCol.implicitHeight + 18)
+            radius: 13
+            color: ccView.host.tileBgColor
+            border.color: ccView.host.panelBorderColor
+            border.width: 1
+            clip: true
+
+            ColumnLayout {
+                id: btExpCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 9
+                spacing: 5
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Dispositivos Bluetooth")
+                        color: ccView.dock.themeTextPrimary
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+
+                    Rectangle {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        radius: 6
+                        color: btCfgMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            source: "configure"
+                            implicitWidth: 12
+                            implicitHeight: 12
+                            isMask: true
+                            color: ccView.dock.themeTextSecondary
+                        }
+                        MouseArea {
+                            id: btCfgMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ccView.backend.openSystemSettings("kcm_bluetooth")
+                                ccView.host.closeHost()
+                            }
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: ccView.bluetoothExpanded ? ccView.backend.bluetoothDevices : []
+                    delegate: Rectangle {
+                        id: btRow
+                        required property var modelData
+                        readonly property bool isConn: btRow.modelData.connected === true
+                        readonly property int batPct: Number(btRow.modelData.batteryPercent !== undefined ? btRow.modelData.batteryPercent : -1)
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 8
+                        color: btRow.isConn
+                               ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
+                               : (btRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 7
+
+                            Kirigami.Icon {
+                                source: String(btRow.modelData.iconName || "network-bluetooth-symbolic")
+                                implicitWidth: 14
+                                implicitHeight: 14
+                                isMask: true
+                                color: btRow.isConn ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(btRow.modelData.name || "")
+                                color: ccView.dock.themeTextPrimary
+                                font.pixelSize: 12
+                                font.weight: btRow.isConn ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                visible: btRow.batPct >= 0
+                                text: btRow.batPct + "%"
+                                color: ccView.dock.themeTextSecondary
+                                font.pixelSize: 10
+                            }
+
+                            Text {
+                                text: btRow.isConn ? qsTr("Conectado") : qsTr("Conectar")
+                                color: btRow.isConn ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: btRowMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ccView.backend.toggleBluetoothDevice(String(btRow.modelData.path || ""), !btRow.isConn)
+                        }
+                    }
+                }
+
+                Text {
+                    visible: !ccView.backend.bluetoothDevices || ccView.backend.bluetoothDevices.length === 0
+                    Layout.fillWidth: true
+                    text: qsTr("Nenhum dispositivo Bluetooth pareado.")
+                    color: ccView.dock.themeTextSecondary
+                    font.pixelSize: 11
                 }
             }
         }
@@ -885,24 +1278,35 @@ Item {
         required property string title
         property string subtitle: ""
         property bool active: false
+        property bool expandable: false
+        property bool expanded: false
         signal tileClicked()
+        signal expandClicked()
 
         Layout.fillWidth: true
         implicitHeight: 54
         radius: 13
         color: tileMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
-        border.color: tile.active
+        border.color: (tile.active || tile.expanded)
                       ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.36)
                       : ccView.host.panelBorderColor
         border.width: 1
 
         Behavior on color { ColorAnimation { duration: 100 } }
 
+        MouseArea {
+            id: tileMa
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tile.tileClicked()
+        }
+
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 9
+            anchors.rightMargin: tile.expandable ? 6 : 10
+            spacing: 8
 
             Rectangle {
                 implicitWidth: 30
@@ -946,14 +1350,35 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-        }
 
-        MouseArea {
-            id: tileMa
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: tile.tileClicked()
+            Rectangle {
+                visible: tile.expandable
+                implicitWidth: 22
+                implicitHeight: 28
+                radius: 7
+                color: expMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
+                Layout.alignment: Qt.AlignVCenter
+
+                Kirigami.Icon {
+                    anchors.centerIn: parent
+                    source: tile.expanded ? "go-up-symbolic" : "go-down-symbolic"
+                    implicitWidth: 11
+                    implicitHeight: 11
+                    isMask: true
+                    color: tile.expanded ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
+                }
+
+                MouseArea {
+                    id: expMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: (mouse) => {
+                        mouse.accepted = true
+                        tile.expandClicked()
+                    }
+                }
+            }
         }
     }
 

@@ -16,7 +16,7 @@ Window {
     required property var backend
     required property var task
 
-    property string activeView: "" // "menu" | "controlCenter" | "calendar" | "notifications" | "media"
+    property string activeView: "" // "menu" | "controlCenter" | "calendar" | "notifications" | "media" | "hardware"
     property string menuMode: "system"
     property int openTopMenuId: -1
 
@@ -154,6 +154,7 @@ Window {
         if (name === "calendar") return calendarViewComp
         if (name === "notifications") return notificationsViewComp
         if (name === "media") return mediaViewComp
+        if (name === "hardware") return hardwareViewComp
         return null
     }
 
@@ -211,7 +212,16 @@ Window {
         }
     }
 
+    onActiveViewChanged: {
+        if (hostWin.backend) {
+            hostWin.backend.setControlCenterOpen(hostWin.visible && hostWin.activeView === "controlCenter")
+        }
+    }
+
     onVisibleChanged: {
+        if (hostWin.backend) {
+            hostWin.backend.setControlCenterOpen(hostWin.visible && hostWin.activeView === "controlCenter")
+        }
         if (hostWin.visible) {
             graceTimer.restart()
             hostWin.applyHostBlur()
@@ -330,6 +340,15 @@ Window {
     Component {
         id: mediaViewComp
         DockTopBarMediaPopup {
+            dock: hostWin.dock
+            host: hostWin
+            backend: hostWin.backend
+        }
+    }
+
+    Component {
+        id: hardwareViewComp
+        DockTopBarHardwarePopup {
             dock: hostWin.dock
             host: hostWin
             backend: hostWin.backend

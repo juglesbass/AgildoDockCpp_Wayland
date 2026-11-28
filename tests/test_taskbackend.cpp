@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QUrl>
 
+#include "dock_config_manager.h"
+#include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
 #include "dock_topbar_backend.h"
 #include "dock_window_management.h"
@@ -33,6 +35,9 @@ private slots:
     void windowThumbProviderPercentEncodedAndBlankRejection();
     void topBarMenuLabelAndSniProvider();
     void fullscreenAndMaximizedGeometryHelpers();
+    void hardwareMonitorParsers();
+    void networkAndWeatherParsers();
+    void fullBackupExportImportRoundtrip();
 };
 
 static int initAppDetails() {
@@ -329,6 +334,106 @@ void TestTaskBackend::fullscreenAndMaximizedGeometryHelpers()
     // Fallback seguro para geometria vazia
     QVERIFY(DockWindowManagement::windowBelongsToScreen(QRect(), primaryScreen));
     QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(QRect(), primaryScreen));
+}
+
+void TestTaskBackend::hardwareMonitorParsers()
+{
+    QCOMPARE(DockHardwareMonitor::formatCompactNetRate(0.0), QStringLiteral("0B/s"));
+    QCOMPARE(DockHardwareMonitor::formatCompactNetRate(512.0), QStringLiteral("512B/s"));
+    QCOMPARE(DockHardwareMonitor::formatCompactNetRate(3072.0), QStringLiteral("3KB/s"));
+    QCOMPARE(DockHardwareMonitor::formatCompactNetRate(1.5 * 1024.0 * 1024.0), QStringLiteral("1.5MB/s"));
+
+    const QByteArray memSample =
+        "MemTotal:        8000000 kB\n"
+        "MemFree:         2000000 kB\n"
+        "MemAvailable:    5600000 kB\n";
+    int pct = 0;
+    double usedGb = 0.0;
+    double totalGb = 0.0;
+    QVERIFY(DockHardwareMonitor::parseProcMeminfo(memSample, pct, usedGb, totalGb));
+    QCOMPARE(pct, 30);
+    QVERIFY(totalGb > 7.5 && totalGb < 7.8);
+    QVERIFY(usedGb > 2.2 && usedGb < 2.4);
+
+    const QByteArray cpuSample = "cpu  100 10 40 800 50 0 0 0 0 0\ncpu0 50 5 20 400 25 0 0 0 0 0\n";
+    quint64 totalTicks = 0;
+    quint64 idleTicks = 0;
+    QVERIFY(DockHardwareMonitor::parseProcStatCpu(cpuSample, totalTicks, idleTicks));
+    QCOMPARE(totalTicks, static_cast<quint64>(1000));
+    QCOMPARE(idleTicks, static_cast<quint64>(850));
+
+    const QByteArray netSample =
+        "Inter-|   Receive |  Transmit\n"
+        " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets\n"
+        "    lo: 999999 10 0 0 0 0 0 0 999999 10\n"
+        "  enp3: 4096 10 0 0 0 0 0 0 1024 5\n"
+        " wlan0: 2048 10 0 0 0 0 0 0  512 5\n";
+    quint64 rx = 0;
+    quint64 tx = 0;
+    QVERIFY(DockHardwareMonitor::parseProcNetDev(netSample, rx, tx));
+    QCOMPARE(rx, static_cast<quint64>(6144));
+    QCOMPARE(tx, static_cast<quint64>(1536));
+}
+
+void TestTaskBackend::networkAndWeatherParsers()
+{
+    const QString wifiRaw = QStringLiteral(
+        "yes:Casa\\:5G:88:WPA2\n"
+        "no:Vizinho:42:WPA2\n"
+        "no:Casa\\:5G:65:WPA2\n"
+        "no::90:--\n");
+    const QVariantList wifis = DockTopBarBackend::parseNmcliWifiOutput(wifiRaw);
+    QCOMPARE(wifis.size(), 2);
+    QCOMPARE(wifis.at(0).toMap().value(QStringLiteral("ssid")).toString(), QStringLiteral("Casa:5G"));
+    QCOMPARE(wifis.at(0).toMap().value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(wifis.at(0).toMap().value(QStringLiteral("signal")).toInt(), 88);
+    QCOMPARE(wifis.at(1).toMap().value(QStringLiteral("ssid")).toString(), QStringLiteral("Vizinho"));
+
+    const QString vpnRaw = QStringLiteral(
+        "Ethernet 1:802-3-ethernet:yes\n"
+        "WorkVPN:wireguard:yes\n"
+        "HomeVPN:vpn:no\n");
+    const QVariantList vpns = DockTopBarBackend::parseNmcliVpnOutput(vpnRaw);
+    QCOMPARE(vpns.size(), 2);
+    QCOMPARE(vpns.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("WorkVPN"));
+    QCOMPARE(vpns.at(0).toMap().value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(vpns.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("HomeVPN"));
+    QCOMPARE(vpns.at(1).toMap().value(QStringLiteral("active")).toBool(), false);
+
+    const QByteArray meteoJson = R"({
+        "current": {"temperature_2m": 26.4, "weather_code": 2, "is_day": 1},
+        "daily": {"temperature_2m_min": [18.7], "temperature_2m_max": [30.2]}
+    })";
+    int tempC = 0;
+    int minC = 0;
+    int maxC = 0;
+    int wmo = -1;
+    bool isDay = false;
+    QVERIFY(DockTopBarBackend::parseOpenMeteoJson(meteoJson, tempC, minC, maxC, wmo, isDay));
+    QCOMPARE(tempC, 26);
+    QCOMPARE(minC, 19);
+    QCOMPARE(maxC, 30);
+    QCOMPARE(wmo, 2);
+    QCOMPARE(isDay, true);
+}
+
+void TestTaskBackend::fullBackupExportImportRoundtrip()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString backupFile = tmpDir.filePath(QStringLiteral("backup_test.json"));
+
+    QVERIFY(DockConfigManager::writeUserJsonFile(QStringLiteral("profiles.json"), QStringLiteral("{\"Trabalho\":{\"themeMode\":2}}")));
+    const QVariantMap expRes = DockConfigManager::exportFullBackup(backupFile);
+    QVERIFY(expRes.value(QStringLiteral("ok")).toBool());
+    QVERIFY(QFile::exists(backupFile));
+
+    const QVariantMap impRes = DockConfigManager::importFullBackup(QUrl::fromLocalFile(backupFile).toString());
+    QVERIFY(impRes.value(QStringLiteral("ok")).toBool());
+    QVERIFY(impRes.value(QStringLiteral("filesCount")).toInt() >= 1);
+
+    const QVariantMap badRes = DockConfigManager::importFullBackup(tmpDir.filePath(QStringLiteral("missing.json")));
+    QVERIFY(!badRes.value(QStringLiteral("ok")).toBool());
 }
 
 QTEST_MAIN(TestTaskBackend)

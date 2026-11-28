@@ -352,14 +352,28 @@ Window {
             }
         }
     }
-    // Editor JSON
+    // Editor JSON com validação ao vivo (só propaga JSON sintaticamente válido)
     component JsonEditor: Rectangle {
         id: jsonEditor
-        property alias text: editor.text
+        property string value: ""
         property string placeholderText: ""
+        property bool jsonValid: true
+        signal edited(string validJson)
+
+        onValueChanged: {
+            if (!editor.activeFocus && editor.text !== value) {
+                editor.text = value
+                jsonEditor.jsonValid = true
+            }
+        }
+        Component.onCompleted: {
+            editor.text = value
+            jsonEditor.jsonValid = true
+        }
+
         color: settingsWin.settingsDark ? "#13151A" : "#FFFFFF"
         radius: 6
-        border.color: settingsWin.uiCardBorder
+        border.color: jsonEditor.jsonValid ? settingsWin.uiCardBorder : "#EF4444"
         border.width: 1
         clip: true
 
@@ -378,6 +392,23 @@ Window {
                 wrapMode: TextEdit.WrapAnywhere
                 font.pixelSize: settingsWin.fsHint
                 selectByMouse: true
+                onTextChanged: {
+                    if (!activeFocus) return
+                    const t = text.trim()
+                    if (t.length === 0) {
+                        jsonEditor.jsonValid = false
+                        return
+                    }
+                    try {
+                        JSON.parse(t)
+                        jsonEditor.jsonValid = true
+                        if (t !== jsonEditor.value) {
+                            jsonEditor.edited(t)
+                        }
+                    } catch (e) {
+                        jsonEditor.jsonValid = false
+                    }
+                }
             }
         }
 
@@ -502,6 +533,9 @@ Window {
         dock.liveTopBarShowNotifications = dock.appSettings.topBarShowNotifications !== undefined ? dock.appSettings.topBarShowNotifications : true
         dock.liveTopBarAdaptiveContrast = dock.appSettings.topBarAdaptiveContrast !== undefined ? dock.appSettings.topBarAdaptiveContrast : true
         dock.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dock.appSettings.topBarRevealDelayMs !== undefined ? dock.appSettings.topBarRevealDelayMs : 180))
+        dock.liveTopBarShowHardwareMonitor = dock.appSettings.topBarShowHardwareMonitor !== undefined ? dock.appSettings.topBarShowHardwareMonitor : true
+        dock.liveTopBarShowOsd = dock.appSettings.topBarShowOsd !== undefined ? dock.appSettings.topBarShowOsd : true
+        dock.liveTopBarShowWeather = dock.appSettings.topBarShowWeather !== undefined ? dock.appSettings.topBarShowWeather : true
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -599,6 +633,9 @@ Window {
             dock.appSettings.topBarShowNotifications = dock.liveTopBarShowNotifications
             dock.appSettings.topBarAdaptiveContrast = dock.liveTopBarAdaptiveContrast
             dock.appSettings.topBarRevealDelayMs = dock.liveTopBarRevealDelayMs
+            dock.appSettings.topBarShowHardwareMonitor = dock.liveTopBarShowHardwareMonitor
+            dock.appSettings.topBarShowOsd = dock.liveTopBarShowOsd
+            dock.appSettings.topBarShowWeather = dock.liveTopBarShowWeather
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -1297,7 +1334,7 @@ Window {
                             RowLayout {
                                 Label { text: qsTr("Ações e Ocultamento Avançado"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
                                 SectionHint { text: qsTr("Cliques do rato e tempos de resposta ao ocultar.") }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: "Avançado"; font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
                             }
 
                             RowLayout {
@@ -1964,7 +2001,7 @@ Window {
                 ColumnLayout {
                     // Durante a busca a aba so' aparece se algo nela bater;
                     // caso contrario ficava um bloco vazio a ocupar o ecra.
-                    visible: settingsWin.searching ? settingsWin.cardMatch("ajustes efeitos magnetico onda animacao inercia perfil suave perfis rapidos trabalho gaming streaming salvar aplicar atalhos automacoes json encerrar doca")
+                    visible: settingsWin.searching ? settingsWin.cardMatch("ajustes efeitos magnetico onda animacao inercia perfil suave perfis rapidos trabalho gaming streaming salvar aplicar backup exportar importar restaurar atalhos automacoes json encerrar doca")
                                                    : settingsWin.activeTab === 2
                     Layout.fillWidth: true
                     spacing: 16
@@ -2048,7 +2085,7 @@ Window {
                             RowLayout {
                                 Label { text: qsTr("Ajustes Finos de Aparência e Geometria"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
                                 SectionHint { text: qsTr("Detalhes de fundo, margem e deslocamento da doca.") }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: "Avançado"; font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
                             }
 
                             RowLayout {
@@ -2163,10 +2200,96 @@ Window {
                         }
                     }
 
+                    // BACKUP COMPLETO & RESTAURAÇÃO (BÁSICO — 1 CLIQUE)
+                    Rectangle {
+                        id: backupCard
+                        property string statusMsg: ""
+                        property bool statusError: false
+                        Layout.fillWidth: true
+                        implicitHeight: backupCol.implicitHeight + 24
+                        color: settingsWin.uiCardBg
+                        visible: settingsWin.cardMatch("backup exportar importar restaurar configuracoes salvar copiar json perfil apps fixados")
+                        radius: settingsWin.uiCardRadius
+                        border.color: settingsWin.uiCardBorder
+
+                        FileDialog {
+                            id: exportBackupDlg
+                            title: qsTr("Exportar Backup Completo da AgildoDock")
+                            fileMode: FileDialog.SaveFile
+                            defaultSuffix: "json"
+                            nameFilters: [qsTr("Backup AgildoDock (*.json)"), qsTr("Todos os ficheiros (*)")]
+                            onAccepted: {
+                                settingsWin.gravarValores()
+                                const r = taskBackend.exportFullBackup(selectedFile.toString())
+                                if (r && r.ok === true) {
+                                    backupCard.statusError = false
+                                    backupCard.statusMsg = qsTr("Backup exportado com sucesso (%1 ajustes, %2 arquivos).").arg(r.keysCount || 0).arg(r.filesCount || 0)
+                                } else {
+                                    backupCard.statusError = true
+                                    backupCard.statusMsg = qsTr("Falha ao exportar: %1").arg(r && r.error ? r.error : qsTr("erro desconhecido"))
+                                }
+                            }
+                        }
+
+                        FileDialog {
+                            id: importBackupDlg
+                            title: qsTr("Importar Backup Completo da AgildoDock")
+                            fileMode: FileDialog.OpenFile
+                            nameFilters: [qsTr("Backup AgildoDock (*.json)"), qsTr("Todos os ficheiros (*)")]
+                            onAccepted: {
+                                const r = taskBackend.importFullBackup(selectedFile.toString())
+                                if (r && r.ok === true) {
+                                    dock.applyImportedBackup(r)
+                                    settingsWin.carregarValores()
+                                    backupCard.statusError = false
+                                    backupCard.statusMsg = qsTr("Backup restaurado ao vivo (%1 ajustes, %2 arquivos).").arg(r.keysCount || 0).arg(r.filesCount || 0)
+                                } else {
+                                    backupCard.statusError = true
+                                    backupCard.statusMsg = qsTr("Falha ao importar: %1").arg(r && r.error ? r.error : qsTr("arquivo inválido"))
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: backupCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 10
+
+                            Label { text: qsTr("Backup & Restauração Completa"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionHint { text: qsTr("Exporta ou restaura num clique todas as preferências da doca, barra superior, apps fixados, perfis e regras.") }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                ActionBtn {
+                                    text: qsTr("Exportar Backup…")
+                                    highlighted: true
+                                    onClicked: exportBackupDlg.open()
+                                }
+                                ActionBtn {
+                                    text: qsTr("Importar Backup…")
+                                    onClicked: importBackupDlg.open()
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+
+                            Label {
+                                visible: backupCard.statusMsg.length > 0
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: backupCard.statusMsg
+                                font.pixelSize: settingsWin.fsHint
+                                color: backupCard.statusError ? "#EF4444" : "#22C55E"
+                            }
+                        }
+                    }
+
                     // ENCERRAR A DOCA — accao destrutiva, longe dos botoes normais
                     Rectangle {
                         // So' no modo avancado, e ainda assim so' se a busca bater.
-                        visible: settingsWin.advancedMode && settingsWin.cardMatch("atalhos automacoes json avancado teclas")
+                        visible: settingsWin.advancedMode && settingsWin.cardMatch("encerrar fechar sair desligar doca avancado")
                         Layout.fillWidth: true
                         implicitHeight: quitCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
@@ -2225,7 +2348,7 @@ Window {
 
                     // ATALHOS, REGRAS E AUTOMAÇÃO (REVELADOS PELO MODO AVANÇADO)
                     Rectangle {
-                        visible: settingsWin.advancedMode
+                        visible: settingsWin.advancedMode && settingsWin.cardMatch("atalhos automacoes json avancado teclas agenda tema widgets regras comandos")
                         Layout.fillWidth: true
                         implicitHeight: advTweaksCol.implicitHeight + 24
                         color: settingsWin.uiCardBg
@@ -2240,7 +2363,7 @@ Window {
 
                             RowLayout {
                                 Label { text: qsTr("Atalhos, Automações e JSON Avançado"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: "Avançado"; font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
                             }
 
                             RowLayout {
@@ -2251,14 +2374,22 @@ Window {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Label { text: qsTr("Atalho alternar dock"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                                    TextField { Layout.fillWidth: true; text: dock.liveToggleDockShortcut; onTextChanged: dock.liveToggleDockShortcut = text }
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        text: dock.liveToggleDockShortcut
+                                        onEditingFinished: if (text.trim().length > 0) dock.liveToggleDockShortcut = text.trim()
+                                    }
                                 }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Label { text: qsTr("Atalho abrir ajustes"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                                    TextField { Layout.fillWidth: true; text: dock.liveOpenSettingsShortcut; onTextChanged: dock.liveOpenSettingsShortcut = text }
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        text: dock.liveOpenSettingsShortcut
+                                        onEditingFinished: if (text.trim().length > 0) dock.liveOpenSettingsShortcut = text.trim()
+                                    }
                                 }
                             }
 
@@ -2272,7 +2403,10 @@ Window {
                             CheckBox {
                                 text: qsTr("Agenda automática de tema")
                                 checked: dock.liveScheduleThemeEnabled
-                                onToggled: dock.liveScheduleThemeEnabled = checked
+                                onToggled: {
+                                    dock.liveScheduleThemeEnabled = checked
+                                    dock.applyScheduledThemeByClock()
+                                }
                                 palette.text: settingsWin.uiTextPrimary
                             }
 
@@ -2285,14 +2419,20 @@ Window {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Label { text: qsTr("Início do dia: %1h").arg(dock.liveDayStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                                    Slider { Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveDayStartHour; onMoved: dock.liveDayStartHour = Math.round(value) }
+                                    Slider {
+                                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveDayStartHour
+                                        onMoved: { dock.liveDayStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
+                                    }
                                 }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4
                                     Label { text: qsTr("Início da noite: %1h").arg(dock.liveNightStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                                    Slider { Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveNightStartHour; onMoved: dock.liveNightStartHour = Math.round(value) }
+                                    Slider {
+                                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveNightStartHour
+                                        onMoved: { dock.liveNightStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
+                                    }
                                 }
                             }
 
@@ -2344,8 +2484,8 @@ Window {
                             JsonEditor {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
-                                text: dock.liveWidgetsJson
-                                onTextChanged: dock.liveWidgetsJson = text
+                                value: dock.liveWidgetsJson
+                                onEdited: (validJson) => dock.liveWidgetsJson = validJson
                                 placeholderText: "[{\"name\":\"CPU\",\"icon\":\"utilities-system-monitor\",\"cmd\":\"plasma-systemmonitor\"}]"
                             }
 
@@ -2353,8 +2493,8 @@ Window {
                             JsonEditor {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
-                                text: dock.liveAppRulesJson
-                                onTextChanged: dock.liveAppRulesJson = text
+                                value: dock.liveAppRulesJson
+                                onEdited: (validJson) => dock.liveAppRulesJson = validJson
                                 placeholderText: "{\"firefox\":{\"badgeText\":\"3\"}}"
                             }
 
@@ -2362,8 +2502,8 @@ Window {
                             JsonEditor {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
-                                text: dock.liveCustomCommandsJson
-                                onTextChanged: dock.liveCustomCommandsJson = text
+                                value: dock.liveCustomCommandsJson
+                                onEdited: (validJson) => dock.liveCustomCommandsJson = validJson
                                 placeholderText: "{\"konsole\":[{\"label\":\"Abrir htop\",\"command\":\"konsole -e htop\"}]}"
                             }
                         }
@@ -2373,7 +2513,7 @@ Window {
                 // ================= TAB 3: TOP BAR (BARRA SUPERIOR LIQUID GLASS) =================
                 ColumnLayout {
                     visible: settingsWin.searching
-                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna")
+                             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro")
                              : settingsWin.activeTab === 3
                     Layout.fillWidth: true
                     spacing: 16
@@ -2382,6 +2522,7 @@ Window {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: tbStyleCol.implicitHeight + 24
+                        visible: settingsWin.cardMatch("barra superior topbar formato classica flutuante ilha relogio altura opacidade vidro ativar")
                         color: settingsWin.uiCardBg
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
@@ -2498,6 +2639,7 @@ Window {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: tbModCol.implicitHeight + 24
+                        visible: settingsWin.cardMatch("modulos comportamento menu global bandeja tray midia workspaces segundos busca spotlight notificacoes contraste adaptativo hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro tela cheia maximizar auto-ocultar atraso")
                         color: settingsWin.uiCardBg
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder
@@ -2576,6 +2718,27 @@ Window {
                                 palette.text: settingsWin.uiTextPrimary
                             }
 
+                            CheckBox {
+                                text: qsTr("Monitor de Hardware integrado (CPU, GPU, RAM e Rede)")
+                                checked: dock.liveTopBarShowHardwareMonitor
+                                onToggled: dock.liveTopBarShowHardwareMonitor = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("OSD flutuante em Vidro Líquido (Volume, Brilho e Modo Foco)")
+                                checked: dock.liveTopBarShowOsd
+                                onToggled: dock.liveTopBarShowOsd = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            CheckBox {
+                                text: qsTr("Cartão de previsão do tempo no Calendário (Open-Meteo)")
+                                checked: dock.liveTopBarShowWeather
+                                onToggled: dock.liveTopBarShowWeather = checked
+                                palette.text: settingsWin.uiTextPrimary
+                            }
+
                             Rectangle {
                                 Layout.fillWidth: true
                                 height: 1
@@ -2624,6 +2787,7 @@ Window {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: kdeTipCol.implicitHeight + 20
+                        visible: settingsWin.cardMatch("dica painel kde remover excluir barra superior")
                         color: settingsWin.uiCardBg
                         radius: settingsWin.uiCardRadius
                         border.color: settingsWin.uiCardBorder

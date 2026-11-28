@@ -35,7 +35,7 @@ Window {
     minimumWidth: 340
     minimumHeight: 82
     visible: false
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+    flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
 

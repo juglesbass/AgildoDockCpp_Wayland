@@ -16,8 +16,10 @@
 #include <QVariantMap>
 
 class QDBusMessage;
+class QNetworkAccessManager;
 class TaskBackend;
 class DockNotificationAdaptor;
+class DockHardwareMonitor;
 
 class DockTopBarBackend : public QObject
 {
@@ -71,6 +73,28 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString networkIcon READ networkIcon NOTIFY networkChanged)
     Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY bluetoothChanged)
     Q_PROPERTY(bool bluetoothPowered READ bluetoothPowered NOTIFY bluetoothChanged)
+    Q_PROPERTY(QVariantList bluetoothDevices READ bluetoothDevices NOTIFY bluetoothChanged)
+    Q_PROPERTY(QVariantList wifiNetworks READ wifiNetworks NOTIFY networkDetailsChanged)
+    Q_PROPERTY(QVariantList vpnConnections READ vpnConnections NOTIFY networkDetailsChanged)
+    Q_PROPERTY(bool networkDetailsBusy READ networkDetailsBusy NOTIFY networkDetailsChanged)
+    Q_PROPERTY(QObject *hardware READ hardware CONSTANT)
+    Q_PROPERTY(bool hardwareMonitorEnabled READ hardwareMonitorEnabled WRITE setHardwareMonitorEnabled NOTIFY hardwareMonitorEnabledChanged)
+    Q_PROPERTY(bool osdEnabled READ osdEnabled WRITE setOsdEnabled NOTIFY osdEnabledChanged)
+    Q_PROPERTY(QVariantMap osdState READ osdState NOTIFY osdStateChanged)
+    Q_PROPERTY(bool weatherEnabled READ weatherEnabled WRITE setWeatherEnabled NOTIFY weatherChanged)
+    Q_PROPERTY(bool weatherLoaded READ weatherLoaded NOTIFY weatherChanged)
+    Q_PROPERTY(bool weatherLoading READ weatherLoading NOTIFY weatherChanged)
+    Q_PROPERTY(int weatherTempC READ weatherTempC NOTIFY weatherChanged)
+    Q_PROPERTY(int weatherMinC READ weatherMinC NOTIFY weatherChanged)
+    Q_PROPERTY(int weatherMaxC READ weatherMaxC NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherCondition READ weatherCondition NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherIconName READ weatherIconName NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherCity READ weatherCity NOTIFY weatherChanged)
+    Q_PROPERTY(bool focusRunning READ focusRunning NOTIFY focusTimerChanged)
+    Q_PROPERTY(bool focusPaused READ focusPaused NOTIFY focusTimerChanged)
+    Q_PROPERTY(int focusRemainingSec READ focusRemainingSec NOTIFY focusTimerChanged)
+    Q_PROPERTY(int focusDurationSec READ focusDurationSec NOTIFY focusTimerChanged)
+    Q_PROPERTY(QString focusTimeText READ focusTimeText NOTIFY focusTimerChanged)
     Q_PROPERTY(bool mediaActive READ mediaActive NOTIFY mediaChanged)
     Q_PROPERTY(bool mediaPlaying READ mediaPlaying NOTIFY mediaChanged)
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY mediaChanged)
@@ -141,6 +165,31 @@ public:
     QString networkIcon() const { return m_networkIcon; }
     bool bluetoothAvailable() const { return m_bluetoothAvailable; }
     bool bluetoothPowered() const { return m_bluetoothPowered; }
+    QVariantList bluetoothDevices() const { return m_bluetoothDevices; }
+    QVariantList wifiNetworks() const { return m_wifiNetworks; }
+    QVariantList vpnConnections() const { return m_vpnConnections; }
+    bool networkDetailsBusy() const { return m_networkDetailsBusy; }
+    QObject *hardware() const;
+    bool hardwareMonitorEnabled() const { return m_hardwareMonitorEnabled; }
+    void setHardwareMonitorEnabled(bool on);
+    bool osdEnabled() const { return m_osdEnabled; }
+    void setOsdEnabled(bool on);
+    QVariantMap osdState() const { return m_osdState; }
+    bool weatherEnabled() const { return m_weatherEnabled; }
+    void setWeatherEnabled(bool on);
+    bool weatherLoaded() const { return m_weatherLoaded; }
+    bool weatherLoading() const { return m_weatherLoading; }
+    int weatherTempC() const { return m_weatherTempC; }
+    int weatherMinC() const { return m_weatherMinC; }
+    int weatherMaxC() const { return m_weatherMaxC; }
+    QString weatherCondition() const { return m_weatherCondition; }
+    QString weatherIconName() const { return m_weatherIconName; }
+    QString weatherCity() const { return m_weatherCity; }
+    bool focusRunning() const { return m_focusRunning; }
+    bool focusPaused() const { return m_focusPaused; }
+    int focusRemainingSec() const { return m_focusRemainingSec; }
+    int focusDurationSec() const { return m_focusDurationSec; }
+    QString focusTimeText() const;
     bool mediaActive() const { return m_mediaActive; }
     bool mediaPlaying() const { return m_mediaPlaying; }
     QString mediaTitle() const { return m_mediaTitle; }
@@ -168,6 +217,10 @@ public:
     static QString stripNotificationMarkup(const QString &raw);
     // Utilitário puro testável para extrair saídas de áudio do JSON do `pactl -f json list sinks`.
     static QVariantList parsePactlSinksJson(const QByteArray &jsonData, const QString &defaultSinkName);
+    // Utilitários puros testáveis para Wi-Fi, VPN e Open-Meteo.
+    static QVariantList parseNmcliWifiOutput(const QString &raw);
+    static QVariantList parseNmcliVpnOutput(const QString &raw);
+    static bool parseOpenMeteoJson(const QByteArray &raw, int &tempC, int &minC, int &maxC, int &wmoCode, bool &isDay);
 
     // LayerShell e blur da barra superior e seus popups
     Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
@@ -196,6 +249,10 @@ public:
                                          int marginRight = 0,
                                          int desiredWidth = 0,
                                          int desiredHeight = 0);
+    Q_INVOKABLE void positionOsdWindow(QQuickWindow *win,
+                                       int desiredWidth,
+                                       int desiredHeight,
+                                       int bottomMargin = 104);
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win,
                                    bool enable,
                                    int x = 0,
@@ -248,7 +305,23 @@ public:
     Q_INVOKABLE void clearAllNotifications();
     Q_INVOKABLE void invokeNotificationAction(uint id, const QString &actionKey = QStringLiteral("default"));
     Q_INVOKABLE void setToastHoverPaused(bool paused);
+    Q_INVOKABLE void setControlCenterOpen(bool open);
+    Q_INVOKABLE void triggerOsd(const QString &icon,
+                                const QString &label,
+                                int value,
+                                const QString &valueText = QString(),
+                                bool muted = false);
+    Q_INVOKABLE void dismissOsd();
     Q_INVOKABLE void toggleBluetooth();
+    Q_INVOKABLE void refreshBluetoothDevices();
+    Q_INVOKABLE void toggleBluetoothDevice(const QString &devicePath, bool connect);
+    Q_INVOKABLE void refreshNetworkDetails(bool rescan = false);
+    Q_INVOKABLE void connectWifiNetwork(const QString &ssid);
+    Q_INVOKABLE void toggleVpnConnection(const QString &name, bool currentlyActive);
+    Q_INVOKABLE void refreshWeather(bool force = false);
+    Q_INVOKABLE void startFocusTimer(int minutes, bool autoDnd = true);
+    Q_INVOKABLE void togglePauseFocusTimer();
+    Q_INVOKABLE void stopFocusTimer();
     Q_INVOKABLE void mediaPlayPause();
     Q_INVOKABLE void mediaNext();
     Q_INVOKABLE void mediaPrevious();
@@ -285,7 +358,13 @@ Q_SIGNALS:
     void notificationsChanged();
     void activeToastChanged();
     void networkChanged();
+    void networkDetailsChanged();
     void bluetoothChanged();
+    void hardwareMonitorEnabledChanged();
+    void osdEnabledChanged();
+    void osdStateChanged();
+    void weatherChanged();
+    void focusTimerChanged();
     void mediaChanged();
     void mediaPositionChanged();
     void batteryChanged();
@@ -345,6 +424,9 @@ private:
     void refreshMprisPlayers();
     void queryMprisPlayer(const QString &serviceName);
     void refreshBattery();
+    void fetchWeatherForCoordinates(double lat, double lon);
+    void onFocusTimerTick();
+    void syncHardwareMonitorState();
 
     QPointer<TaskBackend> m_taskBackend;
     QPointer<QQuickWindow> m_topBarWindow;
@@ -445,6 +527,44 @@ private:
     bool m_bluetoothAvailable = false;
     bool m_bluetoothPowered = false;
     QString m_bluetoothAdapterPath;
+    QVariantList m_bluetoothDevices;
+
+    QVariantList m_wifiNetworks;
+    QVariantList m_vpnConnections;
+    bool m_networkDetailsBusy = false;
+
+    DockHardwareMonitor *m_hardware = nullptr;
+    bool m_hardwareMonitorEnabled = true;
+
+    bool m_osdEnabled = true;
+    bool m_osdHydrated = false;
+    bool m_controlCenterOpen = false;
+    quint64 m_osdSeq = 0;
+    QVariantMap m_osdState;
+    QTimer *m_osdHideTimer = nullptr;
+
+    QNetworkAccessManager *m_netManager = nullptr;
+    bool m_weatherEnabled = true;
+    bool m_weatherLoaded = false;
+    bool m_weatherLoading = false;
+    int m_weatherTempC = 0;
+    int m_weatherMinC = 0;
+    int m_weatherMaxC = 0;
+    QString m_weatherCondition;
+    QString m_weatherIconName = QStringLiteral("weather-clear-symbolic");
+    QString m_weatherCity;
+    double m_weatherLat = 0.0;
+    double m_weatherLon = 0.0;
+    bool m_hasWeatherCoords = false;
+    qint64 m_lastWeatherFetchMs = 0;
+
+    bool m_focusRunning = false;
+    bool m_focusPaused = false;
+    int m_focusDurationSec = 25 * 60;
+    int m_focusRemainingSec = 0;
+    bool m_focusAutoDndActive = false;
+    bool m_focusPrevDndState = false;
+    QTimer *m_focusTimer = nullptr;
 
     QStringList m_mprisServices;
     QString m_activeMprisService;

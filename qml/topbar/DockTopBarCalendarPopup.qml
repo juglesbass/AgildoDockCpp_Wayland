@@ -24,6 +24,9 @@ Item {
 
     function onReopened() {
         calView.jumpToday()
+        if (calView.backend && calView.dock.liveTopBarShowWeather) {
+            calView.backend.refreshWeather(false)
+        }
     }
 
     function updateLiveClock() {
@@ -89,7 +92,12 @@ Item {
         calView.rebuildCalendar()
     }
 
-    Component.onCompleted: calView.jumpToday()
+    Component.onCompleted: {
+        calView.jumpToday()
+        if (calView.backend && calView.dock.liveTopBarShowWeather) {
+            calView.backend.refreshWeather(false)
+        }
+    }
 
     Timer {
         interval: calView.dock.liveTopBarShowSeconds ? 1000 : 10000
@@ -123,6 +131,105 @@ Item {
                 color: calView.dock.accentFocus
                 font.pixelSize: 13
                 font.weight: Font.Medium
+            }
+        }
+
+        // ─────── CARTÃO DE CLIMA (OPEN-METEO ASSÍNCRONO) ───────
+        Rectangle {
+            visible: calView.dock.liveTopBarShowWeather && Boolean(calView.backend)
+            Layout.fillWidth: true
+            implicitHeight: 54
+            radius: 12
+            color: calView.host.tileBgColor
+            border.color: calView.host.panelBorderColor
+            border.width: 1
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 8
+                spacing: 9
+
+                Kirigami.Icon {
+                    source: calView.backend && calView.backend.weatherLoaded
+                            ? String(calView.backend.weatherIconName || "weather-clear-symbolic")
+                            : "weather-few-clouds-symbolic"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    isMask: true
+                    color: calView.dock.accentFocus
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Layout.alignment: Qt.AlignVCenter
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: (calView.backend && calView.backend.weatherLoaded)
+                                  ? (calView.backend.weatherTempC + "°C")
+                                  : (calView.backend && calView.backend.weatherLoading ? qsTr("Carregando…") : "--°C")
+                            color: calView.dock.themeTextPrimary
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: (calView.backend && calView.backend.weatherLoaded)
+                                  ? String(calView.backend.weatherCondition || "")
+                                  : qsTr("Previsão do Tempo")
+                            color: calView.dock.themeTextSecondary
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: {
+                            if (!calView.backend || !calView.backend.weatherLoaded) {
+                                return qsTr("Clique para atualizar clima local")
+                            }
+                            const city = String(calView.backend.weatherCity || "")
+                            const range = "↓" + calView.backend.weatherMinC + "°  ↑" + calView.backend.weatherMaxC + "°"
+                            return city.length > 0 ? (city + " · " + range) : range
+                        }
+                        color: calView.dock.themeTextSecondary
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: 7
+                    color: wRefMa.containsMouse ? calView.host.tileHoverColor : "transparent"
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        source: "view-refresh-symbolic"
+                        implicitWidth: 12
+                        implicitHeight: 12
+                        isMask: true
+                        color: calView.dock.themeTextSecondary
+                    }
+
+                    MouseArea {
+                        id: wRefMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: if (calView.backend) calView.backend.refreshWeather(true)
+                    }
+                }
             }
         }
 
@@ -238,6 +345,169 @@ Item {
                         opacity: dayCell.modelData.inMonth ? 1.0 : 0.38
                         font.pixelSize: 12
                         font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Normal
+                    }
+                }
+            }
+        }
+
+        // ─────── CARTÃO DE MODO FOCO / POMODORO ───────
+        Rectangle {
+            visible: Boolean(calView.backend)
+            Layout.fillWidth: true
+            implicitHeight: Math.round(focusCol.implicitHeight + 16)
+            radius: 12
+            color: calView.host.tileBgColor
+            border.color: (calView.backend && calView.backend.focusRunning)
+                          ? Qt.rgba(calView.dock.accentFocus.r, calView.dock.accentFocus.g, calView.dock.accentFocus.b, 0.40)
+                          : calView.host.panelBorderColor
+            border.width: 1
+
+            ColumnLayout {
+                id: focusCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Kirigami.Icon {
+                        source: "chronometer-symbolic"
+                        implicitWidth: 14
+                        implicitHeight: 14
+                        isMask: true
+                        color: (calView.backend && calView.backend.focusRunning) ? calView.dock.accentFocus : calView.dock.themeTextSecondary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: (calView.backend && calView.backend.focusRunning)
+                              ? (calView.backend.focusPaused ? qsTr("Foco (Pausado)") : qsTr("Foco Ativo"))
+                              : qsTr("Modo Foco / Pomodoro")
+                        color: calView.dock.themeTextPrimary
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        visible: Boolean(calView.backend && calView.backend.focusRunning)
+                        text: calView.backend ? String(calView.backend.focusTimeText || "00:00") : ""
+                        color: calView.dock.accentFocus
+                        font.pixelSize: 13
+                        font.weight: Font.Bold
+                    }
+                }
+
+                // Presets quando inativo
+                RowLayout {
+                    visible: !(calView.backend && calView.backend.focusRunning)
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: [15, 25, 45]
+                        delegate: Rectangle {
+                            id: presetPill
+                            required property int modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 26
+                            radius: 7
+                            color: presetMa.containsMouse ? calView.host.tileHoverColor : calView.host.trackBgColor
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: qsTr("%1 min").arg(presetPill.modelData)
+                                color: calView.dock.themeTextPrimary
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: presetMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (calView.backend) calView.backend.startFocusTimer(presetPill.modelData, true)
+                            }
+                        }
+                    }
+                }
+
+                // Controles quando ativo
+                ColumnLayout {
+                    visible: Boolean(calView.backend && calView.backend.focusRunning)
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 5
+                        radius: 2.5
+                        color: calView.host.trackBgColor
+
+                        Rectangle {
+                            readonly property real frac: (calView.backend && calView.backend.focusDurationSec > 0)
+                                ? Math.max(0, Math.min(1, calView.backend.focusRemainingSec / calView.backend.focusDurationSec))
+                                : 0
+                            width: Math.round(parent.width * frac)
+                            height: parent.height
+                            radius: parent.radius
+                            color: calView.dock.accentFocus
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 26
+                            radius: 7
+                            color: pauseMa.containsMouse ? calView.host.tileHoverColor : calView.host.trackBgColor
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: (calView.backend && calView.backend.focusPaused) ? qsTr("Retomar") : qsTr("Pausar")
+                                color: calView.dock.themeTextPrimary
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: pauseMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (calView.backend) calView.backend.togglePauseFocusTimer()
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 26
+                            radius: 7
+                            color: stopMa.containsMouse ? calView.host.dangerHoverBg : calView.host.trackBgColor
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: qsTr("Parar")
+                                color: stopMa.containsMouse ? calView.host.dangerColor : calView.dock.themeTextPrimary
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: stopMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (calView.backend) calView.backend.stopFocusTimer()
+                            }
+                        }
                     }
                 }
             }

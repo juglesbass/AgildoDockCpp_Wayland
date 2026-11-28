@@ -25,6 +25,18 @@ Item {
     property bool reorderDragging: false
     property bool dragWillUnpin: false
     property var appRule: dock.appRuleForCommand(model.cmd)
+    readonly property int autoNotificationCount: (typeof taskBackend !== "undefined" && taskBackend && model.cmd && taskBackend.notificationBadges && taskBackend.notificationBadges[model.cmd] !== undefined)
+        ? Number(taskBackend.notificationBadges[model.cmd])
+        : 0
+    readonly property string effectiveBadgeText: {
+        if (appRule && appRule.badgeText !== undefined && String(appRule.badgeText).length > 0) {
+            return String(appRule.badgeText)
+        }
+        if (autoNotificationCount > 0) {
+            return autoNotificationCount > 99 ? "99+" : String(autoNotificationCount)
+        }
+        return ""
+    }
 
     // Barra de progresso — estado local; permanece visível na onda (sem Loader)
     property real downloadProgress: 0
@@ -866,22 +878,29 @@ Item {
         }
 
         Rectangle {
-            visible: appRule && appRule.badgeText !== undefined && String(appRule.badgeText).length > 0
+            id: appNotificationBadge
+            visible: delegateRoot.effectiveBadgeText.length > 0 && !delegateRoot.isTrashSystemItem
             anchors.right: appIcon.right
             anchors.top: appIcon.top
-            anchors.rightMargin: -4
+            anchors.rightMargin: -3
             anchors.topMargin: -2
-            width: Math.max(14, badgeLabel.implicitWidth + 8)
-            height: 14
-            radius: 7
-            color: appRule.badgeColor ? appRule.badgeColor : "#E53935"
-            border.color: "#88FFFFFF"
+            width: Math.max(16, badgeLabel.implicitWidth + 8)
+            height: 16
+            radius: 8
+            color: (appRule && appRule.badgeColor) ? appRule.badgeColor : "#EF4444"
+            border.color: "#AAFFFFFF"
             border.width: 1
+            z: 6
+            scale: visible ? 1.0 : 0.6
+            Behavior on scale {
+                enabled: dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 170; easing.type: Easing.OutBack }
+            }
 
             Text {
                 id: badgeLabel
                 anchors.centerIn: parent
-                text: String(appRule.badgeText)
+                text: delegateRoot.effectiveBadgeText
                 color: "white"
                 font.pixelSize: 9
                 font.bold: true
@@ -1273,6 +1292,9 @@ Item {
             }
             if (delegateRoot.isLaunching) {
                 return
+            }
+            if (delegateRoot.autoNotificationCount > 0 && model.cmd) {
+                taskBackend.clearAppNotificationBadge(model.cmd)
             }
             const leftAct = dock.effectiveLeftClickAction(model.cmd)
             if (leftAct === 1) {

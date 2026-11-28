@@ -143,6 +143,13 @@ public:
     /// Persistência genérica para presets/perfis/widgets (JSON).
     Q_INVOKABLE bool writeUserJsonFile(const QString &relativeName, const QString &jsonText) const;
     Q_INVOKABLE QString readUserJsonFile(const QString &relativeName) const;
+    /// Backup completo de configurações + apps fixados + perfis + regras em um único arquivo JSON.
+    Q_INVOKABLE QVariantMap exportFullBackup(const QString &filePathOrUrl) const;
+    Q_INVOKABLE QVariantMap importFullBackup(const QString &filePathOrUrl) const;
+    /// Contadores automáticos de notificações não lidas por aplicativo (org.freedesktop.Notifications).
+    void recordDesktopNotification(const QString &appName, const QString &desktopEntry);
+    Q_INVOKABLE void clearAppNotificationBadge(const QString &command);
+    Q_INVOKABLE void clearAllDesktopNotificationBadges();
     /// Log de debug com categoria (respeita AGILDO_DOCK_DEBUG e AGILDO_DOCK_DEBUG_CATS).
     Q_INVOKABLE void debugLog(const QString &category, const QString &message) const;
     /// Pausa sinais de progresso durante a animação da onda (evita conflito com blur KWin).
@@ -177,6 +184,8 @@ signals:
     void systemPrefersDarkChanged();
     void screensChanged();
     void filterByCurrentDesktopChanged();
+    void dockVolumeAdjusted(int deltaSteps);
+    void dockBrightnessAdjusted(int deltaSteps);
 
 private slots:
     void updateTrashStatus();
@@ -218,6 +227,8 @@ private:
     void setupNotificationBadgeWatcher();
     void refreshNotificationBadgesFromSni();
     void scheduleSniBadgeRefresh();
+    void rebuildMergedNotificationBadges();
+    QString matchNotificationAppToCommand(const QString &appName, const QString &desktopEntry) const;
 
 private Q_SLOTS:
     void onSniWatcherChanged(const QString &serviceAndPath);
@@ -286,6 +297,8 @@ private:
     bool m_windowsUpdatedPending = false;
     bool m_windowOverviewOnRefocus = true;
     QVariantMap m_notificationBadges;
+    QVariantMap m_sniBadges;
+    QHash<QString, int> m_desktopNotificationBadges;
     QVariantMap m_launcherProgress;
     QTimer *m_sniBadgeTimer = nullptr;
     QTimer *m_sniBadgeDebounceTimer = nullptr;

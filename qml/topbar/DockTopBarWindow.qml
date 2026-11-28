@@ -349,6 +349,19 @@ Window {
         openHostView("calendar", { marginLeft: leftX, marginTop: popupTopOffset(), anchorRight: anchorRight, marginRight: rightM })
     }
 
+    function toggleHardwarePopup(hwBtn) {
+        if (popupHost && popupHost.visible && popupHost.activeView === "hardware") {
+            popupHost.closeHost()
+            return
+        }
+        let rightM = isFloating ? floatingSideMargin : 8
+        if (hwBtn) {
+            const pt = hwBtn.mapToItem(null, hwBtn.width / 2, 0)
+            rightM = Math.max(8, Math.round((isFloating ? floatingSideMargin : 0) + (topBarWin.width - pt.x) - 164))
+        }
+        openHostView("hardware", { marginLeft: 0, marginTop: popupTopOffset(), anchorRight: true, marginRight: rightM })
+    }
+
     Timer {
         id: wsWheelCooldown
         interval: 180
@@ -796,13 +809,163 @@ Window {
             }
         }
 
-        // ────────── ZONA DIREITA: Bandeja SNI + Status + Centro de Controle + Relógio ──────────
+        // ────────── ZONA DIREITA: Foco + Monitor de Hardware + Bandeja SNI + Status + Centro de Controle + Relógio ──────────
         RowLayout {
             id: rightZone
             anchors.right: parent.right
             anchors.rightMargin: topBarWin.isFloating ? 10 : 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
+
+            // Pílula discreta do Modo Foco / Pomodoro (visível apenas quando rodando)
+            BarPillButton {
+                id: focusPillBtn
+                visible: topBarBackend.focusRunning
+                horizontalPadding: 7
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
+                onClicked: topBarWin.toggleCalendar(rightClockBtn)
+                onMiddleClicked: topBarBackend.togglePauseFocusTimer()
+                onRightClicked: topBarBackend.stopFocusTimer()
+
+                Kirigami.Icon {
+                    source: topBarBackend.focusPaused ? "media-playback-pause-symbolic" : "chronometer-symbolic"
+                    implicitWidth: 13
+                    implicitHeight: 13
+                    isMask: true
+                    color: dock.accentFocus
+                }
+                Text {
+                    text: topBarBackend.focusTimeText
+                    color: dock.accentFocus
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                }
+            }
+
+            // Monitor de Hardware nativo compacto (estilo Agildo Thermo integrado — 2 linhas empilhadas)
+            BarPillButton {
+                id: hwMonitorBtn
+                readonly property var hw: topBarBackend.hardware
+                readonly property color tempCoolColor: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#0284C7" : "#38BDF8"
+                readonly property color netColor: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#16A34A" : "#4ADE80"
+                function colorForTemp(c) {
+                    if (c >= 85) return "#FF5C5C"
+                    if (c >= 72) return "#F59E0B"
+                    return tempCoolColor
+                }
+                visible: dock.liveTopBarShowHardwareMonitor && hw !== null
+                horizontalPadding: 6
+                implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "hardware")
+                onClicked: topBarWin.toggleHardwarePopup(hwMonitorBtn)
+                onMiddleClicked: if (hw) hw.refreshNow()
+
+                Row {
+                    spacing: 9
+
+                    // CPU
+                    Column {
+                        spacing: -2
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: "CPU"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
+                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
+                                   : hwMonitorBtn.tempCoolColor
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                        Text {
+                            text: hwMonitorBtn.hw
+                                  ? (hwMonitorBtn.hw.hasCpuTemp ? (hwMonitorBtn.hw.cpuTempC + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
+                                  : "--"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
+                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
+                                   : hwMonitorBtn.tempCoolColor
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                    }
+
+                    // GPU (exibe apenas quando sensor de GPU ou uso está disponível)
+                    Column {
+                        visible: Boolean(hwMonitorBtn.hw && (hwMonitorBtn.hw.hasGpuTemp || hwMonitorBtn.hw.hasGpuUsage))
+                        spacing: -2
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: "GPU"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
+                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
+                                   : hwMonitorBtn.tempCoolColor
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                        Text {
+                            text: hwMonitorBtn.hw
+                                  ? (hwMonitorBtn.hw.hasGpuTemp ? (hwMonitorBtn.hw.gpuTempC + "°") : (hwMonitorBtn.hw.gpuUsagePercent + "%"))
+                                  : "--"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
+                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
+                                   : hwMonitorBtn.tempCoolColor
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                    }
+
+                    // RAM
+                    Column {
+                        spacing: -2
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: "RAM"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                        Text {
+                            text: (hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0) + "%"
+                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                    }
+
+                    // NET
+                    Column {
+                        spacing: -2
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: "NET"
+                            color: hwMonitorBtn.netColor
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                        Text {
+                            text: hwMonitorBtn.hw ? String(hwMonitorBtn.hw.netRateText || "0B/s") : "0B/s"
+                            color: hwMonitorBtn.netColor
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: hwMonitorBtn.visible
+                implicitWidth: 1
+                implicitHeight: 12
+                color: topBarWin.barBorderColor
+                Layout.leftMargin: 2
+                Layout.rightMargin: 2
+            }
 
             // Bandeja do Sistema real (StatusNotifierItem — delegates persistentes, sem flicker)
             Row {
@@ -1132,6 +1295,17 @@ Window {
         sourceComponent: DockTopBarNotificationToast {
             dock: topBarWin.dock
             topBar: topBarWin
+        }
+    }
+
+    Loader {
+        id: osdLoader
+        active: dock.liveTopBarEnabled && dock.liveTopBarShowOsd
+                && typeof topBarBackend !== "undefined" && topBarBackend !== null
+                && topBarBackend.osdState && topBarBackend.osdState.active === true
+        sourceComponent: DockTopBarOsdWindow {
+            dock: topBarWin.dock
+            backend: topBarBackend
         }
     }
 

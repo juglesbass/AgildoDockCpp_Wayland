@@ -71,6 +71,7 @@ add_library(agildodock_core STATIC
     src/wayland/dock_hyprland_helper.cpp
     src/wayland/dock_window_management.cpp
     src/topbar/dock_topbar_backend.cpp
+    src/topbar/dock_hardware_monitor.cpp
     src/media/dock_wallpaper_source.cpp
     src/downloads/dock_browser_downloads.cpp
     src/downloads/dock_browser_integration.cpp
@@ -152,6 +153,8 @@ set(AGILDO_DOCK_QML_FILES
     qml/topbar/DockTopBarMenuPopup.qml
     qml/topbar/DockTopBarNotificationsPopup.qml
     qml/topbar/DockTopBarNotificationToast.qml
+    qml/topbar/DockTopBarHardwarePopup.qml
+    qml/topbar/DockTopBarOsdWindow.qml
 )
 
 # Mantém todos os tipos no nível raiz do módulo QML (qrc:/qt/qml/AgildoDock/<Arquivo>.qml)
@@ -210,6 +213,8 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarNotificationsPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarNotificationToast.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarMediaPopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarHardwarePopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarOsdWindow.qml"
 )
 
 qt_add_translations(agildodock

@@ -1,4 +1,5 @@
 #include "dock_topbar_backend.h"
+#include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
 #include "taskbackend.h"
@@ -22,16 +23,21 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutexLocker>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPainterPath>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTextStream>
 #include <QUrl>
 
+#include <algorithm>
 #include <functional>
 
 #include <KWindowEffects>
@@ -329,6 +335,18 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     , m_activeAppName(QStringLiteral("Área de Trabalho"))
 {
     loadStaticSystemInfo();
+    m_hardware = new DockHardwareMonitor(this);
+
+    {
+        QSettings cached(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        if (cached.contains(QStringLiteral("TopBarCache/weatherLat"))
+            && cached.contains(QStringLiteral("TopBarCache/weatherLon"))) {
+            m_weatherLat = cached.value(QStringLiteral("TopBarCache/weatherLat")).toDouble();
+            m_weatherLon = cached.value(QStringLiteral("TopBarCache/weatherLon")).toDouble();
+            m_weatherCity = cached.value(QStringLiteral("TopBarCache/weatherCity")).toString();
+            m_hasWeatherCoords = true;
+        }
+    }
 
     m_trayRebuildTimer = new QTimer(this);
     m_trayRebuildTimer->setSingleShot(true);
@@ -358,6 +376,34 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
             emit activeToastChanged();
         }
     });
+
+    m_osdHideTimer = new QTimer(this);
+    m_osdHideTimer->setSingleShot(true);
+    m_osdHideTimer->setInterval(1650);
+    connect(m_osdHideTimer, &QTimer::timeout, this, &DockTopBarBackend::dismissOsd);
+
+    m_focusTimer = new QTimer(this);
+    m_focusTimer->setInterval(1000);
+    connect(m_focusTimer, &QTimer::timeout, this, &DockTopBarBackend::onFocusTimerTick);
+
+    if (m_taskBackend) {
+        connect(m_taskBackend, &TaskBackend::dockVolumeAdjusted, this, [this](int deltaSteps) {
+            if (!m_enabled) {
+                return;
+            }
+            const int est = qBound(0, m_volumePercent + deltaSteps * 5, 150);
+            m_volumePercent = est;
+            if (est > 0) {
+                m_volumeMuted = false;
+            }
+            emit audioChanged();
+            const QString icon = (m_volumeMuted || est == 0)
+                ? QStringLiteral("audio-volume-muted-symbolic")
+                : (est < 40 ? QStringLiteral("audio-volume-low-symbolic") : QStringLiteral("audio-volume-high-symbolic"));
+            triggerOsd(icon, QStringLiteral("Volume"), qMin(100, est), QString::number(est) + QLatin1Char('%'), m_volumeMuted);
+            QTimer::singleShot(140, this, &DockTopBarBackend::refreshAudio);
+        });
+    }
 }
 
 DockTopBarBackend::~DockTopBarBackend()
@@ -389,18 +435,71 @@ void DockTopBarBackend::setEnabled(bool on)
     m_enabled = on;
     syncAppMenuViewRegistration();
     syncNotificationServerRegistration();
+    syncHardwareMonitorState();
     if (m_enabled) {
+        m_osdHydrated = false;
+        QTimer::singleShot(2200, this, [this]() { m_osdHydrated = true; });
         initWatchersIfNeeded();
         refreshActiveWindow();
         refreshTrayItems();
         refreshControlCenter();
+        if (m_weatherEnabled) {
+            QTimer::singleShot(1800, this, [this]() { refreshWeather(false); });
+        }
     } else {
         if (m_batteryTimer) {
             m_batteryTimer->stop();
         }
+        dismissOsd();
         releaseInhibitions();
     }
     emit enabledChanged();
+}
+
+QObject *DockTopBarBackend::hardware() const
+{
+    return m_hardware;
+}
+
+void DockTopBarBackend::setHardwareMonitorEnabled(bool on)
+{
+    if (m_hardwareMonitorEnabled == on) {
+        return;
+    }
+    m_hardwareMonitorEnabled = on;
+    syncHardwareMonitorState();
+    emit hardwareMonitorEnabledChanged();
+}
+
+void DockTopBarBackend::syncHardwareMonitorState()
+{
+    if (m_hardware) {
+        m_hardware->setActive(m_enabled && m_hardwareMonitorEnabled);
+    }
+}
+
+void DockTopBarBackend::setOsdEnabled(bool on)
+{
+    if (m_osdEnabled == on) {
+        return;
+    }
+    m_osdEnabled = on;
+    if (!m_osdEnabled) {
+        dismissOsd();
+    }
+    emit osdEnabledChanged();
+}
+
+void DockTopBarBackend::setWeatherEnabled(bool on)
+{
+    if (m_weatherEnabled == on) {
+        return;
+    }
+    m_weatherEnabled = on;
+    emit weatherChanged();
+    if (m_enabled && m_weatherEnabled) {
+        refreshWeather(false);
+    }
 }
 
 void DockTopBarBackend::setGlobalMenuEnabled(bool on)
@@ -837,8 +936,44 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win,
 
     if (wasVisible && !win->isVisible()) {
         win->show();
-        win->requestActivate();
+        if (!win->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
+            win->requestActivate();
+        }
     }
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+    const int safeW = qMax(120, desiredWidth > 0 ? desiredWidth : win->width());
+    const int safeH = qMax(40, desiredHeight > 0 ? desiredHeight : win->height());
+    lw->setScope(QStringLiteral("agildodock-topbar-osd"));
+    lw->setLayer(LayerShellQt::Window::LayerOverlay);
+    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    lw->setActivateOnShow(false);
+    lw->setCloseOnDismissed(false);
+    lw->setExclusiveZone(-1);
+    lw->setAnchors(LayerShellQt::Window::AnchorBottom);
+    lw->setMargins(QMargins(0, 0, 0, qMax(16, bottomMargin)));
+    if (m_topBarWindow && m_topBarWindow->screen()) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+    if (win->width() != safeW || win->height() != safeH) {
+        win->resize(safeW, safeH);
+    }
+    lw->setDesiredSize(QSize(safeW, safeH));
     if (win->isVisible()) {
         win->requestUpdate();
     }
@@ -1620,12 +1755,32 @@ void DockTopBarBackend::adjustVolumeStep(int deltaSteps)
         return;
     }
     setVolumePercent(m_volumePercent + deltaSteps * 5);
+    if (!m_controlCenterOpen) {
+        const QString icon = (m_volumeMuted || m_volumePercent == 0)
+            ? QStringLiteral("audio-volume-muted-symbolic")
+            : (m_volumePercent < 40 ? QStringLiteral("audio-volume-low-symbolic") : QStringLiteral("audio-volume-high-symbolic"));
+        triggerOsd(icon,
+                   QStringLiteral("Volume"),
+                   qMin(100, m_volumePercent),
+                   QString::number(m_volumePercent) + QLatin1Char('%'),
+                   m_volumeMuted);
+    }
 }
 
 void DockTopBarBackend::toggleMute()
 {
     m_volumeMuted = !m_volumeMuted;
     emit audioChanged();
+    if (!m_controlCenterOpen) {
+        const QString icon = (m_volumeMuted || m_volumePercent == 0)
+            ? QStringLiteral("audio-volume-muted-symbolic")
+            : (m_volumePercent < 40 ? QStringLiteral("audio-volume-low-symbolic") : QStringLiteral("audio-volume-high-symbolic"));
+        triggerOsd(icon,
+                   QStringLiteral("Volume"),
+                   m_volumeMuted ? 0 : qMin(100, m_volumePercent),
+                   m_volumeMuted ? QStringLiteral("Mudo") : (QString::number(m_volumePercent) + QLatin1Char('%')),
+                   m_volumeMuted);
+    }
     if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
         QProcess::startDetached(QStringLiteral("wpctl"),
                                 {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")});
@@ -2071,6 +2226,13 @@ void DockTopBarBackend::onScreenBrightnessChanged(const QString &displayName, in
     if (pct != m_brightnessPercent) {
         m_brightnessPercent = pct;
         emit brightnessChanged();
+        if (m_osdHydrated && !m_controlCenterOpen) {
+            triggerOsd(QStringLiteral("display-brightness-symbolic"),
+                       QStringLiteral("Brilho"),
+                       pct,
+                       QString::number(pct) + QLatin1Char('%'),
+                       false);
+        }
     }
 }
 
@@ -2493,6 +2655,9 @@ void DockTopBarBackend::clearAllNotifications()
             }
         }
     }
+    if (m_taskBackend) {
+        m_taskBackend->clearAllDesktopNotificationBadges();
+    }
     emit notificationsChanged();
 }
 
@@ -2569,6 +2734,18 @@ uint DockTopBarBackend::handleIncomingNotification(const QString &appName,
                 m_notifications.removeLast();
             }
             m_unreadNotificationCount = qMin(99, m_unreadNotificationCount + 1);
+            if (m_taskBackend) {
+                const QString desktopEntry = hints.value(QStringLiteral("desktop-entry")).toString().trimmed();
+                const QString appLow = appName.trimmed().toLower();
+                const QString activeNameLow = m_activeAppName.trimmed().toLower();
+                const QString activeCmdLow = m_activeAppCmd.trimmed().toLower();
+                const bool appCurrentlyFocused = (!appLow.isEmpty() && !activeNameLow.isEmpty() && activeNameLow == appLow)
+                    || (!desktopEntry.isEmpty() && !activeCmdLow.isEmpty()
+                        && activeCmdLow.contains(desktopEntry.toLower()));
+                if (!appCurrentlyFocused) {
+                    m_taskBackend->recordDesktopNotification(appName, desktopEntry);
+                }
+            }
         }
         emit notificationsChanged();
     }
@@ -2706,10 +2883,11 @@ void DockTopBarBackend::refreshBluetooth()
             }
             return;
         }
-        // Parse a{oa{sa{sv}}} procurando org.bluez.Adapter1
+        // Parse a{oa{sa{sv}}} procurando org.bluez.Adapter1 e dispositivos pareados org.bluez.Device1
         const QDBusArgument top = reply.arguments().first().value<QDBusArgument>();
         QString foundPath;
         bool powered = false;
+        QVariantList devices;
         top.beginMap();
         while (!top.atEnd()) {
             QDBusObjectPath objPath;
@@ -2717,7 +2895,7 @@ void DockTopBarBackend::refreshBluetooth()
             top.beginMapEntry();
             top >> objPath >> ifaces;
             top.endMapEntry();
-            if (ifaces.contains(QStringLiteral("org.bluez.Adapter1"))) {
+            if (foundPath.isEmpty() && ifaces.contains(QStringLiteral("org.bluez.Adapter1"))) {
                 foundPath = objPath.path();
                 const QVariant adapterVar = ifaces.value(QStringLiteral("org.bluez.Adapter1"));
                 if (adapterVar.canConvert<QDBusArgument>()) {
@@ -2725,10 +2903,64 @@ void DockTopBarBackend::refreshBluetooth()
                     adapterVar.value<QDBusArgument>() >> adapterProps;
                     powered = adapterProps.value(QStringLiteral("Powered")).toBool();
                 }
-                break;
+            }
+            if (ifaces.contains(QStringLiteral("org.bluez.Device1"))) {
+                const QVariant devVar = ifaces.value(QStringLiteral("org.bluez.Device1"));
+                if (devVar.canConvert<QDBusArgument>()) {
+                    QVariantMap devProps;
+                    devVar.value<QDBusArgument>() >> devProps;
+                    const bool paired = devProps.value(QStringLiteral("Paired")).toBool();
+                    const bool connected = devProps.value(QStringLiteral("Connected")).toBool();
+                    if (paired || connected) {
+                        QString name = devProps.value(QStringLiteral("Alias")).toString().trimmed();
+                        if (name.isEmpty()) {
+                            name = devProps.value(QStringLiteral("Name")).toString().trimmed();
+                        }
+                        if (name.isEmpty()) {
+                            name = devProps.value(QStringLiteral("Address")).toString().trimmed();
+                        }
+                        QString icon = devProps.value(QStringLiteral("Icon")).toString().trimmed();
+                        if (icon.isEmpty()) {
+                            icon = QStringLiteral("network-bluetooth-symbolic");
+                        } else if (!icon.endsWith(QLatin1String("-symbolic"))) {
+                            icon += QStringLiteral("-symbolic");
+                        }
+                        int batteryPct = -1;
+                        if (ifaces.contains(QStringLiteral("org.bluez.Battery1"))) {
+                            const QVariant batVar = ifaces.value(QStringLiteral("org.bluez.Battery1"));
+                            if (batVar.canConvert<QDBusArgument>()) {
+                                QVariantMap batProps;
+                                batVar.value<QDBusArgument>() >> batProps;
+                                if (batProps.contains(QStringLiteral("Percentage"))) {
+                                    batteryPct = batProps.value(QStringLiteral("Percentage")).toInt();
+                                }
+                            }
+                        }
+                        QVariantMap row;
+                        row.insert(QStringLiteral("path"), objPath.path());
+                        row.insert(QStringLiteral("name"), name);
+                        row.insert(QStringLiteral("address"), devProps.value(QStringLiteral("Address")).toString());
+                        row.insert(QStringLiteral("iconName"), icon);
+                        row.insert(QStringLiteral("connected"), connected);
+                        row.insert(QStringLiteral("batteryPercent"), batteryPct);
+                        devices.append(row);
+                    }
+                }
             }
         }
         top.endMap();
+
+        std::sort(devices.begin(), devices.end(), [](const QVariant &a, const QVariant &b) {
+            const QVariantMap ma = a.toMap();
+            const QVariantMap mb = b.toMap();
+            const bool ca = ma.value(QStringLiteral("connected")).toBool();
+            const bool cb = mb.value(QStringLiteral("connected")).toBool();
+            if (ca != cb) {
+                return ca;
+            }
+            return QString::localeAwareCompare(ma.value(QStringLiteral("name")).toString(),
+                                               mb.value(QStringLiteral("name")).toString()) < 0;
+        });
 
         const bool avail = !foundPath.isEmpty();
         if (avail && foundPath != m_bluetoothAdapterPath) {
@@ -2740,13 +2972,547 @@ void DockTopBarBackend::refreshBluetooth()
                 this,
                 SLOT(onBluetoothPropertiesChanged(QString,QVariantMap,QStringList)));
         }
-        if (avail != m_bluetoothAvailable || powered != m_bluetoothPowered || foundPath != m_bluetoothAdapterPath) {
+        if (avail != m_bluetoothAvailable || powered != m_bluetoothPowered
+            || foundPath != m_bluetoothAdapterPath || devices != m_bluetoothDevices) {
             m_bluetoothAvailable = avail;
             m_bluetoothPowered = powered;
             m_bluetoothAdapterPath = foundPath;
+            m_bluetoothDevices = std::move(devices);
             emit bluetoothChanged();
         }
     });
+}
+
+void DockTopBarBackend::refreshBluetoothDevices()
+{
+    refreshBluetooth();
+}
+
+void DockTopBarBackend::toggleBluetoothDevice(const QString &devicePath, bool connectDev)
+{
+    if (devicePath.trimmed().isEmpty()) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.bluez"),
+        devicePath,
+        QStringLiteral("org.bluez.Device1"),
+        connectDev ? QStringLiteral("Connect") : QStringLiteral("Disconnect"));
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 12000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+        w->deleteLater();
+        QTimer::singleShot(350, this, &DockTopBarBackend::refreshBluetooth);
+    });
+}
+
+// ────────────────────────── Rede Expansível (Wi-Fi / VPN) ──────────────────────────
+
+QVariantList DockTopBarBackend::parseNmcliWifiOutput(const QString &raw)
+{
+    QVariantList out;
+    QHash<QString, int> seenIdx;
+    const QStringList lines = raw.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        // nmcli -t escapa ':' como '\:'. Separa respeitando escapes.
+        QStringList cols;
+        QString cur;
+        for (int i = 0; i < line.size(); ++i) {
+            if (line[i] == QLatin1Char('\\') && i + 1 < line.size() && line[i + 1] == QLatin1Char(':')) {
+                cur.append(QLatin1Char(':'));
+                ++i;
+            } else if (line[i] == QLatin1Char(':')) {
+                cols.append(cur);
+                cur.clear();
+            } else {
+                cur.append(line[i]);
+            }
+        }
+        cols.append(cur);
+        if (cols.size() < 4) {
+            continue;
+        }
+        const bool active = (cols.at(0).trimmed() == QLatin1String("yes") || cols.at(0).trimmed() == QLatin1String("*"));
+        const QString ssid = cols.at(1).trimmed();
+        if (ssid.isEmpty()) {
+            continue;
+        }
+        const int signal = qBound(0, cols.at(2).trimmed().toInt(), 100);
+        const QString security = cols.at(3).trimmed();
+        const bool secured = !security.isEmpty() && security != QLatin1String("--");
+
+        if (seenIdx.contains(ssid)) {
+            const int idx = seenIdx.value(ssid);
+            QVariantMap existing = out.at(idx).toMap();
+            if (active || signal > existing.value(QStringLiteral("signal")).toInt()) {
+                existing.insert(QStringLiteral("active"), active || existing.value(QStringLiteral("active")).toBool());
+                existing.insert(QStringLiteral("signal"), qMax(signal, existing.value(QStringLiteral("signal")).toInt()));
+                out[idx] = existing;
+            }
+            continue;
+        }
+
+        QVariantMap row;
+        row.insert(QStringLiteral("ssid"), ssid);
+        row.insert(QStringLiteral("active"), active);
+        row.insert(QStringLiteral("signal"), signal);
+        row.insert(QStringLiteral("secured"), secured);
+        row.insert(QStringLiteral("iconName"),
+                   signal >= 75 ? QStringLiteral("network-wireless-signal-excellent-symbolic")
+                                : (signal >= 50 ? QStringLiteral("network-wireless-signal-good-symbolic")
+                                                : (signal >= 25 ? QStringLiteral("network-wireless-signal-ok-symbolic")
+                                                                : QStringLiteral("network-wireless-signal-weak-symbolic"))));
+        seenIdx.insert(ssid, out.size());
+        out.append(row);
+    }
+
+    std::sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
+        const QVariantMap ma = a.toMap();
+        const QVariantMap mb = b.toMap();
+        const bool actA = ma.value(QStringLiteral("active")).toBool();
+        const bool actB = mb.value(QStringLiteral("active")).toBool();
+        if (actA != actB) {
+            return actA;
+        }
+        return ma.value(QStringLiteral("signal")).toInt() > mb.value(QStringLiteral("signal")).toInt();
+    });
+    if (out.size() > 10) {
+        out = out.mid(0, 10);
+    }
+    return out;
+}
+
+QVariantList DockTopBarBackend::parseNmcliVpnOutput(const QString &raw)
+{
+    QVariantList out;
+    const QStringList lines = raw.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        QStringList cols;
+        QString cur;
+        for (int i = 0; i < line.size(); ++i) {
+            if (line[i] == QLatin1Char('\\') && i + 1 < line.size() && line[i + 1] == QLatin1Char(':')) {
+                cur.append(QLatin1Char(':'));
+                ++i;
+            } else if (line[i] == QLatin1Char(':')) {
+                cols.append(cur);
+                cur.clear();
+            } else {
+                cur.append(line[i]);
+            }
+        }
+        cols.append(cur);
+        if (cols.size() < 3) {
+            continue;
+        }
+        const QString name = cols.at(0).trimmed();
+        const QString type = cols.at(1).trimmed().toLower();
+        const bool active = (cols.at(2).trimmed() == QLatin1String("yes"));
+        if (name.isEmpty()) {
+            continue;
+        }
+        if (type == QLatin1String("vpn") || type == QLatin1String("wireguard")) {
+            QVariantMap row;
+            row.insert(QStringLiteral("name"), name);
+            row.insert(QStringLiteral("type"), type);
+            row.insert(QStringLiteral("active"), active);
+            out.append(row);
+        }
+    }
+    return out;
+}
+
+void DockTopBarBackend::refreshNetworkDetails(bool rescan)
+{
+    if (m_networkDetailsBusy) {
+        return;
+    }
+    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
+    if (nmcli.isEmpty()) {
+        return;
+    }
+    m_networkDetailsBusy = true;
+    emit networkDetailsChanged();
+
+    auto *wifiProc = new QProcess(this);
+    connect(wifiProc, &QProcess::finished, this, [this, wifiProc, nmcli](int exitCode, QProcess::ExitStatus) {
+        const QString wifiOut = (exitCode == 0) ? QString::fromUtf8(wifiProc->readAllStandardOutput()) : QString();
+        wifiProc->deleteLater();
+        m_wifiNetworks = parseNmcliWifiOutput(wifiOut);
+
+        auto *vpnProc = new QProcess(this);
+        connect(vpnProc, &QProcess::finished, this, [this, vpnProc](int vpnExit, QProcess::ExitStatus) {
+            const QString vpnOut = (vpnExit == 0) ? QString::fromUtf8(vpnProc->readAllStandardOutput()) : QString();
+            vpnProc->deleteLater();
+            m_vpnConnections = parseNmcliVpnOutput(vpnOut);
+            m_networkDetailsBusy = false;
+            emit networkDetailsChanged();
+        });
+        connect(vpnProc, &QProcess::errorOccurred, this, [this, vpnProc](QProcess::ProcessError) {
+            vpnProc->deleteLater();
+            m_networkDetailsBusy = false;
+            emit networkDetailsChanged();
+        });
+        vpnProc->start(nmcli, {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("NAME,TYPE,ACTIVE"),
+                               QStringLiteral("connection"), QStringLiteral("show")});
+    });
+    connect(wifiProc, &QProcess::errorOccurred, this, [this, wifiProc](QProcess::ProcessError) {
+        wifiProc->deleteLater();
+        m_networkDetailsBusy = false;
+        emit networkDetailsChanged();
+    });
+    QStringList wifiArgs = {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("ACTIVE,SSID,SIGNAL,SECURITY"),
+                            QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list")};
+    if (rescan) {
+        wifiArgs << QStringLiteral("--rescan") << QStringLiteral("yes");
+    }
+    wifiProc->start(nmcli, wifiArgs);
+}
+
+void DockTopBarBackend::connectWifiNetwork(const QString &ssid)
+{
+    const QString trimmed = ssid.trimmed();
+    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
+    if (trimmed.isEmpty() || nmcli.isEmpty()) {
+        return;
+    }
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus) {
+        proc->deleteLater();
+        if (exitCode != 0) {
+            // Rede nova protegida por senha: abre configurações do sistema para digitar credenciais.
+            openSystemSettings(QStringLiteral("kcm_networkmanagement"));
+        }
+        refreshNetwork();
+        QTimer::singleShot(450, this, [this]() { refreshNetworkDetails(false); });
+    });
+    proc->start(nmcli, {QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), trimmed});
+}
+
+void DockTopBarBackend::toggleVpnConnection(const QString &name, bool currentlyActive)
+{
+    const QString trimmed = name.trimmed();
+    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
+    if (trimmed.isEmpty() || nmcli.isEmpty()) {
+        return;
+    }
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc](int, QProcess::ExitStatus) {
+        proc->deleteLater();
+        refreshNetwork();
+        QTimer::singleShot(400, this, [this]() { refreshNetworkDetails(false); });
+    });
+    proc->start(nmcli, {QStringLiteral("connection"),
+                        currentlyActive ? QStringLiteral("down") : QStringLiteral("up"),
+                        trimmed});
+}
+
+// ────────────────────────── Liquid Glass OSD ──────────────────────────
+
+void DockTopBarBackend::setControlCenterOpen(bool open)
+{
+    m_controlCenterOpen = open;
+}
+
+void DockTopBarBackend::triggerOsd(const QString &icon,
+                                   const QString &label,
+                                   int value,
+                                   const QString &valueText,
+                                   bool muted)
+{
+    if (!m_enabled || !m_osdEnabled) {
+        return;
+    }
+    ++m_osdSeq;
+    QVariantMap next;
+    next.insert(QStringLiteral("active"), true);
+    next.insert(QStringLiteral("seq"), static_cast<qulonglong>(m_osdSeq));
+    next.insert(QStringLiteral("icon"), icon);
+    next.insert(QStringLiteral("label"), label);
+    next.insert(QStringLiteral("value"), qBound(0, value, 100));
+    next.insert(QStringLiteral("valueText"), valueText);
+    next.insert(QStringLiteral("muted"), muted);
+    m_osdState = std::move(next);
+    emit osdStateChanged();
+    if (m_osdHideTimer) {
+        m_osdHideTimer->start(1650);
+    }
+}
+
+void DockTopBarBackend::dismissOsd()
+{
+    if (m_osdHideTimer) {
+        m_osdHideTimer->stop();
+    }
+    if (m_osdState.value(QStringLiteral("active")).toBool()) {
+        m_osdState.insert(QStringLiteral("active"), false);
+        emit osdStateChanged();
+    }
+}
+
+// ────────────────────────── Previsão do Tempo (Open-Meteo) ──────────────────────────
+
+namespace {
+
+static QString weatherConditionForWmo(int code)
+{
+    if (code == 0) return QStringLiteral("Céu limpo");
+    if (code == 1 || code == 2) return QStringLiteral("Parcialmente nublado");
+    if (code == 3) return QStringLiteral("Nublado");
+    if (code == 45 || code == 48) return QStringLiteral("Neblina");
+    if (code >= 51 && code <= 57) return QStringLiteral("Garoa");
+    if (code >= 61 && code <= 67) return QStringLiteral("Chuva");
+    if (code >= 71 && code <= 77) return QStringLiteral("Neve");
+    if (code >= 80 && code <= 82) return QStringLiteral("Pancadas de chuva");
+    if (code >= 85 && code <= 86) return QStringLiteral("Neve forte");
+    if (code >= 95) return QStringLiteral("Tempestade");
+    return QStringLiteral("Clima");
+}
+
+static QString weatherIconForWmo(int code, bool isDay)
+{
+    if (code == 0) return isDay ? QStringLiteral("weather-clear-symbolic") : QStringLiteral("weather-clear-night-symbolic");
+    if (code == 1 || code == 2) return isDay ? QStringLiteral("weather-few-clouds-symbolic") : QStringLiteral("weather-few-clouds-night-symbolic");
+    if (code == 3) return QStringLiteral("weather-clouds-symbolic");
+    if (code == 45 || code == 48) return QStringLiteral("weather-fog-symbolic");
+    if (code >= 51 && code <= 57) return QStringLiteral("weather-showers-scattered-symbolic");
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return QStringLiteral("weather-showers-symbolic");
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return QStringLiteral("weather-snow-symbolic");
+    if (code >= 95) return QStringLiteral("weather-storm-symbolic");
+    return isDay ? QStringLiteral("weather-clear-symbolic") : QStringLiteral("weather-clear-night-symbolic");
+}
+
+} // namespace
+
+bool DockTopBarBackend::parseOpenMeteoJson(const QByteArray &raw, int &tempC, int &minC, int &maxC, int &wmoCode, bool &isDay)
+{
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        return false;
+    }
+    const QJsonObject root = doc.object();
+    const QJsonObject cur = root.value(QStringLiteral("current")).toObject();
+    if (!cur.contains(QStringLiteral("temperature_2m"))) {
+        return false;
+    }
+    tempC = qRound(cur.value(QStringLiteral("temperature_2m")).toDouble());
+    wmoCode = cur.value(QStringLiteral("weather_code")).toInt(0);
+    isDay = cur.value(QStringLiteral("is_day")).toInt(1) != 0;
+
+    minC = tempC;
+    maxC = tempC;
+    const QJsonObject daily = root.value(QStringLiteral("daily")).toObject();
+    const QJsonArray mins = daily.value(QStringLiteral("temperature_2m_min")).toArray();
+    const QJsonArray maxs = daily.value(QStringLiteral("temperature_2m_max")).toArray();
+    if (!mins.isEmpty()) {
+        minC = qRound(mins.first().toDouble());
+    }
+    if (!maxs.isEmpty()) {
+        maxC = qRound(maxs.first().toDouble());
+    }
+    return true;
+}
+
+void DockTopBarBackend::refreshWeather(bool force)
+{
+    if (!m_weatherEnabled || m_weatherLoading) {
+        return;
+    }
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!force && m_weatherLoaded && (nowMs - m_lastWeatherFetchMs) < 30 * 60 * 1000) {
+        return;
+    }
+    if (!m_netManager) {
+        m_netManager = new QNetworkAccessManager(this);
+    }
+
+    m_weatherLoading = true;
+    emit weatherChanged();
+
+    if (m_hasWeatherCoords && !force) {
+        fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+        return;
+    }
+
+    QNetworkRequest geoReq(QUrl(QStringLiteral("https://get.geojs.io/v1/ip/geo.json")));
+    geoReq.setTransferTimeout(6000);
+    geoReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+    QNetworkReply *geoRep = m_netManager->get(geoReq);
+    connect(geoRep, &QNetworkReply::finished, this, [this, geoRep]() {
+        const QByteArray payload = (geoRep->error() == QNetworkReply::NoError) ? geoRep->readAll() : QByteArray();
+        geoRep->deleteLater();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(payload, &err);
+        if (err.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            const double lat = obj.value(QStringLiteral("latitude")).toString().toDouble();
+            const double lon = obj.value(QStringLiteral("longitude")).toString().toDouble();
+            const QString city = obj.value(QStringLiteral("city")).toString().trimmed();
+            if (!qFuzzyIsNull(lat) || !qFuzzyIsNull(lon)) {
+                m_weatherLat = lat;
+                m_weatherLon = lon;
+                m_hasWeatherCoords = true;
+                if (!city.isEmpty()) {
+                    m_weatherCity = city;
+                }
+                QSettings cached(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+                cached.setValue(QStringLiteral("TopBarCache/weatherLat"), m_weatherLat);
+                cached.setValue(QStringLiteral("TopBarCache/weatherLon"), m_weatherLon);
+                cached.setValue(QStringLiteral("TopBarCache/weatherCity"), m_weatherCity);
+                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+                return;
+            }
+        }
+        if (m_hasWeatherCoords) {
+            fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+            return;
+        }
+        m_weatherLoading = false;
+        emit weatherChanged();
+    });
+}
+
+void DockTopBarBackend::fetchWeatherForCoordinates(double lat, double lon)
+{
+    if (!m_netManager) {
+        m_netManager = new QNetworkAccessManager(this);
+    }
+    const QString urlStr = QStringLiteral(
+        "https://api.open-meteo.com/v1/forecast?latitude=%1&longitude=%2"
+        "&current=temperature_2m,weather_code,is_day"
+        "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1")
+                               .arg(QString::number(lat, 'f', 4), QString::number(lon, 'f', 4));
+    QNetworkRequest req{QUrl(urlStr)};
+    req.setTransferTimeout(7000);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+    QNetworkReply *rep = m_netManager->get(req);
+    connect(rep, &QNetworkReply::finished, this, [this, rep]() {
+        const QByteArray body = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();
+        rep->deleteLater();
+        int tempC = 0;
+        int minC = 0;
+        int maxC = 0;
+        int wmo = 0;
+        bool isDay = true;
+        if (parseOpenMeteoJson(body, tempC, minC, maxC, wmo, isDay)) {
+            m_weatherTempC = tempC;
+            m_weatherMinC = minC;
+            m_weatherMaxC = maxC;
+            m_weatherCondition = weatherConditionForWmo(wmo);
+            m_weatherIconName = weatherIconForWmo(wmo, isDay);
+            m_weatherLoaded = true;
+            m_lastWeatherFetchMs = QDateTime::currentMSecsSinceEpoch();
+        }
+        m_weatherLoading = false;
+        emit weatherChanged();
+    });
+}
+
+// ────────────────────────── Modo Foco / Pomodoro ──────────────────────────
+
+QString DockTopBarBackend::focusTimeText() const
+{
+    const int rem = qMax(0, m_focusRemainingSec);
+    const int mins = rem / 60;
+    const int secs = rem % 60;
+    return QStringLiteral("%1:%2")
+        .arg(mins, 2, 10, QLatin1Char('0'))
+        .arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+void DockTopBarBackend::startFocusTimer(int minutes, bool autoDnd)
+{
+    const int clampedMin = qBound(1, minutes, 180);
+    m_focusDurationSec = clampedMin * 60;
+    m_focusRemainingSec = m_focusDurationSec;
+    m_focusRunning = true;
+    m_focusPaused = false;
+
+    if (autoDnd && !m_focusAutoDndActive) {
+        m_focusPrevDndState = m_doNotDisturb;
+        m_focusAutoDndActive = true;
+        if (!m_doNotDisturb) {
+            setDoNotDisturb(true);
+        }
+    }
+    if (m_focusTimer) {
+        m_focusTimer->start();
+    }
+    emit focusTimerChanged();
+    triggerOsd(QStringLiteral("chronometer-symbolic"),
+               QStringLiteral("Modo Foco"),
+               100,
+               QString::number(clampedMin) + QStringLiteral(" min"),
+               false);
+}
+
+void DockTopBarBackend::togglePauseFocusTimer()
+{
+    if (!m_focusRunning) {
+        return;
+    }
+    m_focusPaused = !m_focusPaused;
+    if (m_focusTimer) {
+        if (m_focusPaused) {
+            m_focusTimer->stop();
+        } else {
+            m_focusTimer->start();
+        }
+    }
+    emit focusTimerChanged();
+}
+
+void DockTopBarBackend::stopFocusTimer()
+{
+    if (m_focusTimer) {
+        m_focusTimer->stop();
+    }
+    const bool wasRunning = m_focusRunning;
+    m_focusRunning = false;
+    m_focusPaused = false;
+    m_focusRemainingSec = 0;
+    if (m_focusAutoDndActive) {
+        m_focusAutoDndActive = false;
+        if (m_doNotDisturb != m_focusPrevDndState) {
+            setDoNotDisturb(m_focusPrevDndState);
+        }
+    }
+    if (wasRunning) {
+        emit focusTimerChanged();
+    }
+}
+
+void DockTopBarBackend::onFocusTimerTick()
+{
+    if (!m_focusRunning || m_focusPaused) {
+        return;
+    }
+    if (m_focusRemainingSec > 1) {
+        --m_focusRemainingSec;
+        emit focusTimerChanged();
+        return;
+    }
+
+    stopFocusTimer();
+    QVariantMap hints;
+    hints.insert(QStringLiteral("urgency"), 2);
+    handleIncomingNotification(
+        QStringLiteral("AgildoDock"),
+        0,
+        QStringLiteral("chronometer-symbolic"),
+        QStringLiteral("Sessão de Foco concluída!"),
+        QStringLiteral("Hora de fazer uma breve pausa."),
+        {},
+        hints,
+        7000);
+    triggerOsd(QStringLiteral("chronometer-symbolic"),
+               QStringLiteral("Foco concluído"),
+               100,
+               QStringLiteral("OK"),
+               false);
 }
 
 void DockTopBarBackend::onBluetoothPropertiesChanged(const QString &iface,

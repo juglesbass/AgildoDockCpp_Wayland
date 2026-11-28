@@ -1046,6 +1046,31 @@ bool TaskBackend::applyActiveWindowHints(const QString &classLower, const QStrin
     m_activeAppClass = classLower;
     m_activeAppTitle = titleLower;
 
+    // Limpa automaticamente badges de notificação não lida quando o app ganha foco.
+    if (changed && !m_desktopNotificationBadges.isEmpty() && (!classLower.isEmpty() || !titleLower.isEmpty())) {
+        QStringList toClear;
+        for (auto it = m_desktopNotificationBadges.constBegin(); it != m_desktopNotificationBadges.constEnd(); ++it) {
+            const QString &cmd = it.key();
+            const QString base = DockBrowserUtils::execBasenameFromCommand(cmd).toLower();
+            const QVariantMap app = knownApps.value(cmd);
+            const QString wm = app.value(QStringLiteral("wmclass")).toString().toLower();
+            const QString name = app.value(QStringLiteral("name")).toString().toLower();
+            const bool matched = (!classLower.isEmpty() && ((!base.isEmpty() && (classLower.contains(base) || base.contains(classLower)))
+                                                            || (!wm.isEmpty() && (classLower.contains(wm) || wm.contains(classLower)))
+                                                            || (!name.isEmpty() && classLower.contains(name))))
+                || (!titleLower.isEmpty() && !name.isEmpty() && name.size() >= 3 && titleLower.contains(name));
+            if (matched) {
+                toClear.append(cmd);
+            }
+        }
+        if (!toClear.isEmpty()) {
+            for (const QString &cmd : toClear) {
+                m_desktopNotificationBadges.remove(cmd);
+            }
+            rebuildMergedNotificationBadges();
+        }
+    }
+
     if (windowSize.isValid() && m_mainWindow && m_mainWindow->screen()) {
         const QRect sg = m_mainWindow->screen()->geometry();
         const bool covers = DockWindowManagement::activeWindowProbablyCoversWorkArea(
@@ -2595,6 +2620,7 @@ void TaskBackend::adjustVolume(int deltaSteps)
                                 {QStringLiteral("set-volume"),
                                  QStringLiteral("@DEFAULT_AUDIO_SINK@"),
                                  step});
+        emit dockVolumeAdjusted(deltaSteps);
         return;
     }
     if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
@@ -2602,6 +2628,7 @@ void TaskBackend::adjustVolume(int deltaSteps)
                                 {QStringLiteral("set-sink-volume"),
                                  QStringLiteral("@DEFAULT_SINK@"),
                                  step});
+        emit dockVolumeAdjusted(deltaSteps);
     }
 }
 
@@ -2814,9 +2841,9 @@ void TaskBackend::refreshNotificationBadgesFromSni()
 
         if (sniServices.isEmpty()) {
             m_sniBadgeRefreshRunning = false;
-            if (!m_notificationBadges.isEmpty()) {
-                m_notificationBadges.clear();
-                emit notificationBadgesChanged();
+            if (!m_sniBadges.isEmpty()) {
+                m_sniBadges.clear();
+                rebuildMergedNotificationBadges();
             }
             return;
         }
@@ -2882,14 +2909,140 @@ void TaskBackend::refreshNotificationBadgesFromSni()
 
                 if (--state->remaining == 0) {
                     m_sniBadgeRefreshRunning = false;
-                    if (state->badges != m_notificationBadges) {
-                        m_notificationBadges = state->badges;
-                        emit notificationBadgesChanged();
+                    if (state->badges != m_sniBadges) {
+                        m_sniBadges = state->badges;
+                        rebuildMergedNotificationBadges();
                     }
                 }
             });
         }
     });
+}
+
+void TaskBackend::rebuildMergedNotificationBadges()
+{
+    QVariantMap merged = m_sniBadges;
+    for (auto it = m_desktopNotificationBadges.constBegin(); it != m_desktopNotificationBadges.constEnd(); ++it) {
+        if (it.value() <= 0) {
+            continue;
+        }
+        const int prev = merged.value(it.key(), 0).toInt();
+        merged.insert(it.key(), qMax(prev, it.value()));
+    }
+    if (merged != m_notificationBadges) {
+        m_notificationBadges = std::move(merged);
+        emit notificationBadgesChanged();
+    }
+}
+
+QString TaskBackend::matchNotificationAppToCommand(const QString &appName, const QString &desktopEntry) const
+{
+    const QString entryNorm = desktopEntry.trimmed().toLower();
+    if (!entryNorm.isEmpty()) {
+        QString entryNoExt = entryNorm;
+        if (entryNoExt.endsWith(QLatin1String(".desktop"))) {
+            entryNoExt.chop(8);
+        }
+        if (m_desktopEntryToCmd.contains(entryNoExt)) {
+            return m_desktopEntryToCmd.value(entryNoExt);
+        }
+        if (m_desktopBasenameToCmd.contains(entryNoExt)) {
+            return m_desktopBasenameToCmd.value(entryNoExt);
+        }
+        if (m_execBasenameToCmd.contains(entryNoExt)) {
+            return m_execBasenameToCmd.value(entryNoExt);
+        }
+        const int dotIdx = entryNoExt.lastIndexOf(QLatin1Char('.'));
+        if (dotIdx >= 0) {
+            const QString tail = entryNoExt.mid(dotIdx + 1);
+            if (m_execBasenameToCmd.contains(tail)) {
+                return m_execBasenameToCmd.value(tail);
+            }
+            if (m_desktopBasenameToCmd.contains(tail)) {
+                return m_desktopBasenameToCmd.value(tail);
+            }
+        }
+    }
+
+    const QString nameNorm = appName.trimmed().toLower();
+    if (nameNorm.isEmpty()) {
+        return {};
+    }
+    if (m_execBasenameToCmd.contains(nameNorm)) {
+        return m_execBasenameToCmd.value(nameNorm);
+    }
+    if (m_desktopBasenameToCmd.contains(nameNorm)) {
+        return m_desktopBasenameToCmd.value(nameNorm);
+    }
+
+    for (auto it = knownApps.constBegin(); it != knownApps.constEnd(); ++it) {
+        const QVariantMap &app = it.value();
+        const QString knownName = app.value(QStringLiteral("name")).toString().trimmed().toLower();
+        const QString wm = app.value(QStringLiteral("wmclass")).toString().trimmed().toLower();
+        const QString base = DockBrowserUtils::execBasenameFromCommand(it.key()).toLower();
+        if ((!knownName.isEmpty() && (knownName == nameNorm || (nameNorm.size() >= 4 && knownName.contains(nameNorm))))
+            || (!wm.isEmpty() && (wm == nameNorm || (!entryNorm.isEmpty() && wm == entryNorm)))
+            || (!base.isEmpty() && (base == nameNorm || (!entryNorm.isEmpty() && entryNorm.contains(base))))) {
+            return it.key();
+        }
+    }
+    return {};
+}
+
+void TaskBackend::recordDesktopNotification(const QString &appName, const QString &desktopEntry)
+{
+    const QString cmd = matchNotificationAppToCommand(appName, desktopEntry);
+    if (cmd.isEmpty()) {
+        return;
+    }
+    const int next = qMin(99, m_desktopNotificationBadges.value(cmd, 0) + 1);
+    m_desktopNotificationBadges.insert(cmd, next);
+    rebuildMergedNotificationBadges();
+}
+
+void TaskBackend::clearAppNotificationBadge(const QString &command)
+{
+    if (command.isEmpty()) {
+        return;
+    }
+    bool removed = m_desktopNotificationBadges.remove(command) > 0;
+    if (!removed) {
+        const QString targetBase = DockBrowserUtils::execBasenameFromCommand(command).toLower();
+        if (!targetBase.isEmpty()) {
+            QStringList keysToDrop;
+            for (auto it = m_desktopNotificationBadges.constBegin(); it != m_desktopNotificationBadges.constEnd(); ++it) {
+                if (DockBrowserUtils::execBasenameFromCommand(it.key()).toLower() == targetBase) {
+                    keysToDrop.append(it.key());
+                }
+            }
+            for (const QString &k : keysToDrop) {
+                m_desktopNotificationBadges.remove(k);
+                removed = true;
+            }
+        }
+    }
+    if (removed) {
+        rebuildMergedNotificationBadges();
+    }
+}
+
+void TaskBackend::clearAllDesktopNotificationBadges()
+{
+    if (m_desktopNotificationBadges.isEmpty()) {
+        return;
+    }
+    m_desktopNotificationBadges.clear();
+    rebuildMergedNotificationBadges();
+}
+
+QVariantMap TaskBackend::exportFullBackup(const QString &filePathOrUrl) const
+{
+    return DockConfigManager::exportFullBackup(filePathOrUrl);
+}
+
+QVariantMap TaskBackend::importFullBackup(const QString &filePathOrUrl) const
+{
+    return DockConfigManager::importFullBackup(filePathOrUrl);
 }
 void TaskBackend::reportIconGeometry(const QString &command, int x, int y, int w, int h)
 {

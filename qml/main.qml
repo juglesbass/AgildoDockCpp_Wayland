@@ -408,6 +408,9 @@ Window {
     property bool liveTopBarShowNotifications: true
     property bool liveTopBarAdaptiveContrast: true
     property int liveTopBarRevealDelayMs: 180
+    property bool liveTopBarShowHardwareMonitor: true
+    property bool liveTopBarShowOsd: true
+    property bool liveTopBarShowWeather: true
 
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
         && typeof taskBackend !== "undefined" && taskBackend !== null
@@ -482,6 +485,21 @@ Window {
     onLiveTopBarShowGlobalMenuChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = liveTopBarShowGlobalMenu
+        }
+    }
+    onLiveTopBarShowHardwareMonitorChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.hardwareMonitorEnabled = liveTopBarShowHardwareMonitor
+        }
+    }
+    onLiveTopBarShowOsdChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.osdEnabled = liveTopBarShowOsd
+        }
+    }
+    onLiveTopBarShowWeatherChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.weatherEnabled = liveTopBarShowWeather
         }
     }
 
@@ -759,7 +777,6 @@ Window {
     }
 
     onLiveMinimizedWindowsPositionChanged: {
-        dockSettings.minimizedWindowsPosition = liveMinimizedWindowsPosition
         updateMinimizedWindows()
         updateZone()
         dockBg.invalidateBlurGeometry()
@@ -767,7 +784,6 @@ Window {
     }
 
     onLiveShowWindowPreviewsChanged: {
-        dockSettings.showWindowPreviews = liveShowWindowPreviews
         if (!liveShowWindowPreviews) {
             hideWindowPreviewImmediate()
         }
@@ -902,6 +918,38 @@ Window {
         property bool topBarShowNotifications: true
         property bool topBarAdaptiveContrast: true
         property int topBarRevealDelayMs: 180
+        property bool topBarShowHardwareMonitor: true
+        property bool topBarShowOsd: true
+        property bool topBarShowWeather: true
+    }
+
+    function applyImportedBackup(importRes) {
+        if (!importRes || importRes.ok !== true) {
+            return false
+        }
+        const map = importRes.settings || ({})
+        for (let key in map) {
+            if (dockSettings[key] !== undefined) {
+                try {
+                    dockSettings[key] = map[key]
+                } catch (e) {}
+            }
+        }
+        const snap = String(importRes.dockAppsSnapshot || map.dockApps || "")
+        if (snap.length > 0 && populatePinnedAppsFromJson(snap) && appModel.count > 0) {
+            dockSettings.dockApps = snap
+        }
+        if (typeof dockSettings.sync === "function") {
+            dockSettings.sync()
+        }
+        reloadCustomWidgets()
+        updateDynamicApps()
+        updateMinimizedWindows()
+        updateZone()
+        applyLayerShellFromSettings()
+        applyDockRetractedState()
+        Qt.callLater(refreshDockBlur)
+        return true
     }
 
     property alias appSettings: dockSettings
@@ -1123,8 +1171,14 @@ Window {
         root.liveTopBarShowNotifications = dockSettings.topBarShowNotifications !== undefined ? dockSettings.topBarShowNotifications : true
         root.liveTopBarAdaptiveContrast = dockSettings.topBarAdaptiveContrast !== undefined ? dockSettings.topBarAdaptiveContrast : true
         root.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dockSettings.topBarRevealDelayMs !== undefined ? dockSettings.topBarRevealDelayMs : 180))
+        root.liveTopBarShowHardwareMonitor = dockSettings.topBarShowHardwareMonitor !== undefined ? dockSettings.topBarShowHardwareMonitor : true
+        root.liveTopBarShowOsd = dockSettings.topBarShowOsd !== undefined ? dockSettings.topBarShowOsd : true
+        root.liveTopBarShowWeather = dockSettings.topBarShowWeather !== undefined ? dockSettings.topBarShowWeather : true
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
+            topBarBackend.hardwareMonitorEnabled = root.liveTopBarShowHardwareMonitor
+            topBarBackend.osdEnabled = root.liveTopBarShowOsd
+            topBarBackend.weatherEnabled = root.liveTopBarShowWeather
             topBarBackend.doNotDisturb = root.liveTopBarDoNotDisturb
             topBarBackend.enabled = root.liveTopBarEnabled
         }
