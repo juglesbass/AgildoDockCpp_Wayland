@@ -431,11 +431,7 @@ Window {
         if (root.dockRetracted || pureAutoHide || root.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
             return 0
         }
-        var isVertical = (root.liveDockEdge === 2 || root.liveDockEdge === 3)
-        if (isVertical) {
-            return Math.round(dockBg.width + root.liveDockMargin * root.liveScaleFactor)
-        }
-        return Math.round((root.dockBarHeightPx + root.liveDockMargin) * root.liveScaleFactor)
+        return Math.round(root.effectiveBarThickness + root.liveDockMargin * root.liveScaleFactor)
     }
 
     Timer {
@@ -634,12 +630,30 @@ Window {
     onLiveBg3dStyleChanged: Qt.callLater(function() { dockBg.syncBlurAfterStyleChange() })
 
     // --- MAPA MATEMÁTICO BÁSICO ---
-    property real baseMinSize: root.liveMinIconSize * root.liveScaleFactor
+    readonly property real _rawBaseMinSize: root.liveMinIconSize * root.liveScaleFactor
+    readonly property real _rawBaseSpacing: root.liveIconSpacing * root.liveScaleFactor
+    readonly property real _rawBaseItemPadding: DockConstants.baseItemPaddingPx * root.liveScaleFactor
+    readonly property real _rawBaseItemWidth: _rawBaseMinSize + _rawBaseItemPadding
+    readonly property real _rawBaseStride: _rawBaseItemWidth + _rawBaseSpacing
+    readonly property real _rawDividerWidth: _rawBaseStride * DockConstants.dividerWidthRatio
+    readonly property real _rawEstTotalSpan: (totalItemsCount * _rawBaseItemWidth)
+        + (Math.max(0, totalItemsCount + totalDivCount - 1) * _rawBaseSpacing)
+        + (totalDivCount * _rawDividerWidth)
+        + (24 * root.liveScaleFactor)
+    // Autoajuste estilo macOS: só reduz suavemente quando há ícones demais para o comprimento da borda
+    // (ex.: 20 ícones na doca vertical em 960 px lógicos), evitando cortar ícones e estourar o blur.
+    readonly property real axisFitFactor: {
+        var usable = Math.max(240, (dockLayoutVertical ? maxWinHeight : maxWinWidth) - 28)
+        if (_rawEstTotalSpan <= usable) return 1.0
+        return Math.max(0.45, usable / _rawEstTotalSpan)
+    }
 
-    property real baseSpacing: root.liveIconSpacing * root.liveScaleFactor
-    property real baseItemPadding: DockConstants.baseItemPaddingPx * root.liveScaleFactor
+    property real baseMinSize: _rawBaseMinSize * axisFitFactor
+    property real baseSpacing: _rawBaseSpacing * axisFitFactor
+    property real baseItemPadding: _rawBaseItemPadding * axisFitFactor
     property real baseItemWidth: baseMinSize + baseItemPadding
     property real baseStride: baseItemWidth + baseSpacing
+    readonly property real effectiveBarThickness: Math.round(root.dockBarHeightPx * root.liveScaleFactor * axisFitFactor)
 
     property real dividerWidth: baseStride * DockConstants.dividerWidthRatio
     property real dividerStride: dividerWidth + baseSpacing
@@ -751,19 +765,19 @@ Window {
     readonly property int maxWinHeight: root.screen ? root.screen.height : DockConstants.fallbackScreenHeightPx
 
     readonly property real wavePeakDeltaPx: Math.max(0, root.liveMaxIconSize - root.liveMinIconSize)
-    property real maxIconsExpansion: root.wavePeakDeltaPx * DockConstants.waveExpansionMultiplier * root.liveScaleFactor * 1.0
+    property real maxIconsExpansion: root.wavePeakDeltaPx * DockConstants.waveExpansionMultiplier * root.liveScaleFactor * root.axisFitFactor
 
     readonly property real dockIconTopOverflowPx: Math.max(
         0,
-        (Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor)
-        - (root.dockBarHeightPx * root.liveScaleFactor)
+        (Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor * root.axisFitFactor)
+        - root.effectiveBarThickness
         + (DockConstants.dockTopOverflowOffsetPx * root.liveScaleFactor)
     )
 
     readonly property real dockVerticalMotionSlopPx: DockConstants.motionSlopBufferPx * root.liveScaleFactor
 
     // Matemática global blindada contra retornos `undefined` durante animações
-    property real dividerExtraHitArea: Math.max(0, (Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor * root.waveAmplitude) - Math.round(root.dockBarHeightPx * root.liveScaleFactor) + (DockConstants.dockTopOverflowOffsetPx * root.liveScaleFactor))
+    property real dividerExtraHitArea: Math.max(0, (Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor * root.axisFitFactor * root.waveAmplitude) - root.effectiveBarThickness + (DockConstants.dockTopOverflowOffsetPx * root.liveScaleFactor))
 
     // Janela Layer Shell: folga estabilizada em degraus (evita redimensionar a superfície Wayland
     // e realocar buffers EGL 4K ao minimizar/restaurar janelas; cliques fora da barra atravessam via input region).
@@ -840,16 +854,21 @@ Window {
         }
     }
 
-    readonly property int dockExpandedVerticalWidth: Math.min(maxWinWidth, Math.max(DockConstants.minVerticalDockWidthPx, Math.round((dockBarHeightPx + liveDockMargin * 2) * liveScaleFactor + dockIconTopOverflowPx + DockConstants.verticalDockWidthPaddingPx)))
-    width: dockLayoutVertical
-    ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
-    : root.effectiveWinSpan
-
     readonly property real dockExpandedHeight: Math.round(
-        (root.liveDockMargin + root.dockBarHeightPx) * root.liveScaleFactor
+        root.effectiveBarThickness
+        + (root.liveDockMargin * root.liveScaleFactor)
         + root.dockIconTopOverflowPx
         + root.dockVerticalMotionSlopPx
     )
+
+    // Simétrica à altura horizontal: garante espaço suficiente para a onda, tooltips laterais e máscara de ponteiro.
+    readonly property int dockExpandedVerticalWidth: Math.min(
+        maxWinWidth,
+        Math.max(DockConstants.minVerticalDockWidthPx, root.dockExpandedHeight)
+    )
+    width: dockLayoutVertical
+    ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
+    : root.effectiveWinSpan
 
     // Faixa fina (5px lógicos) quando retraída: permite clicar livremente na barra inferior do Dolphin/navegador
     // e revela a doca instantaneamente ao encostar o cursor na borda do monitor (estilo macOS).
@@ -858,8 +877,8 @@ Window {
     // Deslocamento visual ao recolher (Translate no dockContainer); garante saída 100% fora da tela.
     readonly property real dockRetractSlidePixels: Math.max(
         0,
-        root.dockExpandedHeight - root.dockPeekHeight,
-        Math.round((root.dockBarHeightPx + root.liveDockMargin) * root.liveScaleFactor) + 14
+        (dockLayoutVertical ? root.dockExpandedVerticalWidth : root.dockExpandedHeight) - root.dockPeekHeight,
+        Math.round(root.effectiveBarThickness + (root.liveDockMargin * root.liveScaleFactor)) + 14
     )
 
     height: dockLayoutVertical
@@ -960,7 +979,49 @@ Window {
 
 
 
-    onLiveDockEdgeChanged: taskBackend.applyLayerShellEdge(root.liveDockEdge)
+    Timer {
+        id: edgeSwitchSettleTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            root.updateZone()
+            root.applyPointerInputMaskNow()
+            dockBg.syncBlurAfterStyleChange()
+            root.syncMinimizedZoneGeometry(true)
+            edgeSwitchFinalSettleTimer.restart()
+        }
+    }
+
+    Timer {
+        id: edgeSwitchFinalSettleTimer
+        interval: 140
+        repeat: false
+        onTriggered: {
+            root.applyPointerInputMaskNow()
+            dockBg.syncBlurAfterStyleChange()
+            root.syncMinimizedZoneGeometry(true)
+        }
+    }
+
+    onLiveDockEdgeChanged: {
+        hideDockIconTip()
+        hideWindowPreviewImmediate()
+        physicsState.clearHoverCoordinates()
+        waveCollapseTimer.stop()
+        waveAmplitude = 0
+        dockBg.resetBlurCache()
+        taskBackend.clearBlurRegion()
+        winSpanShrinkTimer.stop()
+        _latchedWinSpan = _initialBucketedWinSpan
+        // Aguarda QML atualizar width/height, dockBg e mainRow/mainColumn antes de remapear a superfície LayerShell.
+        Qt.callLater(function() {
+            taskBackend.applyLayerShellEdge(root.liveDockEdge)
+            root.updateZone()
+            root.applyPointerInputMaskNow()
+            dockBg.syncBlurAfterStyleChange()
+            edgeSwitchSettleTimer.restart()
+        })
+    }
     onLiveDockScreenNameChanged: {
         taskBackend.applyLayerShellScreen(root.liveDockScreenName)
         updateZone()
@@ -1134,13 +1195,13 @@ Window {
         // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
         // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
         // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
-        var sidePad = 24 * root.liveScaleFactor
+        var sidePad = 24 * root.liveScaleFactor * root.axisFitFactor
         var expanded = root.pointerMaskWaveExpanded
         var activeAxisSpan = expanded
             ? Math.ceil(root.baseRowWidth + sidePad + Math.max(88 * root.liveScaleFactor, root.maxIconsExpansion * 0.72))
             : Math.ceil(root.baseRowWidth + sidePad + (8 * root.liveScaleFactor))
         var axisOffsetDepth = root.dockLayoutVertical ? Math.abs(root.liveDockOffsetX) : Math.abs(root.liveDockOffsetY)
-        var restReach = Math.ceil((root.dockBarHeightPx + root.liveDockMargin + 2) * root.liveScaleFactor + axisOffsetDepth)
+        var restReach = Math.ceil(root.effectiveBarThickness + ((root.liveDockMargin + 2) * root.liveScaleFactor) + axisOffsetDepth)
         var baseEx = Math.round(root.dockVerticalMotionSlopPx)
         var axisDepth = root.dockLayoutVertical ? winW : winH
         var ex = expanded ? baseEx : Math.max(baseEx, axisDepth - restReach)
@@ -1763,10 +1824,7 @@ Window {
 
     DropArea {
         id: edgeDragDropArea
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: Math.max(DockConstants.minEdgeDropAreaHeightPx, root.dockExpandedHeight)
+        anchors.fill: parent
         z: DockConstants.zDropAreaLayer
         enabled: root.dockRetracted && !root.dockContextMenuOpen
         onContainsDragChanged: {

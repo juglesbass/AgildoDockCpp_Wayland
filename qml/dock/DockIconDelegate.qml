@@ -256,7 +256,7 @@ Item {
 
     property real targetIconSize: {
         var minSize = dock.baseMinSize
-        var maxSize = Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor
+        var maxSize = Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor * dock.axisFitFactor
         var effAmp = Math.max(0.0, Math.min(1.0, dock.waveAmplitude * dock.liveWaveIntensity))
         if (effAmp === 0.0 || maxSize <= minSize) {
             return minSize
@@ -277,8 +277,8 @@ Item {
         return minSize + ((maxSize - minSize) * factor * effAmp)
     }
 
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (targetIconSize + dock.baseItemPadding)) : 0
-    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + dock.baseItemPadding) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    width: isValid ? (dock.dockLayoutVertical ? dock.effectiveBarThickness : (targetIconSize + dock.baseItemPadding)) : 0
+    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + dock.baseItemPadding) : dock.effectiveBarThickness) : 0
     implicitWidth: width
     implicitHeight: height
     z: reorderDragging ? 5000 : 0
@@ -515,7 +515,7 @@ Item {
                 : ""
             // Teto inteiro garante scale <= 1.0 no pico (evita upscale borrado) sem re-rasterizar na onda.
             property real maxVisualSize: Math.ceil(
-                Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor)
+                Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor * dock.axisFitFactor)
             readonly property int maxPhysicalSize: Math.max(
                 32, Math.min(512, Math.ceil(maxVisualSize * Math.max(1.0, Screen.devicePixelRatio))))
             sourceSize: Qt.size(maxPhysicalSize, maxPhysicalSize)
@@ -570,6 +570,7 @@ Item {
             }
 
             readonly property real targetBounceY: {
+                if (dock.dockLayoutVertical) return 0
                 if (dock.liveDockEdge === 1) return macBounceDistance
                 return -macBounceDistance
             }
@@ -852,7 +853,7 @@ Item {
                 if (dock.liveIndicatorStyle === 3) return (1.5 * dock.liveScaleFactor) * scale
                 return (delegateRoot.isFocused ? 4 : 6) * dock.liveScaleFactor * scale
             }
-            radius: Math.max(1, height / 2)
+            radius: Math.max(1, Math.min(width, height) / 2)
             color: delegateRoot.isDemandingAttention
                    ? "#FFAB40"
                    : (delegateRoot.isFocused
@@ -1078,11 +1079,15 @@ Item {
     MouseArea {
         id: mouseArea
         z: 100
+        readonly property real waveHitOverflowPx: Math.max(
+            0,
+            delegateRoot.targetIconSize - (dock.dockLayoutVertical ? delegateRoot.width : delegateRoot.height) + (10 * dock.liveScaleFactor)
+        )
         anchors.fill: parent
-        anchors.topMargin: -Math.max(0, delegateRoot.targetIconSize - delegateRoot.height + (10 * dock.liveScaleFactor))
-        anchors.bottomMargin: -40
-        anchors.leftMargin: -dock.baseSpacing / 2
-        anchors.rightMargin: -dock.baseSpacing / 2
+        anchors.topMargin: dock.dockLayoutVertical ? (-dock.baseSpacing / 2) : (dock.liveDockEdge === 1 ? -40 : -waveHitOverflowPx)
+        anchors.bottomMargin: dock.dockLayoutVertical ? (-dock.baseSpacing / 2) : (dock.liveDockEdge === 1 ? -waveHitOverflowPx : -40)
+        anchors.leftMargin: dock.dockLayoutVertical ? (dock.liveDockEdge === 2 ? -40 : -waveHitOverflowPx) : (-dock.baseSpacing / 2)
+        anchors.rightMargin: dock.dockLayoutVertical ? (dock.liveDockEdge === 2 ? -waveHitOverflowPx : -40) : (-dock.baseSpacing / 2)
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         propagateComposedEvents: false

@@ -759,8 +759,28 @@ void TaskBackend::applyLayerShellEdge(int edge)
         anchors = LayerShellQt::Window::AnchorBottom;
         break;
     }
+    if (layerWindow->anchors() == anchors) {
+        return;
+    }
+
+    // No KWin Wayland, mudar a âncora de uma zwlr_layer_surface_v1 já mapeada deixa o
+    // org_kde_kwin_blur e a geometria de superfície desatualizados (quadrado grande de blur).
+    // Remapear a janela limpa o blur antigo e garante a nova borda com dimensões corretas.
+    const bool wasVisible = m_mainWindow->isVisible();
+    clearBlurRegion();
+    m_hasPointerMask = false;
+    m_lastPointerMaskUsesRect = false;
+    m_lastPointerMaskExcludeTop = -1;
+    m_lastPointerMaskRect = QRect();
+    m_lastPointerMaskAnchors = -1;
+    if (wasVisible) {
+        m_mainWindow->hide();
+    }
     layerWindow->setAnchors(anchors);
     m_hasLastBlur = false;
+    if (wasVisible) {
+        m_mainWindow->show();
+    }
     m_mainWindow->requestUpdate();
 }
 
@@ -1450,6 +1470,7 @@ void TaskBackend::flushBlurRegion()
         return;
     }
     KWindowEffects::enableBlurBehind(m_mainWindow, true, QRegion(poly));
+    commitWaylandWindowInputRegion(m_mainWindow);
 }
 
 void TaskBackend::clearBlurRegion()
@@ -1470,6 +1491,7 @@ void TaskBackend::clearBlurRegion()
         return;
     }
     KWindowEffects::enableBlurBehind(m_mainWindow, false, QRegion());
+    commitWaylandWindowInputRegion(m_mainWindow);
 }
 
 void TaskBackend::enableWindowBlur(QQuickWindow *win, bool enable, int x, int y, int w, int h, int radius)

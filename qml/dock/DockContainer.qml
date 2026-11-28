@@ -42,7 +42,7 @@ Item {
         if (effAmp === 0.0 || d.baseMinSize <= 0) {
             return baseW
         }
-        var maxSize = Math.max(d.liveMinIconSize, d.liveMaxIconSize) * d.liveScaleFactor
+        var maxSize = Math.max(d.liveMinIconSize, d.liveMaxIconSize) * d.liveScaleFactor * d.axisFitFactor
         if (maxSize <= d.baseMinSize) {
             return baseW
         }
@@ -249,14 +249,13 @@ Item {
     Loader {
         id: mainRowLoader
         active: !containerRoot.dockRoot.dockLayoutVertical
-        anchors.horizontalCenter: dockBg.horizontalCenter
-        anchors.bottom: containerRoot.dockRoot.liveDockEdge === 0 ? dockBg.bottom : undefined
-        anchors.top: containerRoot.dockRoot.liveDockEdge === 1 ? dockBg.top : undefined
+        x: dockBg.x + ((dockBg.width - width) * 0.5)
+        y: dockBg.y
         sourceComponent: Component {
             id: horizontalRowComp
             Row {
                 id: mainRow
-                height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
+                height: containerRoot.dockRoot.effectiveBarThickness
                 spacing: 0
 
                 readonly property alias div2DividerRef: hDiv2Divider
@@ -490,14 +489,13 @@ Item {
     Loader {
         id: mainColumnLoader
         active: containerRoot.dockRoot.dockLayoutVertical
-        anchors.verticalCenter: dockBg.verticalCenter
-        anchors.left: containerRoot.dockRoot.liveDockEdge === 2 ? dockBg.left : undefined
-        anchors.right: containerRoot.dockRoot.liveDockEdge === 3 ? dockBg.right : undefined
+        x: dockBg.x
+        y: dockBg.y + ((dockBg.height - height) * 0.5)
         sourceComponent: Component {
             id: verticalColComp
             Column {
                 id: mainColumn
-                width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
+                width: containerRoot.dockRoot.effectiveBarThickness
                 spacing: 0
 
                 readonly property alias div2DividerRef: vDiv2Divider

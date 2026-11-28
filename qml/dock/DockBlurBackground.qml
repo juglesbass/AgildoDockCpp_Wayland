@@ -11,30 +11,21 @@ Rectangle {
 
     signal surfaceContextMenuRequested(var surface, real globalX, real globalY)
 
-    anchors.horizontalCenter: (dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? parent.horizontalCenter : undefined
-    anchors.verticalCenter: (dockRoot.liveDockEdge === 2 || dockRoot.liveDockEdge === 3) ? parent.verticalCenter : undefined
-    anchors.bottom: dockRoot.liveDockEdge === 0 ? parent.bottom : undefined
-    anchors.top: dockRoot.liveDockEdge === 1 ? parent.top : undefined
-    anchors.left: dockRoot.liveDockEdge === 2 ? parent.left : undefined
-    anchors.right: dockRoot.liveDockEdge === 3 ? parent.right : undefined
-    anchors.bottomMargin: dockRoot.liveDockEdge === 0
-            ? Math.round((dockRoot.liveDockMargin * dockRoot.liveScaleFactor) - dockContainer.startupOffsetY + dockRoot.liveDockOffsetY)
-            : 0
-    anchors.topMargin: dockRoot.liveDockEdge === 1
-            ? Math.round((dockRoot.liveDockMargin * dockRoot.liveScaleFactor) + dockContainer.startupOffsetY + dockRoot.liveDockOffsetY)
-            : 0
-    anchors.leftMargin: dockRoot.liveDockEdge === 2
-            ? Math.round((dockRoot.liveDockMargin * dockRoot.liveScaleFactor) + dockRoot.liveDockOffsetX)
-            : 0
-    anchors.rightMargin: dockRoot.liveDockEdge === 3
-            ? Math.round((dockRoot.liveDockMargin * dockRoot.liveScaleFactor) - dockRoot.liveDockOffsetX)
-            : 0
-    transform: Translate {
-        x: (dockRoot.liveDockEdge === 0 || dockRoot.liveDockEdge === 1) ? Math.round(dockRoot.liveDockOffsetX) : 0
-        y: (dockRoot.liveDockEdge === 2 || dockRoot.liveDockEdge === 3) ? Math.round(dockRoot.liveDockOffsetY) : 0
-    }
+    // Posicionamento explícito em x/y sem âncoras ternárias conflitantes: evita que o dockBg
+    // fique esticado ou fora de lugar ao alternar liveDockEdge (inferior ↔ topo ↔ esquerda ↔ direita).
+    readonly property real edgeMarginPx: Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+    x: dockRoot.liveDockEdge === 2
+       ? (edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+       : (dockRoot.liveDockEdge === 3
+          ? (parent.width - width - edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+          : (((parent.width - width) * 0.5) + Math.round(dockRoot.liveDockOffsetX)))
+    y: dockRoot.liveDockEdge === 0
+       ? (parent.height - height - edgeMarginPx + dockContainer.startupOffsetY - Math.round(dockRoot.liveDockOffsetY))
+       : (dockRoot.liveDockEdge === 1
+          ? (edgeMarginPx - dockContainer.startupOffsetY + Math.round(dockRoot.liveDockOffsetY))
+          : (((parent.height - height) * 0.5) + Math.round(dockRoot.liveDockOffsetY)))
 
-    readonly property real sidePad: 24 * dockRoot.liveScaleFactor
+    readonly property real sidePad: 24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
     readonly property bool contentLoaded: dockRoot.dockLayoutVertical
         ? Boolean(dockContainer.mainColumnRef)
         : Boolean(dockContainer.mainRowRef)
@@ -54,11 +45,14 @@ Rectangle {
     readonly property real nonMinWaveExtraSpan: actualNonMinSpan > 0
         ? Math.max(0, actualNonMinSpan - dockRoot.nonMinBaseRowWidth)
         : 0
-    readonly property real rawBgSpan: dockRoot.animatedNonMinBaseRowWidth
+    readonly property real rawBgSpan: Math.min(
+        dockRoot.dockLayoutVertical ? Math.max(40, dockRoot.maxWinHeight - 8) : Math.max(40, dockRoot.maxWinWidth - 8),
+        dockRoot.animatedNonMinBaseRowWidth
         + effectiveMinimizedSpan
         + nonMinWaveExtraSpan
         + sidePad
-    readonly property real barThickness: Math.round(dockRoot.dockBarHeightPx * dockRoot.liveScaleFactor)
+    )
+    readonly property real barThickness: dockRoot.effectiveBarThickness
 
     readonly property bool waveBlurAnimating: dockRoot.waveBlurAnimating
     readonly property bool waveActiveMotion: dockRoot.waveActiveMotion
@@ -306,7 +300,7 @@ Rectangle {
         visible: dockBg.bgIsGlass
         antialiasing: true
         gradient: Gradient {
-            orientation: Gradient.Vertical
+            orientation: dockRoot.dockLayoutVertical ? Gradient.Horizontal : Gradient.Vertical
             GradientStop {
                 position: 0.0
                 color: Qt.tint(
@@ -361,7 +355,7 @@ Rectangle {
         height: Math.max(1, Math.round(parent.height * 0.24))
         anchors.margins: 1
         radius: Math.max(0, dockBg.radius - 1)
-        visible: dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+        visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
         antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Vertical
@@ -408,7 +402,7 @@ Rectangle {
         opacity: dockRoot.waveAmplitude
 
         gradient: Gradient {
-            orientation: Gradient.Horizontal
+            orientation: dockRoot.dockLayoutVertical ? Gradient.Vertical : Gradient.Horizontal
             GradientStop {
                 position: Math.max(0.0, specular.px - specular.halo)
                 color: Qt.rgba(1, 1, 1, 0.0)
@@ -433,7 +427,7 @@ Rectangle {
         anchors.margins: 1
         height: Math.max(1, Math.round(parent.height * 0.30))
         radius: Math.max(0, dockBg.radius - 1)
-        visible: dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+        visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
         antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Vertical

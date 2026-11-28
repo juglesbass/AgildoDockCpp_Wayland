@@ -57,7 +57,7 @@ Item {
 
     property real targetIconSize: {
         var minSize = dock.baseMinSize
-        var maxSize = Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor
+        var maxSize = Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor * dock.axisFitFactor
         var effAmp = Math.max(0.0, Math.min(1.0, dock.waveAmplitude * dock.liveWaveIntensity))
         if (effAmp === 0.0 || maxSize <= minSize) {
             return minSize
@@ -85,8 +85,8 @@ Item {
     readonly property real slotGapPx: dock.baseSpacing * slotProgress
     readonly property real slotContentPx: activeSpanPx * slotProgress
     readonly property real fullSlotSpanPx: slotContentPx + slotGapPx
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : fullSlotSpanPx) : 0
-    height: isValid ? (dock.dockLayoutVertical ? fullSlotSpanPx : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    width: isValid ? (dock.dockLayoutVertical ? dock.effectiveBarThickness : fullSlotSpanPx) : 0
+    height: isValid ? (dock.dockLayoutVertical ? fullSlotSpanPx : dock.effectiveBarThickness) : 0
     implicitWidth: width
     implicitHeight: height
     visible: isValid && slotProgress > 0.001
@@ -315,7 +315,7 @@ Item {
         Item {
             id: cardFrame
             readonly property real maxVisualSize: Math.ceil(
-                Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor)
+                Math.max(dock.liveMinIconSize, dock.liveMaxIconSize) * dock.liveScaleFactor * dock.axisFitFactor)
             width: maxVisualSize
             height: Math.round(maxVisualSize * 0.84)
             scale: (minRoot.targetIconSize / maxVisualSize) * (minMouse.pressed ? 0.92 : 1.0)
@@ -462,11 +462,15 @@ Item {
     MouseArea {
         id: minMouse
         z: 100
+        readonly property real waveHitOverflowPx: Math.max(
+            0,
+            minRoot.targetIconSize - (dock.dockLayoutVertical ? minRoot.width : minRoot.height) + (10 * dock.liveScaleFactor)
+        )
         anchors.fill: visualItem
-        anchors.topMargin: -Math.max(0, minRoot.targetIconSize - minRoot.height + (10 * dock.liveScaleFactor))
-        anchors.bottomMargin: -40
-        anchors.leftMargin: -dock.baseSpacing / 2
-        anchors.rightMargin: -dock.baseSpacing / 2
+        anchors.topMargin: dock.dockLayoutVertical ? (-dock.baseSpacing / 2) : (dock.liveDockEdge === 1 ? -40 : -waveHitOverflowPx)
+        anchors.bottomMargin: dock.dockLayoutVertical ? (-dock.baseSpacing / 2) : (dock.liveDockEdge === 1 ? -waveHitOverflowPx : -40)
+        anchors.leftMargin: dock.dockLayoutVertical ? (dock.liveDockEdge === 2 ? -40 : -waveHitOverflowPx) : (-dock.baseSpacing / 2)
+        anchors.rightMargin: dock.dockLayoutVertical ? (dock.liveDockEdge === 2 ? -waveHitOverflowPx : -40) : (-dock.baseSpacing / 2)
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor

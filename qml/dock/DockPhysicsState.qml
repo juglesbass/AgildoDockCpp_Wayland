@@ -114,14 +114,14 @@ QtObject {
         // realmente entre na área visual da barra (sem "acordar cedo" 20px acima como ímã);
         // com a onda ativa, amplia a área para cobrir o topo dos ícones ampliados.
         var activeWave = waveAmplitude >= 0.05
-        var maxIcon = Math.max(dockRoot.liveMinIconSize, dockRoot.liveMaxIconSize) * dockRoot.liveScaleFactor
-        var barReach = (dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor
+        var maxIcon = Math.max(dockRoot.liveMinIconSize, dockRoot.liveMaxIconSize) * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
+        var barReach = dockRoot.effectiveBarThickness + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor)
         var activeReach = Math.max(barReach, maxIcon + ((dockRoot.liveDockMargin + 14) * dockRoot.liveScaleFactor))
         var hitReach = activeWave ? activeReach : barReach
 
         var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
         var liveSpan = liveRef ? (dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width) : 0
-        var baseSpan = dockRoot.logicalRowSpan + (24 * dockRoot.liveScaleFactor)
+        var baseSpan = dockRoot.logicalRowSpan + (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor)
         var hoverSpan = activeWave
             ? Math.max(baseSpan, liveSpan + (32 * dockRoot.liveScaleFactor))
             : baseSpan
