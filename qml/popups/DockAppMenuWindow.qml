@@ -1034,9 +1034,9 @@ Window {
                         anchors.bottomMargin: Math.round(4 * dock.liveScaleFactor)
                         visible: appMenuWin.viewMode === "grid"
 
-                        // 7 colunas no tamanho padrão Tahoe (ajusta automaticamente se o utilizador redimensionar)
+                        // Exatamente 7 colunas fixas como no macOS 26 Tahoe
                         readonly property int iconPx: Math.round(54 * dock.liveScaleFactor)
-                        readonly property int dynamicCols: Math.max(4, Math.min(8, Math.round(width / (108 * dock.liveScaleFactor))))
+                        readonly property int dynamicCols: 7
                         cellWidth: Math.floor(width / dynamicCols)
                         cellHeight: iconPx + Math.round(32 * dock.liveScaleFactor)
                         model: filteredAppsModel
