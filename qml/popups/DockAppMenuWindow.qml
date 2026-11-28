@@ -140,8 +140,11 @@ Window {
     readonly property color menuBorder: isLightTheme ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.28)
     readonly property color menuDivider: isLightTheme ? Qt.rgba(0, 0, 0, 0.11) : Qt.rgba(1, 1, 1, 0.14)
 
-    // Proporção exata da janela "Aplicativos" do macOS 26 Tahoe (largura fixa de 7 colunas; altura expansível para baixo)
-    readonly property real defaultMenuWidth: Math.round(850 * dock.liveScaleFactor)
+    // Proporção exata da janela "Aplicativos" do macOS 26 Tahoe (7 colunas fixas; acompanha liveAppMenuIconSize)
+    readonly property int requestedGridIconPx: Math.max(32, Math.round(dock.liveAppMenuIconSize * dock.liveScaleFactor))
+    readonly property real _minWidthFor7Cols: Math.round(7 * (requestedGridIconPx + (26 * dock.liveScaleFactor)) + (26 * dock.liveScaleFactor))
+    readonly property real _maxScreenMenuWidth: Math.round((dock.screen ? dock.screen.width * 0.88 : 1400))
+    readonly property real defaultMenuWidth: Math.min(_maxScreenMenuWidth, Math.max(Math.round(850 * dock.liveScaleFactor), _minWidthFor7Cols))
     readonly property real defaultMenuHeight: Math.round(525 * dock.liveScaleFactor)
 
     readonly property real userMenuWidth: defaultMenuWidth
@@ -1034,10 +1037,10 @@ Window {
                         anchors.bottomMargin: Math.round(4 * dock.liveScaleFactor)
                         visible: appMenuWin.viewMode === "grid"
 
-                        // Exatamente 7 colunas fixas como no macOS 26 Tahoe
-                        readonly property int iconPx: Math.round(54 * dock.liveScaleFactor)
+                        // Exatamente 7 colunas fixas como no macOS 26 Tahoe, respeitando liveAppMenuIconSize
                         readonly property int dynamicCols: 7
                         cellWidth: Math.floor(width / dynamicCols)
+                        readonly property int iconPx: Math.max(32, Math.min(Math.floor(cellWidth - Math.round(12 * dock.liveScaleFactor)), appMenuWin.requestedGridIconPx))
                         cellHeight: iconPx + Math.round(32 * dock.liveScaleFactor)
                         model: filteredAppsModel
 
@@ -1445,8 +1448,9 @@ Window {
 
                         delegate: Rectangle {
                             id: listRow
+                            readonly property int listIconPx: Math.max(24, Math.min(54, Math.round(dock.liveAppMenuIconSize * 0.42 * dock.liveScaleFactor)))
                             width: tahoeAppsList.width - Math.round(8 * dock.liveScaleFactor)
-                            height: Math.round(44 * dock.liveScaleFactor)
+                            height: listIconPx + Math.round(14 * dock.liveScaleFactor)
                             radius: Math.round(11 * dock.liveScaleFactor)
 
                             readonly property bool isHidden: appMenuWin.isAppHiddenFields(model.name, model.cmd)
@@ -1489,8 +1493,8 @@ Window {
 
                                 Kirigami.Icon {
                                     source: model.icon
-                                    implicitWidth: Math.round(30 * dock.liveScaleFactor)
-                                    implicitHeight: implicitWidth
+                                    implicitWidth: listRow.listIconPx
+                                    implicitHeight: listRow.listIconPx
                                     roundToIconSize: false
                                     smooth: true
                                 }
