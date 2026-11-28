@@ -43,6 +43,36 @@ Item {
         onTriggered: mediaView.backend.refreshMediaPosition()
     }
 
+    // Brilho ambiente Apple Music puxado da capa do álbum (textura minúscula 24x24 upscalada na GPU = <2KB VRAM)
+    Item {
+        anchors.fill: parent
+        visible: mediaView.backend.mediaArtUrl.length > 0 && ambientArt.status === Image.Ready
+        clip: true
+        z: -1
+
+        Image {
+            id: ambientArt
+            anchors.fill: parent
+            source: mediaView.backend.mediaArtUrl
+            sourceSize: Qt.size(24, 24)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            smooth: true
+            opacity: mediaView.host.isLightTheme ? 0.16 : 0.25
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Vertical
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.72; color: mediaView.host.isLightTheme ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(0.05, 0.06, 0.09, 0.55) }
+                GradientStop { position: 1.0; color: mediaView.host.isLightTheme ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0.05, 0.06, 0.09, 0.82) }
+            }
+        }
+    }
+
     ColumnLayout {
         id: mediaCol
         anchors.left: parent.left

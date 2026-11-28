@@ -411,6 +411,7 @@ Window {
     property bool liveTopBarShowHardwareMonitor: true
     property bool liveTopBarShowOsd: true
     property bool liveTopBarShowWeather: true
+    property string liveTopBarWeatherCity: ""
 
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
         && typeof taskBackend !== "undefined" && taskBackend !== null
@@ -500,6 +501,11 @@ Window {
     onLiveTopBarShowWeatherChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.weatherEnabled = liveTopBarShowWeather
+        }
+    }
+    onLiveTopBarWeatherCityChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.weatherManualCity = liveTopBarWeatherCity
         }
     }
 
@@ -921,6 +927,8 @@ Window {
         property bool topBarShowHardwareMonitor: true
         property bool topBarShowOsd: true
         property bool topBarShowWeather: true
+        property string topBarWeatherCity: ""
+        property bool folderStackGridMode: false
     }
 
     function applyImportedBackup(importRes) {
@@ -1174,10 +1182,12 @@ Window {
         root.liveTopBarShowHardwareMonitor = dockSettings.topBarShowHardwareMonitor !== undefined ? dockSettings.topBarShowHardwareMonitor : true
         root.liveTopBarShowOsd = dockSettings.topBarShowOsd !== undefined ? dockSettings.topBarShowOsd : true
         root.liveTopBarShowWeather = dockSettings.topBarShowWeather !== undefined ? dockSettings.topBarShowWeather : true
+        root.liveTopBarWeatherCity = dockSettings.topBarWeatherCity !== undefined ? String(dockSettings.topBarWeatherCity) : ""
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
             topBarBackend.hardwareMonitorEnabled = root.liveTopBarShowHardwareMonitor
             topBarBackend.osdEnabled = root.liveTopBarShowOsd
+            topBarBackend.weatherManualCity = root.liveTopBarWeatherCity
             topBarBackend.weatherEnabled = root.liveTopBarShowWeather
             topBarBackend.doNotDisturb = root.liveTopBarDoNotDisturb
             topBarBackend.enabled = root.liveTopBarEnabled

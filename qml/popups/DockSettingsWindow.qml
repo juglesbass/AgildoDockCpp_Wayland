@@ -536,6 +536,7 @@ Window {
         dock.liveTopBarShowHardwareMonitor = dock.appSettings.topBarShowHardwareMonitor !== undefined ? dock.appSettings.topBarShowHardwareMonitor : true
         dock.liveTopBarShowOsd = dock.appSettings.topBarShowOsd !== undefined ? dock.appSettings.topBarShowOsd : true
         dock.liveTopBarShowWeather = dock.appSettings.topBarShowWeather !== undefined ? dock.appSettings.topBarShowWeather : true
+        dock.liveTopBarWeatherCity = dock.appSettings.topBarWeatherCity !== undefined ? String(dock.appSettings.topBarWeatherCity) : ""
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -636,6 +637,7 @@ Window {
             dock.appSettings.topBarShowHardwareMonitor = dock.liveTopBarShowHardwareMonitor
             dock.appSettings.topBarShowOsd = dock.liveTopBarShowOsd
             dock.appSettings.topBarShowWeather = dock.liveTopBarShowWeather
+            dock.appSettings.topBarWeatherCity = dock.liveTopBarWeatherCity
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
@@ -2737,6 +2739,36 @@ Window {
                                 checked: dock.liveTopBarShowWeather
                                 onToggled: dock.liveTopBarShowWeather = checked
                                 palette.text: settingsWin.uiTextPrimary
+                            }
+
+                            RowLayout {
+                                visible: dock.liveTopBarShowWeather
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 24
+                                spacing: 8
+
+                                Label {
+                                    text: qsTr("Cidade (opcional):")
+                                    color: settingsWin.uiTextSecondary
+                                    font.pixelSize: settingsWin.fsHint
+                                }
+
+                                TextField {
+                                    id: weatherCityField
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Automático por IP (ex.: São Paulo, Lisboa)")
+                                    text: dock.liveTopBarWeatherCity
+                                    onEditingFinished: dock.liveTopBarWeatherCity = text.trim()
+                                }
+
+                                ActionBtn {
+                                    visible: dock.liveTopBarWeatherCity.length > 0
+                                    text: qsTr("Auto")
+                                    onClicked: {
+                                        weatherCityField.text = ""
+                                        dock.liveTopBarWeatherCity = ""
+                                    }
+                                }
                             }
 
                             Rectangle {

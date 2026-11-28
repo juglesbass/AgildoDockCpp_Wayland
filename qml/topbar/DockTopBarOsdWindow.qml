@@ -103,6 +103,19 @@ Window {
             border.width: 1
             clip: true
 
+            opacity: osdWin.visible && osdWin.isActive ? 1.0 : 0.0
+            transform: Translate {
+                y: (osdWin.visible && osdWin.isActive) ? 0 : 12
+                Behavior on y {
+                    enabled: osdWin.dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
+                }
+            }
+            Behavior on opacity {
+                enabled: osdWin.dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 135; easing.type: Easing.OutCubic }
+            }
+
             // Reflexo vítreo superior sutil
             Rectangle {
                 anchors.top: parent.top

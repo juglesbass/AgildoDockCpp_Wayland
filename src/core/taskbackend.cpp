@@ -9,6 +9,7 @@
 #include "dock_process_scanner.h"
 #include "dock_hyprland_helper.h"
 
+#include <QClipboard>
 #include <QDateTime>
 #include <QDirIterator>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -1623,6 +1625,7 @@ bool TaskBackend::lactHasVisibleWindow(const QString &command) const
 
 void TaskBackend::forceLaunchApp(const QString &command)
 {
+    recordAppLaunch(command);
     DockAppLauncher(this).forceLaunchApp(command);
 }
 
@@ -1652,6 +1655,7 @@ void TaskBackend::completeLaunchApp(const QString &command, const QString &winTo
 
 void TaskBackend::launchApp(const QString &command)
 {
+    recordAppLaunch(command);
     DockAppLauncher(this).launchApp(command);
 }
 
@@ -3043,6 +3047,86 @@ QVariantMap TaskBackend::exportFullBackup(const QString &filePathOrUrl) const
 QVariantMap TaskBackend::importFullBackup(const QString &filePathOrUrl) const
 {
     return DockConfigManager::importFullBackup(filePathOrUrl);
+}
+
+QVariantMap TaskBackend::appLaunchCounts() const
+{
+    if (!m_launchCountsLoaded) {
+        m_launchCountsLoaded = true;
+        const QString raw = DockConfigManager::readUserJsonFile(QStringLiteral("app_launch_counts.json"));
+        if (!raw.isEmpty()) {
+            const QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
+            if (doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+                    const int cnt = it.value().toInt(0);
+                    if (cnt > 0) {
+                        m_appLaunchCounts.insert(it.key(), cnt);
+                    }
+                }
+            }
+        }
+    }
+    QVariantMap out;
+    for (auto it = m_appLaunchCounts.constBegin(); it != m_appLaunchCounts.constEnd(); ++it) {
+        out.insert(it.key(), it.value());
+    }
+    return out;
+}
+
+void TaskBackend::recordAppLaunch(const QString &command)
+{
+    const QString key = command.trimmed();
+    if (key.isEmpty() || key.startsWith(QLatin1String("dolphin trash:/"), Qt::CaseInsensitive)) {
+        return;
+    }
+    if (!m_launchCountsLoaded) {
+        (void)appLaunchCounts();
+    }
+    m_appLaunchCounts.insert(key, m_appLaunchCounts.value(key, 0) + 1);
+    QJsonObject obj;
+    for (auto it = m_appLaunchCounts.constBegin(); it != m_appLaunchCounts.constEnd(); ++it) {
+        obj.insert(it.key(), it.value());
+    }
+    DockConfigManager::writeUserJsonFile(QStringLiteral("app_launch_counts.json"),
+                                         QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+}
+
+void TaskBackend::copyTextToClipboard(const QString &text) const
+{
+    if (text.isEmpty()) {
+        return;
+    }
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+        cb->setText(text);
+    }
+}
+
+void TaskBackend::openContainingFolder(const QString &pathOrUrl) const
+{
+    QString local = pathOrUrl.trimmed();
+    if (local.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+        local = QUrl(local).toLocalFile();
+    }
+    if (local.isEmpty()) {
+        return;
+    }
+    QProcess proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    proc.setProcessEnvironment(env);
+    if (!QStandardPaths::findExecutable(QStringLiteral("dolphin")).isEmpty()) {
+        proc.setProgram(QStringLiteral("dolphin"));
+        proc.setArguments({QStringLiteral("--select"), local});
+        proc.startDetached();
+        return;
+    }
+    const QString parentDir = QFileInfo(local).absolutePath();
+    if (!parentDir.isEmpty()) {
+        proc.setProgram(QStringLiteral("xdg-open"));
+        proc.setArguments({parentDir});
+        proc.startDetached();
+    }
 }
 void TaskBackend::reportIconGeometry(const QString &command, int x, int y, int w, int h)
 {

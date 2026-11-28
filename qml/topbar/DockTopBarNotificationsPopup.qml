@@ -17,12 +17,31 @@ Item {
         ? 124
         : Math.min(360, Math.max(96, notifListCol.implicitHeight + 4))
     readonly property real popupHeight: Math.round(headerRow.implicitHeight + notifView.contentListH + 34)
+    property double nowEpochSec: Math.floor(Date.now() / 1000)
+
+    function relativeTimeLabel(tsSec, fallbackText) {
+        const ts = Number(tsSec || 0)
+        if (ts <= 0) return String(fallbackText || "")
+        const diff = Math.max(0, Math.floor(notifView.nowEpochSec - ts))
+        if (diff < 60) return qsTr("agora")
+        if (diff < 3600) return qsTr("há %1 min").arg(Math.floor(diff / 60))
+        if (diff < 86400) return qsTr("há %1 h").arg(Math.floor(diff / 3600))
+        return String(fallbackText || "")
+    }
 
     function onReopened() {
+        notifView.nowEpochSec = Math.floor(Date.now() / 1000)
         if (notifView.backend) {
             notifView.backend.markNotificationsRead()
             notifView.backend.dismissActiveToast()
         }
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: notifView.host.visible && notifView.backend.notifications.length > 0
+        onTriggered: notifView.nowEpochSec = Math.floor(Date.now() / 1000)
     }
 
     Component.onCompleted: notifView.onReopened()
@@ -248,7 +267,7 @@ Item {
                                     }
 
                                     Text {
-                                        text: String(notifCard.modelData.timeText || "")
+                                        text: notifView.relativeTimeLabel(notifCard.modelData.timestampSec, notifCard.modelData.timeText)
                                         color: notifView.dock.themeTextSecondary
                                         font.pixelSize: 10
                                     }
@@ -300,6 +319,53 @@ Item {
                                     wrapMode: Text.WordWrap
                                     elide: Text.ElideRight
                                     maximumLineCount: 3
+                                }
+
+                                Rectangle {
+                                    id: otpBtn
+                                    readonly property string otp: String(notifCard.modelData.otpCode || "")
+                                    visible: otp.length > 0
+                                    Layout.topMargin: 4
+                                    implicitWidth: otpRow.implicitWidth + 14
+                                    implicitHeight: 22
+                                    radius: 11
+                                    color: otpMa.containsMouse
+                                           ? notifView.dock.accentFocus
+                                           : Qt.rgba(notifView.dock.accentFocus.r, notifView.dock.accentFocus.g, notifView.dock.accentFocus.b, 0.20)
+                                    border.color: Qt.rgba(notifView.dock.accentFocus.r, notifView.dock.accentFocus.g, notifView.dock.accentFocus.b, 0.50)
+                                    border.width: 1
+
+                                    Row {
+                                        id: otpRow
+                                        anchors.centerIn: parent
+                                        spacing: 5
+                                        Kirigami.Icon {
+                                            source: "edit-copy-symbolic"
+                                            implicitWidth: 11
+                                            implicitHeight: 11
+                                            isMask: true
+                                            color: otpMa.containsMouse ? "#12141A" : notifView.dock.accentFocus
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                        Text {
+                                            text: qsTr("Copiar %1").arg(otpBtn.otp)
+                                            color: otpMa.containsMouse ? "#12141A" : notifView.dock.accentFocus
+                                            font.pixelSize: 11
+                                            font.weight: Font.Bold
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: otpMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: (mouse) => {
+                                            mouse.accepted = true
+                                            notifView.backend.copyToClipboard(otpBtn.otp, qsTr("Código copiado"))
+                                        }
+                                    }
                                 }
                             }
                         }

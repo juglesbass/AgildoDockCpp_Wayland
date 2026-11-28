@@ -90,6 +90,7 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString weatherCondition READ weatherCondition NOTIFY weatherChanged)
     Q_PROPERTY(QString weatherIconName READ weatherIconName NOTIFY weatherChanged)
     Q_PROPERTY(QString weatherCity READ weatherCity NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherManualCity READ weatherManualCity WRITE setWeatherManualCity NOTIFY weatherChanged)
     Q_PROPERTY(bool focusRunning READ focusRunning NOTIFY focusTimerChanged)
     Q_PROPERTY(bool focusPaused READ focusPaused NOTIFY focusTimerChanged)
     Q_PROPERTY(int focusRemainingSec READ focusRemainingSec NOTIFY focusTimerChanged)
@@ -185,6 +186,8 @@ public:
     QString weatherCondition() const { return m_weatherCondition; }
     QString weatherIconName() const { return m_weatherIconName; }
     QString weatherCity() const { return m_weatherCity; }
+    QString weatherManualCity() const { return m_weatherManualCity; }
+    void setWeatherManualCity(const QString &city);
     bool focusRunning() const { return m_focusRunning; }
     bool focusPaused() const { return m_focusPaused; }
     int focusRemainingSec() const { return m_focusRemainingSec; }
@@ -217,10 +220,12 @@ public:
     static QString stripNotificationMarkup(const QString &raw);
     // Utilitário puro testável para extrair saídas de áudio do JSON do `pactl -f json list sinks`.
     static QVariantList parsePactlSinksJson(const QByteArray &jsonData, const QString &defaultSinkName);
-    // Utilitários puros testáveis para Wi-Fi, VPN e Open-Meteo.
+    // Utilitários puros testáveis para Wi-Fi, VPN, Open-Meteo e detecção de código 2FA/OTP.
     static QVariantList parseNmcliWifiOutput(const QString &raw);
     static QVariantList parseNmcliVpnOutput(const QString &raw);
     static bool parseOpenMeteoJson(const QByteArray &raw, int &tempC, int &minC, int &maxC, int &wmoCode, bool &isDay);
+    static bool parseOpenMeteoGeocodeJson(const QByteArray &raw, double &lat, double &lon, QString &resolvedName);
+    static QString extractOtpCode(const QString &summary, const QString &body);
 
     // LayerShell e blur da barra superior e seus popups
     Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
@@ -312,6 +317,7 @@ public:
                                 const QString &valueText = QString(),
                                 bool muted = false);
     Q_INVOKABLE void dismissOsd();
+    Q_INVOKABLE void copyToClipboard(const QString &text, const QString &osdLabel = QString());
     Q_INVOKABLE void toggleBluetooth();
     Q_INVOKABLE void refreshBluetoothDevices();
     Q_INVOKABLE void toggleBluetoothDevice(const QString &devicePath, bool connect);
@@ -425,6 +431,9 @@ private:
     void queryMprisPlayer(const QString &serviceName);
     void refreshBattery();
     void fetchWeatherForCoordinates(double lat, double lon);
+    void pollCapsLockLed();
+    void discoverCapsLockLedPath();
+    void syncCapsLockTimerState();
     void onFocusTimerTick();
     void syncHardwareMonitorState();
 
@@ -553,10 +562,17 @@ private:
     QString m_weatherCondition;
     QString m_weatherIconName = QStringLiteral("weather-clear-symbolic");
     QString m_weatherCity;
+    QString m_weatherManualCity;
+    QString m_weatherGeocodedQuery;
     double m_weatherLat = 0.0;
     double m_weatherLon = 0.0;
     bool m_hasWeatherCoords = false;
     qint64 m_lastWeatherFetchMs = 0;
+
+    QByteArray m_capsLockLedPath;
+    int m_lastCapsLockState = -1;
+    int m_capsLockRescanCounter = 0;
+    QTimer *m_capsLockTimer = nullptr;
 
     bool m_focusRunning = false;
     bool m_focusPaused = false;

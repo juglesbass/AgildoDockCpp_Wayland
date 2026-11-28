@@ -117,6 +117,19 @@ Window {
             border.width: 1
             clip: true
 
+            opacity: toastWin.visible && toastWin.hasToast ? 1.0 : 0.0
+            transform: Translate {
+                y: (toastWin.visible && toastWin.hasToast) ? 0 : -10
+                Behavior on y {
+                    enabled: dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                }
+            }
+            Behavior on opacity {
+                enabled: dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -212,6 +225,54 @@ Window {
                         wrapMode: Text.WordWrap
                         elide: Text.ElideRight
                         maximumLineCount: 2
+                    }
+
+                    // Botão inteligente 1-clique para códigos 2FA/OTP detectados
+                    Rectangle {
+                        readonly property string otp: String(toastWin.toastData.otpCode || "")
+                        visible: otp.length > 0
+                        Layout.topMargin: 4
+                        implicitWidth: toastOtpRow.implicitWidth + 14
+                        implicitHeight: 22
+                        radius: 11
+                        color: toastOtpMa.containsMouse
+                               ? dock.accentFocus
+                               : Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.22)
+                        border.color: Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.55)
+                        border.width: 1
+
+                        Row {
+                            id: toastOtpRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Kirigami.Icon {
+                                source: "edit-copy-symbolic"
+                                implicitWidth: 11
+                                implicitHeight: 11
+                                isMask: true
+                                color: toastOtpMa.containsMouse ? "#12141A" : dock.accentFocus
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: qsTr("Copiar %1").arg(parent.parent.otp)
+                                color: toastOtpMa.containsMouse ? "#12141A" : dock.accentFocus
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: toastOtpMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                mouse.accepted = true
+                                topBarBackend.copyToClipboard(parent.otp, qsTr("Código copiado"))
+                                topBarBackend.dismissActiveToast()
+                            }
+                        }
                     }
                 }
             }

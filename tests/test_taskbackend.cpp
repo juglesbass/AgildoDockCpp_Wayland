@@ -343,6 +343,11 @@ void TestTaskBackend::hardwareMonitorParsers()
     QCOMPARE(DockHardwareMonitor::formatCompactNetRate(3072.0), QStringLiteral("3KB/s"));
     QCOMPARE(DockHardwareMonitor::formatCompactNetRate(1.5 * 1024.0 * 1024.0), QStringLiteral("1.5MB/s"));
 
+    const QVariantList spark = DockHardwareMonitor::normalizeSparkline({20.0, 50.0, 80.0}, 0.0, 100.0);
+    QCOMPARE(spark.size(), 3);
+    QVERIFY(qAbs(spark.at(0).toDouble() - 0.2) < 0.01);
+    QVERIFY(qAbs(spark.at(2).toDouble() - 0.8) < 0.01);
+
     const QByteArray memSample =
         "MemTotal:        8000000 kB\n"
         "MemFree:         2000000 kB\n"
@@ -415,6 +420,19 @@ void TestTaskBackend::networkAndWeatherParsers()
     QCOMPARE(maxC, 30);
     QCOMPARE(wmo, 2);
     QCOMPARE(isDay, true);
+
+    const QByteArray geocodeJson = R"({"results":[{"name":"São Paulo","latitude":-23.5475,"longitude":-46.6361}]})";
+    double gLat = 0.0;
+    double gLon = 0.0;
+    QString gName;
+    QVERIFY(DockTopBarBackend::parseOpenMeteoGeocodeJson(geocodeJson, gLat, gLon, gName));
+    QCOMPARE(gName, QStringLiteral("São Paulo"));
+    QVERIFY(gLat < -23.0 && gLon < -46.0);
+
+    // Detecção de códigos 2FA/OTP (positivos e prevenção de falsos positivos)
+    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Código de verificação"), QStringLiteral("Seu código é 482910")), QStringLiteral("482910"));
+    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Login"), QStringLiteral("Use token 731-904 para confirmar")), QStringLiteral("731904"));
+    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Relatório 2026"), QStringLiteral("Saldo atualizado: 1500 reais")), QString());
 }
 
 void TestTaskBackend::fullBackupExportImportRoundtrip()

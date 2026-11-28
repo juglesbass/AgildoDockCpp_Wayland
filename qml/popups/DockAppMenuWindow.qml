@@ -16,8 +16,24 @@ Window {
     property string searchText: ""
     property string selectedCategory: "all"
     property var allAppsList: []
+    property var mostUsedApps: []
     property bool menuOpen: false
     property int keyboardIndex: -1
+
+    function rebuildMostUsedApps() {
+        var counts = (typeof taskBackend !== "undefined" && taskBackend) ? (taskBackend.appLaunchCounts() || {}) : {}
+        var scored = []
+        for (var i = 0; i < allAppsList.length; ++i) {
+            var a = allAppsList[i]
+            if (!a || !a.cmd || isAppHidden(a)) continue
+            var c = Number(counts[a.cmd] || 0)
+            if (c > 0) {
+                scored.push({ name: a.name, icon: a.icon, cmd: a.cmd, count: c })
+            }
+        }
+        scored.sort(function(x, y) { return y.count - x.count })
+        mostUsedApps = scored.slice(0, 6)
+    }
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
     readonly property color menuPanelBg: isLightTheme
@@ -262,6 +278,7 @@ Window {
         if (!allAppsList || allAppsList.length === 0) {
             allAppsList = taskBackend.getAllInstalledApps()
         }
+        rebuildMostUsedApps()
         searchText = ""
         selectedCategory = "all"
         keyboardIndex = -1
@@ -299,6 +316,7 @@ Window {
             taskBackend.enableWindowBlur(appMenuWin, false)
             // Libera os delegates e texturas de ícones do GridView enquanto o menu estiver fechado.
             filteredAppsModel.clear()
+            appMenuWin.mostUsedApps = []
             if (typeof taskBackend !== "undefined" && taskBackend) {
                 taskBackend.trimMemory()
             }
@@ -785,6 +803,86 @@ Window {
                     }
                 }
 
+                // 2.5. FAIXA "MAIS USADOS" (somente na tela inicial sem busca e quando há >= 2 apps usados)
+                Rectangle {
+                    visible: appMenuWin.searchText.trim().length === 0
+                             && appMenuWin.selectedCategory === "all"
+                             && appMenuWin.mostUsedApps.length >= 2
+                    Layout.fillWidth: true
+                    implicitHeight: Math.round(46 * dock.liveScaleFactor)
+                    radius: Math.round(12 * dock.liveScaleFactor)
+                    color: appMenuWin.menuPillBg
+                    border.color: appMenuWin.menuBorder
+                    border.width: 1
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+
+                        Text {
+                            text: qsTr("Mais usados:")
+                            color: appMenuWin.menuTextSecondary
+                            font.pixelSize: 11 * dock.liveScaleFactor
+                            font.weight: Font.DemiBold
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Row {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            clip: true
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Repeater {
+                                model: appMenuWin.mostUsedApps
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    implicitWidth: Math.min(Math.round(140 * dock.liveScaleFactor), muRow.implicitWidth + 14)
+                                    implicitHeight: Math.round(30 * dock.liveScaleFactor)
+                                    radius: Math.round(8 * dock.liveScaleFactor)
+                                    color: muMa.containsMouse ? appMenuWin.menuPillHoverBg : "transparent"
+                                    border.color: muMa.containsMouse ? appMenuWin.menuBorder : "transparent"
+                                    border.width: 1
+
+                                    Row {
+                                        id: muRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Kirigami.Icon {
+                                            source: modelData.icon || "application-x-executable"
+                                            implicitWidth: Math.round(18 * dock.liveScaleFactor)
+                                            implicitHeight: implicitWidth
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                        Text {
+                                            text: String(modelData.name || "")
+                                            color: appMenuWin.menuTextPrimary
+                                            font.pixelSize: 11.5 * dock.liveScaleFactor
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                            width: Math.min(implicitWidth, Math.round(92 * dock.liveScaleFactor))
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: muMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            taskBackend.launchApp(String(modelData.cmd || ""))
+                                            appMenuWin.closeMenu()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 3. GRELHA DE APLICATIVOS — Rolagem Suave Hyprland + Animações Escalonadas
                 Rectangle {
                     Layout.fillWidth: true
@@ -1074,6 +1172,30 @@ Window {
                                         opacity: appDelegate.itemHovered ? 1.0 : 0.0
                                         Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                         Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                    }
+
+                                    // Selo discreto indicando que o app já está fixado na dock
+                                    Rectangle {
+                                        visible: dock.isCommandPinned(model.cmd)
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: -2
+                                        width: Math.round(14 * dock.liveScaleFactor)
+                                        height: width
+                                        radius: width / 2
+                                        color: dock.accentFocus
+                                        border.color: appMenuWin.isLightTheme ? "#FFFFFF" : "#12141A"
+                                        border.width: 1.5
+                                        z: 5
+
+                                        Kirigami.Icon {
+                                            anchors.centerIn: parent
+                                            source: "pin-symbolic"
+                                            implicitWidth: Math.round(8 * dock.liveScaleFactor)
+                                            implicitHeight: implicitWidth
+                                            isMask: true
+                                            color: "#12141A"
+                                        }
                                     }
                                 }
 

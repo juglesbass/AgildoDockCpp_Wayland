@@ -45,13 +45,19 @@ Item {
 
     Component.onDestruction: {
         if (hwView.hw) {
+            hwView.hw.topProcessesExpanded = false
             hwView.hw.popupOpen = false
         }
     }
 
     Connections {
         target: hwView.host
-        function onVisibleChanged() { hwView.syncPopupPolling() }
+        function onVisibleChanged() {
+            if (!hwView.host.visible && hwView.hw) {
+                hwView.hw.topProcessesExpanded = false
+            }
+            hwView.syncPopupPolling()
+        }
         function onActiveViewChanged() { hwView.syncPopupPolling() }
     }
 
@@ -146,6 +152,7 @@ Item {
                 subtitle: qsTr("Uso: %1%").arg(hwView.hw ? hwView.hw.cpuUsagePercent : 0)
                 progress: (hwView.hw ? hwView.hw.cpuUsagePercent : 0) / 100.0
                 showBar: true
+                historyPoints: hwView.hw ? hwView.hw.cpuHistory : []
             }
 
             // GPU
@@ -173,6 +180,7 @@ Item {
                           : ((hwView.hw && hwView.hw.hasGpuVram && hwView.hw.gpuVramTotalGb > 0)
                              ? (hwView.hw.gpuVramUsedGb / hwView.hw.gpuVramTotalGb) : 0)
                 showBar: Boolean(hwView.hw && (hwView.hw.hasGpuUsage || hwView.hw.hasGpuVram))
+                historyPoints: hwView.hw ? hwView.hw.gpuHistory : []
             }
 
             // RAM
@@ -187,6 +195,7 @@ Item {
                           : ""
                 progress: (hwView.hw ? hwView.hw.ramPercent : 0) / 100.0
                 showBar: true
+                historyPoints: hwView.hw ? hwView.hw.ramHistory : []
             }
 
             // REDE
@@ -199,6 +208,107 @@ Item {
                           : ""
                 progress: 0
                 showBar: false
+                historyPoints: hwView.hw ? hwView.hw.netHistory : []
+            }
+        }
+
+        // ─────── TOP 3 PROCESSOS (COLAPSÁVEL — LIDO SOMENTE QUANDO EXPANDIDO) ───────
+        Rectangle {
+            visible: Boolean(hwView.hw)
+            Layout.fillWidth: true
+            implicitHeight: Math.round(topProcCol.implicitHeight + 16)
+            radius: 11
+            color: hwView.host.tileBgColor
+            border.color: hwView.host.panelBorderColor
+            border.width: 1
+            clip: true
+
+            ColumnLayout {
+                id: topProcCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 5
+
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: 20
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 6
+
+                        Kirigami.Icon {
+                            source: "system-run-symbolic"
+                            implicitWidth: 13
+                            implicitHeight: 13
+                            isMask: true
+                            color: hwView.dock.themeTextSecondary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Top Processos (CPU / RAM)")
+                            color: hwView.dock.themeTextPrimary
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+
+                        Kirigami.Icon {
+                            source: (hwView.hw && hwView.hw.topProcessesExpanded) ? "go-up-symbolic" : "go-down-symbolic"
+                            implicitWidth: 11
+                            implicitHeight: 11
+                            isMask: true
+                            color: (hwView.hw && hwView.hw.topProcessesExpanded) ? hwView.dock.accentFocus : hwView.dock.themeTextSecondary
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (hwView.hw) {
+                                hwView.hw.topProcessesExpanded = !hwView.hw.topProcessesExpanded
+                            }
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: (hwView.hw && hwView.hw.topProcessesExpanded) ? hwView.hw.topProcesses : []
+                    delegate: RowLayout {
+                        id: procRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: String(procRow.modelData.name || "")
+                            color: hwView.dock.themeTextPrimary
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: String(procRow.modelData.cpuText || "0.0%")
+                            color: hwView.dock.accentFocus
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.features: ({ "tnum": 1 })
+                        }
+
+                        Text {
+                            text: String(procRow.modelData.memText || "")
+                            color: hwView.dock.themeTextSecondary
+                            font.pixelSize: 10
+                            font.features: ({ "tnum": 1 })
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: 50
+                        }
+                    }
+                }
             }
         }
 
@@ -303,13 +413,67 @@ Item {
         property string subtitle: ""
         property real progress: 0
         property bool showBar: false
+        property var historyPoints: []
 
         Layout.fillWidth: true
-        implicitHeight: showBar ? 74 : 66
+        implicitHeight: showBar ? 78 : 72
         radius: 12
         color: hwView.host.tileBgColor
         border.color: hwView.host.panelBorderColor
         border.width: 1
+        clip: true
+
+        // Mini gráfico sparkline sutil ao fundo (repinta somente quando chegam amostras com popup aberto)
+        Canvas {
+            id: sparkCanvas
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 28
+            visible: card.historyPoints && card.historyPoints.length >= 2
+            opacity: 0.72
+            readonly property var pts: card.historyPoints
+            readonly property color lineClr: card.accentColor
+            onPtsChanged: if (visible) requestPaint()
+            onLineClrChanged: if (visible) requestPaint()
+            onWidthChanged: if (visible) requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                const data = sparkCanvas.pts
+                if (!data || data.length < 2 || width <= 4 || height <= 4) return
+                const n = data.length
+                const stepX = width / (n - 1)
+                const topPad = 3
+                const usableH = height - topPad - 2
+                ctx.beginPath()
+                for (let i = 0; i < n; ++i) {
+                    const px = i * stepX
+                    const py = topPad + (1.0 - Math.max(0.0, Math.min(1.0, Number(data[i])))) * usableH
+                    if (i === 0) ctx.moveTo(px, py)
+                    else ctx.lineTo(px, py)
+                }
+                ctx.lineTo(width, height)
+                ctx.lineTo(0, height)
+                ctx.closePath()
+                const grad = ctx.createLinearGradient(0, 0, 0, height)
+                grad.addColorStop(0.0, Qt.rgba(sparkCanvas.lineClr.r, sparkCanvas.lineClr.g, sparkCanvas.lineClr.b, 0.24))
+                grad.addColorStop(1.0, Qt.rgba(sparkCanvas.lineClr.r, sparkCanvas.lineClr.g, sparkCanvas.lineClr.b, 0.01))
+                ctx.fillStyle = grad
+                ctx.fill()
+
+                ctx.beginPath()
+                for (let j = 0; j < n; ++j) {
+                    const lx = j * stepX
+                    const ly = topPad + (1.0 - Math.max(0.0, Math.min(1.0, Number(data[j])))) * usableH
+                    if (j === 0) ctx.moveTo(lx, ly)
+                    else ctx.lineTo(lx, ly)
+                }
+                ctx.strokeStyle = Qt.rgba(sparkCanvas.lineClr.r, sparkCanvas.lineClr.g, sparkCanvas.lineClr.b, 0.65)
+                ctx.lineWidth = 1.4
+                ctx.stroke()
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -332,6 +496,7 @@ Item {
                     color: card.accentColor
                     font.pixelSize: 16
                     font.weight: Font.Bold
+                    font.features: ({ "tnum": 1 })
                 }
             }
 

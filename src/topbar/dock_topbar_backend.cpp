@@ -4,6 +4,7 @@
 #include "plasma_wayland_manager.h"
 #include "taskbackend.h"
 
+#include <QClipboard>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -38,7 +39,9 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <fcntl.h>
 #include <functional>
+#include <unistd.h>
 
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
@@ -344,6 +347,7 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
             m_weatherLat = cached.value(QStringLiteral("TopBarCache/weatherLat")).toDouble();
             m_weatherLon = cached.value(QStringLiteral("TopBarCache/weatherLon")).toDouble();
             m_weatherCity = cached.value(QStringLiteral("TopBarCache/weatherCity")).toString();
+            m_weatherGeocodedQuery = cached.value(QStringLiteral("TopBarCache/weatherGeocodedQuery")).toString();
             m_hasWeatherCoords = true;
         }
     }
@@ -385,6 +389,11 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     m_focusTimer = new QTimer(this);
     m_focusTimer->setInterval(1000);
     connect(m_focusTimer, &QTimer::timeout, this, &DockTopBarBackend::onFocusTimerTick);
+
+    // Monitoramento ultra-leve do LED de Caps Lock (leitura stack-only POSIX, zero alocação heap)
+    m_capsLockTimer = new QTimer(this);
+    m_capsLockTimer->setInterval(350);
+    connect(m_capsLockTimer, &QTimer::timeout, this, &DockTopBarBackend::pollCapsLockLed);
 
     if (m_taskBackend) {
         connect(m_taskBackend, &TaskBackend::dockVolumeAdjusted, this, [this](int deltaSteps) {
@@ -436,6 +445,7 @@ void DockTopBarBackend::setEnabled(bool on)
     syncAppMenuViewRegistration();
     syncNotificationServerRegistration();
     syncHardwareMonitorState();
+    syncCapsLockTimerState();
     if (m_enabled) {
         m_osdHydrated = false;
         QTimer::singleShot(2200, this, [this]() { m_osdHydrated = true; });
@@ -487,7 +497,25 @@ void DockTopBarBackend::setOsdEnabled(bool on)
     if (!m_osdEnabled) {
         dismissOsd();
     }
+    syncCapsLockTimerState();
     emit osdEnabledChanged();
+}
+
+void DockTopBarBackend::setWeatherManualCity(const QString &city)
+{
+    const QString cleaned = city.trimmed();
+    if (m_weatherManualCity == cleaned) {
+        return;
+    }
+    m_weatherManualCity = cleaned;
+    m_lastWeatherFetchMs = 0;
+    if (cleaned.compare(m_weatherGeocodedQuery, Qt::CaseInsensitive) != 0) {
+        m_hasWeatherCoords = false;
+    }
+    emit weatherChanged();
+    if (m_enabled && m_weatherEnabled) {
+        refreshWeather(true);
+    }
 }
 
 void DockTopBarBackend::setWeatherEnabled(bool on)
@@ -2714,6 +2742,7 @@ uint DockTopBarBackend::handleIncomingNotification(const QString &appName,
     item.insert(QStringLiteral("iconName"), resolvedIcon);
     item.insert(QStringLiteral("summary"), cleanSummary);
     item.insert(QStringLiteral("body"), cleanBody);
+    item.insert(QStringLiteral("otpCode"), extractOtpCode(cleanSummary, cleanBody));
     item.insert(QStringLiteral("urgency"), urgency);
     item.insert(QStringLiteral("actions"), parsedActions);
     item.insert(QStringLiteral("timestampSec"), QDateTime::currentSecsSinceEpoch());
@@ -3252,6 +3281,127 @@ void DockTopBarBackend::dismissOsd()
     }
 }
 
+void DockTopBarBackend::copyToClipboard(const QString &text, const QString &osdLabel)
+{
+    if (text.isEmpty()) {
+        return;
+    }
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+        cb->setText(text);
+    }
+    if (!osdLabel.isEmpty()) {
+        triggerOsd(QStringLiteral("edit-copy-symbolic"), osdLabel, 100, text, false);
+    }
+}
+
+QString DockTopBarBackend::extractOtpCode(const QString &summary, const QString &body)
+{
+    const QString combined = summary + QLatin1Char(' ') + body;
+    if (combined.trimmed().isEmpty()) {
+        return {};
+    }
+    static const QRegularExpression ctxRe(
+        QStringLiteral(R"(\b(c[oó]digo|code|otp|token|pin|2fa|verific\w*|autentic\w*|confirm\w*|acesso|login|seguran[cç]a|security|passcode)\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (!ctxRe.match(combined).hasMatch()) {
+        return {};
+    }
+    // Aceita formatos comuns: 6 dígitos (482910), 4-8 dígitos ou 3+3 separados por traço/espaço (482-910).
+    static const QRegularExpression dashedRe(QStringLiteral(R"((?<!\d)(\d{3})[-\s](\d{3})(?!\d))"));
+    const QRegularExpressionMatch dm = dashedRe.match(combined);
+    if (dm.hasMatch()) {
+        return dm.captured(1) + dm.captured(2);
+    }
+    static const QRegularExpression digitsRe(QStringLiteral(R"((?<!\d)(\d{4,8})(?!\d))"));
+    auto it = digitsRe.globalMatch(combined);
+    while (it.hasNext()) {
+        const QString cand = it.next().captured(1);
+        // Ignora anos típicos (1990..2099) quando há 4 dígitos
+        if (cand.size() == 4) {
+            const int yr = cand.toInt();
+            if (yr >= 1990 && yr <= 2099) {
+                continue;
+            }
+        }
+        return cand;
+    }
+    return {};
+}
+
+void DockTopBarBackend::discoverCapsLockLedPath()
+{
+    m_capsLockLedPath.clear();
+    const QDir ledsDir(QStringLiteral("/sys/class/leds"));
+    const QStringList entries = ledsDir.entryList({QStringLiteral("*::capslock")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &e : entries) {
+        const QString p = ledsDir.filePath(e + QStringLiteral("/brightness"));
+        if (QFileInfo::exists(p)) {
+            m_capsLockLedPath = p.toUtf8();
+            return;
+        }
+    }
+}
+
+void DockTopBarBackend::syncCapsLockTimerState()
+{
+    if (!m_capsLockTimer) {
+        return;
+    }
+    if (m_enabled && m_osdEnabled) {
+        if (m_capsLockLedPath.isEmpty()) {
+            discoverCapsLockLedPath();
+        }
+        m_lastCapsLockState = -1;
+        if (!m_capsLockTimer->isActive()) {
+            m_capsLockTimer->start();
+        }
+    } else if (m_capsLockTimer->isActive()) {
+        m_capsLockTimer->stop();
+        m_lastCapsLockState = -1;
+    }
+}
+
+void DockTopBarBackend::pollCapsLockLed()
+{
+    if (!m_enabled || !m_osdEnabled) {
+        return;
+    }
+    if (m_capsLockLedPath.isEmpty()) {
+        if (++m_capsLockRescanCounter >= 28) { // ~10s entre re-descobertas caso teclado plugue depois
+            m_capsLockRescanCounter = 0;
+            discoverCapsLockLedPath();
+        }
+        return;
+    }
+    const int fd = ::open(m_capsLockLedPath.constData(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        m_capsLockLedPath.clear();
+        m_lastCapsLockState = -1;
+        return;
+    }
+    char buf[4] = {};
+    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
+    ::close(fd);
+    if (n <= 0) {
+        return;
+    }
+    const int state = (buf[0] != '0') ? 1 : 0;
+    if (m_lastCapsLockState < 0) {
+        m_lastCapsLockState = state;
+        return;
+    }
+    if (state != m_lastCapsLockState) {
+        m_lastCapsLockState = state;
+        if (m_osdHydrated) {
+            triggerOsd(QStringLiteral("input-caps-on"),
+                       QStringLiteral("Caps Lock"),
+                       state ? 100 : 0,
+                       state ? QStringLiteral("Ativado") : QStringLiteral("Desativado"),
+                       state == 0);
+        }
+    }
+}
+
 // ────────────────────────── Previsão do Tempo (Open-Meteo) ──────────────────────────
 
 namespace {
@@ -3316,6 +3466,27 @@ bool DockTopBarBackend::parseOpenMeteoJson(const QByteArray &raw, int &tempC, in
     return true;
 }
 
+bool DockTopBarBackend::parseOpenMeteoGeocodeJson(const QByteArray &raw, double &lat, double &lon, QString &resolvedName)
+{
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        return false;
+    }
+    const QJsonArray results = doc.object().value(QStringLiteral("results")).toArray();
+    if (results.isEmpty() || !results.first().isObject()) {
+        return false;
+    }
+    const QJsonObject first = results.first().toObject();
+    if (!first.contains(QStringLiteral("latitude")) || !first.contains(QStringLiteral("longitude"))) {
+        return false;
+    }
+    lat = first.value(QStringLiteral("latitude")).toDouble();
+    lon = first.value(QStringLiteral("longitude")).toDouble();
+    resolvedName = first.value(QStringLiteral("name")).toString().trimmed();
+    return true;
+}
+
 void DockTopBarBackend::refreshWeather(bool force)
 {
     if (!m_weatherEnabled || m_weatherLoading) {
@@ -3332,8 +3503,51 @@ void DockTopBarBackend::refreshWeather(bool force)
     m_weatherLoading = true;
     emit weatherChanged();
 
-    if (m_hasWeatherCoords && !force) {
+    const QString manualQuery = m_weatherManualCity.trimmed();
+    const bool manualMatchesCache = !manualQuery.isEmpty()
+        && m_hasWeatherCoords
+        && manualQuery.compare(m_weatherGeocodedQuery, Qt::CaseInsensitive) == 0;
+    const bool autoMatchesCache = manualQuery.isEmpty()
+        && m_hasWeatherCoords
+        && m_weatherGeocodedQuery.isEmpty();
+
+    if ((manualMatchesCache || autoMatchesCache) && (!force || manualMatchesCache)) {
         fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+        return;
+    }
+
+    // Cidade manual informada pelo usuário → Geocoding Open-Meteo (sem chave de API)
+    if (!manualQuery.isEmpty()) {
+        const QString geoUrl = QStringLiteral(
+            "https://geocoding-api.open-meteo.com/v1/search?name=%1&count=1&language=pt&format=json")
+                                   .arg(QString::fromUtf8(QUrl::toPercentEncoding(manualQuery)));
+        QNetworkRequest req{QUrl(geoUrl)};
+        req.setTransferTimeout(6000);
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+        QNetworkReply *rep = m_netManager->get(req);
+        connect(rep, &QNetworkReply::finished, this, [this, rep, manualQuery]() {
+            const QByteArray payload = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();
+            rep->deleteLater();
+            double lat = 0.0;
+            double lon = 0.0;
+            QString resolvedName;
+            if (parseOpenMeteoGeocodeJson(payload, lat, lon, resolvedName)) {
+                m_weatherLat = lat;
+                m_weatherLon = lon;
+                m_hasWeatherCoords = true;
+                m_weatherGeocodedQuery = manualQuery;
+                m_weatherCity = resolvedName.isEmpty() ? manualQuery : resolvedName;
+                QSettings cached(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+                cached.setValue(QStringLiteral("TopBarCache/weatherLat"), m_weatherLat);
+                cached.setValue(QStringLiteral("TopBarCache/weatherLon"), m_weatherLon);
+                cached.setValue(QStringLiteral("TopBarCache/weatherCity"), m_weatherCity);
+                cached.setValue(QStringLiteral("TopBarCache/weatherGeocodedQuery"), m_weatherGeocodedQuery);
+                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+                return;
+            }
+            m_weatherLoading = false;
+            emit weatherChanged();
+        });
         return;
     }
 
@@ -3355,6 +3569,7 @@ void DockTopBarBackend::refreshWeather(bool force)
                 m_weatherLat = lat;
                 m_weatherLon = lon;
                 m_hasWeatherCoords = true;
+                m_weatherGeocodedQuery.clear();
                 if (!city.isEmpty()) {
                     m_weatherCity = city;
                 }
@@ -3362,6 +3577,7 @@ void DockTopBarBackend::refreshWeather(bool force)
                 cached.setValue(QStringLiteral("TopBarCache/weatherLat"), m_weatherLat);
                 cached.setValue(QStringLiteral("TopBarCache/weatherLon"), m_weatherLon);
                 cached.setValue(QStringLiteral("TopBarCache/weatherCity"), m_weatherCity);
+                cached.setValue(QStringLiteral("TopBarCache/weatherGeocodedQuery"), QString());
                 fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
                 return;
             }

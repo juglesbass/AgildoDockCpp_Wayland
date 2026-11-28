@@ -150,6 +150,12 @@ public:
     void recordDesktopNotification(const QString &appName, const QString &desktopEntry);
     Q_INVOKABLE void clearAppNotificationBadge(const QString &command);
     Q_INVOKABLE void clearAllDesktopNotificationBadges();
+    /// Contagem leve de lançamentos por app (para a seção "Mais Usados" do Menu de Aplicativos).
+    Q_INVOKABLE QVariantMap appLaunchCounts() const;
+    Q_INVOKABLE void recordAppLaunch(const QString &command);
+    /// Utilitários leves de área de transferência e gerenciador de arquivos para Stacks.
+    Q_INVOKABLE void copyTextToClipboard(const QString &text) const;
+    Q_INVOKABLE void openContainingFolder(const QString &pathOrUrl) const;
     /// Log de debug com categoria (respeita AGILDO_DOCK_DEBUG e AGILDO_DOCK_DEBUG_CATS).
     Q_INVOKABLE void debugLog(const QString &category, const QString &message) const;
     /// Pausa sinais de progresso durante a animação da onda (evita conflito com blur KWin).
@@ -299,6 +305,8 @@ private:
     QVariantMap m_notificationBadges;
     QVariantMap m_sniBadges;
     QHash<QString, int> m_desktopNotificationBadges;
+    mutable bool m_launchCountsLoaded = false;
+    mutable QHash<QString, int> m_appLaunchCounts;
     QVariantMap m_launcherProgress;
     QTimer *m_sniBadgeTimer = nullptr;
     QTimer *m_sniBadgeDebounceTimer = nullptr;

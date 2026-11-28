@@ -1,9 +1,12 @@
 #ifndef DOCK_HARDWARE_MONITOR_H
 #define DOCK_HARDWARE_MONITOR_H
 
+#include <QHash>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 
 class DockHardwareMonitor : public QObject
 {
@@ -41,6 +44,13 @@ class DockHardwareMonitor : public QObject
     Q_PROPERTY(bool hasAgildoSpecs READ hasAgildoSpecs CONSTANT)
     Q_PROPERTY(bool hasAgildoCheats READ hasAgildoCheats CONSTANT)
     Q_PROPERTY(bool hasAgildoMonitor READ hasAgildoMonitor CONSTANT)
+
+    Q_PROPERTY(QVariantList cpuHistory READ cpuHistory NOTIFY metricsChanged)
+    Q_PROPERTY(QVariantList gpuHistory READ gpuHistory NOTIFY metricsChanged)
+    Q_PROPERTY(QVariantList ramHistory READ ramHistory NOTIFY metricsChanged)
+    Q_PROPERTY(QVariantList netHistory READ netHistory NOTIFY metricsChanged)
+    Q_PROPERTY(bool topProcessesExpanded READ topProcessesExpanded WRITE setTopProcessesExpanded NOTIFY topProcessesChanged)
+    Q_PROPERTY(QVariantList topProcesses READ topProcesses NOTIFY topProcessesChanged)
 
 public:
     explicit DockHardwareMonitor(QObject *parent = nullptr);
@@ -80,6 +90,14 @@ public:
     bool hasAgildoCheats() const { return m_hasAgildoCheats; }
     bool hasAgildoMonitor() const { return m_hasAgildoMonitor; }
 
+    QVariantList cpuHistory() const;
+    QVariantList gpuHistory() const;
+    QVariantList ramHistory() const;
+    QVariantList netHistory() const;
+    bool topProcessesExpanded() const { return m_topProcessesExpanded; }
+    void setTopProcessesExpanded(bool expanded);
+    QVariantList topProcesses() const { return m_topProcesses; }
+
     Q_INVOKABLE void refreshNow();
     Q_INVOKABLE void launchTool(const QString &toolName);
 
@@ -88,17 +106,20 @@ public:
     static bool parseProcMeminfo(const QByteArray &raw, int &percent, double &usedGb, double &totalGb);
     static bool parseProcStatCpu(const QByteArray &raw, quint64 &totalTicks, quint64 &idleTicks);
     static bool parseProcNetDev(const QByteArray &raw, quint64 &rxBytes, quint64 &txBytes);
+    static QVariantList normalizeSparkline(const QList<double> &values, double minFloor, double maxCeiling);
 
 Q_SIGNALS:
     void activeChanged();
     void popupOpenChanged();
     void metricsChanged();
+    void topProcessesChanged();
 
 private:
     void discoverSensors();
     void loadStaticNames();
     void updatePollingState();
     void pollMetrics();
+    void refreshTopProcesses();
 
     QTimer *m_timer = nullptr;
     bool m_active = false;
@@ -154,6 +175,16 @@ private:
     bool m_hasAgildoSpecs = false;
     bool m_hasAgildoCheats = false;
     bool m_hasAgildoMonitor = false;
+
+    QList<double> m_cpuHist;
+    QList<double> m_gpuHist;
+    QList<double> m_ramHist;
+    QList<double> m_netHist;
+
+    bool m_topProcessesExpanded = false;
+    QVariantList m_topProcesses;
+    QHash<qint64, quint64> m_prevProcTicks;
+    quint64 m_prevProcSystemTicks = 0;
 };
 
 #endif // DOCK_HARDWARE_MONITOR_H

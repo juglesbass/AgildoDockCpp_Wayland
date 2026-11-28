@@ -7,7 +7,12 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
+#include <QVariantMap>
 #include <QtMath>
+
+#include <algorithm>
+#include <dirent.h>
+#include <unistd.h>
 
 namespace {
 
@@ -121,7 +126,83 @@ void DockHardwareMonitor::setPopupOpen(bool open)
     updatePollingState();
     if (m_popupOpen) {
         refreshNow();
+    } else {
+        // Libera cache de processos imediatamente ao fechar o popup (custo zero ocioso)
+        m_prevProcTicks.clear();
+        m_prevProcSystemTicks = 0;
+        if (!m_topProcesses.isEmpty()) {
+            m_topProcesses.clear();
+            emit topProcessesChanged();
+        }
     }
+}
+
+void DockHardwareMonitor::setTopProcessesExpanded(bool expanded)
+{
+    if (m_topProcessesExpanded == expanded) {
+        return;
+    }
+    m_topProcessesExpanded = expanded;
+    if (!m_topProcessesExpanded) {
+        m_prevProcTicks.clear();
+        m_prevProcSystemTicks = 0;
+        m_topProcesses.clear();
+    }
+    emit topProcessesChanged();
+    if (m_topProcessesExpanded && m_popupOpen) {
+        refreshTopProcesses();
+    }
+}
+
+QVariantList DockHardwareMonitor::normalizeSparkline(const QList<double> &values, double minFloor, double maxCeiling)
+{
+    QVariantList out;
+    if (values.isEmpty()) {
+        return out;
+    }
+    double lo = minFloor;
+    double hi = maxCeiling;
+    if (hi <= lo) {
+        lo = values.first();
+        hi = values.first();
+        for (double v : values) {
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+        }
+        if (hi - lo < 1.0) {
+            hi = lo + 1.0;
+        }
+    } else {
+        for (double v : values) {
+            if (v > hi) hi = v;
+        }
+    }
+    const double span = qMax(0.001, hi - lo);
+    out.reserve(values.size());
+    for (double v : values) {
+        out.append(qBound(0.04, (v - lo) / span, 1.0));
+    }
+    return out;
+}
+
+QVariantList DockHardwareMonitor::cpuHistory() const
+{
+    return m_popupOpen ? normalizeSparkline(m_cpuHist, 0.0, 100.0) : QVariantList{};
+}
+
+QVariantList DockHardwareMonitor::gpuHistory() const
+{
+    return m_popupOpen ? normalizeSparkline(m_gpuHist, 0.0, 100.0) : QVariantList{};
+}
+
+QVariantList DockHardwareMonitor::ramHistory() const
+{
+    return m_popupOpen ? normalizeSparkline(m_ramHist, 0.0, 100.0) : QVariantList{};
+}
+
+QVariantList DockHardwareMonitor::netHistory() const
+{
+    return m_popupOpen ? normalizeSparkline(m_netHist, 0.0, 0.0) : QVariantList{};
 }
 
 void DockHardwareMonitor::refreshNow()
@@ -565,6 +646,7 @@ void DockHardwareMonitor::pollMetrics()
     }
 
     // 6. Network rate (/proc/net/dev)
+    double currentNetRate = 0.0;
     {
         QFile netFile(QStringLiteral("/proc/net/dev"));
         if (netFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -576,7 +658,8 @@ void DockHardwareMonitor::pollMetrics()
                     const double dtSec = static_cast<double>(nowMs - m_prevNetTimestampMs) / 1000.0;
                     const double rxRate = (rx >= m_prevNetRx) ? (static_cast<double>(rx - m_prevNetRx) / dtSec) : 0.0;
                     const double txRate = (tx >= m_prevNetTx) ? (static_cast<double>(tx - m_prevNetTx) / dtSec) : 0.0;
-                    const QString nextTotalText = formatCompactNetRate(rxRate + txRate);
+                    currentNetRate = rxRate + txRate;
+                    const QString nextTotalText = formatCompactNetRate(currentNetRate);
                     const QString nextDownText = formatCompactNetRate(rxRate);
                     const QString nextUpText = formatCompactNetRate(txRate);
                     if (nextTotalText != m_netRateText || nextDownText != m_netDownText || nextUpText != m_netUpText) {
@@ -594,7 +677,130 @@ void DockHardwareMonitor::pollMetrics()
         }
     }
 
-    if (changed) {
+    // Ring-buffer leve (máx 28 amostras ≈ 1 minuto, ~900 bytes totais; zero QVariantList se popup fechado)
+    auto pushSample = [](QList<double> &buf, double val) {
+        constexpr int kMaxSamples = 28;
+        if (buf.size() >= kMaxSamples) {
+            buf.removeFirst();
+        }
+        buf.append(val);
+    };
+    pushSample(m_cpuHist, m_hasCpuTemp ? static_cast<double>(m_cpuTempC) : static_cast<double>(m_cpuUsagePercent));
+    pushSample(m_gpuHist, m_hasGpuTemp ? static_cast<double>(m_gpuTempC) : static_cast<double>(m_gpuUsagePercent));
+    pushSample(m_ramHist, static_cast<double>(m_ramPercent));
+    pushSample(m_netHist, currentNetRate);
+
+    if (changed || m_popupOpen) {
         emit metricsChanged();
+    }
+    if (m_popupOpen && m_topProcessesExpanded) {
+        refreshTopProcesses();
+    }
+}
+
+void DockHardwareMonitor::refreshTopProcesses()
+{
+    if (!m_popupOpen || !m_topProcessesExpanded) {
+        return;
+    }
+
+    quint64 sysTotal = 0;
+    quint64 sysIdle = 0;
+    {
+        QFile sf(QStringLiteral("/proc/stat"));
+        if (sf.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            parseProcStatCpu(sf.read(512), sysTotal, sysIdle);
+        }
+    }
+    const quint64 dSys = (m_prevProcSystemTicks > 0 && sysTotal > m_prevProcSystemTicks)
+        ? (sysTotal - m_prevProcSystemTicks)
+        : 0;
+    const long pageSizeBytes = sysconf(_SC_PAGESIZE);
+    const double pageToMb = (pageSizeBytes > 0) ? (static_cast<double>(pageSizeBytes) / (1024.0 * 1024.0)) : (4096.0 / (1024.0 * 1024.0));
+
+    struct ProcRow {
+        QString name;
+        double cpuPct = 0.0;
+        int memMb = 0;
+        double score = 0.0;
+    };
+    QList<ProcRow> rows;
+    QHash<qint64, quint64> nextTicks;
+
+    DIR *dir = opendir("/proc");
+    if (dir) {
+        struct dirent *ent = nullptr;
+        while ((ent = readdir(dir)) != nullptr) {
+            if (ent->d_name[0] < '1' || ent->d_name[0] > '9') {
+                continue;
+            }
+            bool okPid = false;
+            const qint64 pid = QByteArray(ent->d_name).toLongLong(&okPid);
+            if (!okPid) {
+                continue;
+            }
+            QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QByteArray raw = f.read(512);
+            const qsizetype lp = raw.indexOf('(');
+            const qsizetype rp = raw.lastIndexOf(')');
+            if (lp < 0 || rp <= lp + 1) {
+                continue;
+            }
+            const QString comm = QString::fromUtf8(raw.mid(lp + 1, rp - lp - 1));
+            const QList<QByteArray> fields = raw.mid(rp + 2).split(' ');
+            if (fields.size() < 22) {
+                continue;
+            }
+            // Após ')': [11]=utime, [12]=stime, [21]=rss (em páginas)
+            const quint64 utime = fields.at(11).toULongLong();
+            const quint64 stime = fields.at(12).toULongLong();
+            const qint64 rssPages = fields.at(21).toLongLong();
+            const quint64 procTicks = utime + stime;
+            nextTicks.insert(pid, procTicks);
+
+            double cpuPct = 0.0;
+            if (dSys > 0 && m_prevProcTicks.contains(pid)) {
+                const quint64 prevT = m_prevProcTicks.value(pid);
+                if (procTicks >= prevT) {
+                    cpuPct = (static_cast<double>(procTicks - prevT) * 100.0) / static_cast<double>(dSys);
+                }
+            }
+            const int memMb = qMax(0, qRound(static_cast<double>(qMax<qint64>(0, rssPages)) * pageToMb));
+            if (memMb < 10 && cpuPct < 0.5) {
+                continue;
+            }
+            ProcRow r;
+            r.name = comm;
+            r.cpuPct = cpuPct;
+            r.memMb = memMb;
+            r.score = cpuPct * 40.0 + static_cast<double>(memMb);
+            rows.append(r);
+        }
+        closedir(dir);
+    }
+
+    m_prevProcTicks = std::move(nextTicks);
+    m_prevProcSystemTicks = sysTotal;
+
+    std::sort(rows.begin(), rows.end(), [](const ProcRow &a, const ProcRow &b) {
+        return a.score > b.score;
+    });
+
+    QVariantList top;
+    const int limit = qMin(3, static_cast<int>(rows.size()));
+    for (int i = 0; i < limit; ++i) {
+        QVariantMap m;
+        m.insert(QStringLiteral("name"), rows.at(i).name);
+        m.insert(QStringLiteral("cpuText"), QString::number(rows.at(i).cpuPct, 'f', 1) + QLatin1Char('%'));
+        m.insert(QStringLiteral("memText"), QString::number(rows.at(i).memMb) + QStringLiteral(" MB"));
+        top.append(m);
+    }
+
+    if (top != m_topProcesses) {
+        m_topProcesses = std::move(top);
+        emit topProcessesChanged();
     }
 }

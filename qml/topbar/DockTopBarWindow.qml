@@ -777,8 +777,9 @@ Window {
                 }
             }
 
-            // Pill de Mídia ao vivo (clique abre popup dedicado "Tocando Agora"; clique do meio Play/Pause)
+            // Pill de Mídia ao vivo (clique abre popup "Tocando Agora"; clique do meio Play/Pause; scroll controla volume)
             BarPillButton {
+                id: mediaPillBtn
                 anchors.centerIn: parent
                 visible: dock.liveTopBarClockPosition === 0 && dock.liveTopBarShowMedia && topBarBackend.mediaActive
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "media")
@@ -786,14 +787,66 @@ Window {
                 onClicked: topBarWin.toggleMediaPopup()
                 onMiddleClicked: topBarBackend.mediaPlayPause()
 
+                readonly property bool eqAnimated: topBarWin.visible && !topBarWin.barRetracted
+                    && visible && topBarBackend.mediaPlaying && dock.liveAnimationProfile !== 3
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: (ev) => {
+                        var d = ev.angleDelta.y !== 0 ? ev.angleDelta.y : ev.pixelDelta.y
+                        if (d !== 0) {
+                            topBarBackend.adjustVolumeStep(d > 0 ? 1 : -1)
+                            ev.accepted = true
+                        }
+                    }
+                }
+
                 Row {
                     spacing: 6
+
+                    // Mini equalizador animado de 3 barrinhas enquanto toca (0 ticks quando pausado/oculto)
+                    Row {
+                        visible: topBarBackend.mediaPlaying
+                        spacing: 1.5
+                        height: 12
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Rectangle {
+                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 6
+                            SequentialAnimation on height {
+                                running: mediaPillBtn.eqAnimated
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 4; to: 11; duration: 420; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 11; to: 4; duration: 420; easing.type: Easing.InOutSine }
+                            }
+                        }
+                        Rectangle {
+                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 10
+                            SequentialAnimation on height {
+                                running: mediaPillBtn.eqAnimated
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 11; to: 3; duration: 360; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 3; to: 11; duration: 360; easing.type: Easing.InOutSine }
+                            }
+                        }
+                        Rectangle {
+                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 7
+                            SequentialAnimation on height {
+                                running: mediaPillBtn.eqAnimated
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 5; to: 10; duration: 480; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 10; to: 5; duration: 480; easing.type: Easing.InOutSine }
+                            }
+                        }
+                    }
+
                     Kirigami.Icon {
-                        source: topBarBackend.mediaPlaying ? "media-playback-start-symbolic" : "media-playback-pause-symbolic"
+                        visible: !topBarBackend.mediaPlaying
+                        source: "media-playback-pause-symbolic"
                         implicitWidth: 12
                         implicitHeight: 12
                         isMask: true
-                        color: topBarBackend.mediaPlaying ? dock.accentFocus : topBarWin.barTextSecondary
+                        color: topBarWin.barTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
