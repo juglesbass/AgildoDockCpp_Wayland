@@ -839,10 +839,13 @@ Window {
                     color: dock.accentFocus
                     font.pixelSize: 12
                     font.weight: Font.Bold
+                    font.features: ({ "tnum": 1 })
+                    width: 40
+                    horizontalAlignment: Text.AlignHCenter
                 }
             }
 
-            // Monitor de Hardware nativo compacto (estilo Agildo Thermo integrado — 2 linhas empilhadas)
+            // Monitor de Hardware nativo compacto (estilo Agildo Thermo integrado — 2 linhas empilhadas, largura fixa sem tremor)
             BarPillButton {
                 id: hwMonitorBtn
                 readonly property var hw: topBarBackend.hardware
@@ -861,22 +864,26 @@ Window {
                 onMiddleClicked: if (hw) hw.refreshNow()
 
                 Row {
-                    spacing: 9
+                    spacing: 4
 
                     // CPU
                     Column {
+                        width: 28
                         spacing: -2
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: "CPU"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
                                    : hwMonitorBtn.tempCoolColor
                             font.pixelSize: 8
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
                         }
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw
                                   ? (hwMonitorBtn.hw.hasCpuTemp ? (hwMonitorBtn.hw.cpuTempC + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
                                   : "--"
@@ -885,25 +892,29 @@ Window {
                                    : hwMonitorBtn.tempCoolColor
                             font.pixelSize: 10
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.features: ({ "tnum": 1 })
                         }
                     }
 
                     // GPU (exibe apenas quando sensor de GPU ou uso está disponível)
                     Column {
                         visible: Boolean(hwMonitorBtn.hw && (hwMonitorBtn.hw.hasGpuTemp || hwMonitorBtn.hw.hasGpuUsage))
+                        width: 28
                         spacing: -2
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: "GPU"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
                                    : hwMonitorBtn.tempCoolColor
                             font.pixelSize: 8
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
                         }
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw
                                   ? (hwMonitorBtn.hw.hasGpuTemp ? (hwMonitorBtn.hw.gpuTempC + "°") : (hwMonitorBtn.hw.gpuUsagePercent + "%"))
                                   : "--"
@@ -912,47 +923,55 @@ Window {
                                    : hwMonitorBtn.tempCoolColor
                             font.pixelSize: 10
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.features: ({ "tnum": 1 })
                         }
                     }
 
                     // RAM
                     Column {
+                        width: 30
                         spacing: -2
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: "RAM"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
                             font.pixelSize: 8
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
                         }
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: (hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0) + "%"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
                             font.pixelSize: 10
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.features: ({ "tnum": 1 })
                         }
                     }
 
                     // NET
                     Column {
+                        width: 48
                         spacing: -2
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: "NET"
                             color: hwMonitorBtn.netColor
                             font.pixelSize: 8
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
                         }
                         Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw ? String(hwMonitorBtn.hw.netRateText || "0B/s") : "0B/s"
                             color: hwMonitorBtn.netColor
                             font.pixelSize: 9
                             font.weight: Font.Bold
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            font.features: ({ "tnum": 1 })
                         }
                     }
                 }
