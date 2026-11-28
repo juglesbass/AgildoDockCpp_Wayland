@@ -61,6 +61,12 @@ QtObject {
     // A saida e' ligeiramente mais longa que a entrada: com arranque suave,
     // 280ms ainda lia como abrupto.
     readonly property int dockSlideExitDurationMs: 340
+    // Abertura/fecho de espaço na barra para miniaturas minimizadas (estilo macOS):
+    // curva suave com resposta imediata e desaceleração longa, sem corte seco.
+    readonly property var dockSlotOpenBezier: [0.22, 0.35, 0.30, 1.0, 1.0, 1.0]
+    readonly property var dockSlotCloseBezier: [0.26, 0.16, 0.32, 1.0, 1.0, 1.0]
+    readonly property int dockSlotOpenDurationMs: 360
+    readonly property int dockSlotCloseDurationMs: 320
     readonly property int startupFadeDurationMs: 600
     readonly property int startupSlideDurationMs: 900
     readonly property int iconAddScaleDurationMs: 300

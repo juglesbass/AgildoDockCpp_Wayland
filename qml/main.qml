@@ -586,6 +586,7 @@ Window {
 
     function lockDockForContextMenu(locked, anchorLogicalX) {
         dockContextMenuOpen = locked
+        pointerMaskDebouncer.restart()
         if (locked) {
             waveCollapseTimer.stop()
             waveAmplitude = 0
@@ -601,6 +602,9 @@ Window {
             }
         }
     }
+
+    onLiveDockOffsetXChanged: pointerMaskDebouncer.restart()
+    onLiveDockOffsetYChanged: pointerMaskDebouncer.restart()
 
     onLiveScaleFactorChanged: {
         if ((settingsWin && settingsWin.visible) || root.isAppMenuOpen) {
@@ -649,11 +653,35 @@ Window {
     property real dividersWidth: totalDivCount * dividerWidth
 
     property int totalItemsCount: modelsStore.totalItemsCount
+    property int nonMinItemsCount: launcherModel.count + appModel.count + dynamicModel.count + systemModel.count
+    property int nonMinDivCount: div1Count + div2Count
+    property real nonMinBaseRowWidth: (nonMinItemsCount * baseItemWidth)
+        + (Math.max(0, nonMinItemsCount + nonMinDivCount - 1) * baseSpacing)
+        + (nonMinDivCount * dividerWidth)
     property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth
-    property real animatedBaseRowWidth: baseRowWidth
-    readonly property bool rowSpanAnimating: baseRowSpanAnim.running
+    property real animatedNonMinBaseRowWidth: nonMinBaseRowWidth
+    property int activeMinimizedAnimCount: 0
+    readonly property bool minimizedSlotAnimating: activeMinimizedAnimCount > 0 || dockContainer.minimizedDivAnimating
+    readonly property bool rowSpanAnimating: baseRowSpanAnim.running || minimizedSlotAnimating
 
-    Behavior on animatedBaseRowWidth {
+    function beginMinimizedSlotAnim() {
+        activeMinimizedAnimCount += 1
+    }
+
+    function endMinimizedSlotAnim() {
+        activeMinimizedAnimCount = Math.max(0, activeMinimizedAnimCount - 1)
+    }
+
+    onMinimizedSlotAnimatingChanged: {
+        if (!minimizedSlotAnimating) {
+            dockBg.syncBlurAfterStyleChange()
+            pointerMaskDebouncer.restart()
+            Qt.callLater(function() { root.syncMinimizedZoneGeometry(true) })
+            root.scheduleWinSpanShrinkIfNeeded()
+        }
+    }
+
+    Behavior on animatedNonMinBaseRowWidth {
         enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
         NumberAnimation {
             id: baseRowSpanAnim
@@ -662,7 +690,9 @@ Window {
             onRunningChanged: {
                 if (!running) {
                     dockBg.syncBlurAfterStyleChange()
+                    pointerMaskDebouncer.restart()
                     Qt.callLater(function() { root.syncMinimizedZoneGeometry(true) })
+                    root.scheduleWinSpanShrinkIfNeeded()
                 }
             }
         }
@@ -691,18 +721,85 @@ Window {
     // Matemática global blindada contra retornos `undefined` durante animações
     property real dividerExtraHitArea: Math.max(0, (Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor * root.waveAmplitude) - Math.round(root.dockBarHeightPx * root.liveScaleFactor) + (DockConstants.dockTopOverflowOffsetPx * root.liveScaleFactor))
 
-    // Janela Layer Shell: só o necessário para a onda (antes safePadding somava ~160–380px à toa)
+    // Janela Layer Shell: folga estabilizada em degraus (evita redimensionar a superfície Wayland
+    // e realocar buffers EGL 4K ao minimizar/restaurar janelas; cliques fora da barra atravessam via input region).
     readonly property real winEdgeSlopPx: Math.max(
         DockConstants.minWinEdgeSlopPx * root.liveScaleFactor,
         root.wavePeakDeltaPx * root.liveScaleFactor * DockConstants.wavePeakSlopMultiplier,
         root.baseStride * DockConstants.strideSlopRatio
     )
 
-    property real rawWinWidth: Math.max(baseRowWidth, animatedBaseRowWidth) + maxIconsExpansion + (winEdgeSlopPx * 2)
+    readonly property real requiredWinSpan: Math.max(
+        DockConstants.minDockWindowDimensionPx,
+        baseRowWidth + maxIconsExpansion + (winEdgeSlopPx * 2)
+    )
+    readonly property int maxAxisWinSpan: dockLayoutVertical ? maxWinHeight : maxWinWidth
+    readonly property int winSpanBucketStepPx: Math.max(192, Math.round(baseStride * 4))
+    readonly property int _initialBucketedWinSpan: {
+        var cap = Math.max(DockConstants.minDockWindowDimensionPx, Math.floor(maxAxisWinSpan / 2) * 2)
+        var padded = requiredWinSpan + (winSpanBucketStepPx * 0.8)
+        var bucketed = Math.ceil(padded / winSpanBucketStepPx) * winSpanBucketStepPx
+        return Math.min(cap, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(bucketed / 2) * 2))
+    }
+    property int _latchedWinSpan: 0
+    readonly property int effectiveWinSpan: {
+        var cap = Math.max(DockConstants.minDockWindowDimensionPx, Math.floor(maxAxisWinSpan / 2) * 2)
+        var needed = Math.min(cap, Math.max(DockConstants.minDockWindowDimensionPx, Math.ceil(requiredWinSpan / 2) * 2))
+        var cur = _latchedWinSpan > 0 ? Math.min(cap, _latchedWinSpan) : _initialBucketedWinSpan
+        return Math.max(cur, needed)
+    }
+
+    function scheduleWinSpanShrinkIfNeeded() {
+        var cap = Math.max(DockConstants.minDockWindowDimensionPx, Math.floor(maxAxisWinSpan / 2) * 2)
+        var needed = Math.min(cap, Math.max(DockConstants.minDockWindowDimensionPx, Math.ceil(requiredWinSpan / 2) * 2))
+        if (_latchedWinSpan <= 0) {
+            _latchedWinSpan = _initialBucketedWinSpan
+            return
+        }
+        if (needed > _latchedWinSpan) {
+            winSpanShrinkTimer.stop()
+            _latchedWinSpan = _initialBucketedWinSpan
+            return
+        }
+        if ((_latchedWinSpan - needed) > (winSpanBucketStepPx * 1.5)) {
+            winSpanShrinkTimer.restart()
+        } else {
+            winSpanShrinkTimer.stop()
+        }
+    }
+
+    onRequiredWinSpanChanged: {
+        scheduleWinSpanShrinkIfNeeded()
+        if (!rowSpanAnimating) {
+            pointerMaskDebouncer.restart()
+        }
+    }
+    onMaxAxisWinSpanChanged: {
+        winSpanShrinkTimer.stop()
+        _latchedWinSpan = _initialBucketedWinSpan
+    }
+    onDockLayoutVerticalChanged: {
+        winSpanShrinkTimer.stop()
+        _latchedWinSpan = _initialBucketedWinSpan
+    }
+
+    Timer {
+        id: winSpanShrinkTimer
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            if (root.rowSpanAnimating || root.waveBlurAnimating || root.dockHovered) {
+                restart()
+                return
+            }
+            root._latchedWinSpan = root._initialBucketedWinSpan
+        }
+    }
+
     readonly property int dockExpandedVerticalWidth: Math.min(maxWinWidth, Math.max(DockConstants.minVerticalDockWidthPx, Math.round((dockBarHeightPx + liveDockMargin * 2) * liveScaleFactor + dockIconTopOverflowPx + DockConstants.verticalDockWidthPaddingPx)))
     width: dockLayoutVertical
     ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
-    : Math.min(maxWinWidth, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(rawWinWidth / 2) * 2))
+    : root.effectiveWinSpan
 
     readonly property real dockExpandedHeight: Math.round(
         (root.liveDockMargin + root.dockBarHeightPx) * root.liveScaleFactor
@@ -722,7 +819,7 @@ Window {
     )
 
     height: dockLayoutVertical
-    ? Math.min(maxWinHeight, Math.max(DockConstants.minDockWindowDimensionPx, Math.round(rawWinWidth / 2) * 2))
+    ? root.effectiveWinSpan
     : (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedHeight)
 
     onHeightChanged: {
@@ -972,16 +1069,52 @@ Window {
     }
 
     function applyPointerInputMaskNow() {
-        if (root.dockRetracted) {
-            taskBackend.setPointerInputExcludeTop(0)
+        if (root.dockRetracted || root.dockContextMenuOpen) {
+            taskBackend.setPointerInputRect(0, 0, 0, 0)
             return
         }
-        var ex = Math.round(root.dockVerticalMotionSlopPx)
-        if (ex <= 0 || root.height < ex + DockConstants.pointerMaskMinMarginPx) {
-            taskBackend.setPointerInputExcludeTop(0)
-        } else {
-            taskBackend.setPointerInputExcludeTop(ex)
+        var winW = Math.round(root.width)
+        var winH = Math.round(root.height)
+        if (winW <= 10 || winH <= 10) {
+            taskBackend.setPointerInputRect(0, 0, 0, 0)
+            return
         }
+
+        // Mantém a superfície Wayland estável sem bloquear cliques nos lados fora da barra.
+        var sidePad = 24 * root.liveScaleFactor
+        var activeAxisSpan = Math.ceil(root.baseRowWidth + sidePad + Math.max(88 * root.liveScaleFactor, root.maxIconsExpansion * 0.72))
+        var ex = Math.round(root.dockVerticalMotionSlopPx)
+
+        if (root.dockLayoutVertical) {
+            var maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
+            var maskY = Math.max(0, Math.min(winH - maskH, Math.round((winH - maskH) * 0.5 + root.liveDockOffsetY)))
+            var maskX = 0
+            var maskW = winW
+            if (ex > 0 && winW >= ex + DockConstants.pointerMaskMinMarginPx) {
+                if (root.liveDockEdge === 2) {
+                    maskW = Math.max(10, winW - ex)
+                } else if (root.liveDockEdge === 3) {
+                    maskX = Math.min(winW - 10, ex)
+                    maskW = winW - maskX
+                }
+            }
+            taskBackend.setPointerInputRect(maskX, maskY, maskW, maskH)
+            return
+        }
+
+        var hMaskW = Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
+        var hMaskX = Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + root.liveDockOffsetX)))
+        var hMaskY = 0
+        var hMaskH = winH
+        if (ex > 0 && winH >= ex + DockConstants.pointerMaskMinMarginPx) {
+            if (root.liveDockEdge === 1) {
+                hMaskH = Math.max(10, winH - ex)
+            } else {
+                hMaskY = Math.min(winH - 10, ex)
+                hMaskH = winH - hMaskY
+            }
+        }
+        taskBackend.setPointerInputRect(hMaskX, hMaskY, hMaskW, hMaskH)
     }
 
     Timer {
@@ -1243,6 +1376,7 @@ Window {
         if (root.liveBehaviorShowUnpinnedApps)
             updateDynamicApps()
         updateMinimizedWindows()
+        _latchedWinSpan = _initialBucketedWinSpan
         Qt.callLater(syncMinimizedZoneGeometry)
     }
 

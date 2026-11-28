@@ -35,15 +35,29 @@ Rectangle {
     }
 
     readonly property real sidePad: 24 * dockRoot.liveScaleFactor
+    readonly property bool contentLoaded: dockRoot.dockLayoutVertical
+        ? Boolean(dockContainer.mainColumnRef)
+        : Boolean(dockContainer.mainRowRef)
     readonly property real actualContentSpan: dockRoot.dockLayoutVertical
         ? (dockContainer.mainColumnRef ? dockContainer.mainColumnRef.height : 0)
         : (dockContainer.mainRowRef ? dockContainer.mainRowRef.width : 0)
-    // Acompanha a expansão real da fila de ícones (inclusive nas extremidades e sobre separadores),
-    // preservando a animação suave de animatedBaseRowWidth ao adicionar/remover apps dinâmicos.
-    readonly property real waveExtraSpan: actualContentSpan > 0
-        ? Math.max(0, actualContentSpan - dockRoot.baseRowWidth)
+    // As zonas de janelas minimizadas já animam a própria largura (slotProgress + divProgress)
+    // de 0 px até o tamanho final com spacing 0, então o fundo acompanha-as 1:1 em tempo real
+    // sem competir com animatedNonMinBaseRowWidth e sem o "inchaço" ao restaurar uma janela.
+    readonly property real effectiveMinimizedSpan: contentLoaded
+        ? dockContainer.actualMinimizedSpan
+        : ((dockRoot.leftMinCount + dockRoot.rightMinCount) * dockRoot.baseStride
+           + (dockRoot.leftMinDivCount + dockRoot.rightMinDivCount) * dockRoot.dividerStride)
+    readonly property real actualNonMinSpan: contentLoaded
+        ? Math.max(0, actualContentSpan - dockContainer.actualMinimizedSpan)
         : 0
-    readonly property real rawBgSpan: dockRoot.animatedBaseRowWidth + sidePad + waveExtraSpan
+    readonly property real nonMinWaveExtraSpan: actualNonMinSpan > 0
+        ? Math.max(0, actualNonMinSpan - dockRoot.nonMinBaseRowWidth)
+        : 0
+    readonly property real rawBgSpan: dockRoot.animatedNonMinBaseRowWidth
+        + effectiveMinimizedSpan
+        + nonMinWaveExtraSpan
+        + sidePad
     readonly property real barThickness: Math.round(dockRoot.dockBarHeightPx * dockRoot.liveScaleFactor)
 
     readonly property bool waveBlurAnimating: dockRoot.waveBlurAnimating

@@ -95,6 +95,8 @@ public:
     /// Wayland: remove a faixa superior (em px) da região que recebe ponteiro — cliques passam atrás.
     /// excludeTopPixels <= 0 repõe a superfície completa. Não altera o layout nem os tooltips.
     Q_INVOKABLE void setPointerInputExcludeTop(int excludeTopPixels);
+    /// Wayland: restringe a região de ponteiro a um retângulo exato na superfície (w/h <= 0 repõe toda a janela).
+    Q_INVOKABLE void setPointerInputRect(int x, int y, int w, int h);
     Q_INVOKABLE QVariantList getUnpinnedApps(const QVariantList &pinnedCmdsVar);
     Q_INVOKABLE QVariantList getAllInstalledApps() const;
     Q_INVOKABLE void forceLaunchApp(const QString &command);
@@ -321,7 +323,9 @@ private:
     bool m_dockWaveAnimating = false;
     int m_downloadProgressDisplayMode = 2;
     bool m_hasPointerMask = false;
+    bool m_lastPointerMaskUsesRect = false;
     int m_lastPointerMaskExcludeTop = -1;
+    QRect m_lastPointerMaskRect;
     QSize m_lastPointerMaskWindowSize;
     int m_lastPointerMaskAnchors = -1;
 

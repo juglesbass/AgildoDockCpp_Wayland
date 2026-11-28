@@ -9,15 +9,39 @@ Item {
     required property var dock
     required property int index
     required property var model
+    property int minimizedSide: 2
 
     property int itemIndex: index
     property int localThumbRev: model.thumbRev || 0
     property bool scheduledRemove: model.removing === true
     property real slotProgress: 0.0
+    property bool _animCounted: false
 
     readonly property bool isValid: Boolean(model && model.uuid && String(model.uuid).length > 0)
     readonly property bool hasThumb: localThumbRev > 0
     readonly property bool isLightTheme: dock.liveThemeMode === 1
+    readonly property real entryLiftStartPx: {
+        var dist = Math.round(16 * dock.liveScaleFactor)
+        return (dock.liveDockEdge === 1 || dock.liveDockEdge === 2) ? dist : -dist
+    }
+    readonly property bool slotAnimatingNow: entryAnim.running || exitAnim.running
+
+    onSlotAnimatingNowChanged: {
+        if (slotAnimatingNow && !_animCounted) {
+            _animCounted = true
+            dock.beginMinimizedSlotAnim()
+        } else if (!slotAnimatingNow && _animCounted) {
+            _animCounted = false
+            dock.endMinimizedSlotAnim()
+        }
+    }
+
+    Component.onDestruction: {
+        if (_animCounted && dock) {
+            _animCounted = false
+            dock.endMinimizedSlotAnim()
+        }
+    }
 
     // Posição lógica sincronizada com a física da onda da dock (esquerda ou direita).
     property real myLogicalX: {
@@ -53,19 +77,49 @@ Item {
     }
 
     readonly property real fullSpanPx: targetIconSize + dock.baseItemPadding
-    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : (fullSpanPx * slotProgress)) : 0
-    height: isValid ? (dock.dockLayoutVertical ? (fullSpanPx * slotProgress) : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
+    readonly property real slotGapPx: dock.baseSpacing * slotProgress
+    readonly property real slotContentPx: fullSpanPx * slotProgress
+    readonly property real fullSlotSpanPx: slotContentPx + slotGapPx
+    width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : fullSlotSpanPx) : 0
+    height: isValid ? (dock.dockLayoutVertical ? fullSlotSpanPx : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
     implicitWidth: width
     implicitHeight: height
-    visible: isValid && (dock.dockLayoutVertical ? height > 0.5 : width > 0.5)
+    visible: isValid && slotProgress > 0.001
+
+    function startEntryNow() {
+        if (!isValid || scheduledRemove) return
+        exitAnim.stop()
+        if (dock.liveAnimationProfile === 3) {
+            slotProgress = 1.0
+            visualItem.scale = 1.0
+            visualItem.opacity = 1.0
+            visualItem.entryLift = 0.0
+            Qt.callLater(minRoot.syncGeometryToCompositor)
+            return
+        }
+        entryAnim.start()
+    }
+
+    function startExitNow() {
+        entryAnim.stop()
+        if (dock.liveAnimationProfile === 3) {
+            slotProgress = 0.0
+            visualItem.scale = 0.42
+            visualItem.opacity = 0.0
+            if (minRoot.scheduledRemove && minRoot.isValid) {
+                dock.finalizeMinimizedRemove(String(model.uuid))
+            }
+            return
+        }
+        exitAnim.start()
+    }
 
     onScheduledRemoveChanged: {
         if (scheduledRemove) {
-            entryAnim.stop()
-            exitAnim.start()
+            snapshotDeferTimer.stop()
+            startExitNow()
         } else {
-            exitAnim.stop()
-            entryAnim.start()
+            startEntryNow()
         }
     }
 
@@ -85,16 +139,36 @@ Item {
         )
     }
 
+    Timer {
+        id: snapshotDeferTimer
+        interval: 95
+        repeat: false
+        onTriggered: {
+            if (!minRoot.isValid || minRoot.scheduledRemove || typeof taskBackend === "undefined" || !taskBackend) {
+                return
+            }
+            const rev = taskBackend.thumbnailRevision(String(model.uuid))
+            if (rev > 0) {
+                minRoot.localThumbRev = rev
+            } else if (taskBackend.screencastAvailable) {
+                taskBackend.captureWindowSnapshot(String(model.uuid))
+            }
+        }
+    }
+
     Component.onCompleted: {
         if (isValid && typeof taskBackend !== "undefined" && taskBackend) {
             const rev = taskBackend.thumbnailRevision(String(model.uuid))
             if (rev > 0) {
                 localThumbRev = rev
             } else if (taskBackend.screencastAvailable) {
-                taskBackend.captureWindowSnapshot(String(model.uuid))
+                // Adia o pedido de PipeWire screencast por ~95ms para não disputar os primeiros quadros da abertura do espaço.
+                snapshotDeferTimer.restart()
             }
         }
-        entryAnim.start()
+        visualItem.entryLift = entryLiftStartPx
+        // Inicia após o primeiro frame a 0.0 px para que a curva inteira rode desde o início sem saltar o arranque.
+        Qt.callLater(minRoot.startEntryNow)
     }
 
     Connections {
@@ -135,9 +209,18 @@ Item {
 
     Item {
         id: visualItem
-        anchors.fill: parent
-        scale: 0.35
+        x: (!dock.dockLayoutVertical && minRoot.minimizedSide === 2) ? minRoot.slotGapPx : 0
+        y: (dock.dockLayoutVertical && minRoot.minimizedSide === 2) ? minRoot.slotGapPx : 0
+        width: dock.dockLayoutVertical ? parent.width : minRoot.slotContentPx
+        height: dock.dockLayoutVertical ? minRoot.slotContentPx : parent.height
+        scale: 0.42
         opacity: 0.0
+        property real entryLift: 0.0
+
+        transform: Translate {
+            x: dock.dockLayoutVertical ? visualItem.entryLift : 0
+            y: dock.dockLayoutVertical ? 0 : visualItem.entryLift
+        }
 
         ParallelAnimation {
             id: entryAnim
@@ -145,22 +228,37 @@ Item {
                 target: minRoot
                 property: "slotProgress"
                 to: 1.0
-                duration: dock.animationDuration(280)
-                easing.type: Easing.OutCubic
+                duration: dock.animationDuration(DockConstants.dockSlotOpenDurationMs)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotOpenBezier
             }
-            NumberAnimation {
-                target: visualItem
-                property: "scale"
-                to: 1.0
-                duration: dock.animationDuration(280)
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: visualItem
-                property: "opacity"
-                to: 1.0
-                duration: dock.animationDuration(210)
-                easing.type: Easing.OutCubic
+            SequentialAnimation {
+                PauseAnimation { duration: Math.round(dock.animationDuration(45)) }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: visualItem
+                        property: "scale"
+                        to: 1.0
+                        duration: dock.animationDuration(315)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: DockConstants.dockSlotOpenBezier
+                    }
+                    NumberAnimation {
+                        target: visualItem
+                        property: "entryLift"
+                        to: 0.0
+                        duration: dock.animationDuration(315)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: DockConstants.dockSlotOpenBezier
+                    }
+                    NumberAnimation {
+                        target: visualItem
+                        property: "opacity"
+                        to: 1.0
+                        duration: dock.animationDuration(240)
+                        easing.type: Easing.OutCubic
+                    }
+                }
             }
             onFinished: Qt.callLater(minRoot.syncGeometryToCompositor)
         }
@@ -171,14 +269,22 @@ Item {
                 target: minRoot
                 property: "slotProgress"
                 to: 0.0
-                duration: dock.animationDuration(240)
-                easing.type: Easing.OutCubic
+                duration: dock.animationDuration(DockConstants.dockSlotCloseDurationMs)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
             }
             NumberAnimation {
                 target: visualItem
                 property: "scale"
-                to: 0.35
-                duration: dock.animationDuration(220)
+                to: 0.42
+                duration: dock.animationDuration(210)
+                easing.type: Easing.InCubic
+            }
+            NumberAnimation {
+                target: visualItem
+                property: "entryLift"
+                to: minRoot.entryLiftStartPx
+                duration: dock.animationDuration(210)
                 easing.type: Easing.InCubic
             }
             NumberAnimation {
@@ -346,7 +452,7 @@ Item {
     MouseArea {
         id: minMouse
         z: 100
-        anchors.fill: parent
+        anchors.fill: visualItem
         anchors.topMargin: -Math.max(0, minRoot.targetIconSize - minRoot.height + (10 * dock.liveScaleFactor))
         anchors.bottomMargin: -40
         anchors.leftMargin: -dock.baseSpacing / 2

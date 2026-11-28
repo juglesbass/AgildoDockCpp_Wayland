@@ -1192,6 +1192,8 @@ void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
         }
         m_hasLastBlur = false;
         m_hasPointerMask = false;
+        m_lastPointerMaskUsesRect = false;
+        m_lastPointerMaskRect = QRect();
         if (!m_mainWindow->isVisible()) {
             m_mainWindow->show();
         }
@@ -1220,6 +1222,7 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
     // Evita reenviar wl_surface.set_input_region + requestUpdate() quando a máscara não mudou
     // (antes disparava 48ms após cada hover, causando micro-solavanco de foco no KWin Wayland).
     if (m_hasPointerMask
+        && !m_lastPointerMaskUsesRect
         && m_lastPointerMaskExcludeTop == effectiveExclude
         && m_lastPointerMaskWindowSize == curSize
         && m_lastPointerMaskAnchors == anchorsInt) {
@@ -1227,7 +1230,9 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
     }
 
     m_hasPointerMask = true;
+    m_lastPointerMaskUsesRect = false;
     m_lastPointerMaskExcludeTop = effectiveExclude;
+    m_lastPointerMaskRect = QRect();
     m_lastPointerMaskWindowSize = curSize;
     m_lastPointerMaskAnchors = anchorsInt;
 
@@ -1255,6 +1260,53 @@ void TaskBackend::setPointerInputExcludeTop(int excludeTopPixels)
     }
 
     m_mainWindow->setMask(maskRegion);
+    m_mainWindow->requestUpdate();
+}
+
+void TaskBackend::setPointerInputRect(int x, int y, int w, int h)
+{
+    if (!m_mainWindow) {
+        return;
+    }
+
+    if (!QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
+        return;
+    }
+
+    const int winW = m_mainWindow->width();
+    const int winH = m_mainWindow->height();
+    const QSize curSize(winW, winH);
+
+    QRect clamped;
+    if (winW > 10 && winH > 10 && w > 0 && h > 0) {
+        const int rx = qBound(0, x, winW - 1);
+        const int ry = qBound(0, y, winH - 1);
+        const int rw = qBound(1, w - (rx - x), winW - rx);
+        const int rh = qBound(1, h - (ry - y), winH - ry);
+        clamped = QRect(rx, ry, rw, rh);
+        if (clamped == QRect(0, 0, winW, winH)) {
+            clamped = QRect();
+        }
+    }
+
+    if (m_hasPointerMask
+        && m_lastPointerMaskUsesRect
+        && m_lastPointerMaskRect == clamped
+        && m_lastPointerMaskWindowSize == curSize) {
+        return;
+    }
+
+    m_hasPointerMask = true;
+    m_lastPointerMaskUsesRect = true;
+    m_lastPointerMaskExcludeTop = -1;
+    m_lastPointerMaskRect = clamped;
+    m_lastPointerMaskWindowSize = curSize;
+
+    if (clamped.isEmpty()) {
+        m_mainWindow->setMask(QRegion());
+    } else {
+        m_mainWindow->setMask(QRegion(clamped));
+    }
     m_mainWindow->requestUpdate();
 }
 

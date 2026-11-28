@@ -10,6 +10,12 @@ Item {
     readonly property var mainColumnRef: mainColumnLoader.item
     readonly property alias dockBgRef: dockBg
     readonly property alias overlayLayerRef: overlayLayer
+    readonly property real actualMinimizedSpan: dockRoot.dockLayoutVertical
+        ? (mainColumnLoader.item ? mainColumnLoader.item.minimizedZonesSpan : 0)
+        : (mainRowLoader.item ? mainRowLoader.item.minimizedZonesSpan : 0)
+    readonly property bool minimizedDivAnimating: dockRoot.dockLayoutVertical
+        ? Boolean(mainColumnLoader.item && mainColumnLoader.item.minimizedDivAnimating)
+        : Boolean(mainRowLoader.item && mainRowLoader.item.minimizedDivAnimating)
 
     function showDockIconTip(iconItem, name, statusLine, statusColor, hintLine, winData) {
         overlayLayer.showDockIconTip(iconItem, name, statusLine, statusColor, hintLine, winData)
@@ -251,128 +257,189 @@ Item {
             Row {
                 id: mainRow
                 height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                spacing: containerRoot.dockRoot.baseSpacing
+                spacing: 0
 
                 readonly property alias div2DividerRef: hDiv2Divider
+                readonly property real minimizedZonesSpan: hLeftMinZone.width + hRightMinZone.width
+                readonly property bool minimizedDivAnimating: hLeftMinDivAnim.running || hRightMinDivAnim.running
 
-                Repeater {
-                    model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
-                    delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
+                // Zona esquerda de janelas minimizadas: spacing 0 para abrir/fechar desde 0.0 px sem salto de Row.spacing.
+                Row {
+                    id: hLeftMinZone
+                    height: mainRow.height
+                    spacing: 0
+
+                    Repeater {
+                        model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
+                        delegate: DockMinimizedItemDelegate {
+                            dock: containerRoot.dockRoot
+                            minimizedSide: 1
+                        }
+                    }
+
+                    Item {
+                        id: hLeftMinDiv
+                        property real divProgress: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
+                        readonly property real divBodyW: containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) * divProgress
+                        width: (containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) + containerRoot.dockRoot.baseSpacing) * divProgress
+                        height: mainRow.height
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Behavior on divProgress {
+                            id: hLeftMinDivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: hLeftMinDivAnim
+                                readonly property bool opening: hLeftMinDivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
+
+                        Rectangle {
+                            width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            height: mainRow.height * DockConstants.dividerLineHeightRatio
+                            color: containerRoot.dockRoot.themeColors.divider
+                            x: (hLeftMinDiv.divBodyW - width) * 0.5
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 1
+                            antialiasing: true
+                        }
+                    }
+                }
+
+                // Zona principal: lançador, apps fixados, divisória dinâmica e apps dinâmicos.
+                Row {
+                    id: hCoreAppsRow
+                    height: mainRow.height
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    z: containerRoot.dockRoot.draggingPinnedIndex >= 0 ? 10 : 0
+
+                    Repeater {
+                        model: containerRoot.dockRoot.launcherModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
+                    Repeater {
+                        model: containerRoot.dockRoot.appModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
+
+                    Item {
+                        width: containerRoot.dockRoot.div1Count > 0
+                               ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
+                               : 0
+                        height: mainRow.height
+                        visible: containerRoot.dockRoot.div1Count > 0
+
+                        Rectangle {
+                            width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            height: mainRow.height * DockConstants.dividerLineHeightRatio
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.centerIn: parent
+                            radius: 1
+                            antialiasing: true
+                        }
+                    }
+
+                    Repeater {
+                        model: containerRoot.dockRoot.dynamicModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
+                }
+
+                // Zona direita de janelas minimizadas: spacing 0 para abrir/fechar desde 0.0 px em perfeita sincronia com o fundo.
+                Row {
+                    id: hRightMinZone
+                    height: mainRow.height
+                    spacing: 0
+
+                    Item {
+                        id: hRightMinDiv
+                        property real divProgress: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
+                        readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                              + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                        readonly property real divGapW: containerRoot.dockRoot.baseSpacing * divProgress
+                        readonly property real divBodyW: containerRoot.dividerWaveSpan(logicalPos) * divProgress
+                        width: divGapW + divBodyW
+                        height: mainRow.height
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Behavior on divProgress {
+                            id: hRightMinDivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: hRightMinDivAnim
+                                readonly property bool opening: hRightMinDivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
+
+                        Rectangle {
+                            width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            height: mainRow.height * DockConstants.dividerLineHeightRatio
+                            color: containerRoot.dockRoot.themeColors.divider
+                            x: hRightMinDiv.divGapW + ((hRightMinDiv.divBodyW - width) * 0.5)
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 1
+                            antialiasing: true
+                        }
+                    }
+
+                    Repeater {
+                        model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
+                        delegate: DockMinimizedItemDelegate {
+                            dock: containerRoot.dockRoot
+                            minimizedSide: 2
+                        }
+                    }
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.leftMinDivCount > 0
-                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride)
+                    width: (containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0)
+                           ? containerRoot.dockRoot.baseSpacing
                            : 0
-                    height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: width > 0.5
-                    opacity: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
-
-                    Behavior on width {
-                        enabled: containerRoot.dockRoot.waveAmplitude <= 0.01
-                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
-                    }
-                    Behavior on opacity {
-                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(200); easing.type: Easing.OutCubic }
-                    }
-
-                    Rectangle {
-                        width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * DockConstants.dividerLineHeightRatio
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
-                        antialiasing: true
-                    }
+                    height: 1
+                    visible: width > 0
                 }
 
-                Repeater {
-                    model: containerRoot.dockRoot.launcherModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
-                Repeater {
-                    model: containerRoot.dockRoot.appModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
+                Row {
+                    id: hSystemRow
+                    height: mainRow.height
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    visible: containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0
 
-                Item {
-                    width: containerRoot.dockRoot.div1Count > 0
-                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
-                           : 0
-                    height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: containerRoot.dockRoot.div1Count > 0
+                    Item {
+                        id: hDiv2Divider
+                        width: containerRoot.dockRoot.div2Count > 0
+                               ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                     + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
+                                     + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                               : 0
+                        height: mainRow.height
+                        visible: containerRoot.dockRoot.div2Count > 0
 
-                    Rectangle {
-                        width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * DockConstants.dividerLineHeightRatio
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
-                        antialiasing: true
-                    }
-                }
-
-                Repeater {
-                    model: containerRoot.dockRoot.dynamicModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
-
-                Item {
-                    width: containerRoot.dockRoot.rightMinDivCount > 0
-                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                                 + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
-                           : 0
-                    height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: width > 0.5
-                    opacity: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
-
-                    Behavior on width {
-                        enabled: containerRoot.dockRoot.waveAmplitude <= 0.01
-                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(260); easing.type: Easing.OutCubic }
-                    }
-                    Behavior on opacity {
-                        NumberAnimation { duration: containerRoot.dockRoot.animationDuration(200); easing.type: Easing.OutCubic }
+                        Rectangle {
+                            width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            height: mainRow.height * DockConstants.dividerLineHeightRatio
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.centerIn: parent
+                            radius: 1
+                            antialiasing: true
+                        }
                     }
 
-                    Rectangle {
-                        width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * DockConstants.dividerLineHeightRatio
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
-                        antialiasing: true
+                    Repeater {
+                        model: containerRoot.dockRoot.systemModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
                     }
-                }
-
-                Repeater {
-                    model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
-                    delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
-                }
-
-                Item {
-                    id: hDiv2Divider
-                    width: containerRoot.dockRoot.div2Count > 0
-                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
-                                 + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
-                           : 0
-                    height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    visible: containerRoot.dockRoot.div2Count > 0
-
-                    Rectangle {
-                        width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        height: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * DockConstants.dividerLineHeightRatio
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
-                        antialiasing: true
-                    }
-                }
-
-                Repeater {
-                    model: containerRoot.dockRoot.systemModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
                 }
             }
         }
@@ -389,102 +456,180 @@ Item {
             Column {
                 id: mainColumn
                 width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                spacing: containerRoot.dockRoot.baseSpacing
+                spacing: 0
 
                 readonly property alias div2DividerRef: vDiv2Divider
+                readonly property real minimizedZonesSpan: vLeftMinZone.height + vRightMinZone.height
+                readonly property bool minimizedDivAnimating: vLeftMinDivAnim.running || vRightMinDivAnim.running
 
-                Repeater {
-                    model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
-                    delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
-                }
+                Column {
+                    id: vLeftMinZone
+                    width: mainColumn.width
+                    spacing: 0
 
-                Item {
-                    width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.leftMinDivCount > 0
-                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride)
-                            : 0
-                    visible: containerRoot.dockRoot.leftMinDivCount > 0
-                    Rectangle {
-                        width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
-                        height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
+                    Repeater {
+                        model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 1 ? containerRoot.dockRoot.minimizedModel : null
+                        delegate: DockMinimizedItemDelegate {
+                            dock: containerRoot.dockRoot
+                            minimizedSide: 1
+                        }
+                    }
+
+                    Item {
+                        id: vLeftMinDiv
+                        property real divProgress: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
+                        readonly property real divBodyH: containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) * divProgress
+                        width: mainColumn.width
+                        height: (containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) + containerRoot.dockRoot.baseSpacing) * divProgress
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Behavior on divProgress {
+                            id: vLeftMinDivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: vLeftMinDivAnim
+                                readonly property bool opening: vLeftMinDivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
+
+                        Rectangle {
+                            width: mainColumn.width * 0.45
+                            height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: (vLeftMinDiv.divBodyH - height) * 0.5
+                            radius: 1
+                        }
                     }
                 }
 
-                Repeater {
-                    model: containerRoot.dockRoot.launcherModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
-                Repeater {
-                    model: containerRoot.dockRoot.appModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
+                Column {
+                    id: vCoreAppsCol
+                    width: mainColumn.width
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    z: containerRoot.dockRoot.draggingPinnedIndex >= 0 ? 10 : 0
 
-                Item {
-                    width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.div1Count > 0
-                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
-                            : 0
-                    visible: containerRoot.dockRoot.div1Count > 0
-                    Rectangle {
-                        width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
-                        height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
+                    Repeater {
+                        model: containerRoot.dockRoot.launcherModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
+                    Repeater {
+                        model: containerRoot.dockRoot.appModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
+
+                    Item {
+                        width: mainColumn.width
+                        height: containerRoot.dockRoot.div1Count > 0
+                                ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
+                                : 0
+                        visible: containerRoot.dockRoot.div1Count > 0
+                        Rectangle {
+                            width: mainColumn.width * 0.45
+                            height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.centerIn: parent
+                            radius: 1
+                        }
+                    }
+
+                    Repeater {
+                        model: containerRoot.dockRoot.dynamicModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
                     }
                 }
 
-                Repeater {
-                    model: containerRoot.dockRoot.dynamicModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
-                }
+                Column {
+                    id: vRightMinZone
+                    width: mainColumn.width
+                    spacing: 0
 
-                Item {
-                    width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.rightMinDivCount > 0
-                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                                  + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
-                            : 0
-                    visible: containerRoot.dockRoot.rightMinDivCount > 0
-                    Rectangle {
-                        width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
-                        height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
+                    Item {
+                        id: vRightMinDiv
+                        property real divProgress: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
+                        readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                              + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                        readonly property real divGapH: containerRoot.dockRoot.baseSpacing * divProgress
+                        readonly property real divBodyH: containerRoot.dividerWaveSpan(logicalPos) * divProgress
+                        width: mainColumn.width
+                        height: divGapH + divBodyH
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Behavior on divProgress {
+                            id: vRightMinDivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: vRightMinDivAnim
+                                readonly property bool opening: vRightMinDivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
+
+                        Rectangle {
+                            width: mainColumn.width * 0.45
+                            height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: vRightMinDiv.divGapH + ((vRightMinDiv.divBodyH - height) * 0.5)
+                            radius: 1
+                        }
+                    }
+
+                    Repeater {
+                        model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
+                        delegate: DockMinimizedItemDelegate {
+                            dock: containerRoot.dockRoot
+                            minimizedSide: 2
+                        }
                     }
                 }
 
-                Repeater {
-                    model: containerRoot.dockRoot.liveMinimizedWindowsPosition === 2 ? containerRoot.dockRoot.minimizedModel : null
-                    delegate: DockMinimizedItemDelegate { dock: containerRoot.dockRoot }
-                }
-
                 Item {
-                    id: vDiv2Divider
-                    width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor)
-                    height: containerRoot.dockRoot.div2Count > 0
-                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
-                                  + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                    width: 1
+                    height: (containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0)
+                            ? containerRoot.dockRoot.baseSpacing
                             : 0
-                    visible: containerRoot.dockRoot.div2Count > 0
-                    Rectangle {
-                        width: Math.round(containerRoot.dockRoot.dockBarHeightPx * containerRoot.dockRoot.liveScaleFactor) * 0.45
-                        height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                        color: containerRoot.dockRoot.themeColors.divider
-                        anchors.centerIn: parent
-                        radius: 1
-                    }
+                    visible: height > 0
                 }
 
-                Repeater {
-                    model: containerRoot.dockRoot.systemModel
-                    delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                Column {
+                    id: vSystemCol
+                    width: mainColumn.width
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    visible: containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0
+
+                    Item {
+                        id: vDiv2Divider
+                        width: mainColumn.width
+                        height: containerRoot.dockRoot.div2Count > 0
+                                ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                      + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
+                                      + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                                : 0
+                        visible: containerRoot.dockRoot.div2Count > 0
+                        Rectangle {
+                            width: mainColumn.width * 0.45
+                            height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                            color: containerRoot.dockRoot.themeColors.divider
+                            anchors.centerIn: parent
+                            radius: 1
+                        }
+                    }
+
+                    Repeater {
+                        model: containerRoot.dockRoot.systemModel
+                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                    }
                 }
             }
         }
