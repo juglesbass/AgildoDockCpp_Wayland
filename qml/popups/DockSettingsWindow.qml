@@ -12,7 +12,7 @@ Window {
 
     visible: false
     width: 880
-    height: 760
+    height: Math.min(720, Math.max(620, Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 96 : 720))
     minimumWidth: 740
     maximumWidth: 1300
     minimumHeight: 620
@@ -637,6 +637,9 @@ Window {
             dock.appSettings.topBarShowHardwareMonitor = dock.liveTopBarShowHardwareMonitor
             dock.appSettings.topBarShowOsd = dock.liveTopBarShowOsd
             dock.appSettings.topBarShowWeather = dock.liveTopBarShowWeather
+            if (typeof weatherCityField !== "undefined" && weatherCityField) {
+                dock.liveTopBarWeatherCity = weatherCityField.text.trim()
+            }
             dock.appSettings.topBarWeatherCity = dock.liveTopBarWeatherCity
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
@@ -663,15 +666,16 @@ Window {
     function aplicarValores() {
         gravarValores()
         _closingByApply = true
-        settingsWin.visible = false
         settingsWin.close()
+        settingsWin.visible = false
+        _closingByApply = false
     }
 
     function cancelarValores() {
         _closingByApply = false
         carregarValores()
-        settingsWin.visible = false
         settingsWin.close()
+        settingsWin.visible = false
     }
 
     // Restaura padrões de fábrica apenas na prévia ao vivo (clique em Aplicar para salvar ou Cancelar para reverter).
@@ -822,7 +826,9 @@ Window {
         // ================= HEADER / TOP BAR (ESTILO LATTE) =================
         Rectangle {
             Layout.fillWidth: true
-            height: 56
+            Layout.preferredHeight: 56
+            implicitHeight: 56
+            z: 50
             color: settingsWin.uiHeaderBg
 
             RowLayout {
@@ -2850,7 +2856,9 @@ Window {
         // ================= RODAPÉ / FOOTER (AÇÕES GLOBAIS) =================
         Rectangle {
             Layout.fillWidth: true
-            height: 56
+            Layout.preferredHeight: 56
+            implicitHeight: 56
+            z: 50
             color: settingsWin.uiHeaderBg
 
             Rectangle {

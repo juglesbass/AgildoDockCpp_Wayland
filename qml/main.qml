@@ -1111,6 +1111,13 @@ Window {
         }
     }
 
+    readonly property bool pointerMaskWaveExpanded: root.dockHovered || root.waveAmplitude >= 0.05
+    onPointerMaskWaveExpandedChanged: {
+        if (!root.dockRetracted && !root.dockContextMenuOpen) {
+            root.applyPointerInputMaskNow()
+        }
+    }
+
     function applyPointerInputMaskNow() {
         if (root.dockRetracted || root.dockContextMenuOpen) {
             taskBackend.setPointerInputRect(0, 0, 0, 0)
@@ -1123,10 +1130,19 @@ Window {
             return
         }
 
-        // Mantém a superfície Wayland estável sem bloquear cliques nos lados fora da barra.
+        // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
+        // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
+        // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
         var sidePad = 24 * root.liveScaleFactor
-        var activeAxisSpan = Math.ceil(root.baseRowWidth + sidePad + Math.max(88 * root.liveScaleFactor, root.maxIconsExpansion * 0.72))
-        var ex = Math.round(root.dockVerticalMotionSlopPx)
+        var expanded = root.pointerMaskWaveExpanded
+        var activeAxisSpan = expanded
+            ? Math.ceil(root.baseRowWidth + sidePad + Math.max(88 * root.liveScaleFactor, root.maxIconsExpansion * 0.72))
+            : Math.ceil(root.baseRowWidth + sidePad + (8 * root.liveScaleFactor))
+        var axisOffsetDepth = root.dockLayoutVertical ? Math.abs(root.liveDockOffsetX) : Math.abs(root.liveDockOffsetY)
+        var restReach = Math.ceil((root.dockBarHeightPx + root.liveDockMargin + 2) * root.liveScaleFactor + axisOffsetDepth)
+        var baseEx = Math.round(root.dockVerticalMotionSlopPx)
+        var axisDepth = root.dockLayoutVertical ? winW : winH
+        var ex = expanded ? baseEx : Math.max(baseEx, axisDepth - restReach)
 
         if (root.dockLayoutVertical) {
             var maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
