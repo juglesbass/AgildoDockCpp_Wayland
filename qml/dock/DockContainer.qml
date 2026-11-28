@@ -280,11 +280,32 @@ Item {
                     Item {
                         id: hLeftMinDiv
                         property real divProgress: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
-                        readonly property real divBodyW: containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) * divProgress
-                        width: (containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) + containerRoot.dockRoot.baseSpacing) * divProgress
+                        readonly property real liveDivW: containerRoot.dividerWaveSpan(containerRoot.dockRoot.animatedLeftMinCount * containerRoot.dockRoot.baseStride)
+                        property real frozenCloseDivW: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivW: useFrozenCloseDiv ? frozenCloseDivW : liveDivW
+                        readonly property real divBodyW: effectiveDivW * divProgress
+                        width: (effectiveDivW + containerRoot.dockRoot.baseSpacing) * divProgress
                         height: mainRow.height
                         visible: divProgress > 0.001
                         opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onLeftMinDivCountChanged() {
+                                if (containerRoot.dockRoot.leftMinDivCount === 0 && hLeftMinDiv.divProgress > 0.001) {
+                                    hLeftMinDiv.frozenCloseDivW = hLeftMinDiv.liveDivW
+                                    hLeftMinDiv.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.leftMinDivCount > 0) {
+                                    hLeftMinDiv.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.leftMinDivCount === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
 
                         Behavior on divProgress {
                             id: hLeftMinDivBehavior
@@ -362,12 +383,33 @@ Item {
                         readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
                               + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
                               + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                        readonly property real liveDivW: containerRoot.dividerWaveSpan(logicalPos)
+                        property real frozenCloseDivW: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivW: useFrozenCloseDiv ? frozenCloseDivW : liveDivW
                         readonly property real divGapW: containerRoot.dockRoot.baseSpacing * divProgress
-                        readonly property real divBodyW: containerRoot.dividerWaveSpan(logicalPos) * divProgress
+                        readonly property real divBodyW: effectiveDivW * divProgress
                         width: divGapW + divBodyW
                         height: mainRow.height
                         visible: divProgress > 0.001
                         opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onRightMinDivCountChanged() {
+                                if (containerRoot.dockRoot.rightMinDivCount === 0 && hRightMinDiv.divProgress > 0.001) {
+                                    hRightMinDiv.frozenCloseDivW = hRightMinDiv.liveDivW
+                                    hRightMinDiv.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.rightMinDivCount > 0) {
+                                    hRightMinDiv.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.rightMinDivCount === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
 
                         Behavior on divProgress {
                             id: hRightMinDivBehavior
@@ -420,8 +462,8 @@ Item {
                         id: hDiv2Divider
                         width: containerRoot.dockRoot.div2Count > 0
                                ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                     + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
-                                     + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                                     + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.animatedRightMinCount) * containerRoot.dockRoot.baseStride)
+                                     + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.animatedRightMinDivCount) * containerRoot.dockRoot.dividerStride))
                                : 0
                         height: mainRow.height
                         visible: containerRoot.dockRoot.div2Count > 0
@@ -478,11 +520,32 @@ Item {
                     Item {
                         id: vLeftMinDiv
                         property real divProgress: containerRoot.dockRoot.leftMinDivCount > 0 ? 1.0 : 0.0
-                        readonly property real divBodyH: containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) * divProgress
+                        readonly property real liveDivH: containerRoot.dividerWaveSpan(containerRoot.dockRoot.animatedLeftMinCount * containerRoot.dockRoot.baseStride)
+                        property real frozenCloseDivH: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivH: useFrozenCloseDiv ? frozenCloseDivH : liveDivH
+                        readonly property real divBodyH: effectiveDivH * divProgress
                         width: mainColumn.width
-                        height: (containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinCount * containerRoot.dockRoot.baseStride) + containerRoot.dockRoot.baseSpacing) * divProgress
+                        height: (effectiveDivH + containerRoot.dockRoot.baseSpacing) * divProgress
                         visible: divProgress > 0.001
                         opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onLeftMinDivCountChanged() {
+                                if (containerRoot.dockRoot.leftMinDivCount === 0 && vLeftMinDiv.divProgress > 0.001) {
+                                    vLeftMinDiv.frozenCloseDivH = vLeftMinDiv.liveDivH
+                                    vLeftMinDiv.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.leftMinDivCount > 0) {
+                                    vLeftMinDiv.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.leftMinDivCount === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
 
                         Behavior on divProgress {
                             id: vLeftMinDivBehavior
@@ -555,12 +618,33 @@ Item {
                         readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
                               + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
                               + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                        readonly property real liveDivH: containerRoot.dividerWaveSpan(logicalPos)
+                        property real frozenCloseDivH: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivH: useFrozenCloseDiv ? frozenCloseDivH : liveDivH
                         readonly property real divGapH: containerRoot.dockRoot.baseSpacing * divProgress
-                        readonly property real divBodyH: containerRoot.dividerWaveSpan(logicalPos) * divProgress
+                        readonly property real divBodyH: effectiveDivH * divProgress
                         width: mainColumn.width
                         height: divGapH + divBodyH
                         visible: divProgress > 0.001
                         opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onRightMinDivCountChanged() {
+                                if (containerRoot.dockRoot.rightMinDivCount === 0 && vRightMinDiv.divProgress > 0.001) {
+                                    vRightMinDiv.frozenCloseDivH = vRightMinDiv.liveDivH
+                                    vRightMinDiv.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.rightMinDivCount > 0) {
+                                    vRightMinDiv.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.rightMinDivCount === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
 
                         Behavior on divProgress {
                             id: vRightMinDivBehavior
@@ -613,8 +697,8 @@ Item {
                         width: mainColumn.width
                         height: containerRoot.dockRoot.div2Count > 0
                                 ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                      + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.rightMinCount) * containerRoot.dockRoot.baseStride)
-                                      + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.rightMinDivCount) * containerRoot.dockRoot.dividerStride))
+                                      + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.animatedRightMinCount) * containerRoot.dockRoot.baseStride)
+                                      + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.animatedRightMinDivCount) * containerRoot.dockRoot.dividerStride))
                                 : 0
                         visible: containerRoot.dockRoot.div2Count > 0
                         Rectangle {

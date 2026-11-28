@@ -50,7 +50,7 @@ Item {
         }
         return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
-            + ((dock.div1Count + dock.rightMinDivCount) * dock.dividerStride)
+            + ((dock.div1Count + dock.animatedRightMinDivCount) * dock.dividerStride)
             + (itemIndex * dock.baseStride)
     }
     property real myLogicalCenter: myLogicalX + (dock.baseItemWidth / 2)
@@ -77,8 +77,13 @@ Item {
     }
 
     readonly property real fullSpanPx: targetIconSize + dock.baseItemPadding
+    // Congela a largura ampliada sob o cursor no instante em que o espaço começa a fechar,
+    // evitando um salto seco de -30 px no frame 0 quando a onda sai da miniatura ao clicar.
+    property real exitFrozenSpanPx: 0
+    property bool useExitFrozenSpan: false
+    readonly property real activeSpanPx: useExitFrozenSpan ? exitFrozenSpanPx : fullSpanPx
     readonly property real slotGapPx: dock.baseSpacing * slotProgress
-    readonly property real slotContentPx: fullSpanPx * slotProgress
+    readonly property real slotContentPx: activeSpanPx * slotProgress
     readonly property real fullSlotSpanPx: slotContentPx + slotGapPx
     width: isValid ? (dock.dockLayoutVertical ? Math.round(dock.dockBarHeightPx * dock.liveScaleFactor) : fullSlotSpanPx) : 0
     height: isValid ? (dock.dockLayoutVertical ? fullSlotSpanPx : Math.round(dock.dockBarHeightPx * dock.liveScaleFactor)) : 0
@@ -89,6 +94,7 @@ Item {
     function startEntryNow() {
         if (!isValid || scheduledRemove) return
         exitAnim.stop()
+        useExitFrozenSpan = false
         if (dock.liveAnimationProfile === 3) {
             slotProgress = 1.0
             visualItem.scale = 1.0
@@ -102,6 +108,8 @@ Item {
 
     function startExitNow() {
         entryAnim.stop()
+        exitFrozenSpanPx = fullSpanPx
+        useExitFrozenSpan = true
         if (dock.liveAnimationProfile === 3) {
             slotProgress = 0.0
             visualItem.scale = 0.42
@@ -277,22 +285,24 @@ Item {
                 target: visualItem
                 property: "scale"
                 to: 0.42
-                duration: dock.animationDuration(210)
-                easing.type: Easing.InCubic
+                duration: dock.animationDuration(260)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
             }
             NumberAnimation {
                 target: visualItem
                 property: "entryLift"
                 to: minRoot.entryLiftStartPx
-                duration: dock.animationDuration(210)
-                easing.type: Easing.InCubic
+                duration: dock.animationDuration(260)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
             }
             NumberAnimation {
                 target: visualItem
                 property: "opacity"
                 to: 0.0
-                duration: dock.animationDuration(180)
-                easing.type: Easing.InCubic
+                duration: dock.animationDuration(220)
+                easing.type: Easing.OutCubic
             }
             onFinished: {
                 if (minRoot.scheduledRemove && minRoot.isValid) {

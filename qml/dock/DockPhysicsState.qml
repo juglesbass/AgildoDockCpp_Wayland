@@ -121,7 +121,7 @@ QtObject {
 
         var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
         var liveSpan = liveRef ? (dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width) : 0
-        var baseSpan = dockRoot.baseRowWidth + (24 * dockRoot.liveScaleFactor)
+        var baseSpan = dockRoot.logicalRowSpan + (24 * dockRoot.liveScaleFactor)
         var hoverSpan = activeWave
             ? Math.max(baseSpan, liveSpan + (32 * dockRoot.liveScaleFactor))
             : baseSpan
@@ -227,7 +227,8 @@ QtObject {
     function _computeLogicalTarget() {
         // Projeta o cursor proporcionalmente sobre a extensao real centrada da fila expandida
         // (sem deslocar a barra na direcao oposta ao mouse), mantendo fluidez natural nas pontas.
-        var activeSpan = dockRoot.baseRowWidth
+        var refSpan = dockRoot.logicalRowSpan
+        var activeSpan = refSpan
         if (waveAmplitude > 0.001) {
             var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
             if (liveRef) {
@@ -241,10 +242,10 @@ QtObject {
         var axisOffset = dockRoot.dockLayoutVertical ? dockRoot.liveDockOffsetY : dockRoot.liveDockOffsetX
         var axisMouse = (dockRoot.dockLayoutVertical ? dockMouseY : dockMouseX) - axisOffset
         var rowStart = (axisSize * 0.5) - (activeSpan * 0.5)
-        var lxRaw = (activeSpan > 0 && dockRoot.baseRowWidth > 0)
-            ? (((axisMouse - rowStart) / activeSpan) * dockRoot.baseRowWidth)
+        var lxRaw = (activeSpan > 0 && refSpan > 0)
+            ? (((axisMouse - rowStart) / activeSpan) * refSpan)
             : 0
-        return Math.max(0, Math.min(dockRoot.baseRowWidth, lxRaw))
+        return Math.max(0, Math.min(refSpan, lxRaw))
     }
 
     function _processHoverPoint(px, py) {

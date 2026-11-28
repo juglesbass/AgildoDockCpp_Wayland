@@ -240,8 +240,8 @@ Item {
         }
         if (isSystemItem) {
             return dock.leftMinOffsetPx
-            + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count + dock.rightMinCount) * dock.baseStride)
-            + ((dock.div1Count + dock.rightMinDivCount + dock.div2Count) * dock.dividerStride)
+            + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count + dock.animatedRightMinCount) * dock.baseStride)
+            + ((dock.div1Count + dock.animatedRightMinDivCount + dock.div2Count) * dock.dividerStride)
             + (itemIndex * dock.baseStride)
         }
         if (isDynamicItem) {

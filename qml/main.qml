@@ -648,7 +648,47 @@ Window {
     property int rightMinCount: liveMinimizedWindowsPosition === 2 ? modelsStore.activeMinimizedCount : 0
     property int leftMinDivCount: leftMinCount > 0 ? 1 : 0
     property int rightMinDivCount: rightMinCount > 0 ? 1 : 0
-    property real leftMinOffsetPx: (leftMinCount * baseStride) + (leftMinDivCount * dividerStride)
+    // Contagens animadas na mesma curva do slot: evitam que Downloads/Reciclagem e a onda
+    // teletransportem no frame 0 ao clicar numa miniatura para restaurar a janela.
+    property real animatedLeftMinCount: leftMinCount
+    property real animatedRightMinCount: rightMinCount
+    property real animatedLeftMinDivCount: leftMinDivCount
+    property real animatedRightMinDivCount: rightMinDivCount
+
+    Behavior on animatedLeftMinCount {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
+    Behavior on animatedRightMinCount {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
+    Behavior on animatedLeftMinDivCount {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
+    Behavior on animatedRightMinDivCount {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
+
+    property real leftMinOffsetPx: (animatedLeftMinCount * baseStride) + (animatedLeftMinDivCount * dividerStride)
     property int totalDivCount: div1Count + div2Count + leftMinDivCount + rightMinDivCount
     property real dividersWidth: totalDivCount * dividerWidth
 
@@ -659,6 +699,9 @@ Window {
         + (Math.max(0, nonMinItemsCount + nonMinDivCount - 1) * baseSpacing)
         + (nonMinDivCount * dividerWidth)
     property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth
+    readonly property real logicalRowSpan: nonMinBaseRowWidth
+        + ((animatedLeftMinCount + animatedRightMinCount) * baseStride)
+        + ((animatedLeftMinDivCount + animatedRightMinDivCount) * dividerStride)
     property real animatedNonMinBaseRowWidth: nonMinBaseRowWidth
     property int activeMinimizedAnimCount: 0
     readonly property bool minimizedSlotAnimating: activeMinimizedAnimCount > 0 || dockContainer.minimizedDivAnimating
