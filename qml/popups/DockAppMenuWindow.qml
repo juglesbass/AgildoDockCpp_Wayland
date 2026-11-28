@@ -17,8 +17,33 @@ Window {
     property string selectedCategory: "all"
     property var allAppsList: []
     property var mostUsedApps: []
+    property var pinnedCmdMap: ({})
     property bool menuOpen: false
     property int keyboardIndex: -1
+
+    function rebuildPinnedCmdMap() {
+        var map = {}
+        if (dock && dock.appModel) {
+            for (var i = 0; i < dock.appModel.count; ++i) {
+                var it = dock.appModel.get(i)
+                if (it && it.cmd) {
+                    var k = String(it.cmd).trim().toLowerCase()
+                    map[k] = true
+                    var base = k.split(/\s+/)[0].split("/").pop()
+                    if (base) map[base] = true
+                }
+            }
+        }
+        pinnedCmdMap = map
+    }
+
+    function isCmdPinnedFast(cmd) {
+        if (!cmd) return false
+        var k = String(cmd).trim().toLowerCase()
+        if (pinnedCmdMap[k]) return true
+        var base = k.split(/\s+/)[0].split("/").pop()
+        return base ? !!pinnedCmdMap[base] : false
+    }
 
     function rebuildMostUsedApps() {
         var counts = (typeof taskBackend !== "undefined" && taskBackend) ? (taskBackend.appLaunchCounts() || {}) : {}
@@ -278,7 +303,9 @@ Window {
         if (!allAppsList || allAppsList.length === 0) {
             allAppsList = taskBackend.getAllInstalledApps()
         }
+        rebuildPinnedCmdMap()
         rebuildMostUsedApps()
+        macAppsGrid.cancelSmoothScroll()
         searchText = ""
         selectedCategory = "all"
         keyboardIndex = -1
@@ -910,40 +937,58 @@ Window {
                         cellHeight: iconPx + Math.round(54 * dock.liveScaleFactor)
                         model: filteredAppsModel
 
-                        // --- Física de Rolagem Leve e Suave ---
-                        cacheBuffer: Math.round(cellHeight * 3)
+                        // --- Física de Rolagem Inercial Estilo Touch / Trackpad macOS (60fps VSync) ---
+                        cacheBuffer: Math.round(cellHeight * 6)
                         reuseItems: true
-                        flickDeceleration: 2500
-                        maximumFlickVelocity: 12000
+                        flickDeceleration: 1500
+                        maximumFlickVelocity: 16000
                         boundsBehavior: Flickable.DragAndOvershootBounds
                         boundsMovement: Flickable.FollowBoundsBehavior
                         highlightMoveDuration: 0
-                        pixelAligned: true
+                        pixelAligned: false
 
-                        // --- Rolagem da roda do mouse: um passo por clique, com animação ---
-                        // Cada clique da roda anda quase uma fileira inteira. Se você gira
-                        // várias vezes seguidas, os passos se somam no mesmo destino em vez
-                        // de recomeçar a animação do zero — é isso que dá a sensação fluida.
-                        readonly property int wheelStep: cellHeight
-                        property real scrollTarget: 0
-                        property bool scrollAnimating: false
+                        property real scrollVelocity: 0
+                        property double lastWheelTimeMs: 0
+                        property real wheelBoost: 1.0
                         property bool wheelScrolling: false
-                        readonly property bool isScrolling: moving || flicking || scrollAnimating || wheelScrolling
+                        readonly property bool isScrolling: moving || flicking || Math.abs(scrollVelocity) > 6 || wheelScrolling
 
                         Timer {
                             id: wheelScrollCooldown
-                            interval: 140
+                            interval: 120
                             repeat: false
                             onTriggered: macAppsGrid.wheelScrolling = false
                         }
 
-                        NumberAnimation {
-                            id: smoothScrollAnim
-                            target: macAppsGrid
-                            property: "contentY"
-                            duration: 230
-                            easing.type: Easing.OutCubic
-                            onStopped: macAppsGrid.scrollAnimating = false
+                        // Integrador VSync com atrito exponencial (0% CPU quando parado!)
+                        FrameAnimation {
+                            id: macInertialScrollClock
+                            running: appMenuWin.visible && Math.abs(macAppsGrid.scrollVelocity) > 6
+                            onTriggered: {
+                                var dt = Math.min(0.05, Math.max(0.001, frameTime))
+                                var lim = macAppsGrid.maxContentY()
+                                if (lim <= 0) {
+                                    macAppsGrid.scrollVelocity = 0
+                                    return
+                                }
+                                var nextY = macAppsGrid.contentY + macAppsGrid.scrollVelocity * dt
+                                if (nextY <= 0) {
+                                    macAppsGrid.contentY = 0
+                                    macAppsGrid.scrollVelocity = 0
+                                    return
+                                }
+                                if (nextY >= lim) {
+                                    macAppsGrid.contentY = lim
+                                    macAppsGrid.scrollVelocity = 0
+                                    return
+                                }
+                                macAppsGrid.contentY = nextY
+                                // Atrito exponencial macio (estilo trackpad/touch macOS: deslize leve e natural)
+                                macAppsGrid.scrollVelocity *= Math.exp(-5.4 * dt)
+                                if (Math.abs(macAppsGrid.scrollVelocity) <= 6) {
+                                    macAppsGrid.scrollVelocity = 0
+                                }
+                            }
                         }
 
                         function maxContentY() {
@@ -951,45 +996,55 @@ Window {
                         }
 
                         function cancelSmoothScroll() {
-                            smoothScrollAnim.stop()
-                            scrollAnimating = false
+                            scrollVelocity = 0
+                            wheelBoost = 1.0
+                            wheelScrolling = false
                         }
 
-                        // Move na hora, sem animação: para gestos contínuos, em que
-                        // cada evento já é um pedacinho do movimento do dedo.
-                        function scrollDirect(deltaY) {
-                            var limite = maxContentY()
-                            if (limite <= 0) {
+                        function applyTouchMomentum(stepPx, isDiscreteWheel) {
+                            var lim = maxContentY()
+                            if (lim <= 0 || stepPx === 0) {
                                 return
                             }
-                            cancelSmoothScroll()
+                            var now = Date.now()
+                            var dtMs = now - lastWheelTimeMs
+                            lastWheelTimeMs = now
+
+                            // Se o usuário inverteu a direção, zera a inércia oposta na hora (resposta instantânea)
+                            if ((scrollVelocity > 0 && stepPx < 0) || (scrollVelocity < 0 && stepPx > 0)) {
+                                scrollVelocity = 0
+                                wheelBoost = 1.0
+                            }
+
                             wheelScrolling = true
                             wheelScrollCooldown.restart()
-                            contentY = Math.max(0, Math.min(limite, contentY + deltaY))
+
+                            if (isDiscreteWheel) {
+                                // Aceleração progressiva macOS para giros rápidos da roda do mouse
+                                if (dtMs > 0 && dtMs < 140) {
+                                    wheelBoost = Math.min(2.6, wheelBoost + 0.35)
+                                } else if (dtMs > 240) {
+                                    wheelBoost = 1.0
+                                }
+                                var impulse = stepPx * 6.8 * wheelBoost
+                                scrollVelocity = Math.max(-5600, Math.min(5600, scrollVelocity * 0.55 + impulse))
+                            } else {
+                                // Touchpad / K400 Plus: resposta imediata + inércia fluida ao soltar o dedo
+                                var instantMove = stepPx * 0.65
+                                contentY = Math.max(0, Math.min(lim, contentY + instantMove))
+                                var dtSec = Math.max(0.012, Math.min(0.12, dtMs > 0 ? (dtMs / 1000.0) : 0.032))
+                                var instVel = (stepPx * 1.45) / dtSec
+                                var clampedVel = Math.max(-4800, Math.min(4800, instVel))
+                                scrollVelocity = scrollVelocity * 0.45 + clampedVel * 0.55
+                            }
                         }
 
-                        function smoothScrollBy(deltaY) {
-                            var limite = maxContentY()
-                            if (limite <= 0) {
-                                return
-                            }
-                            // Parte do destino em curso, não da posição atual: assim os
-                            // cliques seguidos da roda se acumulam.
-                            var base = scrollAnimating ? scrollTarget : contentY
-                            var destino = Math.max(0, Math.min(limite, base + deltaY))
-                            if (Math.abs(destino - contentY) < 1) {
-                                return
-                            }
-                            scrollTarget = destino
-                            scrollAnimating = true
-                            smoothScrollAnim.stop()
-                            smoothScrollAnim.from = contentY
-                            smoothScrollAnim.to = destino
-                            smoothScrollAnim.start()
-                        }
-
-                        // O arrasto com o dedo/mouse manda mais que a animação
+                        // O arrasto com o dedo/mouse manda mais que a inércia
                         onDragStarted: cancelSmoothScroll()
+                        onContentHeightChanged: {
+                            var lim = maxContentY()
+                            if (contentY > lim) contentY = lim
+                        }
 
                         WheelHandler {
                             id: gridWheelHandler
@@ -999,34 +1054,29 @@ Window {
                                     return
                                 }
 
-                                // 1) Touchpad que manda pixels de verdade: segue o dedo 1:1.
-                                var pixels = evento.pixelDelta.y !== 0 ? evento.pixelDelta.y
-                                                                       : evento.pixelDelta.x
+                                // 1) Touchpad de alta precisão com pixelDelta: resposta leve + deslize inercial estilo macOS
+                                var pixels = evento.pixelDelta.y !== 0 ? evento.pixelDelta.y : evento.pixelDelta.x
                                 if (pixels !== 0) {
-                                    macAppsGrid.scrollDirect(-pixels)
+                                    macAppsGrid.applyTouchMomentum(-pixels * 1.65, false)
                                     evento.accepted = true
                                     return
                                 }
 
-                                var graus = evento.angleDelta.y !== 0 ? evento.angleDelta.y
-                                                                      : evento.angleDelta.x
+                                var graus = evento.angleDelta.y !== 0 ? evento.angleDelta.y : evento.angleDelta.x
                                 if (graus === 0) {
                                     return
                                 }
-                                var cliques = graus / 120
+                                var cliques = graus / 120.0
 
-                                // 2) Rolagem de alta resolução (o touchpad do K400 Plus manda
-                                //    frações de clique, umas 8 por clique cheio): aplica na hora.
-                                //    Animar cada micro-passo só deixaria a rolagem pastosa.
+                                // 2) Touchpad de alta resolução via angleDelta fracionário (ex.: Logitech K400 Plus)
                                 if (Math.abs(graus) < 120) {
-                                    macAppsGrid.scrollDirect(-cliques * macAppsGrid.wheelStep)
+                                    macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight * 2.15, false)
                                     evento.accepted = true
                                     return
                                 }
 
-                                // 3) Roda de mouse comum: um clique = uma fileira, com
-                                //    animação para o salto não picotar.
-                                macAppsGrid.smoothScrollBy(-cliques * macAppsGrid.wheelStep)
+                                // 3) Roda de mouse tradicional: impulso suave com aceleração e inércia macOS
+                                macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight, true)
                                 evento.accepted = true
                             }
                         }
@@ -1058,9 +1108,14 @@ Window {
                             scale: 1.0
 
                             GridView.onAdd: {
-                                appDelegate.opacity = 0
-                                appDelegate.scale = 0.88
-                                entranceAnim.start()
+                                if (!macAppsGrid.isScrolling && macAppsGrid.contentY <= 2 && dock.liveAnimationProfile !== 3) {
+                                    appDelegate.opacity = 0
+                                    appDelegate.scale = 0.90
+                                    entranceAnim.start()
+                                } else {
+                                    appDelegate.opacity = 1.0
+                                    appDelegate.scale = 1.0
+                                }
                             }
 
                             GridView.onReused: {
@@ -1176,7 +1231,7 @@ Window {
 
                                     // Selo discreto indicando que o app já está fixado na dock
                                     Rectangle {
-                                        visible: dock.isCommandPinned(model.cmd)
+                                        visible: appMenuWin.isCmdPinnedFast(model.cmd)
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
                                         anchors.margins: -2
