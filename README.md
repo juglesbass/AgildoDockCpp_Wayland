@@ -2,7 +2,7 @@
 
 Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
-Versão actual: **2.1.0** (ver `CHANGELOG.md`).
+Versão actual: **2.1.1** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
 
 ## Requisitos
 

@@ -23,6 +23,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QMutexLocker>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -3360,19 +3361,29 @@ void DockTopBarBackend::pollCapsLockLed()
 
 namespace {
 
+static bool usePortugueseLocale()
+{
+    const QByteArray forced = qgetenv("AGILDO_DOCK_LOCALE").trimmed();
+    if (!forced.isEmpty()) {
+        return forced.startsWith("pt");
+    }
+    return QLocale().language() == QLocale::Portuguese;
+}
+
 static QString weatherConditionForWmo(int code)
 {
-    if (code == 0) return QStringLiteral("Céu limpo");
-    if (code == 1 || code == 2) return QStringLiteral("Parcialmente nublado");
-    if (code == 3) return QStringLiteral("Nublado");
-    if (code == 45 || code == 48) return QStringLiteral("Neblina");
-    if (code >= 51 && code <= 57) return QStringLiteral("Garoa");
-    if (code >= 61 && code <= 67) return QStringLiteral("Chuva");
-    if (code >= 71 && code <= 77) return QStringLiteral("Neve");
-    if (code >= 80 && code <= 82) return QStringLiteral("Pancadas de chuva");
-    if (code >= 85 && code <= 86) return QStringLiteral("Neve forte");
-    if (code >= 95) return QStringLiteral("Tempestade");
-    return QStringLiteral("Clima");
+    const bool pt = usePortugueseLocale();
+    if (code == 0) return pt ? QStringLiteral("Céu limpo") : QStringLiteral("Clear sky");
+    if (code == 1 || code == 2) return pt ? QStringLiteral("Parcialmente nublado") : QStringLiteral("Partly cloudy");
+    if (code == 3) return pt ? QStringLiteral("Nublado") : QStringLiteral("Cloudy");
+    if (code == 45 || code == 48) return pt ? QStringLiteral("Neblina") : QStringLiteral("Fog");
+    if (code >= 51 && code <= 57) return pt ? QStringLiteral("Garoa") : QStringLiteral("Drizzle");
+    if (code >= 61 && code <= 67) return pt ? QStringLiteral("Chuva") : QStringLiteral("Rain");
+    if (code >= 71 && code <= 77) return pt ? QStringLiteral("Neve") : QStringLiteral("Snow");
+    if (code >= 80 && code <= 82) return pt ? QStringLiteral("Pancadas de chuva") : QStringLiteral("Rain showers");
+    if (code >= 85 && code <= 86) return pt ? QStringLiteral("Neve forte") : QStringLiteral("Heavy snow");
+    if (code >= 95) return pt ? QStringLiteral("Tempestade") : QStringLiteral("Thunderstorm");
+    return pt ? QStringLiteral("Clima") : QStringLiteral("Weather");
 }
 
 static QString weatherIconForWmo(int code, bool isDay)
@@ -3472,9 +3483,10 @@ void DockTopBarBackend::refreshWeather(bool force)
 
     // Cidade manual informada pelo usuário → Geocoding Open-Meteo (sem chave de API)
     if (!manualQuery.isEmpty()) {
+        const QString geoLang = usePortugueseLocale() ? QStringLiteral("pt") : QStringLiteral("en");
         const QString geoUrl = QStringLiteral(
-            "https://geocoding-api.open-meteo.com/v1/search?name=%1&count=1&language=pt&format=json")
-                                   .arg(QString::fromUtf8(QUrl::toPercentEncoding(manualQuery)));
+            "https://geocoding-api.open-meteo.com/v1/search?name=%1&count=1&language=%2&format=json")
+                                   .arg(QString::fromUtf8(QUrl::toPercentEncoding(manualQuery)), geoLang);
         QNetworkRequest req{QUrl(geoUrl)};
         req.setTransferTimeout(6000);
         req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));

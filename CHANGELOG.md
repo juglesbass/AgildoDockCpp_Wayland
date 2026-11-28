@@ -2,6 +2,13 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.1.1] — 2026-11-28
+
+### Corrigido & Internacionalização (i18n)
+- **Tradução 100% completa (`en_US`, `pt_BR`, `pt_PT`):** adicionadas traduções para todas as novas strings do Lançador macOS 26 Tahoe (*Apps*, *Productivity & Finance*, *Entertainment*, *Creativity*, *Games*, *Social*, *Grid*, *List*, *Hidden Apps*, *Default Size*) e do atalho *Open Agildo Monitor* na Top Bar.
+- **Fallback automático para inglês em qualquer locale não-português:** sistemas em `en_*`, `de_*`, `es_*`, `fr_*`, `C` etc. agora carregam automaticamente `en_US` na primeira execução; previsão do tempo (condições WMO e geocodificação Open-Meteo) também segue o idioma ativo.
+- **Metadados do AUR em inglês:** `pkgdesc` e `optdepends` padronizados em inglês conforme as diretrizes do Arch User Repository.
+
 ## [2.1.0] — 2026-11-28
 
 ### Adicionado

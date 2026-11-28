@@ -4,109 +4,112 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+439" />
-        <source>Todos</source>
-        <translation>All</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Produtividade &amp; Finanças</source>
-        <translation>Productivity &amp; Finance</translation>
-    </message>
-    <message>
-        <location line="+1" />
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+527" />
         <source>Utilitários</source>
         <translation>Utilities</translation>
     </message>
     <message>
-        <location line="+1" />
-        <source>Redes Sociais &amp; Internet</source>
-        <translation>Social &amp; Internet</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Criatividade &amp; Design</source>
-        <translation>Creativity &amp; Design</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Entretenimento &amp; Mídia</source>
-        <translation>Entertainment &amp; Media</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Desenvolvimento</source>
-        <translation>Development</translation>
-    </message>
-    <message>
-        <location line="+1" />
+        <location line="+5" />
         <source>Outros</source>
         <translation>Other</translation>
     </message>
     <message>
-        <location line="+7" />
+        <location line="+1180" />
         <source>Ocultos (%1)</source>
         <translation>Hidden (%1)</translation>
     </message>
     <message>
-        <location line="+0" />
-        <source>Ocultos</source>
-        <translation>Hidden</translation>
-    </message>
-    <message>
-        <location line="+133" />
+        <location line="-922" />
         <source>Aplicativos</source>
-        <translation>Applications</translation>
+        <translation>Apps</translation>
     </message>
     <message>
-        <location line="+70" />
-        <source>Pesquisar… (Enter abre)</source>
-        <translation>Search… (Enter to open)</translation>
-    </message>
-    <message>
-        <location line="+117" />
-        <source>Estes aplicativos estão ocultos da tela inicial do menu.</source>
-        <translation>These applications are hidden from the main menu view.</translation>
-    </message>
-    <message>
-        <location line="+9" />
+        <location line="+197" />
         <source>Restaurar Todos</source>
         <translation>Restore All</translation>
     </message>
     <message>
-        <location line="+43" />
-        <source>Mais usados:</source>
-        <translation>Most used:</translation>
-    </message>
-    <message>
-        <location line="+440" />
-        <location line="+206" />
+        <location line="+952" />
         <source>Restaurar para a tela inicial</source>
         <translation>Restore to main view</translation>
     </message>
     <message>
-        <location line="-206" />
-        <location line="+206" />
+        <location line="+0" />
         <source>Ocultar da tela inicial</source>
         <translation>Hide from main view</translation>
     </message>
     <message>
-        <location line="-199" />
+        <location line="-379" />
         <source>Nenhum aplicativo oculto</source>
         <translation>No hidden applications</translation>
     </message>
     <message>
-        <location line="+0" />
+        <location line="-1034" />
+        <source>Produtividade e Finanças</source>
+        <translation>Productivity &amp; Finance</translation>
+    </message>
+    <message>
+        <location line="+2" />
+        <source>Entretenimento</source>
+        <translation>Entertainment</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Criatividade</source>
+        <translation>Creativity</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Jogos</source>
+        <translation>Games</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>Redes Sociais</source>
+        <translation>Social</translation>
+    </message>
+    <message>
+        <location line="+439" />
+        <source>Aplicativos ocultos (%1)</source>
+        <translation>Hidden apps (%1)</translation>
+    </message>
+    <message>
+        <location line="+40" />
+        <source>Voltar</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <location line="+551" />
         <source>Nenhum aplicativo encontrado</source>
         <translation>No applications found</translation>
     </message>
     <message>
-        <location line="+107" />
+        <location line="+70" />
+        <source>Grade</source>
+        <translation>Grid</translation>
+    </message>
+    <message>
+        <location line="+36" />
+        <source>Lista</source>
+        <translation>List</translation>
+    </message>
+    <message>
+        <location line="+46" />
+        <source>Aplicativos Ocultos</source>
+        <translation>Hidden Apps</translation>
+    </message>
+    <message>
+        <location line="+34" />
+        <source>Tamanho padrão</source>
+        <translation>Default Size</translation>
+    </message>
+    <message>
+        <location line="+109" />
         <source>Abrir aplicativo</source>
         <translation>Open application</translation>
     </message>
     <message>
-        <location line="+39" />
+        <location line="+34" />
         <source>Desafixar da dock</source>
         <translation>Unpin from dock</translation>
     </message>
@@ -119,7 +122,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+102" />
+        <location filename="../qml/dock/DockContainer.qml" line="+108" />
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -394,7 +397,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+145" />
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+152" />
         <source>Lançador na doca</source>
         <translation>Dock launcher</translation>
     </message>
@@ -414,7 +417,7 @@
         <translation>Pinned application on the dock</translation>
     </message>
     <message>
-        <location line="+186" />
+        <location line="+189" />
         <source>Em foco</source>
         <translation>Focused</translation>
     </message>
@@ -434,7 +437,7 @@
         <translation>Downloading… %1%</translation>
     </message>
     <message>
-        <location line="+629" />
+        <location line="+630" />
         <source>Solte para remover</source>
         <translation>Release to unpin</translation>
     </message>
@@ -443,11 +446,11 @@
     <name>DockModelsStore</name>
     <message>
         <location filename="../qml/dock/DockModelsStore.qml" line="+12" />
-        <source>Menu de Aplicativos</source>
-        <translation>Application Menu</translation>
+        <source>Aplicativos</source>
+        <translation>Apps</translation>
     </message>
     <message>
-        <location line="+194" />
+        <location line="+185" />
         <source>Janela</source>
         <translation>Window</translation>
     </message>
@@ -465,7 +468,7 @@
         <translation>Settings — AgildoDock</translation>
     </message>
     <message>
-        <location line="+923" />
+        <location line="+929" />
         <source>Comportamento</source>
         <translation>Behavior</translation>
     </message>
@@ -556,12 +559,12 @@
     </message>
     <message>
         <location line="+17" />
-        <location line="+696" />
+        <location line="+698" />
         <source>Aplicar</source>
         <translation>Apply</translation>
     </message>
     <message>
-        <location line="-692" />
+        <location line="-694" />
         <source>Salvar</source>
         <translation>Save</translation>
     </message>
@@ -939,12 +942,12 @@
         <translation>To avoid two overlapping top bars, right-click KDE's old panel → Show Panel Configuration → Delete Panel. You can recreate it anytime from the desktop menu.</translation>
     </message>
     <message>
-        <location line="+54" />
+        <location line="+56" />
         <source>Aplicar &amp; Fechar</source>
         <translation>Apply &amp; Close</translation>
     </message>
     <message>
-        <location line="-902" />
+        <location line="-904" />
         <source>Ponto</source>
         <translation>Dot</translation>
     </message>
@@ -1004,7 +1007,7 @@
         <translation>Left-click action</translation>
     </message>
     <message>
-        <location line="-963" />
+        <location line="-969" />
         <source>Margem superior</source>
         <translation>Top margin</translation>
     </message>
@@ -1039,7 +1042,7 @@
         <translation>Primary</translation>
     </message>
     <message>
-        <location line="+412" />
+        <location line="+418" />
         <location line="+482" />
         <location line="+751" />
         <location line="+278" />
@@ -1515,7 +1518,7 @@
         <translation>Top-edge reveal delay</translation>
     </message>
     <message>
-        <location line="+70" />
+        <location line="+72" />
         <source>Restaurar Padrões</source>
         <translation>Restore Defaults</translation>
     </message>
@@ -1908,12 +1911,12 @@
         <translation>Network</translation>
     </message>
     <message>
-        <location line="+45" />
+        <location line="+49" />
         <source>Top Processos (CPU / RAM)</source>
         <translation>Top Processes (CPU / RAM)</translation>
     </message>
     <message>
-        <location line="+92" />
+        <location line="+93" />
         <source>NVMe: %1°C</source>
         <translation>NVMe: %1°C</translation>
     </message>
@@ -1923,7 +1926,12 @@
         <translation>GPU Hotspot: %1°C</translation>
     </message>
     <message>
-        <location line="+22" />
+        <location line="+23" />
+        <source>Abrir Agildo Monitor</source>
+        <translation>Open Agildo Monitor</translation>
+    </message>
+    <message>
+        <location line="+9" />
         <source>Abrir Monitor do Sistema</source>
         <translation>Open System Monitor</translation>
     </message>
@@ -2303,17 +2311,17 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+761" />
+        <location filename="../qml/main.qml" line="+922" />
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>
     <message>
-        <location line="+467" />
+        <location line="+562" />
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>
     <message>
-        <location line="+494" />
+        <location line="+492" />
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Choose application to pin to dock</translation>
     </message>
@@ -2340,7 +2348,7 @@
         <translation>Choose folder to add as a stack on the dock</translation>
     </message>
     <message>
-        <location line="-517" />
+        <location line="-515" />
         <source>Ficheiros</source>
         <translation>Files</translation>
     </message>

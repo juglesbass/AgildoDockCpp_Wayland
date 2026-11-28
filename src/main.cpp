@@ -58,6 +58,9 @@ void installAgildoTranslators(QGuiApplication &app)
     }
     if (systemLocale.language() == QLocale::English) {
         qmCandidates << QStringLiteral(":/i18n/agildodock_en_US.qm");
+    } else if (systemLocale.language() != QLocale::Portuguese) {
+        // Fallback padrão em inglês para qualquer locale não-português (ex.: de_DE, es_ES, fr_FR, C).
+        qmCandidates << QStringLiteral(":/i18n/agildodock_en_US.qm");
     }
 
     QStringList unique;
