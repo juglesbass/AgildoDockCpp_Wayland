@@ -1,11 +1,14 @@
 #include <QCoreApplication>
+#include <QDebug>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QLocale>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QTextStream>
 #include <QThread>
 #include <QThreadPool>
@@ -14,6 +17,7 @@
 #include <QWindow>
 #include <QtGlobal>
 #include <LayerShellQt/Window>
+#include <memory>
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif
@@ -132,33 +136,38 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // Estes dois argumentos existem para os atalhos globais do Hyprland: o
-    // compositor executa `agildodock --toggle-dock`, e este processo efémero
-    // limita-se a passar o pedido à doca que já está a correr e a sair.
-    //
-    // O QCoreApplication vive só neste bloco: se não houver doca do outro lado
-    // seguimos para o arranque normal, e aí é o QGuiApplication que manda —
-    // não pode haver duas instâncias de QCoreApplication ao mesmo tempo.
-    // A verificacao corre SEMPRE, tenha havido argumento ou nao.
-    //
-    // Antes estava dentro do `if (!pendingCommand.isEmpty())`: arrancar a doca
-    // sem argumentos -- que e' o arranque normal -- nao verificava nada e subia
-    // uma segunda doca por cima da que ja' corria. Duas superficies LayerShell
-    // sobrepostas, cada uma com a sua animacao, davam a impressao de movimento
-    // aos solavancos ao revelar e ocultar.
+    // Protecao atomica de instancia unica via QLockFile (fecha a janela de
+    // corrida entre verificar o socket no arranque e chamar listen() depois de
+    // carregar o QML). O lock permanece ativo durante toda a vida da doca e
+    // e' libertado automaticamente ao sair do main().
+    std::unique_ptr<QLockFile> instanceLock;
     {
         QCoreApplication probe(argc, argv);
-        if (!pendingCommand.isEmpty()) {
-            if (DockIpcServer::sendToRunningInstance(pendingCommand)) {
+        const auto lockResult = DockIpcServer::tryAcquireInstanceLock(instanceLock);
+        if (lockResult == DockIpcServer::InstanceLockResult::AlreadyRunning) {
+            if (!pendingCommand.isEmpty()) {
+                if (!DockIpcServer::sendToRunningInstanceWithRetry(pendingCommand)) {
+                    qWarning() << "AgildoDock: outra instancia detem o lock da sessao, mas nao respondeu ao comando:"
+                               << pendingCommand;
+                }
+            } else {
+                QTextStream(stderr)
+                    << QCoreApplication::applicationName()
+                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+            }
+            return 0;
+        }
+        if (lockResult == DockIpcServer::InstanceLockResult::Error) {
+            if (!pendingCommand.isEmpty()) {
+                if (DockIpcServer::sendToRunningInstance(pendingCommand)) {
+                    return 0;
+                }
+            } else if (DockIpcServer::isAnotherInstanceRunning()) {
+                QTextStream(stderr)
+                    << QCoreApplication::applicationName()
+                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
                 return 0;
             }
-            // Nao houve resposta: nao ha' doca a correr, seguimos para o
-            // arranque normal e o comando perde-se -- e' o comportamento antigo.
-        } else if (DockIpcServer::isAnotherInstanceRunning()) {
-            QTextStream(stderr)
-                << QCoreApplication::applicationName()
-                << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
-            return 0;
         }
     }
 
@@ -167,6 +176,41 @@ int main(int argc, char *argv[]) {
     // Essencial para ocultar a doca e a barra superior simultaneamente em tela cheia
     // (ou via atalho --toggle-dock) sem encerrar o processo da sessão.
     app.setQuitOnLastWindowClosed(false);
+
+    // Canal de instância única: sobe imediatamente após o lock e antes do
+    // carregamento pesado de QML/backends para atender comandos IPC sem atraso
+    // e detectar eventual instância anterior (pré-lock) ainda ativa no socket.
+    auto *ipcServer = new DockIpcServer(&app);
+    if (!ipcServer->listen()) {
+        if (DockIpcServer::isAnotherInstanceRunning(200)) {
+            if (!pendingCommand.isEmpty()) {
+                DockIpcServer::sendToRunningInstance(pendingCommand);
+            } else {
+                QTextStream(stderr)
+                    << QCoreApplication::applicationName()
+                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+            }
+            return 0;
+        }
+        qWarning() << "AgildoDock: canal IPC indisponivel (" << DockIpcServer::socketName()
+                   << "); atalhos globais via CLI (--toggle-dock / --open-settings) nao funcionarao nesta sessao.";
+    }
+
+    auto rootObjectRef = std::make_shared<QPointer<QObject>>();
+    QObject::connect(ipcServer, &DockIpcServer::openSettingsRequested, ipcServer, [rootObjectRef, &pendingCommand]() {
+        if (rootObjectRef && *rootObjectRef) {
+            QMetaObject::invokeMethod(rootObjectRef->data(), "openSettingsGlobal");
+        } else {
+            pendingCommand = QStringLiteral("open-settings");
+        }
+    });
+    QObject::connect(ipcServer, &DockIpcServer::toggleDockRequested, ipcServer, [rootObjectRef, &pendingCommand]() {
+        if (rootObjectRef && *rootObjectRef) {
+            QMetaObject::invokeMethod(rootObjectRef->data(), "toggleDockGlobal");
+        } else {
+            pendingCommand = QStringLiteral("toggle-dock");
+        }
+    });
 
     // Limita o pool global de threads para evitar criar 16+ threads ociosas em CPUs multi-core.
     if (QThreadPool *pool = QThreadPool::globalInstance()) {
@@ -206,13 +250,13 @@ int main(int argc, char *argv[]) {
 
     if (engine.rootObjects().isEmpty()) {
         qWarning("AgildoDock: falha ao carregar QML em %s", qPrintable(url.toString()));
-        std::exit(1);
+        return 1;
     }
 
     QWindow *window = qobject_cast<QWindow*>(engine.rootObjects().first());
     if (!window) {
         qWarning("AgildoDock: raiz QML não é uma QWindow.");
-        std::exit(1);
+        return 1;
     }
 
     taskBackend->setMainWindow(window);
@@ -244,19 +288,9 @@ int main(int argc, char *argv[]) {
     DockHyprlandHelper::applyDockLayerRules();
 
     QObject *rootObject = engine.rootObjects().first();
+    *rootObjectRef = rootObject;
     auto *globalShortcuts = new DockGlobalShortcuts(rootObject, &app);
     engine.rootContext()->setContextProperty("globalShortcuts", globalShortcuts);
-
-    // Canal de instância única: é por aqui que os atalhos globais do Hyprland
-    // chegam à doca (ver DockGlobalShortcuts e DockIpcServer).
-    auto *ipcServer = new DockIpcServer(&app);
-    QObject::connect(ipcServer, &DockIpcServer::openSettingsRequested, rootObject, [rootObject]() {
-        QMetaObject::invokeMethod(rootObject, "openSettingsGlobal");
-    });
-    QObject::connect(ipcServer, &DockIpcServer::toggleDockRequested, rootObject, [rootObject]() {
-        QMetaObject::invokeMethod(rootObject, "toggleDockGlobal");
-    });
-    ipcServer->listen();
 
     // `hyprctl keyword` aplica na hora mas não persiste: um `hyprctl reload`
     // limpa as layerrule e os binds acima. Este listener ouve só o evento

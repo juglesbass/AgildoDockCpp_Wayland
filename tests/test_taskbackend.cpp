@@ -8,10 +8,19 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QLocalSocket>
+#include <QLockFile>
+#include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <atomic>
+#include <memory>
+#include <vector>
 
 #include "dock_app_launcher.h"
 #include "dock_config_manager.h"
@@ -47,6 +56,7 @@ private slots:
     void processScannerCmdlineAndMatching();
     void appLauncherResolvePlan();
     void ipcServerSecurityAndFraming();
+    void ipcInstanceLockAndRecovery();
     void weatherDisabledByDefault();
 };
 
@@ -738,6 +748,158 @@ void TestTaskBackend::ipcServerSecurityAndFraming()
     floodClient.write(QByteArray(1500, 'b'));
     floodClient.flush();
     QVERIFY(floodClient.state() == QLocalSocket::UnconnectedState || floodDiscSpy.wait(1000));
+}
+
+void TestTaskBackend::ipcInstanceLockAndRecovery()
+{
+    struct EnvGuard {
+        QByteArray name;
+        bool hadValue = false;
+        QByteArray oldValue;
+        explicit EnvGuard(const char *varName)
+            : name(varName)
+            , hadValue(qEnvironmentVariableIsSet(varName))
+            , oldValue(qgetenv(varName))
+        {
+        }
+        ~EnvGuard()
+        {
+            if (hadValue) {
+                qputenv(name.constData(), oldValue);
+            } else {
+                qunsetenv(name.constData());
+            }
+        }
+    };
+
+    EnvGuard runtimeGuard("XDG_RUNTIME_DIR");
+    EnvGuard waylandGuard("WAYLAND_DISPLAY");
+
+    QTemporaryDir runtimeDir;
+    QVERIFY(runtimeDir.isValid());
+    qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+    qputenv("WAYLAND_DISPLAY", "wayland-lock-race");
+
+    // 1. Corrida simultânea entre múltiplas threads: exatamente 1 deve adquirir o lock.
+    constexpr int kWorkers = 8;
+    std::atomic<int> readyCount{0};
+    std::atomic<bool> go{false};
+    std::atomic<int> acquiredCount{0};
+    std::atomic<int> alreadyRunningCount{0};
+    std::vector<std::unique_ptr<QLockFile>> locks(kWorkers);
+    std::vector<QThread *> threads;
+    threads.reserve(kWorkers);
+
+    for (int i = 0; i < kWorkers; ++i) {
+        QThread *t = QThread::create([&, i]() {
+            readyCount.fetch_add(1, std::memory_order_acq_rel);
+            while (!go.load(std::memory_order_acquire)) {
+                QThread::yieldCurrentThread();
+            }
+            const auto res = DockIpcServer::tryAcquireInstanceLock(locks[static_cast<size_t>(i)]);
+            if (res == DockIpcServer::InstanceLockResult::Acquired) {
+                acquiredCount.fetch_add(1, std::memory_order_relaxed);
+            } else if (res == DockIpcServer::InstanceLockResult::AlreadyRunning) {
+                alreadyRunningCount.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+        threads.push_back(t);
+        t->start();
+    }
+
+    while (readyCount.load(std::memory_order_acquire) < kWorkers) {
+        QThread::yieldCurrentThread();
+    }
+    go.store(true, std::memory_order_release);
+
+    for (QThread *t : threads) {
+        QVERIFY(t->wait(5000));
+        delete t;
+    }
+
+    QCOMPARE(acquiredCount.load(), 1);
+    QCOMPARE(alreadyRunningCount.load(), kWorkers - 1);
+
+    // Enquanto o vencedor mantém o lock, nova tentativa deve falhar com AlreadyRunning.
+    std::unique_ptr<QLockFile> extraLock;
+    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(extraLock),
+             DockIpcServer::InstanceLockResult::AlreadyRunning);
+    QVERIFY(!extraLock);
+
+    // Captura o conteúdo legítimo do arquivo de lock antes de liberá-lo (para simular crash).
+    QByteArray realLockData;
+    {
+        QFile f(DockIpcServer::lockFilePath());
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        realLockData = f.readAll();
+    }
+    locks.clear();
+
+    // 2. Recuperação imediata de lock órfão deixado por processo morto (crash/SIGKILL).
+    QProcess deadProc;
+    deadProc.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), QStringLiteral("exit 0")});
+    QVERIFY(deadProc.waitForStarted(2000));
+    const qint64 deadPid = deadProc.processId();
+    QVERIFY(deadPid > 0);
+    QVERIFY(deadProc.waitForFinished(2000));
+
+    QList<QByteArray> lockLines = realLockData.split('\n');
+    QVERIFY(lockLines.size() >= 3);
+    lockLines[0] = QByteArray::number(deadPid);
+    {
+        QFile staleLock(DockIpcServer::lockFilePath());
+        QVERIFY(staleLock.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(staleLock.write(lockLines.join('\n')), lockLines.join('\n').size());
+    }
+
+    std::unique_ptr<QLockFile> recoveredLock;
+    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(recoveredLock),
+             DockIpcServer::InstanceLockResult::Acquired);
+    QVERIFY(recoveredLock != nullptr);
+    recoveredLock.reset();
+
+    // 3. Recuperação de socket órfão SEM interferir em uma instância ativa.
+    const QString sockPath = DockIpcServer::socketName();
+    {
+        QFile orphanSock(sockPath);
+        QVERIFY(orphanSock.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        orphanSock.write("orphan");
+    }
+
+    DockIpcServer activeServer;
+    QVERIFY(activeServer.listen());
+
+    // Segunda instância tentando listen() deve falhar sem remover o socket da primeira.
+    DockIpcServer competingServer;
+    QVERIFY(!competingServer.listen());
+    QVERIFY(QFileInfo::exists(sockPath));
+
+    QSignalSpy toggleSpy(&activeServer, &DockIpcServer::toggleDockRequested);
+    QLocalSocket verifyClient;
+    verifyClient.connectToServer(sockPath);
+    QVERIFY(verifyClient.waitForConnected(1000));
+    verifyClient.write("toggle-dock\n");
+    verifyClient.flush();
+    QVERIFY(!toggleSpy.isEmpty() || toggleSpy.wait(1000));
+    QCOMPARE(toggleSpy.count(), 1);
+    verifyClient.disconnectFromServer();
+
+    // 4. Retentativa de entrega durante janela de inicialização da instância vencedora.
+    qputenv("WAYLAND_DISPLAY", "wayland-lock-retry");
+    DockIpcServer delayedServer;
+    QSignalSpy delayedSettingsSpy(&delayedServer, &DockIpcServer::openSettingsRequested);
+
+    auto deliveryFuture = QtConcurrent::run([]() {
+        return DockIpcServer::sendToRunningInstanceWithRetry(QStringLiteral("open-settings"), 2000, 100);
+    });
+    QTimer::singleShot(80, &delayedServer, [&delayedServer]() {
+        QVERIFY(delayedServer.listen());
+    });
+
+    QVERIFY(!delayedSettingsSpy.isEmpty() || delayedSettingsSpy.wait(2500));
+    deliveryFuture.waitForFinished();
+    QVERIFY(deliveryFuture.result());
+    QCOMPARE(delayedSettingsSpy.count(), 1);
 }
 
 void TestTaskBackend::weatherDisabledByDefault()

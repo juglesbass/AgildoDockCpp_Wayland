@@ -3,10 +3,13 @@
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QStandardPaths>
+#include <QThread>
 
 #include <unistd.h>
 
@@ -74,6 +77,42 @@ QString DockIpcServer::socketName()
     return fullPath;
 }
 
+QString DockIpcServer::lockFilePath()
+{
+    return socketName() + QStringLiteral(".lock");
+}
+
+DockIpcServer::InstanceLockResult DockIpcServer::tryAcquireInstanceLock(std::unique_ptr<QLockFile> &lockOut)
+{
+    lockOut.reset();
+    const QString path = lockFilePath();
+    auto lock = std::make_unique<QLockFile>(path);
+    // Desativa expiração por tempo (a doca corre durante dias); locks órfãos de
+    // processos mortos são limpos explicitamente via removeStaleLockFile().
+    lock->setStaleLockTime(0);
+
+    if (lock->tryLock(0)) {
+        lockOut = std::move(lock);
+        return InstanceLockResult::Acquired;
+    }
+
+    if (lock->error() == QLockFile::LockFailedError) {
+        // Só remove o lock se o PID registado já não existir (crash anterior).
+        // Se o processo dono ainda estiver vivo, removeStaleLockFile() devolve false.
+        if (lock->removeStaleLockFile() && lock->tryLock(0)) {
+            lockOut = std::move(lock);
+            return InstanceLockResult::Acquired;
+        }
+        if (lock->error() == QLockFile::LockFailedError) {
+            return InstanceLockResult::AlreadyRunning;
+        }
+    }
+
+    qWarning() << "AgildoDock: nao foi possivel adquirir lock de instancia em" << path
+               << "(erro:" << lock->error() << ")";
+    return InstanceLockResult::Error;
+}
+
 bool DockIpcServer::sendToRunningInstance(const QString &command, int timeoutMs)
 {
     QLocalSocket socket;
@@ -88,6 +127,23 @@ bool DockIpcServer::sendToRunningInstance(const QString &command, int timeoutMs)
     }
     socket.disconnectFromServer();
     return true;
+}
+
+bool DockIpcServer::sendToRunningInstanceWithRetry(const QString &command,
+                                                   int retryWindowMs,
+                                                   int attemptTimeoutMs)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (true) {
+        if (sendToRunningInstance(command, attemptTimeoutMs)) {
+            return true;
+        }
+        if (timer.elapsed() >= retryWindowMs) {
+            return false;
+        }
+        QThread::msleep(30);
+    }
 }
 
 bool DockIpcServer::isAnotherInstanceRunning(int timeoutMs)
@@ -118,13 +174,13 @@ bool DockIpcServer::listen()
     // falha com AddressInUseError e a doca perde os atalhos globais para
     // sempre, ate' o utilizador apagar o ficheiro a' mao.
     //
-    // Mas SO' se ninguem estiver do outro lado: antes esta linha corria sempre,
-    // e por isso uma segunda doca roubava o socket a' primeira -- o canal de
-    // instancia unica ficava a apontar para a instancia errada, e as duas docas
-    // continuavam a correr sobrepostas.
-    if (!isAnotherInstanceRunning(200)) {
-        QLocalServer::removeServer(name);
+    // Mas SO' se ninguem estiver do outro lado: se outra instancia ativa
+    // responder no socket, recusa-se a remove-lo e devolve false sem interferir.
+    if (isAnotherInstanceRunning(200)) {
+        qWarning() << "AgildoDock: ja' existe outra instancia ativa escutando no socket" << name;
+        return false;
     }
+    QLocalServer::removeServer(name);
 
     m_server = new QLocalServer(this);
     m_server->setSocketOptions(QLocalServer::UserAccessOption);

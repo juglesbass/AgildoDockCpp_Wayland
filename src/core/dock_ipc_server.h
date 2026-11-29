@@ -4,7 +4,10 @@
 #include <QObject>
 #include <QString>
 
+#include <memory>
+
 class QLocalServer;
+class QLockFile;
 
 /*!
  * Canal de instancia unica da doca.
@@ -21,9 +24,25 @@ class DockIpcServer : public QObject
     Q_OBJECT
 
 public:
+    enum class InstanceLockResult {
+        Acquired,
+        AlreadyRunning,
+        Error
+    };
+
     // Nome do socket, derivado do WAYLAND_DISPLAY para nao colidir entre
     // sessoes simultaneas do mesmo utilizador.
     static QString socketName();
+
+    // Caminho do arquivo de lock atomico associado a esta sessao Wayland.
+    static QString lockFilePath();
+
+    /*!
+     * Tenta adquirir de forma atomica (QLockFile) o lock de instancia unica
+     * desta sessao. Recupera automaticamente locks orfaos deixados por
+     * encerramentos inesperados (PID morto), sem interferir em instancias vivas.
+     */
+    static InstanceLockResult tryAcquireInstanceLock(std::unique_ptr<QLockFile> &lockOut);
 
     /*!
      * Tenta entregar \a command a uma doca ja' em execucao.
@@ -31,6 +50,14 @@ public:
      * nesse caso quem chamou deve simplesmente sair.
      */
     static bool sendToRunningInstance(const QString &command, int timeoutMs = 400);
+
+    /*!
+     * Versao com retentativas curtas para o caso em que outra instancia acabou
+     * de adquirir o lock mas ainda esta' a inicializar o socket IPC.
+     */
+    static bool sendToRunningInstanceWithRetry(const QString &command,
+                                               int retryWindowMs = 1500,
+                                               int attemptTimeoutMs = 400);
 
     /*!
      * Ha' outra doca viva nesta sessao?
@@ -43,8 +70,8 @@ public:
 
     explicit DockIpcServer(QObject *parent = nullptr);
 
-    // Comeca a escutar. Devolve false se nao conseguir (nesse caso os atalhos
-    // globais via hyprctl nao funcionam, mas a doca corre normalmente).
+    // Comeca a escutar. Devolve false se nao conseguir (ou se outra instancia
+    // ja' estiver ativa no socket).
     bool listen();
 
 Q_SIGNALS:
