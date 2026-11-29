@@ -2,6 +2,20 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.1.2] — 2026-11-28
+
+### Corrigido & Segurança
+- **Launcher sem falha silenciosa (`DockAppLauncher`):** cadeia de fallback `kioclient exec` -> `gio launch` -> execução direta via `QProcess::splitCommand` (removendo field codes `.desktop` e expandindo `~` / `~/`) -> `sh -c` apenas com operadores de shell ou último recurso, com aviso em `qWarning` quando `startDetached()` falha.
+- **Controle de volume e áudio:** corrigida a sintaxe inválida `"5+%"` em `TaskBackend::adjustVolume` (`wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+`/`5%-` e `pactl set-sink-volume @DEFAULT_SINK@ +5%`/`-5%`) e tratamento de `QProcess::FailedToStart` em `DockTopBarBackend::refreshAudio`.
+- **Scanner de processos (`DockProcessScanner`):** leitura de `/proc/*/cmdline` ampliada para 8192 bytes preservando separadores `\0`, eliminação de falsos positivos (Steam, `code-insiders`, interpretadores Python/`env`) reutilizando `DockBrowserUtils::processRunsExec`, índice dedicado `m_pwaApps` para PWAs (`--app-id=`) e centralização de daemons ignorados (`noctalia`, `lact-daemon`, `lact daemon`).
+- **Hardening do socket IPC (`DockIpcServer`):** socket movido de `/tmp` para `$XDG_RUNTIME_DIR` (com sanitização de `WAYLAND_DISPLAY` e truncamento por hash acima de 100 bytes), `QLocalServer::UserAccessOption` e limites de leitura por linha/buffer.
+- **Privacidade (Clima):** widget de clima agora vem desligado por padrão na primeira execução (`false`), com `User-Agent` dinâmico (`AgildoDock/2.1.2`) e documentação explícita dos endpoints consultados.
+
+### Build, Empacotamento & Testes
+- **CMake:** uso de `find_package(PlasmaWaylandProtocols REQUIRED)`, geração de ícones PNG no diretório de build (compatível com árvore somente leitura e fallback sem `librsvg`) e targets de teste condicionados a `BUILD_TESTING`.
+- **AUR & CI:** `optdepends` atualizados com `kde-cli-tools`, `wireplumber` e `pipewire-pulse`; `permissions: contents: write` adicionado no job `release` do GitHub Actions; remoção de arquivos legados (`packaging/PKGBUILD`, `packaging/publicar-no-github.sh` e gitlink quebrado `pacote_aur`).
+- **Testes unitários:** novos testes para `DockProcessScanner`, `DockAppLauncher::resolveLaunchPlan`, `DockIpcServer` e padrão `weatherEnabled() == false`.
+
 ## [2.1.1] — 2026-11-28
 
 ### Corrigido & Internacionalização (i18n)

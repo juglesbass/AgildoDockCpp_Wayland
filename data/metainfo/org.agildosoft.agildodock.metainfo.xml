@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.1.2" date="2026-11-28">
+      <description>
+        <p>Hardening de lançamento de aplicativos, correção do controle de volume (wpctl/pactl), scanner de processos sem falsos positivos, socket IPC em XDG_RUNTIME_DIR, clima desligado por padrão para privacidade e melhorias no CMake/AUR.</p>
+      </description>
+    </release>
     <release version="2.1.1" date="2026-11-28">
       <description>
         <p>Tradução 100% completa em inglês (en_US) e português (pt_BR/pt_PT) para o Lançador macOS Tahoe, Top Bar e previsão do tempo, com fallback automático para inglês em qualquer locale não-português.</p>
