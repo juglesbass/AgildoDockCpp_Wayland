@@ -4,15 +4,21 @@
 #include <QSignalSpy>
 #include <QDir>
 #include <QFile>
+#include <QFileDevice>
+#include <QFileInfo>
 #include <QImage>
+#include <QLocalSocket>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 
+#include "dock_app_launcher.h"
 #include "dock_config_manager.h"
 #include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
+#include "dock_ipc_server.h"
+#include "dock_process_scanner.h"
 #include "dock_topbar_backend.h"
 #include "dock_window_management.h"
 
@@ -38,6 +44,10 @@ private slots:
     void hardwareMonitorParsers();
     void networkAndWeatherParsers();
     void fullBackupExportImportRoundtrip();
+    void processScannerCmdlineAndMatching();
+    void appLauncherResolvePlan();
+    void ipcServerSecurityAndFraming();
+    void weatherDisabledByDefault();
 };
 
 static int initAppDetails() {
@@ -452,6 +462,289 @@ void TestTaskBackend::fullBackupExportImportRoundtrip()
 
     const QVariantMap badRes = DockConfigManager::importFullBackup(tmpDir.filePath(QStringLiteral("missing.json")));
     QVERIFY(!badRes.value(QStringLiteral("ok")).toBool());
+}
+
+void TestTaskBackend::processScannerCmdlineAndMatching()
+{
+    const QChar nul = QLatin1Char('\0');
+
+    // 1. Buffer > 1024 bytes com preservação de separadores '\0' internos (removendo apenas finais).
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString fakeCmdlinePath = tmpDir.filePath(QStringLiteral("cmdline"));
+    QFile cmdFile(fakeCmdlinePath);
+    QVERIFY(cmdFile.open(QIODevice::WriteOnly));
+    QByteArray rawCmdline;
+    rawCmdline.append("/opt/google/chrome/chrome");
+    rawCmdline.append('\0');
+    rawCmdline.append("--padding=");
+    rawCmdline.append(QByteArray(1400, 'x'));
+    rawCmdline.append('\0');
+    rawCmdline.append("--app-id=longbufpwa987");
+    rawCmdline.append('\0');
+    rawCmdline.append('\0');
+    QCOMPARE(cmdFile.write(rawCmdline), rawCmdline.size());
+    cmdFile.close();
+
+    const QString parsedLong = DockProcessScanner::readProcCmdlineFile(fakeCmdlinePath);
+    QVERIFY(parsedLong.size() > 1024);
+    QVERIFY(parsedLong.contains(nul));
+    QVERIFY(!parsedLong.endsWith(nul));
+
+    QVariantMap longPwaApp;
+    longPwaApp.insert(QStringLiteral("cmd"), QStringLiteral("google-chrome-stable --app-id=longbufpwa987"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(parsedLong, longPwaApp));
+
+    // 2. Prevenção de falsos positivos: Steam (jogo dentro da pasta Steam) vs binário real.
+    QVariantMap steamApp;
+    steamApp.insert(QStringLiteral("cmd"), QStringLiteral("steam"));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/home/user/.local/share/steam/steamapps/common/hades/hades.exe"), steamApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/lib/steam/steam") + nul + QStringLiteral("-silent"), steamApp));
+
+    // 3. Prevenção de falsos positivos: code vs code-insiders.
+    QVariantMap codeApp;
+    codeApp.insert(QStringLiteral("cmd"), QStringLiteral("code"));
+    QVariantMap codeInsidersApp;
+    codeInsidersApp.insert(QStringLiteral("cmd"), QStringLiteral("code-insiders"));
+    const QString insidersLine = QStringLiteral("/usr/share/code-insiders/code-insiders") + nul + QStringLiteral("--unity-launch");
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(insidersLine, codeApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(insidersLine, codeInsidersApp));
+
+    // 4. env VAR=val e interpretadores Python (sem falso positivo em outros scripts Python).
+    QCOMPARE(DockProcessScanner::commandExecBasename(QStringLiteral("env QT_SCALE=1 /usr/bin/kcalc %u")),
+             QStringLiteral("kcalc"));
+    QCOMPARE(DockProcessScanner::commandExecBasename(QStringLiteral("env FOO=1 python3 -u /opt/app/agildomonitor.py")),
+             QStringLiteral("agildomonitor"));
+    QVERIFY(DockProcessScanner::commandExecBasename(QStringLiteral("python3")).isEmpty());
+    QCOMPARE(DockProcessScanner::primaryExecToken(
+                 QStringLiteral("/usr/bin/env") + nul + QStringLiteral("foo=1") + nul + QStringLiteral("/usr/bin/kcalc")),
+             QStringLiteral("kcalc"));
+    QCOMPARE(DockProcessScanner::primaryExecToken(
+                 QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-u") + nul + QStringLiteral("/opt/app/agildomonitor.py")),
+             QStringLiteral("agildomonitor"));
+
+    QVariantMap pyApp;
+    pyApp.insert(QStringLiteral("cmd"), QStringLiteral("python3 /usr/bin/agildomonitor"));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("/usr/bin/other_script.py"), pyApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-c") + nul + QStringLiteral("agildomonitor"), pyApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-u") + nul + QStringLiteral("/opt/app/agildomonitor.py"), pyApp));
+
+    QVariantMap genericPyApp;
+    genericPyApp.insert(QStringLiteral("cmd"), QStringLiteral("python3"));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("/usr/bin/other_script.py"), genericPyApp));
+
+    // 5. Aliases de navegadores e filtro de --app-id=, --type=renderer, --type=zygote.
+    QVariantMap chromeApp;
+    chromeApp.insert(QStringLiteral("cmd"), QStringLiteral("google-chrome-stable"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--ozone-platform=wayland"), chromeApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--type=renderer"), chromeApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--type=zygote"), chromeApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--app-id=abc123"), chromeApp));
+
+    QVariantMap firefoxApp;
+    firefoxApp.insert(QStringLiteral("cmd"), QStringLiteral("firefox"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/lib/firefox/firefox-bin") + nul + QStringLiteral("-new-window"), firefoxApp));
+
+    QVariantMap edgeApp;
+    edgeApp.insert(QStringLiteral("cmd"), QStringLiteral("microsoft-edge-stable"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/opt/microsoft/msedge/msedge"), edgeApp));
+
+    QVariantMap braveApp;
+    braveApp.insert(QStringLiteral("cmd"), QStringLiteral("brave-browser"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/usr/lib/brave-bin/brave"), braveApp));
+
+    QVariantMap zenApp;
+    zenApp.insert(QStringLiteral("cmd"), QStringLiteral("zen-browser"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/opt/zen/zen-bin"), zenApp));
+
+    // 6. PWA --app-id= exige token exato.
+    QVariantMap pwaApp;
+    pwaApp.insert(QStringLiteral("cmd"), QStringLiteral("google-chrome-stable --app-id=abc123"));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--profile-directory=default")
+            + nul + QStringLiteral("--app-id=abc123"),
+        pwaApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--app-id=abc123456"), pwaApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/opt/google/chrome/chrome"), pwaApp));
+
+    // 7. Daemons ignorados centralizados.
+    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/noctalia")));
+    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact-daemon")));
+    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(
+        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("daemon")));
+    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact daemon")));
+    QVERIFY(!DockProcessScanner::isIgnoredBackgroundProcess(
+        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui")));
+    QVERIFY(!DockProcessScanner::isIgnoredBackgroundProcess(
+        QStringLiteral("/usr/bin/dolphin") + nul + QStringLiteral("/home/u/downloads")));
+
+    QVariantMap lactApp;
+    lactApp.insert(QStringLiteral("cmd"), QStringLiteral("lact gui"));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("daemon"), lactApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
+        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui"), lactApp));
+}
+
+void TestTaskBackend::appLauncherResolvePlan()
+{
+    const QString desktop = QStringLiteral("/usr/share/applications/org.kde.dolphin.desktop");
+
+    // 1. Preferência por kioclient quando disponível.
+    const auto kioPlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("dolphin %u"), desktop, QStringLiteral("/usr/bin/kioclient"), QStringLiteral("/usr/bin/gio"));
+    QCOMPARE(kioPlan.program, QStringLiteral("/usr/bin/kioclient"));
+    QCOMPARE(kioPlan.arguments, QStringList({QStringLiteral("exec"), desktop}));
+
+    // 2. Fallback para gio quando kioclient está ausente.
+    const auto gioPlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("dolphin %u"), desktop, QString(), QStringLiteral("/usr/bin/gio"));
+    QCOMPARE(gioPlan.program, QStringLiteral("/usr/bin/gio"));
+    QCOMPARE(gioPlan.arguments, QStringList({QStringLiteral("launch"), desktop}));
+
+    // 3. Fallback direto via QProcess::splitCommand removendo field codes e expandindo ~ / ~/.
+    const auto directPlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("dolphin ~/Downloads ~ %f %F %u %U %d %D %n %N %i %c %k %v %m"),
+        desktop,
+        QString(),
+        QString());
+    QCOMPARE(directPlan.program, QStringLiteral("dolphin"));
+    QCOMPARE(directPlan.arguments,
+             QStringList({QDir::homePath() + QStringLiteral("/Downloads"), QDir::homePath()}));
+
+    // 4. parseExecCommand preserva argumentos entre aspas com espaços.
+    const auto quotedPlan = DockAppLauncher::parseExecCommand(
+        QStringLiteral("\"/opt/My App/app\" --dir \"~/My Docs\" %U"));
+    QCOMPARE(quotedPlan.program, QStringLiteral("/opt/My App/app"));
+    QCOMPARE(quotedPlan.arguments,
+             QStringList({QStringLiteral("--dir"), QDir::homePath() + QStringLiteral("/My Docs")}));
+
+    // 5. Operadores de shell usam sh -c.
+    const auto andPlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("echo hi && ls"), QString(), QString(), QString());
+    QCOMPARE(andPlan.program, QStringLiteral("sh"));
+    QCOMPARE(andPlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("echo hi && ls")}));
+
+    const auto pipePlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("cat /tmp/a | grep b"), QString(), QString(), QString());
+    QCOMPARE(pipePlan.program, QStringLiteral("sh"));
+    QCOMPARE(pipePlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("cat /tmp/a | grep b")}));
+
+    const auto varPlan = DockAppLauncher::resolveLaunchPlan(
+        QStringLiteral("echo $HOME"), QString(), QString(), QString());
+    QCOMPARE(varPlan.program, QStringLiteral("sh"));
+    QCOMPARE(varPlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("echo $HOME")}));
+
+    // 6. Comando vazio retorna plano inválido.
+    const auto emptyPlan = DockAppLauncher::resolveLaunchPlan(QString(), QString(), QString(), QString());
+    QVERIFY(!emptyPlan.isValid());
+}
+
+void TestTaskBackend::ipcServerSecurityAndFraming()
+{
+    struct EnvGuard {
+        QByteArray name;
+        bool hadValue = false;
+        QByteArray oldValue;
+        explicit EnvGuard(const char *varName)
+            : name(varName)
+            , hadValue(qEnvironmentVariableIsSet(varName))
+            , oldValue(qgetenv(varName))
+        {
+        }
+        ~EnvGuard()
+        {
+            if (hadValue) {
+                qputenv(name.constData(), oldValue);
+            } else {
+                qunsetenv(name.constData());
+            }
+        }
+    };
+
+    EnvGuard runtimeGuard("XDG_RUNTIME_DIR");
+    EnvGuard waylandGuard("WAYLAND_DISPLAY");
+
+    QTemporaryDir runtimeDir;
+    QVERIFY(runtimeDir.isValid());
+    qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+
+    // 1. Sanitização de '/' e '\' em WAYLAND_DISPLAY.
+    qputenv("WAYLAND_DISPLAY", "../../evil/disp\\name");
+    const QString sanitizedPath = DockIpcServer::socketName();
+    QVERIFY(sanitizedPath.startsWith(runtimeDir.path() + QLatin1Char('/')));
+    const QString filePart = sanitizedPath.mid(runtimeDir.path().size() + 1);
+    QVERIFY(!filePart.contains(QLatin1Char('/')));
+    QVERIFY(!filePart.contains(QLatin1Char('\\')));
+
+    // 2. Truncamento com hash se passar de 100 bytes (sun_path).
+    qputenv("WAYLAND_DISPLAY", QByteArray(180, 'w'));
+    const QString hashedPath = DockIpcServer::socketName();
+    QVERIFY(hashedPath.toLocal8Bit().size() <= 100);
+
+    // 3. Socket em XDG_RUNTIME_DIR com UserAccessOption, comandos válidos e desconexão em excesso.
+    qputenv("WAYLAND_DISPLAY", "wayland-test-ipc");
+    const QString sockPath = DockIpcServer::socketName();
+    QVERIFY(sockPath.startsWith(runtimeDir.path() + QLatin1Char('/')));
+
+    DockIpcServer server;
+    QVERIFY(server.listen());
+
+    const QFile::Permissions perms = QFileInfo(sockPath).permissions();
+    QVERIFY(!(perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                       | QFileDevice::ReadOther | QFileDevice::WriteOther)));
+
+    QSignalSpy toggleSpy(&server, &DockIpcServer::toggleDockRequested);
+    QSignalSpy settingsSpy(&server, &DockIpcServer::openSettingsRequested);
+
+    QLocalSocket validClient;
+    validClient.connectToServer(sockPath);
+    QVERIFY(validClient.waitForConnected(1000));
+    validClient.write("toggle-dock\nopen-settings\n");
+    validClient.flush();
+    QVERIFY(!toggleSpy.isEmpty() || toggleSpy.wait(1000));
+    QVERIFY(!settingsSpy.isEmpty() || settingsSpy.wait(1000));
+    QCOMPARE(toggleSpy.count(), 1);
+    QCOMPARE(settingsSpy.count(), 1);
+    validClient.disconnectFromServer();
+
+    // Linha maior que 256 bytes (com '\n') deve desconectar o cliente na mesma thread via QSignalSpy::wait.
+    QLocalSocket longLineClient;
+    QSignalSpy longLineDiscSpy(&longLineClient, &QLocalSocket::disconnected);
+    longLineClient.connectToServer(sockPath);
+    QVERIFY(longLineClient.waitForConnected(1000));
+    longLineClient.write(QByteArray(300, 'a') + '\n');
+    longLineClient.flush();
+    QVERIFY(longLineClient.state() == QLocalSocket::UnconnectedState || longLineDiscSpy.wait(1000));
+
+    // Buffer > 1024 bytes sem '\n' também deve desconectar o cliente.
+    QLocalSocket floodClient;
+    QSignalSpy floodDiscSpy(&floodClient, &QLocalSocket::disconnected);
+    floodClient.connectToServer(sockPath);
+    QVERIFY(floodClient.waitForConnected(1000));
+    floodClient.write(QByteArray(1500, 'b'));
+    floodClient.flush();
+    QVERIFY(floodClient.state() == QLocalSocket::UnconnectedState || floodDiscSpy.wait(1000));
+}
+
+void TestTaskBackend::weatherDisabledByDefault()
+{
+    TaskBackend taskBackend;
+    DockTopBarBackend topBar(&taskBackend);
+    QCOMPARE(topBar.weatherEnabled(), false);
 }
 
 QTEST_MAIN(TestTaskBackend)

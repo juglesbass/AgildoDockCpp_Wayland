@@ -535,7 +535,7 @@ Window {
         dock.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dock.appSettings.topBarRevealDelayMs !== undefined ? dock.appSettings.topBarRevealDelayMs : 180))
         dock.liveTopBarShowHardwareMonitor = dock.appSettings.topBarShowHardwareMonitor !== undefined ? dock.appSettings.topBarShowHardwareMonitor : true
         dock.liveTopBarShowOsd = dock.appSettings.topBarShowOsd !== undefined ? dock.appSettings.topBarShowOsd : true
-        dock.liveTopBarShowWeather = dock.appSettings.topBarShowWeather !== undefined ? dock.appSettings.topBarShowWeather : true
+        dock.liveTopBarShowWeather = dock.appSettings.topBarShowWeather === true
         dock.liveTopBarWeatherCity = dock.appSettings.topBarWeatherCity !== undefined ? String(dock.appSettings.topBarWeatherCity) : ""
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop

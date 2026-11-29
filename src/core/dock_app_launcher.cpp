@@ -4,41 +4,185 @@
 #include "dock_window_management.h"
 #include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
-#include <QProcess>
-#include <QtConcurrent/QtConcurrentRun>
+#include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QMetaObject>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
+
+namespace {
+
+bool isDesktopFieldCode(const QString &token)
+{
+    return token == QLatin1String("%f") || token == QLatin1String("%F")
+        || token == QLatin1String("%u") || token == QLatin1String("%U")
+        || token == QLatin1String("%d") || token == QLatin1String("%D")
+        || token == QLatin1String("%n") || token == QLatin1String("%N")
+        || token == QLatin1String("%i") || token == QLatin1String("%c")
+        || token == QLatin1String("%k") || token == QLatin1String("%v")
+        || token == QLatin1String("%m");
+}
+
+QString expandLeadingTilde(const QString &token, const QString &homePath)
+{
+    if (homePath.isEmpty()) {
+        return token;
+    }
+    if (token == QLatin1String("~")) {
+        return homePath;
+    }
+    if (token.startsWith(QLatin1String("~/"))) {
+        return homePath + token.mid(1);
+    }
+    return token;
+}
+
+bool commandHasShellOperators(const QString &command)
+{
+    return command.contains(QLatin1String("&&"))
+        || command.contains(QLatin1String("||"))
+        || command.contains(QLatin1Char(';'))
+        || command.contains(QLatin1Char('|'))
+        || command.contains(QLatin1Char('>'))
+        || command.contains(QLatin1Char('<'))
+        || command.contains(QLatin1Char('$'))
+        || command.contains(QLatin1Char('`'));
+}
+
+} // namespace
 
 DockAppLauncher::DockAppLauncher(TaskBackend *backend)
     : m_backend(backend)
 {
 }
 
+DockAppLauncher::LaunchPlan DockAppLauncher::parseExecCommand(const QString &command)
+{
+    const QString trimmed = command.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+
+    const QStringList rawTokens = QProcess::splitCommand(trimmed);
+    const QString homePath = QDir::homePath();
+    QStringList tokens;
+    tokens.reserve(rawTokens.size());
+    for (const QString &tok : rawTokens) {
+        if (tok.isEmpty() || isDesktopFieldCode(tok)) {
+            continue;
+        }
+        tokens.append(expandLeadingTilde(tok, homePath));
+    }
+
+    if (tokens.isEmpty()) {
+        return {};
+    }
+
+    LaunchPlan plan;
+    plan.program = tokens.first();
+    plan.arguments = tokens.mid(1);
+    return plan;
+}
+
+DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command,
+                                                               const QString &desktopPath,
+                                                               const QString &kioclientExecutable,
+                                                               const QString &gioExecutable)
+{
+    const QString trimmedDesktop = desktopPath.trimmed();
+    if (!trimmedDesktop.isEmpty()) {
+        if (!kioclientExecutable.isEmpty()) {
+            return LaunchPlan{kioclientExecutable, {QStringLiteral("exec"), trimmedDesktop}};
+        }
+        if (!gioExecutable.isEmpty()) {
+            return LaunchPlan{gioExecutable, {QStringLiteral("launch"), trimmedDesktop}};
+        }
+    }
+
+    const QString trimmedCommand = command.trimmed();
+    if (trimmedCommand.isEmpty()) {
+        return {};
+    }
+
+    if (commandHasShellOperators(trimmedCommand)) {
+        return LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), trimmedCommand}};
+    }
+
+    const LaunchPlan direct = parseExecCommand(trimmedCommand);
+    if (direct.isValid()) {
+        return direct;
+    }
+
+    return LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), trimmedCommand}};
+}
+
+DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command,
+                                                               const QString &desktopPath)
+{
+    return resolveLaunchPlan(command,
+                             desktopPath,
+                             QStandardPaths::findExecutable(QStringLiteral("kioclient")),
+                             QStandardPaths::findExecutable(QStringLiteral("gio")));
+}
+
 void DockAppLauncher::forceLaunchApp(const QString &command)
 {
-    if (command.isEmpty()) {
+    if (command.trimmed().isEmpty()) {
         return;
     }
 
     QString desktopPath;
     if (m_backend->knownApps.contains(command) && m_backend->knownApps[command].contains(QStringLiteral("desktopPath"))) {
-        desktopPath = m_backend->knownApps[command][QStringLiteral("desktopPath")].toString();
+        desktopPath = m_backend->knownApps[command][QStringLiteral("desktopPath")].toString().trimmed();
+        if (!desktopPath.isEmpty() && !QFileInfo::exists(desktopPath)) {
+            desktopPath.clear();
+        }
     }
 
-    QProcess process;
+    const QString kioclientExe = QStandardPaths::findExecutable(QStringLiteral("kioclient"));
+    const QString gioExe = QStandardPaths::findExecutable(QStringLiteral("gio"));
+
+    QList<LaunchPlan> attempts;
+    if (!desktopPath.isEmpty()) {
+        if (!kioclientExe.isEmpty()) {
+            attempts.append(LaunchPlan{kioclientExe, {QStringLiteral("exec"), desktopPath}});
+        }
+        if (!gioExe.isEmpty()) {
+            attempts.append(LaunchPlan{gioExe, {QStringLiteral("launch"), desktopPath}});
+        }
+    }
+
+    const LaunchPlan fallbackPlan = resolveLaunchPlan(command, QString(), QString(), QString());
+    if (fallbackPlan.isValid()) {
+        attempts.append(fallbackPlan);
+        // Atribuição inline de ambiente sem prefixo `env` (ex.: "FOO=1 app") precisa de `sh -c`.
+        if (fallbackPlan.program != QLatin1String("sh") && fallbackPlan.program.contains(QLatin1Char('='))) {
+            attempts.append(LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), command.trimmed()}});
+        }
+    }
+
+    if (attempts.isEmpty()) {
+        qWarning() << "AgildoDock: nenhum plano de lançamento válido para o comando:" << command;
+        return;
+    }
+
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    process.setProcessEnvironment(env);
 
-    if (!desktopPath.isEmpty()) {
-        process.setProgram(QStringLiteral("kioclient"));
-        process.setArguments({QStringLiteral("exec"), desktopPath});
-    } else {
-        process.setProgram(QStringLiteral("sh"));
-        process.setArguments({QStringLiteral("-c"), command});
+    for (const LaunchPlan &plan : std::as_const(attempts)) {
+        QProcess process;
+        process.setProcessEnvironment(env);
+        process.setProgram(plan.program);
+        process.setArguments(plan.arguments);
+        if (process.startDetached()) {
+            return;
+        }
+        qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments
+                   << "para comando:" << command;
     }
-
-    process.startDetached();
 }
 
 bool DockAppLauncher::tryShowAppWindowOverview(const QString &command)

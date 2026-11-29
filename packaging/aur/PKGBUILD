@@ -43,6 +43,9 @@ makedepends=(
   "qt6-tools"
 )
 optdepends=(
+  "kde-cli-tools: preferred .desktop app launcher via kioclient on KDE Plasma"
+  "wireplumber: volume and mute controls via wpctl"
+  "pipewire-pulse: audio output listing and switching via pactl (provides libpulse)"
   "networkmanager: Wi-Fi and VPN quick toggles in Control Center"
   "bluez: Bluetooth quick controls in Control Center"
   "power-profiles-daemon: power profile switcher in Control Center"

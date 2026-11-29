@@ -162,17 +162,39 @@ bool processRunsExec(const QString &exePath, const QStringList &argv, const QStr
         return false;
     }
 
-    // Script rodando num interpretador ("python3 /usr/bin/agildomonitor"): o
-    // primeiro argumento que não é opção nem atribuição (env VAR=1 ...) é o
-    // script.
+    // Script rodando num interpretador ("python3 /usr/bin/agildomonitor") ou
+    // encadeado com env ("env FOO=1 python3 /usr/bin/agildomonitor"): o primeiro
+    // argumento que não é opção, atribuição nem outro lançador genérico é o app.
+    QString currentGeneric = program;
     for (int i = 1; i < args.size(); ++i) {
         const QString &arg = args.at(i);
-        if (arg.startsWith(QLatin1Char('-')) || arg.contains(QLatin1Char('='))) {
+        if (arg.startsWith(QLatin1Char('-'))) {
+            if (currentGeneric == QLatin1String("env")
+                && (arg == QLatin1String("-u") || arg == QLatin1String("-C") || arg == QLatin1String("-a"))) {
+                ++i;
+            } else if (currentGeneric == QLatin1String("java")
+                       && (arg == QLatin1String("-cp") || arg == QLatin1String("-classpath")
+                           || arg == QLatin1String("-p") || arg == QLatin1String("--module-path"))) {
+                ++i;
+            } else if (currentGeneric != QLatin1String("env")
+                       && (arg == QLatin1String("-c") || arg == QLatin1String("-e"))) {
+                return false;
+            }
+            continue;
+        }
+        if (arg.contains(QLatin1Char('='))) {
             continue;
         }
         const QFileInfo script(arg);
-        return script.fileName().toLower() == wanted
-            || script.completeBaseName().toLower() == wanted;
+        const QString scriptName = script.fileName().toLower();
+        if (scriptName == wanted || script.completeBaseName().toLower() == wanted) {
+            return true;
+        }
+        if (kGeneric.match(scriptName).hasMatch()) {
+            currentGeneric = scriptName;
+            continue;
+        }
+        return false;
     }
     return false;
 }

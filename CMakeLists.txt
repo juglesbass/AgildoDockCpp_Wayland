@@ -41,7 +41,7 @@ else()
     endif()
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick WaylandClient Concurrent DBus Network Sql LinguistTools Test QuickTest ShaderTools)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick WaylandClient Concurrent DBus Network Sql LinguistTools ShaderTools)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0006 NEW)
 find_package(KF6Config REQUIRED)
@@ -51,11 +51,12 @@ find_package(KF6Kirigami REQUIRED)
 find_package(LayerShellQt REQUIRED)
 find_package(KPipeWire REQUIRED)
 find_package(Wayland REQUIRED Client)
+find_package(PlasmaWaylandProtocols REQUIRED)
 
 set(WAYLAND_PROTOCOLS
-    "/usr/share/plasma-wayland-protocols/plasma-window-management.xml"
-    "/usr/share/plasma-wayland-protocols/zkde-screencast-unstable-v1.xml"
-    "/usr/share/plasma-wayland-protocols/org-kde-plasma-virtual-desktop.xml"
+    "${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml"
+    "${PLASMA_WAYLAND_PROTOCOLS_DIR}/zkde-screencast-unstable-v1.xml"
+    "${PLASMA_WAYLAND_PROTOCOLS_DIR}/org-kde-plasma-virtual-desktop.xml"
 )
 
 add_library(agildodock_core STATIC
@@ -252,13 +253,14 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps/org.
 set(_agildo_icon_png_sizes 16 22 24 32 48 64 128 256)
 find_program(_rsvg_convert rsvg-convert)
 if(_rsvg_convert)
+    set(_agildo_icon_png_root "${CMAKE_CURRENT_BINARY_DIR}/generated-icons/hicolor")
     set(_agildo_icon_svg_src "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps/org.agildosoft.agildodock.svg")
     set(_agildo_icon_png_outputs "")
     foreach(_sz IN LISTS _agildo_icon_png_sizes)
-        set(_png_out "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/${_sz}x${_sz}/apps/org.agildosoft.agildodock.png")
+        set(_png_out "${_agildo_icon_png_root}/${_sz}x${_sz}/apps/org.agildosoft.agildodock.png")
         add_custom_command(
             OUTPUT "${_png_out}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/${_sz}x${_sz}/apps"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_agildo_icon_png_root}/${_sz}x${_sz}/apps"
             COMMAND "${_rsvg_convert}" -w "${_sz}" -h "${_sz}" -o "${_png_out}" "${_agildo_icon_svg_src}"
             DEPENDS "${_agildo_icon_svg_src}"
             COMMENT "Gerando ícone PNG ${_sz}x${_sz}"
@@ -267,16 +269,18 @@ if(_rsvg_convert)
     endforeach()
     add_custom_target(agildodock_icons ALL DEPENDS ${_agildo_icon_png_outputs})
     add_dependencies(agildodock agildodock_icons)
+else()
+    set(_agildo_icon_png_root "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor")
 endif()
 
 foreach(_sz IN LISTS _agildo_icon_png_sizes)
     install(FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/${_sz}x${_sz}/apps/org.agildosoft.agildodock.png"
+        "${_agildo_icon_png_root}/${_sz}x${_sz}/apps/org.agildosoft.agildodock.png"
         DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_sz}x${_sz}/apps")
 endforeach()
 
 install(FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/48x48/apps/org.agildosoft.agildodock.png"
+    "${_agildo_icon_png_root}/48x48/apps/org.agildosoft.agildodock.png"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/pixmaps"
     RENAME org.agildosoft.agildodock.png)
 
@@ -292,32 +296,35 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/plasmoid/agildodock-preview/metadata.json
 endif()
 
 include(CTest)
-enable_testing()
-add_test(NAME agildodock_version COMMAND $<TARGET_FILE:agildodock> --version)
-set_tests_properties(agildodock_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "AgildoDock ${PROJECT_VERSION}")
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
 
-add_executable(test_dock_browser_utils
-    tests/test_dock_browser_utils.cpp
-)
-target_include_directories(test_dock_browser_utils PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(test_dock_browser_utils PRIVATE agildodock_core Qt6::Test)
-add_test(NAME dock_browser_utils COMMAND test_dock_browser_utils)
+    add_test(NAME agildodock_version COMMAND $<TARGET_FILE:agildodock> --version)
+    set_tests_properties(agildodock_version PROPERTIES
+        PASS_REGULAR_EXPRESSION "AgildoDock ${PROJECT_VERSION}")
 
-add_executable(test_taskbackend
-    tests/test_taskbackend.cpp
-)
-target_include_directories(test_taskbackend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(test_taskbackend PRIVATE agildodock_core Qt6::Test)
-add_test(NAME taskbackend COMMAND test_taskbackend)
+    add_executable(test_dock_browser_utils
+        tests/test_dock_browser_utils.cpp
+    )
+    target_include_directories(test_dock_browser_utils PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_dock_browser_utils PRIVATE agildodock_core Qt6::Test)
+    add_test(NAME dock_browser_utils COMMAND test_dock_browser_utils)
 
-add_executable(test_qml_components
-    tests/tst_qml_main.cpp
-)
-target_include_directories(test_qml_components PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(test_qml_components PRIVATE agildodock_core Qt6::Test Qt6::QuickTest Qt6::Quick)
-add_test(NAME qml_components COMMAND test_qml_components -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock")
+    add_executable(test_taskbackend
+        tests/test_taskbackend.cpp
+    )
+    target_include_directories(test_taskbackend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_taskbackend PRIVATE agildodock_core Qt6::Test)
+    add_test(NAME taskbackend COMMAND test_taskbackend)
 
-set_tests_properties(dock_browser_utils taskbackend qml_components PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
+    add_executable(test_qml_components
+        tests/tst_qml_main.cpp
+    )
+    target_include_directories(test_qml_components PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_qml_components PRIVATE agildodock_core Qt6::Test Qt6::QuickTest Qt6::Quick)
+    add_test(NAME qml_components COMMAND test_qml_components -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock")
+
+    set_tests_properties(dock_browser_utils taskbackend qml_components PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()

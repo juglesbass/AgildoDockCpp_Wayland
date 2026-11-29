@@ -24,7 +24,15 @@ Versão actual: **2.1.1** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**
 
 ## Comportamento de processos
 
-No Plasma/Wayland a lista de janelas, foco, minimizar, fechar e geometria são orientados a eventos via protocolo nativo **`org_kde_plasma_window_management`** (zero processos externos). Em fallback/complemento, o estado «em execução» também verifica **`/proc/*/cmdline`** numa thread de trabalho. O sinal `windowsUpdated` é coalescido após cada atualização.
+No Plasma/Wayland a lista de janelas, foco, minimizar, fechar e geometria são orientados a eventos via protocolo nativo **`org_kde_plasma_window_management`** (zero processos externos no gerenciamento de janelas; ações opcionais como controle de áudio, Wi-Fi/VPN ou lançamento `.desktop` podem acionar utilitários do sistema como `wpctl`, `pactl`, `nmcli`, `kioclient` ou `gio` quando instalados). Em fallback/complemento, o estado «em execução» também verifica **`/proc/*/cmdline`** numa thread de trabalho. O sinal `windowsUpdated` é coalescido após cada atualização.
+
+## Privacidade e Clima
+
+O widget de **Clima** na barra superior vem **desligado por padrão** na primeira execução (`false`). Ao ativá-lo nas definições:
+
+- Sem cidade manual configurada, o AgildoDock consulta **`get.geojs.io`** uma única vez para estimar a localização aproximada por IP e grava as coordenadas em cache via `QSettings`.
+- A previsão meteorológica é obtida em **`api.open-meteo.com`**.
+- É possível informar uma **cidade manual** nas definições (usando o geocoding do Open-Meteo), dispensando a consulta por IP ao `get.geojs.io`.
 
 ## Atalhos
 
@@ -62,9 +70,7 @@ sudo gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 ### Pacote Arch / CachyOS
 
 ```bash
-./packaging/make_dist.sh 1.4.3
-cd packaging
-mv ../agildodock-1.4.3.tar.gz .
+cd packaging/aur
 updpkgsums
 makepkg -sic
 ```
@@ -77,7 +83,7 @@ Ver **`packaging/aur/README.txt`** para AUR.
 cmake -S . -B build && cmake --build build && ctest --test-dir build
 ```
 
-Inclui smoke `--version`, **`test_dock_browser_utils`** e **`test_taskbackend`**.
+Inclui smoke `--version`, **`test_dock_browser_utils`**, **`test_taskbackend`** e **`test_qml_components`**.
 
 ## Plasmoid preview (Plasma 6)
 
@@ -99,7 +105,7 @@ cmake --build build                                # gera .qm
 Para reverter a uma release anterior:
 
 ```bash
-git checkout v1.4.3    # ou qualquer tag: git tag -l
+git checkout v2.1.1    # ou qualquer tag: git tag -l
 ```
 
 ## Acessibilidade

@@ -90,9 +90,7 @@ namespace {
 
     static bool isLactCommand(const QString &cmd)
     {
-        const QString c = cmd.trimmed().toLower();
-        const QString exec = c.split(QLatin1Char(' ')).constFirst().section(QLatin1Char('/'), -1);
-        return exec == QLatin1String("lact");
+        return DockProcessScanner::commandExecBasename(cmd) == QLatin1String("lact");
     }
 
     static bool debugEnabledFromEnv()
@@ -1532,37 +1530,24 @@ void TaskBackend::loadKnownApps()
 void TaskBackend::rebuildExecIndex()
 {
     m_appsByExec.clear();
+    m_pwaApps.clear();
     m_desktopBasenameToCmd.clear();
     m_desktopEntryToCmd.clear();
     m_execBasenameToCmd.clear();
     for (auto it = knownApps.constBegin(); it != knownApps.constEnd(); ++it) {
         const QString cmd = it.key();
         const QVariantMap &app = it.value();
-        const QString appExec = DockBrowserUtils::execBasenameFromCommand(cmd);
+        if (cmd.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
+            m_pwaApps.append(app);
+        }
+        const QString appExec = DockProcessScanner::commandExecBasename(cmd);
         if (!appExec.isEmpty()) {
-            m_appsByExec.insert(appExec, app);
-            if (!m_execBasenameToCmd.contains(appExec)) {
-                m_execBasenameToCmd.insert(appExec, cmd);
-            }
-            if (appExec == QLatin1String("google-chrome-stable") || appExec == QLatin1String("google-chrome")) {
-                m_appsByExec.insert(QStringLiteral("chrome"), app);
-                m_appsByExec.insert(QStringLiteral("google-chrome"), app);
-                m_appsByExec.insert(QStringLiteral("google-chrome-stable"), app);
-                if (!m_execBasenameToCmd.contains(QStringLiteral("chrome"))) m_execBasenameToCmd.insert(QStringLiteral("chrome"), cmd);
-                if (!m_execBasenameToCmd.contains(QStringLiteral("google-chrome"))) m_execBasenameToCmd.insert(QStringLiteral("google-chrome"), cmd);
-            } else if (appExec == QLatin1String("microsoft-edge-stable") || appExec == QLatin1String("microsoft-edge")) {
-                m_appsByExec.insert(QStringLiteral("msedge"), app);
-                m_appsByExec.insert(QStringLiteral("microsoft-edge"), app);
-                m_appsByExec.insert(QStringLiteral("microsoft-edge-stable"), app);
-            } else if (appExec == QLatin1String("brave-browser") || appExec == QLatin1String("brave")) {
-                m_appsByExec.insert(QStringLiteral("brave"), app);
-                m_appsByExec.insert(QStringLiteral("brave-browser"), app);
-            } else if (appExec == QLatin1String("zen-browser") || appExec == QLatin1String("zen") || appExec == QLatin1String("zen-bin")) {
-                m_appsByExec.insert(QStringLiteral("zen"), app);
-                m_appsByExec.insert(QStringLiteral("zen-browser"), app);
-                m_appsByExec.insert(QStringLiteral("zen-bin"), app);
-                if (!m_execBasenameToCmd.contains(QStringLiteral("zen"))) m_execBasenameToCmd.insert(QStringLiteral("zen"), cmd);
-                if (!m_execBasenameToCmd.contains(QStringLiteral("zen-browser"))) m_execBasenameToCmd.insert(QStringLiteral("zen-browser"), cmd);
+            const QStringList aliases = DockProcessScanner::execAliases(appExec);
+            for (const QString &alias : aliases) {
+                m_appsByExec.insert(alias, app);
+                if (!m_execBasenameToCmd.contains(alias)) {
+                    m_execBasenameToCmd.insert(alias, cmd);
+                }
             }
         }
         const QString desktopPath = app.value(QStringLiteral("desktopPath")).toString();
@@ -1591,22 +1576,26 @@ bool TaskBackend::appMatchesRunningCmdLine(const QString &cmdLineLower, const QV
 
 QVariantMap TaskBackend::matchRunningLineToApp(const QString &cmdLineLower) const
 {
-    const QString execTok = cmdLineLower.split(' ').first().split('/').last().toLower();
-    QString tok = execTok;
-    if (tok == QLatin1String("noctalia")) {
+    if (cmdLineLower.isEmpty() || DockProcessScanner::isIgnoredBackgroundProcess(cmdLineLower)) {
         return {};
     }
 
-    const QList<QVariantMap> candidates = m_appsByExec.values(tok);
-    for (const QVariantMap &app : candidates) {
-        if (appMatchesRunningCmdLine(cmdLineLower, app)) {
-            return app;
+    const QString tok = DockProcessScanner::primaryExecToken(cmdLineLower);
+    if (!tok.isEmpty()) {
+        const QList<QVariantMap> candidates = m_appsByExec.values(tok);
+        for (const QVariantMap &app : candidates) {
+            if (appMatchesRunningCmdLine(cmdLineLower, app)) {
+                return app;
+            }
         }
     }
 
-    for (auto it = knownApps.constBegin(), end = knownApps.constEnd(); it != end; ++it) {
-        if (appMatchesRunningCmdLine(cmdLineLower, it.value())) {
-            return it.value();
+    // Fallback restrito ao índice de PWAs (--app-id=), evitando varrer todos os knownApps.
+    if (cmdLineLower.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
+        for (const QVariantMap &app : m_pwaApps) {
+            if (appMatchesRunningCmdLine(cmdLineLower, app)) {
+                return app;
+            }
         }
     }
     return {};
@@ -1625,9 +1614,7 @@ QVariantList TaskBackend::getUnpinnedApps(const QVariantList &pinnedCmdsVar)
 
     for (const QString &cmdLine : std::as_const(m_runningCmdLines)) {
         // Ignora serviços/daemons conhecidos em segundo plano
-        if (cmdLine.contains(QStringLiteral("lact daemon"), Qt::CaseInsensitive)
-            || cmdLine.contains(QStringLiteral("lact-daemon"), Qt::CaseInsensitive)
-            || cmdLine.contains(QStringLiteral("noctalia"), Qt::CaseInsensitive)) {
+        if (DockProcessScanner::isIgnoredBackgroundProcess(cmdLine)) {
             continue;
         }
 
@@ -1924,7 +1911,7 @@ bool TaskBackend::isAppRunning(const QString &command)
         if (!m_waylandManager->windowUuidsForCommand(command, knownApps).isEmpty()) {
             return true;
         }
-        const QString execBase = DockBrowserUtils::execBasenameFromCommand(command).toLower();
+        const QString execBase = DockProcessScanner::commandExecBasename(command);
         // Dolphin (normal e scoped) e LACT dependem estritamente de janelas mapeadas.
         if (isDolphinScopedCommand(cmdLower)
             || execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin"))
@@ -1938,23 +1925,11 @@ bool TaskBackend::isAppRunning(const QString &command)
         return false;
     }
 
-    QString execName = command.split(' ').first().split('/').last().toLower();
-    execName.remove('"').remove('\'');
-
     // Fallback por /proc (sessões sem protocolo nativo de janelas).
-    if (execName == QStringLiteral("dolphin") || execName.contains(QStringLiteral("dolphin"))) {
-        for (const QString &r : std::as_const(m_runningCmdLines)) {
-            if (r.startsWith(QStringLiteral("dolphin")) || r.contains(QStringLiteral("/dolphin")) || r.contains(QStringLiteral("org.kde.dolphin"))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     if (isLactCommand(command)) {
         bool procRunning = false;
         for (const QString &r : std::as_const(m_runningCmdLines)) {
-            if (r.startsWith(execName) || r.contains(QStringLiteral("/") + execName)) {
+            if (DockProcessScanner::commandMatchesRunningCmdLine(r, command)) {
                 procRunning = true;
                 break;
             }
@@ -1965,67 +1940,12 @@ bool TaskBackend::isAppRunning(const QString &command)
         return lactHasVisibleWindow(command);
     }
 
-    if (cmdLower.contains(QStringLiteral("--app-id"))) {
-        QString appId;
-        const QStringList parts = cmdLower.split(' ');
-        for (const QString &p : parts) {
-            if (p.startsWith(QStringLiteral("--app-id="))) {
-                appId = p;
-                appId.remove('"').remove('\'');
-                break;
-            }
-        }
-
-        if (!appId.isEmpty()) {
-            for (const QString &r : std::as_const(m_runningCmdLines)) {
-                if (r.contains(appId)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    QVariantMap appMap = knownApps.value(command);
+    if (appMap.isEmpty()) {
+        appMap.insert(QStringLiteral("cmd"), command);
     }
-
-    const bool isChromiumOrZen = execName.contains(QStringLiteral("chromium")) || execName.contains(QStringLiteral("chrome")) || execName.contains(QStringLiteral("edge"))
-        || execName.contains(QStringLiteral("zen"));
-
-    QStringList altExecs;
-    altExecs << execName;
-    if (execName == QLatin1String("google-chrome-stable") || execName == QLatin1String("google-chrome") || execName == QLatin1String("chrome")) {
-        altExecs << QStringLiteral("google-chrome-stable") << QStringLiteral("google-chrome") << QStringLiteral("chrome");
-    } else if (execName == QLatin1String("microsoft-edge-stable") || execName == QLatin1String("microsoft-edge") || execName == QLatin1String("msedge")) {
-        altExecs << QStringLiteral("microsoft-edge-stable") << QStringLiteral("microsoft-edge") << QStringLiteral("msedge");
-    } else if (execName == QLatin1String("brave-browser") || execName == QLatin1String("brave")) {
-        altExecs << QStringLiteral("brave-browser") << QStringLiteral("brave");
-    }
-
-    if (isChromiumOrZen) {
-        for (const QString &r : std::as_const(m_runningCmdLines)) {
-            if (!r.contains(QStringLiteral("--app-id")) && !r.contains(QStringLiteral("--type=renderer")) && !r.contains(QStringLiteral("--type=zygote"))) {
-                for (const QString &alt : altExecs) {
-                    if (r.startsWith(alt) || r.contains(QStringLiteral("/") + alt)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    const bool isAgildoMonitor = execName.contains(QStringLiteral("agildomonitor"));
-
     for (const QString &r : std::as_const(m_runningCmdLines)) {
-        if (isAgildoMonitor) {
-            if (r.contains(QStringLiteral("agildomonitor"))) {
-                return true;
-            }
-            continue;
-        }
-
-        if (r.startsWith(execName) || r.contains(QStringLiteral("/") + execName)) {
-            return true;
-        }
-        if (execName.contains(QStringLiteral("faugus")) && r.contains(QStringLiteral("faugus"))) {
+        if (DockProcessScanner::appMatchesRunningCmdLine(r, appMap)) {
             return true;
         }
     }
@@ -2697,21 +2617,27 @@ void TaskBackend::adjustVolume(int deltaSteps)
     if (deltaSteps == 0) {
         return;
     }
+    const QString amount = QString::number(qAbs(deltaSteps) * 5);
     const QString sign = deltaSteps > 0 ? QStringLiteral("+") : QStringLiteral("-");
-    const QString step = QString::number(qAbs(deltaSteps) * 5) + sign + QStringLiteral("%");
-    if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
-        QProcess::startDetached(QStringLiteral("wpctl"),
+    const QString wpctlExe = QStandardPaths::findExecutable(QStringLiteral("wpctl"));
+    if (!wpctlExe.isEmpty()) {
+        const QString wpctlStep = amount + QLatin1Char('%') + sign;
+        QProcess::startDetached(wpctlExe,
                                 {QStringLiteral("set-volume"),
+                                 QStringLiteral("-l"),
+                                 QStringLiteral("1.5"),
                                  QStringLiteral("@DEFAULT_AUDIO_SINK@"),
-                                 step});
+                                 wpctlStep});
         emit dockVolumeAdjusted(deltaSteps);
         return;
     }
-    if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
-        QProcess::startDetached(QStringLiteral("pactl"),
+    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
+    if (!pactlExe.isEmpty()) {
+        const QString pactlStep = sign + amount + QLatin1Char('%');
+        QProcess::startDetached(pactlExe,
                                 {QStringLiteral("set-sink-volume"),
                                  QStringLiteral("@DEFAULT_SINK@"),
-                                 step});
+                                 pactlStep});
         emit dockVolumeAdjusted(deltaSteps);
     }
 }

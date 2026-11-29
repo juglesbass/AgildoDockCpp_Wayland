@@ -1731,7 +1731,8 @@ void DockTopBarBackend::refreshAudio()
     if (m_audioRefreshPending) {
         return;
     }
-    if (QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
+    const QString wpctlExe = QStandardPaths::findExecutable(QStringLiteral("wpctl"));
+    if (wpctlExe.isEmpty()) {
         return;
     }
     m_audioRefreshPending = true;
@@ -1756,7 +1757,13 @@ void DockTopBarBackend::refreshAudio()
             emit audioChanged();
         }
     });
-    proc->start(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart) {
+            m_audioRefreshPending = false;
+            proc->deleteLater();
+        }
+    });
+    proc->start(wpctlExe, {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
 }
 
 void DockTopBarBackend::setVolumePercent(int percent)
@@ -3489,7 +3496,7 @@ void DockTopBarBackend::refreshWeather(bool force)
                                    .arg(QString::fromUtf8(QUrl::toPercentEncoding(manualQuery)), geoLang);
         QNetworkRequest req{QUrl(geoUrl)};
         req.setTransferTimeout(6000);
-        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
         QNetworkReply *rep = m_netManager->get(req);
         connect(rep, &QNetworkReply::finished, this, [this, rep, manualQuery]() {
             const QByteArray payload = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();
@@ -3519,7 +3526,7 @@ void DockTopBarBackend::refreshWeather(bool force)
 
     QNetworkRequest geoReq(QUrl(QStringLiteral("https://get.geojs.io/v1/ip/geo.json")));
     geoReq.setTransferTimeout(6000);
-    geoReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+    geoReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
     QNetworkReply *geoRep = m_netManager->get(geoReq);
     connect(geoRep, &QNetworkReply::finished, this, [this, geoRep]() {
         const QByteArray payload = (geoRep->error() == QNetworkReply::NoError) ? geoRep->readAll() : QByteArray();
@@ -3569,7 +3576,7 @@ void DockTopBarBackend::fetchWeatherForCoordinates(double lat, double lon)
                                .arg(QString::number(lat, 'f', 4), QString::number(lon, 'f', 4));
     QNetworkRequest req{QUrl(urlStr)};
     req.setTransferTimeout(7000);
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/1.6"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
     QNetworkReply *rep = m_netManager->get(req);
     connect(rep, &QNetworkReply::finished, this, [this, rep]() {
         const QByteArray body = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();

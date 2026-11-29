@@ -553,7 +553,7 @@ private:
     QTimer *m_osdHideTimer = nullptr;
 
     QNetworkAccessManager *m_netManager = nullptr;
-    bool m_weatherEnabled = true;
+    bool m_weatherEnabled = false;
     bool m_weatherLoaded = false;
     bool m_weatherLoading = false;
     int m_weatherTempC = 0;

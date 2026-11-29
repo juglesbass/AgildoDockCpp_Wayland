@@ -2,12 +2,28 @@
 #define DOCK_APP_LAUNCHER_H
 
 #include <QString>
+#include <QStringList>
 
 class TaskBackend;
 
 class DockAppLauncher {
 public:
+    struct LaunchPlan {
+        QString program;
+        QStringList arguments;
+
+        bool isValid() const { return !program.isEmpty(); }
+    };
+
     explicit DockAppLauncher(TaskBackend *backend);
+
+    static LaunchPlan parseExecCommand(const QString &command);
+    static LaunchPlan resolveLaunchPlan(const QString &command,
+                                        const QString &desktopPath,
+                                        const QString &kioclientExecutable,
+                                        const QString &gioExecutable);
+    static LaunchPlan resolveLaunchPlan(const QString &command,
+                                        const QString &desktopPath = QString());
 
     void forceLaunchApp(const QString &command);
     bool tryShowAppWindowOverview(const QString &command);

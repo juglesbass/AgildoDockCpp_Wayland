@@ -154,6 +154,14 @@ Disponíveis:
 - **Neon** — Tema blue neon (monocromático)
 - **Minimal** — Padrão flat sem efeitos
 
+### Privacidade e Clima
+
+O widget de **Clima** na barra superior vem **desligado por padrão** na primeira execução. Ao ativá-lo nas definições:
+
+- Sem cidade manual informada, o AgildoDock consulta **`get.geojs.io`** uma única vez para estimar a localização aproximada por IP e salva as coordenadas em cache (`QSettings`).
+- A previsão do tempo é consultada em **`api.open-meteo.com`**.
+- Você pode informar uma **cidade manual** nas definições (via geocoding do Open-Meteo), evitando qualquer consulta por IP ao `get.geojs.io`.
+
 ### Plasmoid Preview (Plasma 6)
 
 ```bash
@@ -166,7 +174,7 @@ kpackagetool6 -t Plasma/Applet -r org.agildosoft.agildodock.preview
 
 ### Versão Atual
 
-**1.3.16** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
+**2.1.1** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
 
 ### Atualizar do GitHub
 
@@ -180,7 +188,7 @@ sudo cmake --install build
 ### Restaurar Versão Anterior
 
 ```bash
-git checkout backup/pre-melhorias-2026-05-30
+git checkout v2.1.1    # ou qualquer tag: git tag -l
 ```
 
 ## 🐛 Troubleshooting
@@ -213,7 +221,7 @@ AGILDO_DOCK_DEBUG=1 agildodock
 
 1. Conta registada em https://aur.archlinux.org
 2. Chave SSH configurada ([guia](packaging/aur/README.txt))
-3. Tag Git criada: `git tag v1.3.16`
+3. Tag Git criada: `git tag v2.1.1`
 
 ### Publicar
 

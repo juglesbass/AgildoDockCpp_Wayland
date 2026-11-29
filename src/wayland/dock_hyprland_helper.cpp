@@ -1,5 +1,6 @@
 #include "dock_hyprland_helper.h"
 #include "dock_browser_utils.h"
+#include "dock_process_scanner.h"
 #include "dock_window_management.h"
 
 #include <QCoreApplication>
@@ -637,7 +638,7 @@ bool DockHyprlandHelper::isAppRunning(const QString &command,
     }
 
     // Dolphin e LACT dependem estritamente de janelas mapeadas no Hyprland (para não acenderem juntos via /proc)
-    const QString execBase = DockBrowserUtils::execBasenameFromCommand(command).toLower();
+    const QString execBase = DockProcessScanner::commandExecBasename(command);
     if (execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin"))
         || command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive)
         || execBase == QLatin1String("lact") || command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
@@ -645,8 +646,12 @@ bool DockHyprlandHelper::isAppRunning(const QString &command,
     }
 
     // Fallback para processos sem janela mapeada (ex: apps inicializando)
+    QVariantMap appMap = knownApps.value(command);
+    if (appMap.isEmpty()) {
+        appMap.insert(QStringLiteral("cmd"), command);
+    }
     for (const QString &r : runningCmdLines) {
-        if (r.startsWith(execBase) || r.contains(QStringLiteral("/") + execBase)) {
+        if (DockProcessScanner::appMatchesRunningCmdLine(r, appMap)) {
             return true;
         }
     }

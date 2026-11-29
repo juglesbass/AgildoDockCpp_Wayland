@@ -1,10 +1,131 @@
 #include "dock_process_scanner.h"
 #include "dock_browser_utils.h"
-#include <QFile>
-#include <QByteArray>
 
+#include <QByteArray>
+#include <QFileInfo>
+#include <QProcess>
+#include <QRegularExpression>
+
+#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
+
+namespace {
+
+const QRegularExpression &genericExecRegex()
+{
+    static const QRegularExpression kGeneric(QStringLiteral(
+        "^(python[0-9.]*|bash|sh|dash|zsh|fish|perl|ruby|node|nodejs|java|env|electron[0-9]*)$"));
+    return kGeneric;
+}
+
+QString stripQuotes(QString token)
+{
+    token = token.trimmed();
+    token.remove(QLatin1Char('"')).remove(QLatin1Char('\''));
+    return token;
+}
+
+QString stripKnownScriptExtension(const QString &fileNameLower)
+{
+    static const QStringList kScriptExts = {
+        QStringLiteral(".py"),
+        QStringLiteral(".sh"),
+        QStringLiteral(".pl"),
+        QStringLiteral(".rb"),
+        QStringLiteral(".js"),
+        QStringLiteral(".mjs"),
+        QStringLiteral(".cjs"),
+        QStringLiteral(".jar"),
+    };
+    for (const QString &ext : kScriptExts) {
+        if (fileNameLower.endsWith(ext) && fileNameLower.size() > ext.size()) {
+            return fileNameLower.left(fileNameLower.size() - ext.size());
+        }
+    }
+    return fileNameLower;
+}
+
+QString extractEffectiveExec(const QStringList &rawTokens)
+{
+    const auto &kGeneric = genericExecRegex();
+    bool inGenericWrapper = false;
+    bool viaScriptInterpreter = false;
+    QString currentGeneric;
+
+    for (int i = 0; i < rawTokens.size(); ++i) {
+        const QString tok = stripQuotes(rawTokens.at(i));
+        if (tok.isEmpty()) {
+            continue;
+        }
+
+        if (!inGenericWrapper) {
+            if (!tok.startsWith(QLatin1Char('/')) && tok.contains(QLatin1Char('='))) {
+                continue;
+            }
+            const QString base = QFileInfo(tok).fileName().toLower();
+            if (base.isEmpty()) {
+                continue;
+            }
+            if (kGeneric.match(base).hasMatch()) {
+                inGenericWrapper = true;
+                currentGeneric = base;
+                viaScriptInterpreter = (base != QLatin1String("env"));
+                continue;
+            }
+            return base;
+        }
+
+        if (tok.startsWith(QLatin1Char('-'))) {
+            if (currentGeneric == QLatin1String("env")
+                && (tok == QLatin1String("-u") || tok == QLatin1String("-C") || tok == QLatin1String("-a"))) {
+                ++i;
+            } else if (currentGeneric == QLatin1String("java")
+                       && (tok == QLatin1String("-cp") || tok == QLatin1String("-classpath")
+                           || tok == QLatin1String("-p") || tok == QLatin1String("--module-path"))) {
+                ++i;
+            } else if (currentGeneric != QLatin1String("env")
+                       && (tok == QLatin1String("-c") || tok == QLatin1String("-e"))) {
+                return {};
+            }
+            continue;
+        }
+
+        if (tok.contains(QLatin1Char('='))) {
+            continue;
+        }
+
+        const QString nextBase = QFileInfo(tok).fileName().toLower();
+        if (nextBase.isEmpty()) {
+            continue;
+        }
+        if (kGeneric.match(nextBase).hasMatch()) {
+            currentGeneric = nextBase;
+            viaScriptInterpreter = viaScriptInterpreter || (nextBase != QLatin1String("env"));
+            continue;
+        }
+        return viaScriptInterpreter ? stripKnownScriptExtension(nextBase) : nextBase;
+    }
+
+    return {};
+}
+
+QString extractAppIdToken(const QString &command)
+{
+    QStringList parts = QProcess::splitCommand(command.trimmed());
+    if (parts.isEmpty() && !command.trimmed().isEmpty()) {
+        parts = command.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    }
+    for (const QString &rawPart : std::as_const(parts)) {
+        const QString part = stripQuotes(rawPart).toLower();
+        if (part.startsWith(QLatin1String("--app-id=")) && part.size() > 9) {
+            return part;
+        }
+    }
+    return {};
+}
+
+} // namespace
 
 QString DockProcessScanner::readProcCmdlineFile(const QString &path)
 {
@@ -14,76 +135,191 @@ QString DockProcessScanner::readProcCmdlineFile(const QString &path)
         return {};
     }
 
-    char buffer[1024];
-    const ssize_t bytesRead = ::read(fd, buffer, sizeof(buffer) - 1);
+    constexpr qsizetype kMaxCmdlineBytes = 8192;
+    char buffer[kMaxCmdlineBytes];
+    qsizetype totalRead = 0;
+    while (totalRead < kMaxCmdlineBytes) {
+        const ssize_t n = ::read(fd, buffer + totalRead, static_cast<size_t>(kMaxCmdlineBytes - totalRead));
+        if (n > 0) {
+            totalRead += static_cast<qsizetype>(n);
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
+    }
     ::close(fd);
 
-    if (bytesRead <= 0) {
+    while (totalRead > 0 && buffer[totalRead - 1] == '\0') {
+        --totalRead;
+    }
+    if (totalRead <= 0) {
         return {};
     }
 
-    for (ssize_t i = 0; i < bytesRead; ++i) {
-        if (buffer[i] == '\0') {
-            buffer[i] = ' ';
-        }
-    }
-    buffer[bytesRead] = '\0';
-
-    return QString::fromUtf8(buffer, static_cast<qsizetype>(bytesRead)).toLower().trimmed();
+    return QString::fromUtf8(buffer, totalRead).toLower();
 }
 
-bool DockProcessScanner::appMatchesRunningCmdLine(const QString &cmdLineLower, const QVariantMap &app)
+QStringList DockProcessScanner::splitCmdlineArgv(const QString &cmdLineLower)
 {
-    const QString appCmd = app[QStringLiteral("cmd")].toString();
-    const QString appCmdLower = appCmd.toLower();
-    QString appExec = appCmd.split(' ').first().split('/').last().toLower();
-    appExec.remove('"').remove('\'');
+    if (cmdLineLower.isEmpty()) {
+        return {};
+    }
+    if (cmdLineLower.contains(QLatin1Char('\0'))) {
+        QStringList parts = cmdLineLower.split(QLatin1Char('\0'), Qt::SkipEmptyParts);
+        if (parts.size() == 1 && parts.first().contains(QLatin1Char(' '))) {
+            parts = parts.first().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        }
+        return parts;
+    }
+    return cmdLineLower.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+}
 
-    if (appCmdLower.contains(QStringLiteral("--app-id"))) {
-        QString appId;
-        const QStringList parts = appCmdLower.split(' ');
-        for (const QString &p : parts) {
-            if (p.startsWith(QStringLiteral("--app-id="))) {
-                appId = p;
-                appId.remove('"').remove('\'');
-                break;
+QString DockProcessScanner::commandExecBasename(const QString &command)
+{
+    const QString trimmed = command.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    QStringList tokens = QProcess::splitCommand(trimmed);
+    if (tokens.isEmpty()) {
+        tokens = trimmed.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    }
+    return extractEffectiveExec(tokens);
+}
+
+QString DockProcessScanner::primaryExecToken(const QString &cmdLineLower)
+{
+    const QStringList argv = splitCmdlineArgv(cmdLineLower.toLower());
+    if (argv.isEmpty()) {
+        return {};
+    }
+    return extractEffectiveExec(argv);
+}
+
+QStringList DockProcessScanner::execAliases(const QString &execBase)
+{
+    const QString exec = execBase.trimmed().toLower();
+    if (exec.isEmpty()) {
+        return {};
+    }
+    if (exec == QLatin1String("google-chrome-stable")
+        || exec == QLatin1String("google-chrome")
+        || exec == QLatin1String("chrome")) {
+        return {QStringLiteral("google-chrome-stable"), QStringLiteral("google-chrome"), QStringLiteral("chrome")};
+    }
+    if (exec == QLatin1String("microsoft-edge-stable")
+        || exec == QLatin1String("microsoft-edge")
+        || exec == QLatin1String("msedge")) {
+        return {QStringLiteral("microsoft-edge-stable"), QStringLiteral("microsoft-edge"), QStringLiteral("msedge")};
+    }
+    if (exec == QLatin1String("brave-browser") || exec == QLatin1String("brave")) {
+        return {QStringLiteral("brave-browser"), QStringLiteral("brave")};
+    }
+    if (exec == QLatin1String("zen-browser")
+        || exec == QLatin1String("zen")
+        || exec == QLatin1String("zen-bin")) {
+        return {QStringLiteral("zen-browser"), QStringLiteral("zen"), QStringLiteral("zen-bin")};
+    }
+    if (exec == QLatin1String("firefox") || exec == QLatin1String("firefox-bin")) {
+        return {QStringLiteral("firefox"), QStringLiteral("firefox-bin")};
+    }
+    return {exec};
+}
+
+bool DockProcessScanner::isIgnoredBackgroundProcess(const QString &cmdLineLower)
+{
+    if (cmdLineLower.isEmpty()) {
+        return false;
+    }
+
+    const QString lower = cmdLineLower.toLower();
+    const QStringList argv = splitCmdlineArgv(lower);
+    if (argv.isEmpty()) {
+        return false;
+    }
+
+    const QString primary = extractEffectiveExec(argv);
+    if (primary == QLatin1String("noctalia") || primary == QLatin1String("lact-daemon")) {
+        return true;
+    }
+    if (primary == QLatin1String("lact")) {
+        for (int i = 1; i < argv.size(); ++i) {
+            if (stripQuotes(argv.at(i)) == QLatin1String("daemon")) {
+                return true;
             }
         }
-        if (!appId.isEmpty() && cmdLineLower.contains(appId)) {
-            return true;
+    }
+
+    QString normalized = lower;
+    normalized.replace(QLatin1Char('\0'), QLatin1Char(' '));
+    return normalized.contains(QLatin1String("lact daemon"))
+        || normalized.contains(QLatin1String("lact-daemon"))
+        || normalized.contains(QLatin1String("noctalia"));
+}
+
+bool DockProcessScanner::commandMatchesRunningCmdLine(const QString &cmdLineLower, const QString &command)
+{
+    if (cmdLineLower.isEmpty() || command.trimmed().isEmpty()) {
+        return false;
+    }
+    if (isIgnoredBackgroundProcess(cmdLineLower)) {
+        return false;
+    }
+
+    const QString lower = cmdLineLower.toLower();
+    const QStringList argv = splitCmdlineArgv(lower);
+    if (argv.isEmpty()) {
+        return false;
+    }
+
+    if (command.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
+        const QString appId = extractAppIdToken(command);
+        if (appId.isEmpty()) {
+            return false;
+        }
+        for (const QString &arg : argv) {
+            if (stripQuotes(arg) == appId) {
+                return true;
+            }
         }
         return false;
     }
+
+    const QString appExec = commandExecBasename(command);
     if (appExec.isEmpty()) {
         return false;
     }
 
-    QStringList appExecAlts;
-    appExecAlts << appExec;
-    if (appExec == QLatin1String("google-chrome-stable") || appExec == QLatin1String("google-chrome") || appExec == QLatin1String("chrome")) {
-        appExecAlts << QStringLiteral("google-chrome-stable") << QStringLiteral("google-chrome") << QStringLiteral("chrome");
-    } else if (appExec == QLatin1String("microsoft-edge-stable") || appExec == QLatin1String("microsoft-edge") || appExec == QLatin1String("msedge")) {
-        appExecAlts << QStringLiteral("microsoft-edge-stable") << QStringLiteral("microsoft-edge") << QStringLiteral("msedge");
-    } else if (appExec == QLatin1String("brave-browser") || appExec == QLatin1String("brave")) {
-        appExecAlts << QStringLiteral("brave-browser") << QStringLiteral("brave");
+    const QStringList aliases = execAliases(appExec);
+    bool isBrowser = false;
+    for (const QString &alt : aliases) {
+        if (DockBrowserUtils::commandLooksLikeBrowser(alt)) {
+            isBrowser = true;
+            break;
+        }
     }
 
-    if (DockBrowserUtils::commandLooksLikeBrowser(appExec)) {
-        if (!cmdLineLower.contains(QStringLiteral("--app-id")) && !cmdLineLower.contains(QStringLiteral("--type=renderer"))
-            && !cmdLineLower.contains(QStringLiteral("--type=zygote"))) {
-            for (const QString &alt : appExecAlts) {
-                if (cmdLineLower.startsWith(alt) || cmdLineLower.contains(QStringLiteral("/") + alt)) {
-                    return true;
-                }
+    if (isBrowser) {
+        for (const QString &rawArg : argv) {
+            const QString arg = stripQuotes(rawArg);
+            if (arg.startsWith(QLatin1String("--app-id="))
+                || arg == QLatin1String("--type=renderer")
+                || arg == QLatin1String("--type=zygote")) {
+                return false;
             }
         }
-        return false;
     }
 
-    for (const QString &alt : appExecAlts) {
-        if (cmdLineLower.startsWith(alt) || cmdLineLower.contains(QStringLiteral("/") + alt)) {
+    for (const QString &alt : aliases) {
+        if (DockBrowserUtils::processRunsExec(QString(), argv, alt)) {
             return true;
         }
     }
     return false;
+}
+
+bool DockProcessScanner::appMatchesRunningCmdLine(const QString &cmdLineLower, const QVariantMap &app)
+{
+    return commandMatchesRunningCmdLine(cmdLineLower, app.value(QStringLiteral("cmd")).toString());
 }

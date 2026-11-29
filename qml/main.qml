@@ -411,7 +411,7 @@ Window {
     property int liveTopBarRevealDelayMs: 180
     property bool liveTopBarShowHardwareMonitor: true
     property bool liveTopBarShowOsd: true
-    property bool liveTopBarShowWeather: true
+    property bool liveTopBarShowWeather: false
     property string liveTopBarWeatherCity: ""
 
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
@@ -1129,7 +1129,7 @@ Window {
         property int topBarRevealDelayMs: 180
         property bool topBarShowHardwareMonitor: true
         property bool topBarShowOsd: true
-        property bool topBarShowWeather: true
+        property bool topBarShowWeather: false
         property string topBarWeatherCity: ""
         property bool folderStackGridMode: false
     }
@@ -1437,7 +1437,7 @@ Window {
         root.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dockSettings.topBarRevealDelayMs !== undefined ? dockSettings.topBarRevealDelayMs : 180))
         root.liveTopBarShowHardwareMonitor = dockSettings.topBarShowHardwareMonitor !== undefined ? dockSettings.topBarShowHardwareMonitor : true
         root.liveTopBarShowOsd = dockSettings.topBarShowOsd !== undefined ? dockSettings.topBarShowOsd : true
-        root.liveTopBarShowWeather = dockSettings.topBarShowWeather !== undefined ? dockSettings.topBarShowWeather : true
+        root.liveTopBarShowWeather = dockSettings.topBarShowWeather === true
         root.liveTopBarWeatherCity = dockSettings.topBarWeatherCity !== undefined ? String(dockSettings.topBarWeatherCity) : ""
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu

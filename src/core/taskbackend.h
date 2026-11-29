@@ -261,6 +261,7 @@ private:
 
     QHash<QString, QVariantMap> knownApps;
     QMultiHash<QString, QVariantMap> m_appsByExec;
+    QList<QVariantMap> m_pwaApps;
     QHash<QString, QString> m_desktopBasenameToCmd;
     QHash<QString, QString> m_desktopEntryToCmd;
     QHash<QString, QString> m_execBasenameToCmd;
