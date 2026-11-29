@@ -164,7 +164,13 @@ Window {
     readonly property alias dynamicModel: modelsStore.dynamicModel
     readonly property alias minimizedModel: modelsStore.minimizedModel
     readonly property alias systemModel: modelsStore.systemModel
+    readonly property int systemPreMinCount: modelsStore.systemPreMinCount
+    readonly property int systemTrashCount: modelsStore.systemTrashCount
     readonly property alias ghostClearTimer: modelsStore.ghostClearTimer
+
+    function isTrashSystemEntry(item) { return modelsStore.isTrashSystemEntry(item) }
+    function systemPreRank(sysIndex) { return modelsStore.systemPreRank(sysIndex) }
+    function systemTrashRank(sysIndex) { return modelsStore.systemTrashRank(sysIndex) }
 
     readonly property alias physicsState: physicsState
     property alias dockMouseX: physicsState.dockMouseX
@@ -663,7 +669,9 @@ Window {
     property int leftMinCount: liveMinimizedWindowsPosition === 1 ? modelsStore.activeMinimizedCount : 0
     property int rightMinCount: liveMinimizedWindowsPosition === 2 ? modelsStore.activeMinimizedCount : 0
     property int leftMinDivCount: leftMinCount > 0 ? 1 : 0
-    property int rightMinDivCount: rightMinCount > 0 ? 1 : 0
+    // Estilo macOS: quando já existe a divisória da zona direita (Downloads/Lixeira), as miniaturas
+    // ficam entre Downloads e Lixeira sem criar uma segunda divisória.
+    property int rightMinDivCount: (rightMinCount > 0 && systemModel.count === 0) ? 1 : 0
     // Contagens animadas na mesma curva do slot: evitam que Downloads/Reciclagem e a onda
     // teletransportem no frame 0 ao clicar numa miniatura para restaurar a janela.
     property real animatedLeftMinCount: leftMinCount

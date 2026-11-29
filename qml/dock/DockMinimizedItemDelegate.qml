@@ -50,8 +50,8 @@ Item {
         }
         return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
-            + ((dock.div1Count + dock.animatedRightMinDivCount) * dock.dividerStride)
-            + (itemIndex * dock.baseStride)
+            + ((dock.div1Count + dock.div2Count + dock.animatedRightMinDivCount) * dock.dividerStride)
+            + ((dock.systemPreMinCount + itemIndex) * dock.baseStride)
     }
     property real myLogicalCenter: myLogicalX + (dock.baseItemWidth / 2)
 

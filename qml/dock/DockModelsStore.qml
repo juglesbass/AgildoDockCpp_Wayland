@@ -18,9 +18,58 @@ QtObject {
     readonly property ListModel appModel: ListModel {}
     readonly property ListModel dynamicModel: ListModel {}
     readonly property ListModel minimizedModel: ListModel {}
-    readonly property ListModel systemModel: ListModel {}
+    readonly property ListModel systemModel: ListModel {
+        onCountChanged: storeRoot.recountSystemSections()
+    }
 
     property int activeMinimizedCount: 0
+    property int systemPreMinCount: 0
+    property int systemTrashCount: 0
+
+    function isTrashSystemEntry(item) {
+        if (!item) return false
+        return item.isTrash === true
+            || item.icon === "user-trash"
+            || item.icon === "user-trash-full"
+            || (item.cmd !== undefined && String(item.cmd).indexOf("trash:/") >= 0)
+    }
+
+    function recountSystemSections() {
+        let pre = 0
+        let tr = 0
+        for (let i = 0; i < systemModel.count; i++) {
+            const row = systemModel.get(i)
+            if (isTrashSystemEntry(row)) {
+                tr++
+            } else {
+                pre++
+            }
+        }
+        systemPreMinCount = pre
+        systemTrashCount = tr
+    }
+
+    function systemPreRank(sysIndex) {
+        let rank = 0
+        const limit = Math.min(sysIndex, systemModel.count)
+        for (let i = 0; i < limit; i++) {
+            if (!isTrashSystemEntry(systemModel.get(i))) {
+                rank++
+            }
+        }
+        return rank
+    }
+
+    function systemTrashRank(sysIndex) {
+        let rank = 0
+        const limit = Math.min(sysIndex, systemModel.count)
+        for (let i = 0; i < limit; i++) {
+            if (isTrashSystemEntry(systemModel.get(i))) {
+                rank++
+            }
+        }
+        return rank
+    }
 
     function recountActiveMinimized() {
         let c = 0

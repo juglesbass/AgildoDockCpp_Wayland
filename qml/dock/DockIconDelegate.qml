@@ -248,10 +248,17 @@ Item {
             return dock.leftMinOffsetPx + (((hasFirstPinned ? 1 : 0) + itemIndex) * dock.baseStride)
         }
         if (isSystemItem) {
-            return dock.leftMinOffsetPx
-            + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count + dock.animatedRightMinCount) * dock.baseStride)
-            + ((dock.div1Count + dock.animatedRightMinDivCount + dock.div2Count) * dock.dividerStride)
-            + (itemIndex * dock.baseStride)
+            const appsEndX = dock.leftMinOffsetPx
+                + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
+                + (dock.div1Count * dock.dividerStride)
+            if (isTrashSystemItem) {
+                return appsEndX
+                    + ((dock.div2Count + dock.animatedRightMinDivCount) * dock.dividerStride)
+                    + ((dock.systemPreMinCount + dock.animatedRightMinCount + dock.systemTrashRank(itemIndex)) * dock.baseStride)
+            }
+            return appsEndX
+                + (dock.div2Count * dock.dividerStride)
+                + (dock.systemPreRank(itemIndex) * dock.baseStride)
         }
         if (isDynamicItem) {
             return dock.leftMinOffsetPx

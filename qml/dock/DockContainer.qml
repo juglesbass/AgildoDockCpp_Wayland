@@ -83,20 +83,20 @@ Item {
         }
         var sz = Math.max(36, Math.round(containerRoot.dockRoot.baseMinSize))
         var bgPt = dockBg.mapToItem(null, 0, 0)
-        var sysSpan = (containerRoot.dockRoot.systemModel.count * containerRoot.dockRoot.baseStride)
-            + (containerRoot.dockRoot.div2Count * containerRoot.dockRoot.dividerStride)
+        // Na posição direita (padrão macOS), as miniaturas ficam imediatamente à esquerda da Lixeira.
+        var trashSpan = containerRoot.dockRoot.systemTrashCount * containerRoot.dockRoot.baseStride
 
         if (containerRoot.dockRoot.dockLayoutVertical) {
             var vX = Math.round(bgPt.x + (dockBg.width - sz) * 0.5)
             var vY = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
                 ? Math.round(bgPt.y + 12 * containerRoot.dockRoot.liveScaleFactor)
-                : Math.round(bgPt.y + dockBg.height - sysSpan - sz)
+                : Math.round(bgPt.y + dockBg.height - trashSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
             taskBackend.reportMinimizedZoneFallbackGeometry(vX, Math.max(0, vY), sz, sz)
         } else {
             var hY = Math.round(bgPt.y + (dockBg.height - sz) * 0.5)
             var hX = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
                 ? Math.round(bgPt.x + 12 * containerRoot.dockRoot.liveScaleFactor)
-                : Math.round(bgPt.x + dockBg.width - sysSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
+                : Math.round(bgPt.x + dockBg.width - trashSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
             taskBackend.reportMinimizedZoneFallbackGeometry(Math.max(0, hX), Math.max(0, hY), sz, sz)
         }
     }
@@ -388,7 +388,66 @@ Item {
                     }
                 }
 
-                // Zona direita de janelas minimizadas: spacing 0 para abrir/fechar desde 0.0 px em perfeita sincronia com o fundo.
+                // Divisória única da zona direita (estilo macOS): [Apps] | [Downloads/Pilhas] [Miniaturas] [Lixeira]
+                Item {
+                    width: containerRoot.dockRoot.div2Count > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    height: 1
+                    visible: width > 0
+                }
+
+                Item {
+                    id: hDiv2Divider
+                    width: containerRoot.dockRoot.div2Count > 0
+                           ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                                 + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                           : 0
+                    height: mainRow.height
+                    visible: containerRoot.dockRoot.div2Count > 0
+
+                    Rectangle {
+                        width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                        height: mainRow.height * DockConstants.dividerLineHeightRatio
+                        color: containerRoot.dockRoot.themeColors.divider
+                        anchors.centerIn: parent
+                        radius: 1
+                        antialiasing: true
+                    }
+                }
+
+                Item {
+                    width: containerRoot.dockRoot.systemPreMinCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    height: 1
+                    visible: width > 0
+                }
+
+                // Pastas (Transferências, Pilhas de Pasta) e widgets antes das miniaturas (estilo macOS)
+                Row {
+                    id: hSystemPreRow
+                    height: mainRow.height
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    visible: containerRoot.dockRoot.systemPreMinCount > 0
+
+                    Repeater {
+                        model: containerRoot.dockRoot.systemModel
+                        delegate: Loader {
+                            id: hSysPreLoader
+                            required property int index
+                            required property var model
+                            active: !containerRoot.dockRoot.isTrashSystemEntry(model)
+                            visible: active
+                            width: active && item ? item.width : 0
+                            height: mainRow.height
+                            sourceComponent: DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: hSysPreLoader.index
+                                model: hSysPreLoader.model
+                            }
+                        }
+                    }
+                }
+
+                // Zona direita de janelas minimizadas (entre Downloads e Lixeira): spacing 0 para abrir/fechar desde 0.0 px.
                 Row {
                     id: hRightMinZone
                     height: mainRow.height
@@ -462,42 +521,34 @@ Item {
                 }
 
                 Item {
-                    width: (containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0)
-                           ? containerRoot.dockRoot.baseSpacing
-                           : 0
+                    width: containerRoot.dockRoot.systemTrashCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
                     height: 1
                     visible: width > 0
                 }
 
+                // Lixeira sempre na extremidade direita (após as miniaturas minimizadas, igual ao macOS)
                 Row {
-                    id: hSystemRow
+                    id: hSystemTrashRow
                     height: mainRow.height
                     spacing: containerRoot.dockRoot.baseSpacing
-                    visible: containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0
-
-                    Item {
-                        id: hDiv2Divider
-                        width: containerRoot.dockRoot.div2Count > 0
-                               ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                     + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.animatedRightMinCount) * containerRoot.dockRoot.baseStride)
-                                     + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.animatedRightMinDivCount) * containerRoot.dockRoot.dividerStride))
-                               : 0
-                        height: mainRow.height
-                        visible: containerRoot.dockRoot.div2Count > 0
-
-                        Rectangle {
-                            width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                            height: mainRow.height * DockConstants.dividerLineHeightRatio
-                            color: containerRoot.dockRoot.themeColors.divider
-                            anchors.centerIn: parent
-                            radius: 1
-                            antialiasing: true
-                        }
-                    }
+                    visible: containerRoot.dockRoot.systemTrashCount > 0
 
                     Repeater {
                         model: containerRoot.dockRoot.systemModel
-                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                        delegate: Loader {
+                            id: hSysTrashLoader
+                            required property int index
+                            required property var model
+                            active: containerRoot.dockRoot.isTrashSystemEntry(model)
+                            visible: active
+                            width: active && item ? item.width : 0
+                            height: mainRow.height
+                            sourceComponent: DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: hSysTrashLoader.index
+                                model: hSysTrashLoader.model
+                            }
+                        }
                     }
                 }
             }
@@ -640,6 +691,62 @@ Item {
                     }
                 }
 
+                // Divisória única da zona final na vertical (estilo macOS): [Apps] | [Downloads/Pilhas] [Miniaturas] [Lixeira]
+                Item {
+                    width: 1
+                    height: containerRoot.dockRoot.div2Count > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    visible: height > 0
+                }
+
+                Item {
+                    id: vDiv2Divider
+                    width: mainColumn.width
+                    height: containerRoot.dockRoot.div2Count > 0
+                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
+                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
+                                  + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                            : 0
+                    visible: containerRoot.dockRoot.div2Count > 0
+                    Rectangle {
+                        width: mainColumn.width * 0.45
+                        height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
+                        color: containerRoot.dockRoot.themeColors.divider
+                        anchors.centerIn: parent
+                        radius: 1
+                    }
+                }
+
+                Item {
+                    width: 1
+                    height: containerRoot.dockRoot.systemPreMinCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    visible: height > 0
+                }
+
+                Column {
+                    id: vSystemPreCol
+                    width: mainColumn.width
+                    spacing: containerRoot.dockRoot.baseSpacing
+                    visible: containerRoot.dockRoot.systemPreMinCount > 0
+
+                    Repeater {
+                        model: containerRoot.dockRoot.systemModel
+                        delegate: Loader {
+                            id: vSysPreLoader
+                            required property int index
+                            required property var model
+                            active: !containerRoot.dockRoot.isTrashSystemEntry(model)
+                            visible: active
+                            width: mainColumn.width
+                            height: active && item ? item.height : 0
+                            sourceComponent: DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: vSysPreLoader.index
+                                model: vSysPreLoader.model
+                            }
+                        }
+                    }
+                }
+
                 Column {
                     id: vRightMinZone
                     width: mainColumn.width
@@ -713,39 +820,32 @@ Item {
 
                 Item {
                     width: 1
-                    height: (containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0)
-                            ? containerRoot.dockRoot.baseSpacing
-                            : 0
+                    height: containerRoot.dockRoot.systemTrashCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
                     visible: height > 0
                 }
 
                 Column {
-                    id: vSystemCol
+                    id: vSystemTrashCol
                     width: mainColumn.width
                     spacing: containerRoot.dockRoot.baseSpacing
-                    visible: containerRoot.dockRoot.div2Count > 0 || containerRoot.dockRoot.systemModel.count > 0
-
-                    Item {
-                        id: vDiv2Divider
-                        width: mainColumn.width
-                        height: containerRoot.dockRoot.div2Count > 0
-                                ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                      + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count + containerRoot.dockRoot.animatedRightMinCount) * containerRoot.dockRoot.baseStride)
-                                      + ((containerRoot.dockRoot.div1Count + containerRoot.dockRoot.animatedRightMinDivCount) * containerRoot.dockRoot.dividerStride))
-                                : 0
-                        visible: containerRoot.dockRoot.div2Count > 0
-                        Rectangle {
-                            width: mainColumn.width * 0.45
-                            height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
-                            color: containerRoot.dockRoot.themeColors.divider
-                            anchors.centerIn: parent
-                            radius: 1
-                        }
-                    }
+                    visible: containerRoot.dockRoot.systemTrashCount > 0
 
                     Repeater {
                         model: containerRoot.dockRoot.systemModel
-                        delegate: DockIconDelegate { dock: containerRoot.dockRoot }
+                        delegate: Loader {
+                            id: vSysTrashLoader
+                            required property int index
+                            required property var model
+                            active: containerRoot.dockRoot.isTrashSystemEntry(model)
+                            visible: active
+                            width: mainColumn.width
+                            height: active && item ? item.height : 0
+                            sourceComponent: DockIconDelegate {
+                                dock: containerRoot.dockRoot
+                                index: vSysTrashLoader.index
+                                model: vSysTrashLoader.model
+                            }
+                        }
                     }
                 }
             }
