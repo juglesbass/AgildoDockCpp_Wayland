@@ -21,7 +21,8 @@
 #include <QThread>
 #include <QMutex>
 
-namespace {
+namespace
+{
 
 QString browserConfigDir(const QString &relativeRoot)
 {
@@ -60,15 +61,16 @@ struct DownloadScanBest {
     qint64 newHistoryScanMs = -1;
 };
 
-namespace {
+namespace
+{
 
 bool pathHasActivePartial(const QString &finalPath)
 {
     if (finalPath.isEmpty()) {
         return false;
     }
-    if (QFile::exists(finalPath + QStringLiteral(".crdownload"))
-        || QFile::exists(finalPath + QStringLiteral(".part"))) {
+    if (QFile::exists(finalPath + QStringLiteral(".crdownload")) ||
+        QFile::exists(finalPath + QStringLiteral(".part"))) {
         return true;
     }
 
@@ -78,8 +80,7 @@ bool pathHasActivePartial(const QString &finalPath)
         const QString baseName = fi.completeBaseName();
         if (!baseName.isEmpty()) {
             const QStringList partials = parentDir.entryList(
-                {baseName + QStringLiteral("*.part"), baseName + QStringLiteral("*.crdownload")},
-                QDir::Files);
+                {baseName + QStringLiteral("*.part"), baseName + QStringLiteral("*.crdownload")}, QDir::Files);
             if (!partials.isEmpty()) {
                 return true;
             }
@@ -119,10 +120,9 @@ void considerCandidate(DownloadScanBest &best, double progress, const QString &f
     const bool bestHasProgress = best.active && best.progress > 0.001;
 
     // Se o candidato atual possui progresso real (> 0) e o anterior não tinha, ou se é maior:
-    const bool betterProgress = !best.active
-        || (hasProgress && !bestHasProgress)
-        || (boundedProgress > best.progress + 0.0002)
-        || (best.filePath.isEmpty() && !normalized.isEmpty());
+    const bool betterProgress = !best.active || (hasProgress && !bestHasProgress) ||
+                                (boundedProgress > best.progress + 0.0002) ||
+                                (best.filePath.isEmpty() && !normalized.isEmpty());
 
     if (!best.active || betterProgress) {
         best.progress = boundedProgress;
@@ -181,9 +181,10 @@ void scanGeckoProfiles(const QString &relativeRoot, DownloadScanBest &best)
             }
 
             const qint64 received = partInfo.exists() ? partInfo.size() : 0;
-            const double progress = (received > 0 && totalBytes > 0)
-                ? qBound(0.0, static_cast<double>(received) / static_cast<double>(totalBytes), 0.999)
-                : 0.0;
+            const double progress =
+                (received > 0 && totalBytes > 0)
+                    ? qBound(0.0, static_cast<double>(received) / static_cast<double>(totalBytes), 0.999)
+                    : 0.0;
             considerCandidate(best, progress, finalTarget);
         }
     }
@@ -211,16 +212,13 @@ bool copySqliteHistorySnapshot(const QString &historyPath, const QString &tempPa
     return true;
 }
 
-
-
 void ingestChromiumHistoryQuery(QSqlDatabase &db, DownloadScanBest &best)
 {
     QSqlQuery query(db);
-    if (!query.exec(QStringLiteral(
-            "SELECT target_path, current_path, total_bytes, received_bytes "
-            "FROM downloads "
-            "WHERE state = 0 AND total_bytes > 0 "
-            "ORDER BY start_time DESC"))) {
+    if (!query.exec(QStringLiteral("SELECT target_path, current_path, total_bytes, received_bytes "
+                                   "FROM downloads "
+                                   "WHERE state = 0 AND total_bytes > 0 "
+                                   "ORDER BY start_time DESC"))) {
         return;
     }
     while (query.next()) {
@@ -240,9 +238,8 @@ void ingestChromiumHistoryQuery(QSqlDatabase &db, DownloadScanBest &best)
             received = qMax(received, QFileInfo(crPath).size());
         }
 
-        const double progress = received > 0
-            ? qBound(0.0, static_cast<double>(received) / static_cast<double>(totalBytes), 0.999)
-            : 0.0;
+        const double progress =
+            received > 0 ? qBound(0.0, static_cast<double>(received) / static_cast<double>(totalBytes), 0.999) : 0.0;
         considerCandidate(best, progress, path);
     }
     query.finish();
@@ -253,8 +250,8 @@ bool isChromiumProfileDirectory(const QDir &browserRoot, const QString &profileN
     if (profileName.startsWith(QLatin1Char('.'))) {
         return false;
     }
-    return QFile::exists(browserRoot.filePath(profileName + QStringLiteral("/History")))
-        && QFile::exists(browserRoot.filePath(profileName + QStringLiteral("/Preferences")));
+    return QFile::exists(browserRoot.filePath(profileName + QStringLiteral("/History"))) &&
+           QFile::exists(browserRoot.filePath(profileName + QStringLiteral("/Preferences")));
 }
 
 // Cache e mutex compartilhados entre chromiumHistoryFailUntil / setChromiumHistoryFailUntil.
@@ -277,7 +274,8 @@ void setChromiumHistoryFailUntil(const QString &historyPath, qint64 value)
 
 bool queryChromiumHistoryDirect(const QString &historyPath, DownloadScanBest &best)
 {
-    const QString connName = QStringLiteral("agildodock_cr_ro_") + QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+    const QString connName =
+        QStringLiteral("agildodock_cr_ro_") + QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()));
     bool opened = false;
     {
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
@@ -323,7 +321,8 @@ bool queryChromiumHistorySnapshot(const QString &historyPath, DownloadScanBest &
     }
 
     bool opened = false;
-    const QString connName = QStringLiteral("agildodock_chromium_downloads_") + QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+    const QString connName = QStringLiteral("agildodock_chromium_downloads_") +
+                             QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()));
     {
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
         db.setDatabaseName(tempPath);
@@ -368,9 +367,7 @@ void scanPartialsInDirectory(const QString &directoryPath, DownloadScanBest &bes
         return;
     }
 
-    const QStringList partials = dir.entryList(
-        {QStringLiteral("*.crdownload"), QStringLiteral("*.part")},
-        QDir::Files);
+    const QStringList partials = dir.entryList({QStringLiteral("*.crdownload"), QStringLiteral("*.part")}, QDir::Files);
     for (const QString &partialName : partials) {
         const QString partialPath = dir.filePath(partialName);
         // Progresso real vem do History SQLite ou downloads.json — aqui só o caminho.
@@ -423,8 +420,7 @@ DownloadScanBest scanAllActiveDownloads(qint64 lastChromiumHistoryScanMs)
     return best;
 }
 
-DockBrowserDownloadWatcher::DockBrowserDownloadWatcher(QObject *parent)
-    : QObject(parent)
+DockBrowserDownloadWatcher::DockBrowserDownloadWatcher(QObject *parent) : QObject(parent)
 {
     setupDownloadDirectoryWatcher();
     setupBrowserWatchers();
@@ -432,18 +428,18 @@ DockBrowserDownloadWatcher::DockBrowserDownloadWatcher(QObject *parent)
     m_scanWatcher = new QFutureWatcher<DownloadScanBest>(this);
     connect(m_scanWatcher, &QFutureWatcher<DownloadScanBest>::finished, this, [this]() {
         const DownloadScanBest best = m_scanWatcher->result();
-        
+
         if (best.newHistoryScanMs > 0) {
             m_lastChromiumHistoryScanMs = best.newHistoryScanMs;
         }
 
         const QString previousPath = m_activeFilePath;
         const QString previousName = m_activeFileName;
-        
+
         m_activeFilePath = best.active ? best.filePath : QString();
         m_activeFileName = best.active ? best.fileName : QString();
         m_activeProgress = best.active ? best.progress : 0.0;
-        
+
         if (m_activeFilePath != previousPath || m_activeFileName != previousName) {
             emit activeDownloadMetadataChanged();
         }
@@ -468,9 +464,8 @@ DockBrowserDownloadWatcher::DockBrowserDownloadWatcher(QObject *parent)
         if (!anyActive && !m_lastEmittedVisible) {
             return;
         }
-        if (anyActive == m_lastEmittedVisible
-            && qAbs(m_activeProgress - m_lastEmittedProgress) < 0.0002
-            && m_activeFilePath == m_lastEmittedFilePath) {
+        if (anyActive == m_lastEmittedVisible && qAbs(m_activeProgress - m_lastEmittedProgress) < 0.0002 &&
+            m_activeFilePath == m_lastEmittedFilePath) {
             return;
         }
 
@@ -494,10 +489,10 @@ DockBrowserDownloadWatcher::DockBrowserDownloadWatcher(QObject *parent)
 void DockBrowserDownloadWatcher::setupDownloadDirectoryWatcher()
 {
     m_downloadFsWatcher = new QFileSystemWatcher(this);
-    connect(m_downloadFsWatcher, &QFileSystemWatcher::directoryChanged,
-            this, &DockBrowserDownloadWatcher::onDownloadSourcesChanged);
-    connect(m_downloadFsWatcher, &QFileSystemWatcher::fileChanged,
-            this, &DockBrowserDownloadWatcher::onDownloadSourcesChanged);
+    connect(m_downloadFsWatcher, &QFileSystemWatcher::directoryChanged, this,
+            &DockBrowserDownloadWatcher::onDownloadSourcesChanged);
+    connect(m_downloadFsWatcher, &QFileSystemWatcher::fileChanged, this,
+            &DockBrowserDownloadWatcher::onDownloadSourcesChanged);
 
     for (const QString &dirPath : downloadDirectoriesToScan()) {
         if (QDir(dirPath).exists() && !m_watchedDownloadDirs.contains(dirPath)) {

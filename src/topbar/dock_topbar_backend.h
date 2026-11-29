@@ -78,7 +78,8 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QVariantList vpnConnections READ vpnConnections NOTIFY networkDetailsChanged)
     Q_PROPERTY(bool networkDetailsBusy READ networkDetailsBusy NOTIFY networkDetailsChanged)
     Q_PROPERTY(QObject *hardware READ hardware CONSTANT)
-    Q_PROPERTY(bool hardwareMonitorEnabled READ hardwareMonitorEnabled WRITE setHardwareMonitorEnabled NOTIFY hardwareMonitorEnabledChanged)
+    Q_PROPERTY(bool hardwareMonitorEnabled READ hardwareMonitorEnabled WRITE setHardwareMonitorEnabled NOTIFY
+                   hardwareMonitorEnabledChanged)
     Q_PROPERTY(bool osdEnabled READ osdEnabled WRITE setOsdEnabled NOTIFY osdEnabledChanged)
     Q_PROPERTY(QVariantMap osdState READ osdState NOTIFY osdStateChanged)
     Q_PROPERTY(bool weatherEnabled READ weatherEnabled WRITE setWeatherEnabled NOTIFY weatherChanged)
@@ -116,7 +117,7 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString kernelVersion READ kernelVersion CONSTANT)
     Q_PROPERTY(QString memorySummary READ memorySummary CONSTANT)
 
-public:
+  public:
     explicit DockTopBarBackend(TaskBackend *taskBackend, QObject *parent = nullptr);
     ~DockTopBarBackend() override;
 
@@ -228,42 +229,16 @@ public:
     static QString extractOtpCode(const QString &summary, const QString &body);
 
     // LayerShell e blur da barra superior e seus popups
-    Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win,
-                                           bool floating,
-                                           int barHeight,
-                                           int topMargin,
-                                           int sideMargin,
-                                           const QString &screenName,
-                                           bool autoHide,
-                                           bool reserveSpace,
+    Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win, bool floating, int barHeight, int topMargin,
+                                           int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
                                            bool retractedSensorStrip = false);
-    Q_INVOKABLE void setTopBarMapped(QQuickWindow *win,
-                                     bool mapped,
-                                     bool floating,
-                                     int barHeight,
-                                     int topMargin,
-                                     int sideMargin,
-                                     const QString &screenName,
-                                     bool autoHide,
-                                     bool reserveSpace);
+    Q_INVOKABLE void setTopBarMapped(QQuickWindow *win, bool mapped, bool floating, int barHeight, int topMargin,
+                                     int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
-    Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win,
-                                         int marginLeft,
-                                         int marginTop,
-                                         bool anchorRight = false,
-                                         int marginRight = 0,
-                                         int desiredWidth = 0,
-                                         int desiredHeight = 0);
-    Q_INVOKABLE void positionOsdWindow(QQuickWindow *win,
-                                       int desiredWidth,
-                                       int desiredHeight,
-                                       int bottomMargin = 104);
-    Q_INVOKABLE void setTopBarBlur(QQuickWindow *win,
-                                   bool enable,
-                                   int x = 0,
-                                   int y = 0,
-                                   int w = 0,
-                                   int h = 0,
+    Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
+                                         int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0);
+    Q_INVOKABLE void positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin = 104);
+    Q_INVOKABLE void setTopBarBlur(QQuickWindow *win, bool enable, int x = 0, int y = 0, int w = 0, int h = 0,
                                    int radius = 0);
 
     // Menu Global & Janela ativa
@@ -311,11 +286,8 @@ public:
     Q_INVOKABLE void invokeNotificationAction(uint id, const QString &actionKey = QStringLiteral("default"));
     Q_INVOKABLE void setToastHoverPaused(bool paused);
     Q_INVOKABLE void setControlCenterOpen(bool open);
-    Q_INVOKABLE void triggerOsd(const QString &icon,
-                                const QString &label,
-                                int value,
-                                const QString &valueText = QString(),
-                                bool muted = false);
+    Q_INVOKABLE void triggerOsd(const QString &icon, const QString &label, int value,
+                                const QString &valueText = QString(), bool muted = false);
     Q_INVOKABLE void dismissOsd();
     Q_INVOKABLE void copyToClipboard(const QString &text, const QString &osdLabel = QString());
     Q_INVOKABLE void toggleBluetooth();
@@ -345,7 +317,7 @@ public:
     Q_INVOKABLE void openAboutSystem();
     Q_INVOKABLE void openSystemMonitor();
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void enabledChanged();
     void globalMenuEnabledChanged();
     void activeAppChanged();
@@ -375,7 +347,7 @@ Q_SIGNALS:
     void mediaPositionChanged();
     void batteryChanged();
 
-private Q_SLOTS:
+  private Q_SLOTS:
     void onSniItemRegistered(const QString &serviceAndPath);
     void onSniItemUnregistered(const QString &serviceAndPath);
     void onSniItemUpdated(const QDBusMessage &msg);
@@ -384,28 +356,25 @@ private Q_SLOTS:
     void onActiveMenuLayoutUpdated(uint revision, int parentId);
     void onNetworkStateChanged();
     void onBluetoothPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
-    void onScreenBrightnessChanged(const QString &displayName, int brightness, const QString &clientName, const QString &context);
+    void onScreenBrightnessChanged(const QString &displayName, int brightness, const QString &clientName,
+                                   const QString &context);
     void onScreenBrightnessRangeChanged(const QString &displayName, int maxBrightness, int brightness);
     void onPowerProfileChanged(const QString &profile);
     void onUPowerProfilesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
-    void onNightLightPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void onNightLightPropertiesChanged(const QString &iface, const QVariantMap &changed,
+                                       const QStringList &invalidated);
     void flushPendingBrightness();
     void commitPendingNightLightTemp();
 
-private:
+  private:
     friend class DockNotificationAdaptor;
     void initWatchersIfNeeded();
     void syncAppMenuViewRegistration();
     void syncNotificationServerRegistration();
     void loadStaticSystemInfo();
-    uint handleIncomingNotification(const QString &appName,
-                                    uint replacesId,
-                                    const QString &appIcon,
-                                    const QString &summary,
-                                    const QString &body,
-                                    const QStringList &actions,
-                                    const QVariantMap &hints,
-                                    int expireTimeout);
+    uint handleIncomingNotification(const QString &appName, uint replacesId, const QString &appIcon,
+                                    const QString &summary, const QString &body, const QStringList &actions,
+                                    const QVariantMap &hints, int expireTimeout);
     void handleCloseNotification(uint id, uint reason);
     void refreshBrightnessLegacy();
     void refreshNightLight();
@@ -616,37 +585,31 @@ class DockNotificationAdaptor : public QDBusAbstractAdaptor
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
 
-public:
+  public:
     explicit DockNotificationAdaptor(DockTopBarBackend *parent);
 
-public Q_SLOTS:
+  public Q_SLOTS:
     QStringList GetCapabilities();
     QString GetServerInformation(QString &vendor, QString &version, QString &spec_version);
-    uint Notify(const QString &app_name,
-                uint replaces_id,
-                const QString &app_icon,
-                const QString &summary,
-                const QString &body,
-                const QStringList &actions,
-                const QVariantMap &hints,
-                int expire_timeout);
+    uint Notify(const QString &app_name, uint replaces_id, const QString &app_icon, const QString &summary,
+                const QString &body, const QStringList &actions, const QVariantMap &hints, int expire_timeout);
     void CloseNotification(uint id);
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void NotificationClosed(uint id, uint reason);
     void ActionInvoked(uint id, const QString &action_key);
 
-private:
+  private:
     DockTopBarBackend *m_backend = nullptr;
 };
 
 class DockSniIconProvider : public QQuickImageProvider
 {
-public:
+  public:
     explicit DockSniIconProvider(DockTopBarBackend *backend);
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 
-private:
+  private:
     QPointer<DockTopBarBackend> m_backend;
 };
 

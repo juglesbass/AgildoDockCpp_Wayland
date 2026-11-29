@@ -14,7 +14,8 @@
 #include <dirent.h>
 #include <unistd.h>
 
-namespace {
+namespace
+{
 
 static QString readTrimmedSmallFile(const QString &path)
 {
@@ -93,8 +94,7 @@ static void launchDetachedClean(const QString &program, const QStringList &args 
 
 } // namespace
 
-DockHardwareMonitor::DockHardwareMonitor(QObject *parent)
-    : QObject(parent)
+DockHardwareMonitor::DockHardwareMonitor(QObject *parent) : QObject(parent)
 {
     m_hasAgildoSpecs = !QStandardPaths::findExecutable(QStringLiteral("agildospecs")).isEmpty();
     m_hasAgildoCheats = !QStandardPaths::findExecutable(QStringLiteral("agildocheats")).isEmpty();
@@ -172,15 +172,18 @@ QVariantList DockHardwareMonitor::normalizeSparkline(const QList<double> &values
         lo = values.first();
         hi = values.first();
         for (double v : values) {
-            if (v < lo) lo = v;
-            if (v > hi) hi = v;
+            if (v < lo)
+                lo = v;
+            if (v > hi)
+                hi = v;
         }
         if (hi - lo < 1.0) {
             hi = lo + 1.0;
         }
     } else {
         for (double v : values) {
-            if (v > hi) hi = v;
+            if (v > hi)
+                hi = v;
         }
     }
     const double span = qMax(0.001, hi - lo);
@@ -234,12 +237,8 @@ void DockHardwareMonitor::launchTool(const QString &toolName)
         launchDetachedClean(QStringLiteral("agildomonitor"));
         return;
     }
-    const QStringList fallbacks = {
-        QStringLiteral("plasma-systemmonitor"),
-        QStringLiteral("ksysguard"),
-        QStringLiteral("btop"),
-        QStringLiteral("htop")
-    };
+    const QStringList fallbacks = {QStringLiteral("plasma-systemmonitor"), QStringLiteral("ksysguard"),
+                                   QStringLiteral("btop"), QStringLiteral("htop")};
     for (const QString &bin : fallbacks) {
         if (!QStandardPaths::findExecutable(bin).isEmpty()) {
             launchDetachedClean(bin);
@@ -361,7 +360,8 @@ bool DockHardwareMonitor::parseProcNetDev(const QByteArray &raw, quint64 &rxByte
             continue;
         }
         const QByteArray iface = line.left(colon).trimmed();
-        if (iface.isEmpty() || iface == "lo" || iface.startsWith("docker") || iface.startsWith("veth") || iface.startsWith("br-")) {
+        if (iface.isEmpty() || iface == "lo" || iface.startsWith("docker") || iface.startsWith("veth") ||
+            iface.startsWith("br-")) {
             continue;
         }
         const QList<QByteArray> cols = line.mid(colon + 1).simplified().split(' ');
@@ -415,16 +415,16 @@ void DockHardwareMonitor::loadStaticNames()
     const QStringList cards = drmDir.entryList({QStringLiteral("card[0-9]")}, QDir::Dirs, QDir::Name);
     for (const QString &card : cards) {
         const QString devDir = drmDir.filePath(card + QStringLiteral("/device"));
-        if (QFileInfo::exists(devDir + QStringLiteral("/gpu_busy_percent"))
-            || QFileInfo::exists(devDir + QStringLiteral("/mem_info_vram_total"))) {
+        if (QFileInfo::exists(devDir + QStringLiteral("/gpu_busy_percent")) ||
+            QFileInfo::exists(devDir + QStringLiteral("/mem_info_vram_total"))) {
             const QString uevent = readTrimmedSmallFile(devDir + QStringLiteral("/uevent"));
             if (uevent.contains(QLatin1String("amdgpu"), Qt::CaseInsensitive)) {
                 m_gpuModelName = QStringLiteral("AMD Radeon");
-            } else if (uevent.contains(QLatin1String("nvidia"), Qt::CaseInsensitive)
-                       || uevent.contains(QLatin1String("nouveau"), Qt::CaseInsensitive)) {
+            } else if (uevent.contains(QLatin1String("nvidia"), Qt::CaseInsensitive) ||
+                       uevent.contains(QLatin1String("nouveau"), Qt::CaseInsensitive)) {
                 m_gpuModelName = QStringLiteral("NVIDIA GPU");
-            } else if (uevent.contains(QLatin1String("i915"), Qt::CaseInsensitive)
-                       || uevent.contains(QLatin1String("xe"), Qt::CaseInsensitive)) {
+            } else if (uevent.contains(QLatin1String("i915"), Qt::CaseInsensitive) ||
+                       uevent.contains(QLatin1String("xe"), Qt::CaseInsensitive)) {
                 m_gpuModelName = QStringLiteral("Intel Graphics");
             } else {
                 m_gpuModelName = QStringLiteral("GPU");
@@ -469,8 +469,8 @@ void DockHardwareMonitor::discoverSensors()
             cpuPrio = 1;
         }
         if (cpuPrio > bestCpuPriority) {
-            const QString inp = findTempInputInHwmon(
-                dirPath, {QStringLiteral("tctl"), QStringLiteral("tdie"), QStringLiteral("package"), QStringLiteral("cpu")});
+            const QString inp = findTempInputInHwmon(dirPath, {QStringLiteral("tctl"), QStringLiteral("tdie"),
+                                                               QStringLiteral("package"), QStringLiteral("cpu")});
             if (!inp.isEmpty()) {
                 m_cpuTempPath = inp;
                 bestCpuPriority = cpuPrio;
@@ -491,7 +491,8 @@ void DockHardwareMonitor::discoverSensors()
             if (!edge.isEmpty()) {
                 m_gpuTempPath = edge;
                 bestGpuPriority = gpuPrio;
-                const QString hotspot = findTempInputInHwmon(dirPath, {QStringLiteral("junction"), QStringLiteral("hotspot")});
+                const QString hotspot =
+                    findTempInputInHwmon(dirPath, {QStringLiteral("junction"), QStringLiteral("hotspot")});
                 if (!hotspot.isEmpty() && hotspot != edge) {
                     m_gpuHotspotPath = hotspot;
                 }
@@ -566,7 +567,10 @@ void DockHardwareMonitor::pollMetrics()
                 if (m_hasPrevCpu && total > m_prevCpuTotal) {
                     const quint64 dTotal = total - m_prevCpuTotal;
                     const quint64 dIdle = (idle >= m_prevCpuIdle) ? (idle - m_prevCpuIdle) : 0;
-                    const int usage = qBound(0, qRound(((static_cast<double>(dTotal - qMin(dTotal, dIdle))) * 100.0) / static_cast<double>(dTotal)), 100);
+                    const int usage = qBound(0,
+                                             qRound(((static_cast<double>(dTotal - qMin(dTotal, dIdle))) * 100.0) /
+                                                    static_cast<double>(dTotal)),
+                                             100);
                     if (usage != m_cpuUsagePercent) {
                         m_cpuUsagePercent = usage;
                         changed = true;
@@ -613,7 +617,8 @@ void DockHardwareMonitor::pollMetrics()
             constexpr double kBytesPerGiB = 1024.0 * 1024.0 * 1024.0;
             const double usedGb = std::round((static_cast<double>(vUsed) / kBytesPerGiB) * 10.0) / 10.0;
             const double totalGb = std::round((static_cast<double>(vTotal) / kBytesPerGiB) * 10.0) / 10.0;
-            if (!m_hasGpuVram || !qFuzzyCompare(usedGb + 1.0, m_gpuVramUsedGb + 1.0) || !qFuzzyCompare(totalGb + 1.0, m_gpuVramTotalGb + 1.0)) {
+            if (!m_hasGpuVram || !qFuzzyCompare(usedGb + 1.0, m_gpuVramUsedGb + 1.0) ||
+                !qFuzzyCompare(totalGb + 1.0, m_gpuVramTotalGb + 1.0)) {
                 m_hasGpuVram = true;
                 m_gpuVramUsedGb = usedGb;
                 m_gpuVramTotalGb = totalGb;
@@ -639,9 +644,8 @@ void DockHardwareMonitor::pollMetrics()
             double nextUsed = 0.0;
             double nextTotal = 0.0;
             if (parseProcMeminfo(memFile.read(4096), nextPct, nextUsed, nextTotal)) {
-                if (nextPct != m_ramPercent
-                    || !qFuzzyCompare(nextUsed + 1.0, m_ramUsedGb + 1.0)
-                    || !qFuzzyCompare(nextTotal + 1.0, m_ramTotalGb + 1.0)) {
+                if (nextPct != m_ramPercent || !qFuzzyCompare(nextUsed + 1.0, m_ramUsedGb + 1.0) ||
+                    !qFuzzyCompare(nextTotal + 1.0, m_ramTotalGb + 1.0)) {
                     m_ramPercent = nextPct;
                     m_ramUsedGb = nextUsed;
                     m_ramTotalGb = nextTotal;
@@ -718,11 +722,11 @@ void DockHardwareMonitor::refreshTopProcesses()
             parseProcStatCpu(sf.read(512), sysTotal, sysIdle);
         }
     }
-    const quint64 dSys = (m_prevProcSystemTicks > 0 && sysTotal > m_prevProcSystemTicks)
-        ? (sysTotal - m_prevProcSystemTicks)
-        : 0;
+    const quint64 dSys =
+        (m_prevProcSystemTicks > 0 && sysTotal > m_prevProcSystemTicks) ? (sysTotal - m_prevProcSystemTicks) : 0;
     const long pageSizeBytes = sysconf(_SC_PAGESIZE);
-    const double pageToMb = (pageSizeBytes > 0) ? (static_cast<double>(pageSizeBytes) / (1024.0 * 1024.0)) : (4096.0 / (1024.0 * 1024.0));
+    const double pageToMb =
+        (pageSizeBytes > 0) ? (static_cast<double>(pageSizeBytes) / (1024.0 * 1024.0)) : (4096.0 / (1024.0 * 1024.0));
 
     struct ProcRow {
         QString name;
@@ -805,9 +809,7 @@ void DockHardwareMonitor::refreshTopProcesses()
     m_prevProcTicks = std::move(nextTicks);
     m_prevProcSystemTicks = sysTotal;
 
-    std::sort(rows.begin(), rows.end(), [](const ProcRow &a, const ProcRow &b) {
-        return a.score > b.score;
-    });
+    std::sort(rows.begin(), rows.end(), [](const ProcRow &a, const ProcRow &b) { return a.score > b.score; });
 
     QVariantList top;
     const int limit = qMin(3, static_cast<int>(rows.size()));

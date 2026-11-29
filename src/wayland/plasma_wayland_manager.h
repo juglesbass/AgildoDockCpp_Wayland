@@ -49,7 +49,7 @@ struct PlasmaWindowInfo {
 class PlasmaWaylandManager : public QObject
 {
     Q_OBJECT
-public:
+  public:
     static PlasmaWaylandManager *instance();
 
     bool isAvailable() const;
@@ -72,11 +72,9 @@ public:
     QList<PlasmaWindowInfo> windowsForCommand(const QString &command,
                                               const QHash<QString, QVariantMap> &knownApps) const;
     /// Retorna os UUIDs de janelas pertencentes ao comando (ordem de empilhamento, topo primeiro).
-    QStringList windowUuidsForCommand(const QString &command,
-                                      const QHash<QString, QVariantMap> &knownApps) const;
+    QStringList windowUuidsForCommand(const QString &command, const QHash<QString, QVariantMap> &knownApps) const;
     /// Retorna true se alguma janela não ativa do app estiver pedindo atenção (state_demands_attention).
-    bool commandDemandsAttention(const QString &command,
-                                 const QHash<QString, QVariantMap> &knownApps) const;
+    bool commandDemandsAttention(const QString &command, const QHash<QString, QVariantMap> &knownApps) const;
     /// Verifica se alguma janela visível/não minimizada intercepta a área lógica dada.
     bool areaCoveredByWindow(const QRect &areaLogical) const;
     /// Verifica se há alguma janela visível em tela cheia (ou borderless cobrindo 100% do monitor) na área de trabalho atual.
@@ -97,10 +95,11 @@ public:
     void releaseAllWindowStreams();
     QVariantMap windowStreamInfo(const QString &uuid) const;
 
-    Q_INVOKABLE void reportIconGeometry(const QString &uuid, int x, int y, int width, int height, QQuickWindow *dockWindow);
+    Q_INVOKABLE void reportIconGeometry(const QString &uuid, int x, int y, int width, int height,
+                                        QQuickWindow *dockWindow);
     void reportDefaultMinimizedGeometry(int x, int y, int width, int height, QQuickWindow *dockWindow);
 
-Q_SIGNALS:
+  Q_SIGNALS:
     /// Emitido (coalescido) quando janelas são criadas, fechadas, focadas, movidas ou mudam de título.
     void windowsChanged();
     /// Emitido quando uma janela fecha/desmapeia (permite atualizar estado de processos imediatamente).
@@ -112,7 +111,7 @@ Q_SIGNALS:
     /// Emitido quando o compositor fecha ou falha um stream PipeWire.
     void windowStreamClosed(const QString &uuid);
 
-private:
+  private:
     explicit PlasmaWaylandManager(QObject *parent = nullptr);
     ~PlasmaWaylandManager() override;
 

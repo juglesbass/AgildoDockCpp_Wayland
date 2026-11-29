@@ -23,37 +23,36 @@
 #include <memory>
 #include <utility>
 
-namespace {
-    struct CachedClients {
-        qint64 timestampMs = 0;
-        QList<HyprClient> clients;
-    };
-    static QMutex s_hyprMutex;
-    static CachedClients s_cachedClients;
+namespace
+{
+struct CachedClients {
+    qint64 timestampMs = 0;
+    QList<HyprClient> clients;
+};
+static QMutex s_hyprMutex;
+static CachedClients s_cachedClients;
 
-    struct CachedActiveWin {
-        qint64 timestampMs = 0;
-        HyprClient activeWin;
-    };
-    static CachedActiveWin s_cachedActive;
+struct CachedActiveWin {
+    qint64 timestampMs = 0;
+    HyprClient activeWin;
+};
+static CachedActiveWin s_cachedActive;
 
-    static bool titleLooksLikeDownloads(const QString &titleLower)
-    {
-        return titleLower.contains(QStringLiteral("download"))
-            || titleLower.contains(QStringLiteral("transferênc"))
-            || titleLower.contains(QStringLiteral("descargas"));
-    }
-
-    static bool titleLooksLikeTrash(const QString &titleLower)
-    {
-        return titleLower.contains(QStringLiteral("trash"))
-            || titleLower.contains(QStringLiteral("lixeira"))
-            || titleLower.contains(QStringLiteral("corbeille"))
-            || titleLower.contains(QStringLiteral("papelera"));
-    }
+static bool titleLooksLikeDownloads(const QString &titleLower)
+{
+    return titleLower.contains(QStringLiteral("download")) || titleLower.contains(QStringLiteral("transferênc")) ||
+           titleLower.contains(QStringLiteral("descargas"));
 }
 
-namespace {
+static bool titleLooksLikeTrash(const QString &titleLower)
+{
+    return titleLower.contains(QStringLiteral("trash")) || titleLower.contains(QStringLiteral("lixeira")) ||
+           titleLower.contains(QStringLiteral("corbeille")) || titleLower.contains(QStringLiteral("papelera"));
+}
+} // namespace
+
+namespace
+{
 
 // Binário e argv de cada processo dono de janela, por PID. isAppFocused e
 // appWindowCount rodam para cada ícone a cada atualização da doca, então ler
@@ -78,8 +77,8 @@ QString hyprlandSocketPath(const QString &socketFile)
     const QString sigStr = QString::fromLocal8Bit(sig);
     const QByteArray runtimeDir = qgetenv("XDG_RUNTIME_DIR");
     if (!runtimeDir.isEmpty()) {
-        const QString modernPath = QString::fromLocal8Bit(runtimeDir)
-            + QStringLiteral("/hypr/") + sigStr + QLatin1Char('/') + socketFile;
+        const QString modernPath =
+            QString::fromLocal8Bit(runtimeDir) + QStringLiteral("/hypr/") + sigStr + QLatin1Char('/') + socketFile;
         if (QFile::exists(modernPath)) {
             return modernPath;
         }
@@ -190,9 +189,8 @@ void sendHyprlandCommandAsync(const QByteArray &payload, const QString &what, bo
                 }
             }
             if (!todosOk) {
-                const QString detail = !reply.isEmpty()
-                    ? reply
-                    : (!errText.isEmpty() ? errText : QStringLiteral("(sem resposta)"));
+                const QString detail =
+                    !reply.isEmpty() ? reply : (!errText.isEmpty() ? errText : QStringLiteral("(sem resposta)"));
                 qWarning().noquote() << "AgildoDock: o Hyprland recusou" << what << "->" << detail;
             }
         }
@@ -204,23 +202,17 @@ void sendHyprlandCommandAsync(const QByteArray &payload, const QString &what, bo
         sock->write(payload);
         sock->flush();
     });
-    QObject::connect(sock, &QLocalSocket::readyRead, sock, [sock, state]() {
-        state->reply.append(sock->readAll());
-    });
-    QObject::connect(sock, &QLocalSocket::disconnected, sock, [finalize]() {
-        finalize(true, QString());
-    });
-    QObject::connect(sock, &QLocalSocket::errorOccurred, sock,
-                     [sock, finalize](QLocalSocket::LocalSocketError err) {
+    QObject::connect(sock, &QLocalSocket::readyRead, sock, [sock, state]() { state->reply.append(sock->readAll()); });
+    QObject::connect(sock, &QLocalSocket::disconnected, sock, [finalize]() { finalize(true, QString()); });
+    QObject::connect(sock, &QLocalSocket::errorOccurred, sock, [sock, finalize](QLocalSocket::LocalSocketError err) {
         if (err == QLocalSocket::PeerClosedError) {
             finalize(true, QString());
         } else {
             finalize(false, sock->errorString());
         }
     });
-    QObject::connect(timeout, &QTimer::timeout, sock, [finalize]() {
-        finalize(false, QStringLiteral("timeout no .socket.sock"));
-    });
+    QObject::connect(timeout, &QTimer::timeout, sock,
+                     [finalize]() { finalize(false, QStringLiteral("timeout no .socket.sock")); });
 
     timeout->start(2000);
     sock->connectToServer(path, QIODevice::ReadWrite);
@@ -232,10 +224,7 @@ int currentWorkspaceId()
     if (!sendHyprlandCommandSync(QByteArrayLiteral("j/activeworkspace"), &data, 100)) {
         return -1;
     }
-    return QJsonDocument::fromJson(data)
-        .object()
-        .value(QStringLiteral("id"))
-        .toInt(-1);
+    return QJsonDocument::fromJson(data).object().value(QStringLiteral("id")).toInt(-1);
 }
 
 ProcessInfo processInfo(qint64 pid)
@@ -301,9 +290,11 @@ bool clientRunsCommand(const HyprClient &client, const QString &command)
 
 bool DockHyprlandHelper::isHyprlandActive()
 {
-    static const bool s_isHypr = !qgetenv("HYPRLAND_INSTANCE_SIGNATURE").isEmpty()
-        || QString::fromLocal8Bit(qgetenv("XDG_CURRENT_DESKTOP")).contains(QLatin1String("Hyprland"), Qt::CaseInsensitive)
-        || QString::fromLocal8Bit(qgetenv("XDG_SESSION_DESKTOP")).contains(QLatin1String("Hyprland"), Qt::CaseInsensitive);
+    static const bool s_isHypr =
+        !qgetenv("HYPRLAND_INSTANCE_SIGNATURE").isEmpty() ||
+        QString::fromLocal8Bit(qgetenv("XDG_CURRENT_DESKTOP"))
+            .contains(QLatin1String("Hyprland"), Qt::CaseInsensitive) ||
+        QString::fromLocal8Bit(qgetenv("XDG_SESSION_DESKTOP")).contains(QLatin1String("Hyprland"), Qt::CaseInsensitive);
     return s_isHypr;
 }
 
@@ -334,7 +325,8 @@ QList<HyprClient> DockHyprlandHelper::getClients()
     const QJsonArray arr = doc.array();
     list.reserve(arr.size());
     for (const QJsonValue &val : arr) {
-        if (!val.isObject()) continue;
+        if (!val.isObject())
+            continue;
         const QJsonObject obj = val.toObject();
         HyprClient c;
         c.address = obj.value(QStringLiteral("address")).toString();
@@ -350,13 +342,9 @@ QList<HyprClient> DockHyprlandHelper::getClients()
         const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
         const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
         if (at.size() == 2 && sz.size() == 2) {
-            c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(),
-                               sz.at(0).toInt(), sz.at(1).toInt());
+            c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(), sz.at(0).toInt(), sz.at(1).toInt());
         }
-        c.workspaceId = obj.value(QStringLiteral("workspace"))
-                            .toObject()
-                            .value(QStringLiteral("id"))
-                            .toInt(-1);
+        c.workspaceId = obj.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("id")).toInt(-1);
         list.append(c);
     }
 
@@ -381,7 +369,8 @@ void DockHyprlandHelper::refreshClientsCache()
     (void)getClients();
 }
 
-namespace {
+namespace
+{
 
 // Workspaces activos por monitor. A lente pergunta uma vez por segundo, mas
 // isto so' consulta o compositor de dois em dois: trocar de workspace muda a
@@ -409,10 +398,7 @@ QSet<int> activeWorkspaceIds()
     const QJsonArray arr = doc.array();
     for (const QJsonValue &v : arr) {
         const QJsonObject m = v.toObject();
-        encontrados.insert(m.value(QStringLiteral("activeWorkspace"))
-                               .toObject()
-                               .value(QStringLiteral("id"))
-                               .toInt(-1));
+        encontrados.insert(m.value(QStringLiteral("activeWorkspace")).toObject().value(QStringLiteral("id")).toInt(-1));
     }
     cache = encontrados;
     quando = agora;
@@ -484,9 +470,9 @@ bool DockHyprlandHelper::hasMaximizedWindowOnScreen(const QRect &screenGeom)
         if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {
             continue;
         }
-        if (c.fullscreen
-            || (screenGeom.isValid() && !c.geometry.isEmpty()
-                && DockWindowManagement::activeWindowProbablyCoversWorkArea(c.geometry.size(), screenGeom.size(), 0.94, 0.86))) {
+        if (c.fullscreen || (screenGeom.isValid() && !c.geometry.isEmpty() &&
+                             DockWindowManagement::activeWindowProbablyCoversWorkArea(c.geometry.size(),
+                                                                                      screenGeom.size(), 0.94, 0.86))) {
             return true;
         }
     }
@@ -527,13 +513,9 @@ HyprClient DockHyprlandHelper::getActiveWindow()
     const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
     const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
     if (at.size() == 2 && sz.size() == 2) {
-        c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(),
-                           sz.at(0).toInt(), sz.at(1).toInt());
+        c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(), sz.at(0).toInt(), sz.at(1).toInt());
     }
-    c.workspaceId = obj.value(QStringLiteral("workspace"))
-                        .toObject()
-                        .value(QStringLiteral("id"))
-                        .toInt(-1);
+    c.workspaceId = obj.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("id")).toInt(-1);
 
     {
         QMutexLocker locker(&s_hyprMutex);
@@ -543,8 +525,7 @@ HyprClient DockHyprlandHelper::getActiveWindow()
     return c;
 }
 
-bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client,
-                                              const QString &command,
+bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QString &command,
                                               const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty() || (client.cls.isEmpty() && client.initialClass.isEmpty())) {
@@ -556,19 +537,20 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client,
     const QString clientTitleLower = client.title.toLower();
 
     // 1. Dolphin & Scoped Targets (Downloads, Lixeira)
-    if (command.startsWith(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-        || command.contains(QStringLiteral("/dolphin"), Qt::CaseInsensitive)
-        || command.contains(QStringLiteral("org.kde.dolphin"), Qt::CaseInsensitive)) {
-        const bool isDolphin = clientClsLower.contains(QStringLiteral("dolphin"))
-            || initialClsLower.contains(QStringLiteral("dolphin"));
-        if (!isDolphin) return false;
+    if (command.startsWith(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+        command.contains(QStringLiteral("/dolphin"), Qt::CaseInsensitive) ||
+        command.contains(QStringLiteral("org.kde.dolphin"), Qt::CaseInsensitive)) {
+        const bool isDolphin =
+            clientClsLower.contains(QStringLiteral("dolphin")) || initialClsLower.contains(QStringLiteral("dolphin"));
+        if (!isDolphin)
+            return false;
 
         const QString cmdLower = command.toLower();
-        const bool isTrash = cmdLower.contains(QStringLiteral("trash:/"))
-            || cmdLower.contains(QStringLiteral("trash://"))
-            || cmdLower.contains(QStringLiteral("trash"));
-        const bool isDownloads = cmdLower.contains(QStringLiteral("downloads"))
-            || cmdLower.contains(QStringLiteral("download"));
+        const bool isTrash = cmdLower.contains(QStringLiteral("trash:/")) ||
+                             cmdLower.contains(QStringLiteral("trash://")) ||
+                             cmdLower.contains(QStringLiteral("trash"));
+        const bool isDownloads =
+            cmdLower.contains(QStringLiteral("downloads")) || cmdLower.contains(QStringLiteral("download"));
 
         if (isTrash) {
             return titleLooksLikeTrash(clientTitleLower);
@@ -590,8 +572,8 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client,
         const QVariantMap &app = knownApps[command];
         const QString wmClass = app.value(QStringLiteral("wmclass")).toString().toLower();
         if (!wmClass.isEmpty()) {
-            if (clientClsLower == wmClass || initialClsLower == wmClass
-                || clientClsLower.contains(wmClass) || wmClass.contains(clientClsLower)) {
+            if (clientClsLower == wmClass || initialClsLower == wmClass || clientClsLower.contains(wmClass) ||
+                wmClass.contains(clientClsLower)) {
                 return true;
             }
         }
@@ -606,24 +588,33 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client,
     // 3. Executável base do comando
     const QString execBase = DockBrowserUtils::execBasenameFromCommand(command).toLower();
     if (!execBase.isEmpty()) {
-        if (clientClsLower == execBase || initialClsLower == execBase
-            || clientClsLower.contains(execBase) || execBase.contains(clientClsLower)) {
+        if (clientClsLower == execBase || initialClsLower == execBase || clientClsLower.contains(execBase) ||
+            execBase.contains(clientClsLower)) {
             return true;
         }
 
         // Navegadores
-        if (execBase.contains(QStringLiteral("zen")) && (clientClsLower.contains(QStringLiteral("zen")) || initialClsLower.contains(QStringLiteral("zen")))) return true;
-        if (execBase.contains(QStringLiteral("firefox")) && (clientClsLower.contains(QStringLiteral("firefox")) || initialClsLower.contains(QStringLiteral("firefox")))) return true;
-        if (execBase.contains(QStringLiteral("chrom")) && (clientClsLower.contains(QStringLiteral("chrom")) || initialClsLower.contains(QStringLiteral("chrom")))) return true;
-        if (execBase.contains(QStringLiteral("brave")) && (clientClsLower.contains(QStringLiteral("brave")) || initialClsLower.contains(QStringLiteral("brave")))) return true;
-        if (execBase.contains(QStringLiteral("edge")) && (clientClsLower.contains(QStringLiteral("edge")) || initialClsLower.contains(QStringLiteral("edge")))) return true;
+        if (execBase.contains(QStringLiteral("zen")) &&
+            (clientClsLower.contains(QStringLiteral("zen")) || initialClsLower.contains(QStringLiteral("zen"))))
+            return true;
+        if (execBase.contains(QStringLiteral("firefox")) &&
+            (clientClsLower.contains(QStringLiteral("firefox")) || initialClsLower.contains(QStringLiteral("firefox"))))
+            return true;
+        if (execBase.contains(QStringLiteral("chrom")) &&
+            (clientClsLower.contains(QStringLiteral("chrom")) || initialClsLower.contains(QStringLiteral("chrom"))))
+            return true;
+        if (execBase.contains(QStringLiteral("brave")) &&
+            (clientClsLower.contains(QStringLiteral("brave")) || initialClsLower.contains(QStringLiteral("brave"))))
+            return true;
+        if (execBase.contains(QStringLiteral("edge")) &&
+            (clientClsLower.contains(QStringLiteral("edge")) || initialClsLower.contains(QStringLiteral("edge"))))
+            return true;
     }
 
     return false;
 }
 
-bool DockHyprlandHelper::isAppRunning(const QString &command,
-                                      const QHash<QString, QVariantMap> &knownApps,
+bool DockHyprlandHelper::isAppRunning(const QString &command, const QHash<QString, QVariantMap> &knownApps,
                                       const QSet<QString> &runningCmdLines)
 {
     if (command.isEmpty()) {
@@ -639,9 +630,9 @@ bool DockHyprlandHelper::isAppRunning(const QString &command,
 
     // Dolphin e LACT dependem estritamente de janelas mapeadas no Hyprland (para não acenderem juntos via /proc)
     const QString execBase = DockProcessScanner::commandExecBasename(command);
-    if (execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin"))
-        || command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive)
-        || execBase == QLatin1String("lact") || command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
+    if (execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin")) ||
+        command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive) || execBase == QLatin1String("lact") ||
+        command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
         return false;
     }
 
@@ -659,8 +650,7 @@ bool DockHyprlandHelper::isAppRunning(const QString &command,
     return false;
 }
 
-bool DockHyprlandHelper::isAppFocused(const QString &command,
-                                      const QHash<QString, QVariantMap> &knownApps)
+bool DockHyprlandHelper::isAppFocused(const QString &command, const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return false;
@@ -674,7 +664,8 @@ bool DockHyprlandHelper::isAppFocused(const QString &command,
     return clientMatchesCommand(active, command, knownApps) || clientRunsCommand(active, command);
 }
 
-namespace {
+namespace
+{
 
 // Janelas do app: primeiro pela classe (clientMatchesCommand); se nenhuma
 // bater, pelo processo dono da janela. Sem esse segundo passe a doca ficava
@@ -682,8 +673,7 @@ namespace {
 // mas o clique procurava só pela classe, não achava janela e mandava abrir o
 // app de novo -- app de instância única não fazia nada, e a janela seguia
 // escondida na área 99.
-QList<HyprClient> clientsForCommand(const QString &command,
-                                    const QHash<QString, QVariantMap> &knownApps)
+QList<HyprClient> clientsForCommand(const QString &command, const QHash<QString, QVariantMap> &knownApps)
 {
     QList<HyprClient> matched;
     if (command.isEmpty()) {
@@ -707,8 +697,7 @@ QList<HyprClient> clientsForCommand(const QString &command,
 
 } // namespace
 
-int DockHyprlandHelper::appWindowCount(const QString &command,
-                                       const QHash<QString, QVariantMap> &knownApps)
+int DockHyprlandHelper::appWindowCount(const QString &command, const QHash<QString, QVariantMap> &knownApps)
 {
     return clientsForCommand(command, knownApps).size();
 }
@@ -744,8 +733,7 @@ QString DockHyprlandHelper::preferredWindowForCommand(const QString &command,
         const int group = (currentWs >= 0 && c.workspaceId == currentWs) ? 0
                           : (c.workspaceId == kMinimizedWorkspace)       ? 1
                                                                          : 2;
-        const int recency = c.focusHistoryId >= 0 ? c.focusHistoryId
-                                                  : std::numeric_limits<int>::max();
+        const int recency = c.focusHistoryId >= 0 ? c.focusHistoryId : std::numeric_limits<int>::max();
         return std::make_pair(group, recency);
     };
     const HyprClient *best = &matched.first();
@@ -766,14 +754,12 @@ void DockHyprlandHelper::focusWindow(const QString &address)
     const QString wsId = QString::number(activeWs >= 0 ? activeWs : 1);
     if (usesLuaIpc()) {
         const QString win = luaString(QStringLiteral("address:") + address);
-        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + wsId
-               + QStringLiteral(", window = ") + win + QStringLiteral(" })); hl.dispatch(hl.dsp.focus({ window = ")
-               + win + QStringLiteral(" }))"));
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + wsId + QStringLiteral(", window = ") +
+               win + QStringLiteral(" })); hl.dispatch(hl.dsp.focus({ window = ") + win + QStringLiteral(" }))"));
         return;
     }
-    const QString batch = QStringLiteral("[[BATCH]]dispatch movetoworkspace ") + wsId
-        + QStringLiteral(",address:") + address
-        + QStringLiteral(";dispatch focuswindow address:") + address;
+    const QString batch = QStringLiteral("[[BATCH]]dispatch movetoworkspace ") + wsId + QStringLiteral(",address:") +
+                          address + QStringLiteral(";dispatch focuswindow address:") + address;
     sendHyprlandCommandAsync(batch.toUtf8(), QStringLiteral("focusWindow"), false);
 }
 
@@ -783,8 +769,8 @@ void DockHyprlandHelper::closeWindow(const QString &address)
         return;
     }
     if (usesLuaIpc()) {
-        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.close({ window = ")
-               + luaString(QStringLiteral("address:") + address) + QStringLiteral(" }))"));
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.close({ window = ") +
+               luaString(QStringLiteral("address:") + address) + QStringLiteral(" }))"));
         return;
     }
     dispatch(QStringLiteral("closewindow"), QStringLiteral("address:") + address);
@@ -794,8 +780,8 @@ bool DockHyprlandHelper::anyDolphinWindowExists()
 {
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        if (c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-            || c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)) {
+        if (c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+            c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)) {
             return true;
         }
     }
@@ -807,9 +793,10 @@ bool DockHyprlandHelper::anyDolphinWindowMatchesScopedTarget(const QString &comm
     const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-            || c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin) continue;
+        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
+        if (!isDolphin)
+            continue;
 
         const QString titleLower = c.title.toLower();
         if (isTrash ? titleLooksLikeTrash(titleLower) : titleLooksLikeDownloads(titleLower)) {
@@ -824,9 +811,10 @@ QString DockHyprlandHelper::firstScopedDolphinWindowId(const QString &commandLow
     const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-            || c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin) continue;
+        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
+        if (!isDolphin)
+            continue;
 
         const QString titleLower = c.title.toLower();
         if (isTrash ? titleLooksLikeTrash(titleLower) : titleLooksLikeDownloads(titleLower)) {
@@ -842,9 +830,10 @@ QStringList DockHyprlandHelper::allScopedDolphinWindowIds(const QString &command
     QStringList list;
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)
-            || c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin) continue;
+        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
+        if (!isDolphin)
+            continue;
 
         const QString titleLower = c.title.toLower();
         if (isTrash ? titleLooksLikeTrash(titleLower) : titleLooksLikeDownloads(titleLower)) {
@@ -856,11 +845,12 @@ QStringList DockHyprlandHelper::allScopedDolphinWindowIds(const QString &command
 
 void DockHyprlandHelper::minimizeWindow(const QString &address)
 {
-    if (address.isEmpty()) return;
+    if (address.isEmpty())
+        return;
     if (usesLuaIpc()) {
-        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + QString::number(kMinimizedWorkspace)
-               + QStringLiteral(", follow = false, window = ") + luaString(QStringLiteral("address:") + address)
-               + QStringLiteral(" }))"));
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = ") + QString::number(kMinimizedWorkspace) +
+               QStringLiteral(", follow = false, window = ") + luaString(QStringLiteral("address:") + address) +
+               QStringLiteral(" }))"));
         return;
     }
     dispatch(QStringLiteral("movetoworkspacesilent"),
@@ -876,9 +866,8 @@ void DockHyprlandHelper::dispatch(const QString &dispatcher, const QString &args
     if (!isHyprlandActive() || dispatcher.isEmpty()) {
         return;
     }
-    const QString cmd = args.isEmpty()
-        ? (QStringLiteral("/dispatch ") + dispatcher)
-        : (QStringLiteral("/dispatch ") + dispatcher + QLatin1Char(' ') + args);
+    const QString cmd = args.isEmpty() ? (QStringLiteral("/dispatch ") + dispatcher)
+                                       : (QStringLiteral("/dispatch ") + dispatcher + QLatin1Char(' ') + args);
     sendHyprlandCommandAsync(cmd.toUtf8(), QStringLiteral("dispatch ") + dispatcher, false);
 }
 
@@ -926,7 +915,8 @@ QString DockHyprlandHelper::luaString(const QString &text)
     return QLatin1Char('\'') + out + QLatin1Char('\'');
 }
 
-namespace {
+namespace
+{
 // "SUPER ALT, D" -> "SUPER + ALT + D" (formato de tecla do hl.bind)
 QString luaKeyCombo(const QString &combo)
 {
@@ -945,8 +935,8 @@ void DockHyprlandHelper::bindExec(const QString &combo, const QString &command)
         return;
     }
     if (usesLuaIpc()) {
-        runLua(QStringLiteral("hl.bind(") + luaString(luaKeyCombo(combo)) + QStringLiteral(", hl.dsp.exec_cmd(")
-               + luaString(command) + QStringLiteral("))"));
+        runLua(QStringLiteral("hl.bind(") + luaString(luaKeyCombo(combo)) + QStringLiteral(", hl.dsp.exec_cmd(") +
+               luaString(command) + QStringLiteral("))"));
         return;
     }
     applyKeyword({QStringLiteral("bind"), combo + QStringLiteral(", exec, ") + command});
@@ -970,15 +960,14 @@ void DockHyprlandHelper::rebindExec(const QString &combo, const QString &command
     // deixa sempre exactamente um bind.
     if (usesLuaIpc()) {
         const QString chave = luaString(luaKeyCombo(combo));
-        runLua(QStringLiteral("hl.unbind(") + chave + QStringLiteral("); hl.bind(") + chave
-               + QStringLiteral(", hl.dsp.exec_cmd(") + luaString(command) + QStringLiteral("))"));
+        runLua(QStringLiteral("hl.unbind(") + chave + QStringLiteral("); hl.bind(") + chave +
+               QStringLiteral(", hl.dsp.exec_cmd(") + luaString(command) + QStringLiteral("))"));
         return;
     }
 
     // O [[BATCH]] corre os comandos em sequencia numa unica ligacao no .socket.sock.
-    const QString batch = QStringLiteral("[[BATCH]]keyword unbind ") + combo
-        + QStringLiteral(";keyword bind ") + combo
-        + QStringLiteral(", exec, ") + command;
+    const QString batch = QStringLiteral("[[BATCH]]keyword unbind ") + combo + QStringLiteral(";keyword bind ") +
+                          combo + QStringLiteral(", exec, ") + command;
     sendHyprlandCommandAsync(batch.toUtf8(), QStringLiteral("rebind ") + combo, true);
 }
 
@@ -994,7 +983,8 @@ void DockHyprlandHelper::unbind(const QString &combo)
     applyKeyword({QStringLiteral("unbind"), combo});
 }
 
-namespace {
+namespace
+{
 
 // O Hyprland 0.4x aceitava "layerrule = blur,<namespace>". A partir das series
 // 0.5x a gramatica mudou para "layerrule = blur on, match:namespace <ns>", e a
@@ -1015,8 +1005,7 @@ bool useModernLayerRuleSyntax()
     static const bool modern = []() -> bool {
         QByteArray data;
         if (!sendHyprlandCommandSync(
-                QByteArrayLiteral("/keyword layerrule blur on, match:namespace agildodock-syntax-probe"),
-                &data, 300)) {
+                QByteArrayLiteral("/keyword layerrule blur on, match:namespace agildodock-syntax-probe"), &data, 300)) {
             return false;
         }
         const QString reply = QString::fromUtf8(data).trimmed();
@@ -1048,9 +1037,9 @@ void DockHyprlandHelper::applyDockLayerRules()
         // Mesmo blur e mesmo limiar de ignore_alpha da sintaxe hyprlang abaixo
         // (o porque do 0.004 esta' explicado la').
         for (const QString &scope : scopes) {
-            runLua(QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope)
-                   + QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$'))
-                   + QStringLiteral(" }, blur = true, ignore_alpha = 0.004 })"));
+            runLua(QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
+                   QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
+                   QStringLiteral(" }, blur = true, ignore_alpha = 0.004 })"));
         }
         return;
     }
@@ -1059,8 +1048,7 @@ void DockHyprlandHelper::applyDockLayerRules()
 
     for (const QString &scope : scopes) {
         if (modern) {
-            applyKeyword({QStringLiteral("layerrule"),
-                          QStringLiteral("blur on, match:namespace ") + scope});
+            applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur on, match:namespace ") + scope});
             // ignore_alpha e' o nome novo do antigo ignorezero: impede o blur de
             // "vazar" pelas zonas totalmente transparentes da superficie (cantos
             // arredondados, margens da doca -- e, sobretudo, a faixa fina que
@@ -1076,8 +1064,7 @@ void DockHyprlandHelper::applyDockLayerRules()
             // limiar desce para 0.004 -- continua a excluir o que e' alfa zero
             // (cantos, doca recolhida) e ja' nao morde o vidro pintado. O piso
             // de 3% no substrato do DockBlurBackground faz o resto.
-            applyKeyword({QStringLiteral("layerrule"),
-                          QStringLiteral("ignore_alpha 0.004, match:namespace ") + scope});
+            applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignore_alpha 0.004, match:namespace ") + scope});
         } else {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur,") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignorezero,") + scope});
@@ -1089,10 +1076,7 @@ void DockHyprlandHelper::applyDockLayerRules()
 // Listener de eventos (.socket2.sock)
 // ---------------------------------------------------------------------------
 
-DockHyprlandEventListener::DockHyprlandEventListener(QObject *parent)
-    : QObject(parent)
-{
-}
+DockHyprlandEventListener::DockHyprlandEventListener(QObject *parent) : QObject(parent) {}
 
 bool DockHyprlandEventListener::start()
 {
@@ -1132,9 +1116,7 @@ void DockHyprlandEventListener::scheduleReconnect()
         return;
     }
 
-    m_reconnectDelayMs = m_reconnectDelayMs <= 0
-        ? 1000
-        : qMin(m_reconnectDelayMs * 2, 30000);
+    m_reconnectDelayMs = m_reconnectDelayMs <= 0 ? 1000 : qMin(m_reconnectDelayMs * 2, 30000);
     m_reconnectTimer->start(m_reconnectDelayMs);
 }
 
@@ -1182,12 +1164,9 @@ void DockHyprlandEventListener::onReadyRead()
         // releitura corre fora da thread da GUI e deixa a cache quente antes
         // de o QML perguntar se a app esta' aberta ou em foco.
         static const QList<QByteArray> kWindowEvents = {
-            QByteArrayLiteral("openwindow"),
-            QByteArrayLiteral("closewindow"),
-            QByteArrayLiteral("movewindow"),
-            QByteArrayLiteral("activewindow"),
-            QByteArrayLiteral("fullscreen"),
-            QByteArrayLiteral("changefloatingmode"),
+            QByteArrayLiteral("openwindow"), QByteArrayLiteral("closewindow"),
+            QByteArrayLiteral("movewindow"), QByteArrayLiteral("activewindow"),
+            QByteArrayLiteral("fullscreen"), QByteArrayLiteral("changefloatingmode"),
         };
         for (const QByteArray &ev : kWindowEvents) {
             if (line.startsWith(ev)) {

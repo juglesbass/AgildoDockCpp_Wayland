@@ -26,7 +26,7 @@ class DockGlobalShortcuts : public QObject
 {
     Q_OBJECT
 
-public:
+  public:
     explicit DockGlobalShortcuts(QObject *targetRoot, QObject *parent = nullptr);
 
     Q_INVOKABLE void setOpenSettingsShortcut(const QString &sequence);
@@ -35,7 +35,7 @@ public:
     // Volta a registar os binds no compositor. No-op fora do Hyprland.
     void reapplyHyprlandBinds();
 
-private:
+  private:
     void ensureActions();
 
     // Converte "Meta+D" na sintaxe do Hyprland ("SUPER, D"). Devolve vazio se

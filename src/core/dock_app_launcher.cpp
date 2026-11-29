@@ -13,17 +13,16 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 
-namespace {
+namespace
+{
 
 bool isDesktopFieldCode(const QString &token)
 {
-    return token == QLatin1String("%f") || token == QLatin1String("%F")
-        || token == QLatin1String("%u") || token == QLatin1String("%U")
-        || token == QLatin1String("%d") || token == QLatin1String("%D")
-        || token == QLatin1String("%n") || token == QLatin1String("%N")
-        || token == QLatin1String("%i") || token == QLatin1String("%c")
-        || token == QLatin1String("%k") || token == QLatin1String("%v")
-        || token == QLatin1String("%m");
+    return token == QLatin1String("%f") || token == QLatin1String("%F") || token == QLatin1String("%u") ||
+           token == QLatin1String("%U") || token == QLatin1String("%d") || token == QLatin1String("%D") ||
+           token == QLatin1String("%n") || token == QLatin1String("%N") || token == QLatin1String("%i") ||
+           token == QLatin1String("%c") || token == QLatin1String("%k") || token == QLatin1String("%v") ||
+           token == QLatin1String("%m");
 }
 
 QString expandLeadingTilde(const QString &token, const QString &homePath)
@@ -42,22 +41,15 @@ QString expandLeadingTilde(const QString &token, const QString &homePath)
 
 bool commandHasShellOperators(const QString &command)
 {
-    return command.contains(QLatin1String("&&"))
-        || command.contains(QLatin1String("||"))
-        || command.contains(QLatin1Char(';'))
-        || command.contains(QLatin1Char('|'))
-        || command.contains(QLatin1Char('>'))
-        || command.contains(QLatin1Char('<'))
-        || command.contains(QLatin1Char('$'))
-        || command.contains(QLatin1Char('`'));
+    return command.contains(QLatin1String("&&")) || command.contains(QLatin1String("||")) ||
+           command.contains(QLatin1Char(';')) || command.contains(QLatin1Char('|')) ||
+           command.contains(QLatin1Char('>')) || command.contains(QLatin1Char('<')) ||
+           command.contains(QLatin1Char('$')) || command.contains(QLatin1Char('`'));
 }
 
 } // namespace
 
-DockAppLauncher::DockAppLauncher(TaskBackend *backend)
-    : m_backend(backend)
-{
-}
+DockAppLauncher::DockAppLauncher(TaskBackend *backend) : m_backend(backend) {}
 
 DockAppLauncher::LaunchPlan DockAppLauncher::parseExecCommand(const QString &command)
 {
@@ -87,8 +79,65 @@ DockAppLauncher::LaunchPlan DockAppLauncher::parseExecCommand(const QString &com
     return plan;
 }
 
-DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command,
-                                                               const QString &desktopPath,
+bool DockAppLauncher::isValidCustomCommandSyntax(const QString &command, QString *reasonOut)
+{
+    const QString trimmed = command.trimmed();
+    if (trimmed.isEmpty()) {
+        if (reasonOut) {
+            *reasonOut = QStringLiteral("Comando personalizado vazio.");
+        }
+        return false;
+    }
+    if (trimmed.size() > 4096) {
+        if (reasonOut) {
+            *reasonOut = QStringLiteral("Comando personalizado excede o limite de tamanho.");
+        }
+        return false;
+    }
+    for (const QChar ch : trimmed) {
+        const ushort code = ch.unicode();
+        if ((code < 0x20 && code != '\t') || code == 0x7F) {
+            if (reasonOut) {
+                *reasonOut = QStringLiteral("Comando personalizado contém caracteres de controle inválidos.");
+            }
+            return false;
+        }
+    }
+    if (commandHasShellOperators(trimmed)) {
+        if (reasonOut) {
+            *reasonOut = QStringLiteral("Operadores de shell não são permitidos em comandos personalizados.");
+        }
+        return false;
+    }
+    const LaunchPlan plan = parseExecCommand(trimmed);
+    if (!plan.isValid()) {
+        if (reasonOut) {
+            *reasonOut = QStringLiteral("Não foi possível interpretar o executável do comando personalizado.");
+        }
+        return false;
+    }
+    return true;
+}
+
+bool DockAppLauncher::isValidCustomCommand(const QString &command, QString *reasonOut)
+{
+    if (!isValidCustomCommandSyntax(command, reasonOut)) {
+        return false;
+    }
+    const LaunchPlan plan = parseExecCommand(command);
+    const QFileInfo fi(plan.program);
+    const bool directExec =
+        (plan.program.contains(QLatin1Char('/')) && fi.exists() && fi.isFile() && fi.isExecutable());
+    if (!directExec && QStandardPaths::findExecutable(plan.program).isEmpty()) {
+        if (reasonOut) {
+            *reasonOut = QStringLiteral("Executável não encontrado: ") + plan.program;
+        }
+        return false;
+    }
+    return true;
+}
+
+DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command, const QString &desktopPath,
                                                                const QString &kioclientExecutable,
                                                                const QString &gioExecutable)
 {
@@ -119,12 +168,9 @@ DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &co
     return LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), trimmedCommand}};
 }
 
-DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command,
-                                                               const QString &desktopPath)
+DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &command, const QString &desktopPath)
 {
-    return resolveLaunchPlan(command,
-                             desktopPath,
-                             QStandardPaths::findExecutable(QStringLiteral("kioclient")),
+    return resolveLaunchPlan(command, desktopPath, QStandardPaths::findExecutable(QStringLiteral("kioclient")),
                              QStandardPaths::findExecutable(QStringLiteral("gio")));
 }
 
@@ -135,7 +181,8 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
     }
 
     QString desktopPath;
-    if (m_backend->knownApps.contains(command) && m_backend->knownApps[command].contains(QStringLiteral("desktopPath"))) {
+    if (m_backend->knownApps.contains(command) &&
+        m_backend->knownApps[command].contains(QStringLiteral("desktopPath"))) {
         desktopPath = m_backend->knownApps[command][QStringLiteral("desktopPath")].toString().trimmed();
         if (!desktopPath.isEmpty() && !QFileInfo::exists(desktopPath)) {
             desktopPath.clear();
@@ -180,8 +227,7 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
         if (process.startDetached()) {
             return;
         }
-        qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments
-                   << "para comando:" << command;
+        qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments << "para comando:" << command;
     }
 }
 
@@ -219,8 +265,8 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
         if (DockHyprlandHelper::isHyprlandActive()) {
             if (!dockItemMatchesForeground) {
                 DockHyprlandHelper::focusWindow(winToken);
-            } else if (m_backend->m_windowOverviewOnRefocus
-                       && DockHyprlandHelper::appWindowCount(command, m_backend->knownApps) >= 2) {
+            } else if (m_backend->m_windowOverviewOnRefocus &&
+                       DockHyprlandHelper::appWindowCount(command, m_backend->knownApps) >= 2) {
                 // Equivalente ao "Exposé por app" do KWin, que não existe no
                 // Hyprland: reclicar no ícone de uma app já em foco passa para a
                 // janela seguinte da mesma app, em vez de minimizar. Reutiliza o
@@ -254,10 +300,7 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
                     return;
                 }
             }
-            if (DockWindowManagement::activatePackedOrMinimize(winToken,
-                                                               dockItemMatchesForeground,
-                                                               command,
-                                                               wmGuess)) {
+            if (DockWindowManagement::activatePackedOrMinimize(winToken, dockItemMatchesForeground, command, wmGuess)) {
                 if (dockItemMatchesForeground) {
                     m_backend->m_activeAppClass.clear();
                     m_backend->m_activeAppTitle.clear();

@@ -1,0 +1,312 @@
+#include "dock_topbar_backend.h"
+#include "dock_hyprland_helper.h"
+#include "plasma_wayland_manager.h"
+#include "taskbackend.h"
+
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDateTime>
+#include <QDir>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+
+namespace
+{
+
+static void startDetachedClean(const QString &program, const QStringList &args)
+{
+    QProcess proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    proc.setProcessEnvironment(env);
+    proc.setProgram(program);
+    proc.setArguments(args);
+    proc.startDetached();
+}
+
+} // namespace
+
+// ────────────────────────── Ações do Menu da Distro ──────────────────────────
+
+void DockTopBarBackend::lockScreen()
+{
+    auto lockViaLogin1 = []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (!sys.isConnected()) {
+            return;
+        }
+        const QString sid = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+        if (!sid.isEmpty()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("LockSession"));
+            msg << sid;
+            sys.asyncCall(msg);
+            return;
+        }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1/session/auto"),
+            QStringLiteral("org.freedesktop.login1.Session"), QStringLiteral("Lock"));
+        sys.asyncCall(msg);
+    };
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("Lock"));
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1500), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [w, lockViaLogin1]() {
+            const bool err = w->isError();
+            w->deleteLater();
+            if (err) {
+                lockViaLogin1();
+            }
+        });
+        return;
+    }
+    lockViaLogin1();
+}
+
+void DockTopBarBackend::suspendSystem()
+{
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (sys.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+            QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Suspend"));
+        msg << true;
+        sys.asyncCall(msg);
+    }
+}
+
+namespace
+{
+
+void callPlasmaPowerOrFallback(QObject *ctx, const QString &promptMethod, const QString &shutdownMethod,
+                               const std::function<void()> &fallback)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        if (fallback) {
+            fallback();
+        }
+        return;
+    }
+
+    // 1) org.kde.LogoutPrompt e org.kde.Shutdown são serviços D-Bus ATIVÁVEIS sob demanda no KDE Plasma 6.
+    //    Chamar isServiceRegistered() antes sempre retornava false, caindo direto em `loginctl terminate-user`
+    //    e travando a sessão/SDDM! Aqui invocamos assincronamente para o D-Bus ativar o plasma-logout-greeter nativo.
+    QDBusMessage promptMsg =
+        QDBusMessage::createMethodCall(QStringLiteral("org.kde.LogoutPrompt"), QStringLiteral("/LogoutPrompt"),
+                                       QStringLiteral("org.kde.LogoutPrompt"), promptMethod);
+
+    auto *pw = new QDBusPendingCallWatcher(bus.asyncCall(promptMsg, 3000), ctx);
+    QObject::connect(pw, &QDBusPendingCallWatcher::finished, ctx, [ctx, pw, shutdownMethod, fallback]() {
+        const bool promptErr = pw->isError();
+        pw->deleteLater();
+        if (!promptErr) {
+            return;
+        }
+
+        // 2) Fallback KDE direto sem tela de confirmação: org.kde.Shutdown (também ativável via D-Bus).
+        QDBusMessage shutMsg =
+            QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"), QStringLiteral("/Shutdown"),
+                                           QStringLiteral("org.kde.Shutdown"), shutdownMethod);
+        auto *sw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(shutMsg, 3000), ctx);
+        QObject::connect(sw, &QDBusPendingCallWatcher::finished, ctx, [sw, fallback]() {
+            const bool shutErr = sw->isError();
+            sw->deleteLater();
+            if (shutErr && fallback) {
+                fallback();
+            }
+        });
+    });
+}
+
+} // namespace
+
+void DockTopBarBackend::rebootSystem()
+{
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptReboot"), QStringLiteral("logoutAndReboot"), []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (sys.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Reboot"));
+            msg << true;
+            sys.asyncCall(msg);
+        }
+    });
+}
+
+void DockTopBarBackend::shutdownSystem()
+{
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptShutDown"), QStringLiteral("logoutAndShutdown"), []() {
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (sys.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("PowerOff"));
+            msg << true;
+            sys.asyncCall(msg);
+        }
+    });
+}
+
+void DockTopBarBackend::logoutSession()
+{
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptLogout"), QStringLiteral("logout"), []() {
+        if (DockHyprlandHelper::isHyprlandActive()) {
+            DockHyprlandHelper::dispatch(QStringLiteral("exit"));
+            return;
+        }
+        QDBusConnection sys = QDBusConnection::systemBus();
+        if (!sys.isConnected()) {
+            return;
+        }
+        const QString sid = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+        if (!sid.isEmpty()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("TerminateSession"));
+            msg << sid;
+            sys.asyncCall(msg);
+            return;
+        }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1/session/auto"),
+            QStringLiteral("org.freedesktop.login1.Session"), QStringLiteral("Terminate"));
+        sys.asyncCall(msg);
+    });
+}
+
+void DockTopBarBackend::openSystemSettings(const QString &module)
+{
+    if (!module.isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("kcmshell6")).isEmpty()) {
+        startDetachedClean(QStringLiteral("kcmshell6"), {module});
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("systemsettings")).isEmpty()) {
+        startDetachedClean(QStringLiteral("systemsettings"), module.isEmpty() ? QStringList{} : QStringList{module});
+    }
+}
+
+void DockTopBarBackend::openAboutSystem()
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("kinfocenter")).isEmpty()) {
+        startDetachedClean(QStringLiteral("kinfocenter"), {});
+        return;
+    }
+    openSystemSettings(QStringLiteral("kcm_about-distro"));
+}
+
+void DockTopBarBackend::openSystemMonitor()
+{
+    if (!QStandardPaths::findExecutable(QStringLiteral("plasma-systemmonitor")).isEmpty()) {
+        startDetachedClean(QStringLiteral("plasma-systemmonitor"), {});
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("ksysguard")).isEmpty()) {
+        startDetachedClean(QStringLiteral("ksysguard"), {});
+    }
+}
+
+void DockTopBarBackend::openSearch()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg =
+            QDBusMessage::createMethodCall(QStringLiteral("org.kde.krunner"), QStringLiteral("/App"),
+                                           QStringLiteral("org.kde.krunner.App"), QStringLiteral("toggleDisplay"));
+        // Chama KRunner (ativa automaticamente via D-Bus no KDE Plasma)
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [w]() {
+            const bool err = w->isError();
+            w->deleteLater();
+            if (err) {
+                if (!QStandardPaths::findExecutable(QStringLiteral("rofi")).isEmpty()) {
+                    startDetachedClean(QStringLiteral("rofi"), {QStringLiteral("-show"), QStringLiteral("drun")});
+                } else if (!QStandardPaths::findExecutable(QStringLiteral("wofi")).isEmpty()) {
+                    startDetachedClean(QStringLiteral("wofi"), {QStringLiteral("--show"), QStringLiteral("drun")});
+                }
+            }
+        });
+        return;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("rofi")).isEmpty()) {
+        startDetachedClean(QStringLiteral("rofi"), {QStringLiteral("-show"), QStringLiteral("drun")});
+    }
+}
+
+void DockTopBarBackend::triggerWindowOverview()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() &&
+        bus.interface()->isServiceRegistered(QStringLiteral("org.kde.kglobalaccel"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kwin"),
+            QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+        msg << QStringLiteral("Overview");
+        bus.asyncCall(msg);
+        return;
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        DockHyprlandHelper::dispatch(QStringLiteral("overview:toggle"));
+    }
+}
+
+void DockTopBarBackend::switchVirtualDesktopDelta(int delta)
+{
+    if (delta == 0 || m_virtualDesktops.size() < 2) {
+        return;
+    }
+    int curIdx = -1;
+    for (int i = 0; i < m_virtualDesktops.size(); ++i) {
+        if (m_virtualDesktops.at(i).toMap().value(QStringLiteral("active")).toBool()) {
+            curIdx = i;
+            break;
+        }
+    }
+    if (curIdx < 0) {
+        curIdx = 0;
+    }
+    const int nextIdx = qBound(0, curIdx + (delta > 0 ? 1 : -1), static_cast<int>(m_virtualDesktops.size()) - 1);
+    if (nextIdx == curIdx) {
+        return;
+    }
+    const QString nextId = m_virtualDesktops.at(nextIdx).toMap().value(QStringLiteral("id")).toString();
+    if (!nextId.isEmpty()) {
+        activateVirtualDesktop(nextId);
+    }
+}
+
+void DockTopBarBackend::takeScreenshot(const QString &mode)
+{
+    const QString m = mode.trimmed().toLower();
+    // Pequeno atraso para que popups/menus da barra fechem completamente antes de congelar a tela.
+    QTimer::singleShot(180, this, [m]() {
+        if (!QStandardPaths::findExecutable(QStringLiteral("spectacle")).isEmpty()) {
+            QStringList args;
+            if (m == QLatin1String("fullscreen")) {
+                args << QStringLiteral("-f");
+            } else if (m == QLatin1String("window")) {
+                args << QStringLiteral("-a");
+            } else {
+                args << QStringLiteral("-r");
+            }
+            startDetachedClean(QStringLiteral("spectacle"), args);
+            return;
+        }
+        if (!QStandardPaths::findExecutable(QStringLiteral("grim")).isEmpty()) {
+            const QString outFile = QDir::homePath() + QStringLiteral("/Pictures/Screenshot_") +
+                                    QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")) +
+                                    QStringLiteral(".png");
+            QDir().mkpath(QFileInfo(outFile).absolutePath());
+            startDetachedClean(QStringLiteral("grim"), {outFile});
+        }
+    });
+}

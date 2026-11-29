@@ -9,7 +9,7 @@
 // permitindo Image { mipmap: true } com filtragem trilinear na GPU sem cintilação na onda.
 class DockIconProvider final : public QQuickImageProvider
 {
-public:
+  public:
     DockIconProvider();
 
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;

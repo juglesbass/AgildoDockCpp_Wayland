@@ -19,7 +19,6 @@
 #include <QVariantMap>
 #include <QWindow>
 
-
 class QQuickWindow;
 class DockUnityLauncherService;
 class DockBrowserDownloadWatcher;
@@ -34,16 +33,18 @@ class TaskBackend : public QObject
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
-    Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY windowOverviewOnRefocusChanged)
+    Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY
+                   windowOverviewOnRefocusChanged)
     Q_PROPERTY(QVariantMap notificationBadges READ notificationBadges NOTIFY notificationBadgesChanged)
     Q_PROPERTY(QVariantMap launcherProgress READ launcherProgress NOTIFY launcherProgressChanged)
     Q_PROPERTY(int trashCount READ trashCount NOTIFY trashStateChanged)
     Q_PROPERTY(bool trashIsEmpty READ trashIsEmpty NOTIFY trashStateChanged)
     Q_PROPERTY(bool systemPrefersDark READ systemPrefersDark NOTIFY systemPrefersDarkChanged)
     Q_PROPERTY(QVariantList availableScreens READ availableScreens NOTIFY screensChanged)
-    Q_PROPERTY(bool filterByCurrentDesktop READ filterByCurrentDesktop WRITE setFilterByCurrentDesktop NOTIFY filterByCurrentDesktopChanged)
+    Q_PROPERTY(bool filterByCurrentDesktop READ filterByCurrentDesktop WRITE setFilterByCurrentDesktop NOTIFY
+                   filterByCurrentDesktopChanged)
 
-public:
+  public:
     explicit TaskBackend(QObject *parent = nullptr);
 
     void setMainWindow(QWindow *win);
@@ -64,10 +65,8 @@ public:
     Q_INVOKABLE QVariantList defaultFirstRunApps() const;
     Q_INVOKABLE bool isLocalDirectory(const QString &urlOrPath) const;
     Q_INVOKABLE QVariantMap parseFolderDropInfo(const QString &urlOrPath) const;
-    QVariantMap resolveAppMetadata(const QString &combinedClassLower,
-                                   const QString &titleLower,
-                                   const QString &procCmdLower,
-                                   const QString &rawAppId) const;
+    QVariantMap resolveAppMetadata(const QString &combinedClassLower, const QString &titleLower,
+                                   const QString &procCmdLower, const QString &rawAppId) const;
 
     Q_INVOKABLE void updateExclusiveZone(int size);
     /// Oculta/restaura a superfície LayerShell da doca de forma limpa durante tela cheia.
@@ -80,7 +79,8 @@ public:
     Q_INVOKABLE void applyLayerShellEdge(int edge);
     /// Define o monitor alvo ("" = Principal, "__active__" = Monitor ativo, ou nome do output ex.: "DP-1").
     Q_INVOKABLE void applyLayerShellScreen(const QString &screenName);
-    Q_INVOKABLE void initLayerShellPopup(QQuickWindow *win, const QString &scopeName = QStringLiteral("agildodock-appmenu"));
+    Q_INVOKABLE void initLayerShellPopup(QQuickWindow *win,
+                                         const QString &scopeName = QStringLiteral("agildodock-appmenu"));
     Q_INVOKABLE void repositionLayerShellPopup(QQuickWindow *win, int edge, int marginX, int marginY);
     Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false);
 
@@ -89,7 +89,8 @@ public:
     // wallpaper, por isso sobre uma janela estaria a inventar.
     Q_INVOKABLE bool areaHasWindowBehind(int x, int y, int w, int h) const;
     /// Habilita ou desabilita blur KWin em qualquer QQuickWindow (ex.: Menu de Aplicativos).
-    Q_INVOKABLE void enableWindowBlur(QQuickWindow *win, bool enable = true, int x = 0, int y = 0, int w = 0, int h = 0, int radius = 24);
+    Q_INVOKABLE void enableWindowBlur(QQuickWindow *win, bool enable = true, int x = 0, int y = 0, int w = 0, int h = 0,
+                                      int radius = 24);
     /// Desliga blur KWin (estilo plano ou doca oculta).
     Q_INVOKABLE void clearBlurRegion();
     /// Wayland: remove a faixa superior (em px) da região que recebe ponteiro — cliques passam atrás.
@@ -102,6 +103,7 @@ public:
     Q_INVOKABLE void forceLaunchApp(const QString &command);
     Q_INVOKABLE void launchApp(const QString &command);
     Q_INVOKABLE void launchAppWithUrls(const QString &command, const QVariantList &urlsOrPaths);
+    Q_INVOKABLE bool launchCustomCommand(const QString &command);
     Q_INVOKABLE QVariantList listRecentFolderItems(const QString &folderPathOrCmd, int maxItems = 15) const;
     Q_INVOKABLE void closeApp(const QString &command);
     Q_INVOKABLE bool isAppRunning(const QString &command);
@@ -126,7 +128,7 @@ public:
     Q_INVOKABLE void adjustBrightness(int deltaSteps);
     Q_INVOKABLE QVariantList recentItemsForCommand(const QString &command, int maxItems = 5);
     Q_INVOKABLE QVariantMap parseDropInfo(const QString &urlStr);
-    
+
     /// Informa o Wayland sobre a posição de um ícone para animação de minimizar
     Q_INVOKABLE void reportIconGeometry(const QString &command, int x, int y, int w, int h);
     Q_INVOKABLE void reportWindowGeometryById(const QString &uuid, int x, int y, int w, int h);
@@ -173,7 +175,7 @@ public:
     void notifyExternalWindowsChanged();
     Q_INVOKABLE void moveToTrash(const QVariantList &urlsOrPaths);
 
-signals:
+  signals:
     void windowsUpdated();
     void activeWindowCoversWorkAreaChanged();
     void activeWindowMaximizedChanged();
@@ -195,21 +197,18 @@ signals:
     void dockVolumeAdjusted(int deltaSteps);
     void dockBrightnessAdjusted(int deltaSteps);
 
-private slots:
+  private slots:
     void updateTrashStatus();
 
-private slots:
+  private slots:
     void completeLaunchApp(const QString &command, const QString &winId);
     void completeCloseApp(const QString &command, const QString &winId);
     void flushBlurRegion();
     void mergeUnityLauncherUpdate(const QString &appUri, const QMap<QString, QVariant> &properties);
-    void mergeBrowserDownloadProgress(const QString &command,
-                                      double progress,
-                                      bool visible,
-                                      const QString &filePath,
+    void mergeBrowserDownloadProgress(const QString &command, double progress, bool visible, const QString &filePath,
                                       const QString &fileName);
 
-private:
+  private:
     void updateSystemState();
     void pollActiveForegroundHints();
     void syncFromPlasmaWayland();
@@ -219,7 +218,6 @@ private:
     // Vigia as pastas de .desktop e recarrega a lista quando algo la' muda.
     void setupApplicationsWatcher();
     void rebuildExecIndex();
-
 
     bool tryShowAppWindowOverview(const QString &command);
     PlasmaWaylandManager *m_waylandManager = nullptr;
@@ -238,10 +236,10 @@ private:
     void rebuildMergedNotificationBadges();
     QString matchNotificationAppToCommand(const QString &appName, const QString &desktopEntry) const;
 
-private Q_SLOTS:
+  private Q_SLOTS:
     void onSniWatcherChanged(const QString &serviceAndPath);
 
-private:
+  private:
     void setupUnityLauncherProgressWatcher();
     void setupBrowserDownloadWatcher();
     void updateBrowserDownloadCommand();
@@ -329,6 +327,8 @@ private:
     int m_lastPointerMaskAnchors = -1;
 
     void evictWindowThumbnail(const QString &uuid);
+    void storePreparedWindowThumbnail(const QString &uuid, const QImage &preparedImg);
+    void flushBlurRegionWithCommit(bool allowManualCommit);
     void startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial);
     void cancelPendingSnapshot(const QString &uuid);
     mutable QMutex m_thumbCacheMutex;
@@ -346,11 +346,11 @@ private:
 
 class DockWindowThumbProvider : public QQuickImageProvider
 {
-public:
+  public:
     explicit DockWindowThumbProvider(TaskBackend *backend);
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 
-private:
+  private:
     QPointer<TaskBackend> m_backend;
 };
 

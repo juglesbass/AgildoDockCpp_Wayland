@@ -9,8 +9,7 @@
 #include <QMetaObject>
 #include <QtConcurrent>
 
-DockUnityLauncherService::DockUnityLauncherService(QObject *parent)
-    : QObject(parent)
+DockUnityLauncherService::DockUnityLauncherService(QObject *parent) : QObject(parent)
 {
     registerUnityService();
     connectUpdateSignal();
@@ -49,12 +48,9 @@ void DockUnityLauncherService::registerUnityService()
 
 void DockUnityLauncherService::connectUpdateSignal()
 {
-    m_updateSignalConnected = QDBusConnection::sessionBus().connect(QString(),
-                                                                    QString(),
-                                                                    QStringLiteral("com.canonical.Unity.LauncherEntry"),
-                                                                    QStringLiteral("Update"),
-                                                                    this,
-                                                                    SLOT(onUnityLauncherUpdate(QString, QMap<QString, QVariant>)));
+    m_updateSignalConnected = QDBusConnection::sessionBus().connect(
+        QString(), QString(), QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"), this,
+        SLOT(onUnityLauncherUpdate(QString, QMap<QString, QVariant>)));
 }
 
 bool DockUnityLauncherService::introspectionContainsLauncherEntry(const QString &xml)
@@ -74,8 +70,8 @@ static void collectChildPaths(const QString &xml, const QString &parentPath, QSt
                 continue;
             }
             current = parentPath.endsWith(QLatin1Char('/')) || parentPath.isEmpty()
-                ? parentPath + name
-                : parentPath + QLatin1Char('/') + name;
+                          ? parentPath + name
+                          : parentPath + QLatin1Char('/') + name;
             if (name != QLatin1String("org") && name != QLatin1String("freedesktop")) {
                 paths->append(current.startsWith(QLatin1Char('/')) ? current : QStringLiteral("/") + current);
             }
@@ -90,9 +86,7 @@ void DockUnityLauncherService::scanServiceForLauncherEntries(const QString &serv
 
     while (!pending.isEmpty()) {
         const QString path = pending.takeFirst();
-        QDBusInterface introspect(service,
-                                  path,
-                                  QStringLiteral("org.freedesktop.DBus.Introspectable"),
+        QDBusInterface introspect(service, path, QStringLiteral("org.freedesktop.DBus.Introspectable"),
                                   QDBusConnection::sessionBus());
         if (!introspect.isValid()) {
             continue;
@@ -105,22 +99,19 @@ void DockUnityLauncherService::scanServiceForLauncherEntries(const QString &serv
         const QString xml = xmlReply.value();
 
         if (introspectionContainsLauncherEntry(xml)) {
-            QDBusInterface queryIface(service,
-                                      path,
-                                      QStringLiteral("com.canonical.Unity.LauncherEntry"),
+            QDBusInterface queryIface(service, path, QStringLiteral("com.canonical.Unity.LauncherEntry"),
                                       QDBusConnection::sessionBus());
             if (queryIface.isValid()) {
                 const QDBusMessage reply = queryIface.call(QStringLiteral("Query"));
                 if (reply.type() == QDBusMessage::ReplyMessage && reply.arguments().size() >= 2) {
                     const QString appUri = reply.arguments().at(0).toString();
-                    const QMap<QString, QVariant> props =
-                        qdbus_cast<QMap<QString, QVariant>>(reply.arguments().at(1));
+                    const QMap<QString, QVariant> props = qdbus_cast<QMap<QString, QVariant>>(reply.arguments().at(1));
                     if (!appUri.isEmpty() && !props.isEmpty()) {
                         // Marshaliza para a main thread — scanServiceForLauncherEntries
                         // roda em worker thread via QtConcurrent::run.
-                        QMetaObject::invokeMethod(this, [this, appUri, props]() {
-                            onUnityLauncherUpdate(appUri, props);
-                        }, Qt::QueuedConnection);
+                        QMetaObject::invokeMethod(
+                            this, [this, appUri, props]() { onUnityLauncherUpdate(appUri, props); },
+                            Qt::QueuedConnection);
                     }
                 }
             }
@@ -153,8 +144,7 @@ void DockUnityLauncherService::rescanExistingLauncherEntries()
     }
 }
 
-void DockUnityLauncherService::onUnityLauncherUpdate(const QString &appUri,
-                                                     const QMap<QString, QVariant> &properties)
+void DockUnityLauncherService::onUnityLauncherUpdate(const QString &appUri, const QMap<QString, QVariant> &properties)
 {
     emit launcherUpdateReceived(appUri, properties);
 }

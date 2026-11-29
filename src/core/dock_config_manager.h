@@ -4,8 +4,9 @@
 #include <QString>
 #include <QVariantMap>
 
-class DockConfigManager {
-public:
+class DockConfigManager
+{
+  public:
     static QString dockAppsSnapshotPath();
     static QString dockAppsSnapshotBackupPath();
     static bool saveDockAppsSnapshot(const QString &dockAppsJson);

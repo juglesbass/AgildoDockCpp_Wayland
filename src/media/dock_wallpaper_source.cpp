@@ -39,7 +39,8 @@
 #include <malloc.h>
 #endif
 
-namespace {
+namespace
+{
 
 void trimHeapIfSupported()
 {
@@ -82,9 +83,9 @@ CachedWallpaperMeta loadCachedWallpaperMeta(const QString &path, qint64 fileSize
         return out;
     }
     const QJsonObject obj = doc.object();
-    if (obj.value(QStringLiteral("path")).toString() != path
-        || obj.value(QStringLiteral("fileSize")).toInteger(-1) != fileSize
-        || obj.value(QStringLiteral("mtimeMs")).toInteger(-1) != mtimeMs) {
+    if (obj.value(QStringLiteral("path")).toString() != path ||
+        obj.value(QStringLiteral("fileSize")).toInteger(-1) != fileSize ||
+        obj.value(QStringLiteral("mtimeMs")).toInteger(-1) != mtimeMs) {
         return out;
     }
     const int natW = obj.value(QStringLiteral("natW")).toInt(0);
@@ -150,8 +151,8 @@ struct StripCacheHeader {
     quint32 byteCount = 0;
 };
 
-QString stripCacheFilePath(const QString &path, qint64 fileSize, qint64 mtimeMs,
-                           int rx, int ry, int rw, int rh, int maxW, int maxH)
+QString stripCacheFilePath(const QString &path, qint64 fileSize, qint64 mtimeMs, int rx, int ry, int rw, int rh,
+                           int maxW, int maxH)
 {
     const QString key = QStringLiteral("%1|%2|%3|%4,%5,%6,%7,%8,%9")
                             .arg(path)
@@ -177,14 +178,12 @@ QImage loadCachedStrip(const QString &cachePath)
     if (f.read(reinterpret_cast<char *>(&hdr), sizeof(hdr)) != static_cast<qint64>(sizeof(hdr))) {
         return {};
     }
-    if (hdr.magic != kStripCacheMagic || hdr.version != kStripCacheVersion
-        || hdr.width == 0 || hdr.width > 4096 || hdr.height == 0 || hdr.height > 4096
-        || hdr.format != static_cast<quint32>(QImage::Format_RGB32)) {
+    if (hdr.magic != kStripCacheMagic || hdr.version != kStripCacheVersion || hdr.width == 0 || hdr.width > 4096 ||
+        hdr.height == 0 || hdr.height > 4096 || hdr.format != static_cast<quint32>(QImage::Format_RGB32)) {
         return {};
     }
     const quint64 expectedBytes = static_cast<quint64>(hdr.width) * static_cast<quint64>(hdr.height) * 4ull;
-    if (hdr.byteCount != expectedBytes
-        || f.size() != static_cast<qint64>(sizeof(hdr) + expectedBytes)) {
+    if (hdr.byteCount != expectedBytes || f.size() != static_cast<qint64>(sizeof(hdr) + expectedBytes)) {
         return {};
     }
 
@@ -194,8 +193,8 @@ QImage loadCachedStrip(const QString &cachePath)
     }
     const qint64 rowBytes = static_cast<qint64>(hdr.width) * 4;
     if (img.bytesPerLine() == rowBytes) {
-        if (f.read(reinterpret_cast<char *>(img.bits()), static_cast<qint64>(expectedBytes))
-            != static_cast<qint64>(expectedBytes)) {
+        if (f.read(reinterpret_cast<char *>(img.bits()), static_cast<qint64>(expectedBytes)) !=
+            static_cast<qint64>(expectedBytes)) {
             return {};
         }
     } else {
@@ -213,9 +212,7 @@ void saveCachedStrip(const QString &cachePath, const QImage &src)
     if (src.isNull() || src.width() <= 0 || src.height() <= 0 || src.width() > 4096 || src.height() > 4096) {
         return;
     }
-    const QImage rgb = (src.format() == QImage::Format_RGB32)
-        ? src
-        : src.convertToFormat(QImage::Format_RGB32);
+    const QImage rgb = (src.format() == QImage::Format_RGB32) ? src : src.convertToFormat(QImage::Format_RGB32);
     if (rgb.isNull()) {
         return;
     }
@@ -250,8 +247,7 @@ void saveCachedStrip(const QString &cachePath, const QImage &src)
 
     // Mantém no máximo 4 faixas em cache (1 por borda da doca), removendo as mais antigas.
     QDir dir(dirPath);
-    const QFileInfoList strips = dir.entryInfoList(
-        {QStringLiteral("strip_*.dat")}, QDir::Files, QDir::Time);
+    const QFileInfoList strips = dir.entryInfoList({QStringLiteral("strip_*.dat")}, QDir::Files, QDir::Time);
     for (int i = 4; i < strips.size(); ++i) {
         QFile::remove(strips.at(i).absoluteFilePath());
     }
@@ -328,11 +324,8 @@ QString resolveWallpaperFile(QString raw)
         raw,
     };
     const QStringList filters = {
-        QStringLiteral("*.png"),
-        QStringLiteral("*.jpg"),
-        QStringLiteral("*.jpeg"),
-        QStringLiteral("*.webp"),
-        QStringLiteral("*.avif"),
+        QStringLiteral("*.png"),  QStringLiteral("*.jpg"),  QStringLiteral("*.jpeg"),
+        QStringLiteral("*.webp"), QStringLiteral("*.avif"),
     };
     for (const QString &sub : candidates) {
         QDir dir(sub);
@@ -377,9 +370,7 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
         return out;
     }
 
-    const QImage rgb = thumb.format() == QImage::Format_ARGB32
-        ? thumb
-        : thumb.convertToFormat(QImage::Format_ARGB32);
+    const QImage rgb = thumb.format() == QImage::Format_ARGB32 ? thumb : thumb.convertToFormat(QImage::Format_ARGB32);
 
     const int w = rgb.width();
     const int h = rgb.height();
@@ -457,7 +448,8 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
         const qreal sat = qBound(0.60, binSatSum[bestBin] / bestWeight, 0.90);
         // Luminosidade vibrante e consistente para indicadores e botões com texto escuro (#14161B).
         const QColor idle = QColor::fromHslF(static_cast<float>(hue), static_cast<float>(sat), 0.64f);
-        const QColor focus = QColor::fromHslF(static_cast<float>(hue), static_cast<float>(qMin(0.95, sat + 0.06)), 0.76f);
+        const QColor focus =
+            QColor::fromHslF(static_cast<float>(hue), static_cast<float>(qMin(0.95, sat + 0.06)), 0.76f);
         if (idle.isValid() && focus.isValid()) {
             out.accentIdle = idle;
             out.accentFocus = focus;
@@ -470,8 +462,7 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
 
 } // namespace
 
-DockWallpaperSource::DockWallpaperSource(QObject *parent)
-    : QObject(parent)
+DockWallpaperSource::DockWallpaperSource(QObject *parent) : QObject(parent)
 {
     m_debounce = new QTimer(this);
     m_debounce->setSingleShot(true);
@@ -532,11 +523,8 @@ void DockWallpaperSource::setActive(bool on)
         m_watchedFiles.clear();
         if (m_plasmaDbusConnected) {
             QDBusConnection::sessionBus().disconnect(
-                QStringLiteral("org.kde.plasmashell"),
-                QStringLiteral("/PlasmaShell"),
-                QStringLiteral("org.kde.PlasmaShell"),
-                QStringLiteral("wallpaperChanged"),
-                this,
+                QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+                QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("wallpaperChanged"), this,
                 SLOT(onPlasmaWallpaperChanged(uint)));
             m_plasmaDbusConnected = false;
         }
@@ -553,11 +541,8 @@ void DockWallpaperSource::setActive(bool on)
     });
     if (isKdePlasmaSession() && !m_plasmaDbusConnected) {
         m_plasmaDbusConnected = QDBusConnection::sessionBus().connect(
-            QStringLiteral("org.kde.plasmashell"),
-            QStringLiteral("/PlasmaShell"),
-            QStringLiteral("org.kde.PlasmaShell"),
-            QStringLiteral("wallpaperChanged"),
-            this,
+            QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+            QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("wallpaperChanged"), this,
             SLOT(onPlasmaWallpaperChanged(uint)));
     }
     rearmWatcher();
@@ -568,9 +553,7 @@ void DockWallpaperSource::setActive(bool on)
     // antes do roundtrip D-Bus/swww: com o cache de faixa da lente, o vidro líquido já nasce
     // refratando no primeiro quadro sem ficar fosco esperando o compositor responder.
     if (m_imagePath.isEmpty()) {
-        const QString instantPath = isKdePlasmaSession()
-            ? plasmaWallpaperFromConfig()
-            : fallbackFromFiles();
+        const QString instantPath = isKdePlasmaSession() ? plasmaWallpaperFromConfig() : fallbackFromFiles();
         if (!instantPath.isEmpty()) {
             applyPath(instantPath);
         }
@@ -616,16 +599,15 @@ void DockWallpaperSource::querySwww()
     }
 
     auto *proc = new QProcess(this);
-    connect(proc, &QProcess::finished, this,
-            [this, proc](int code, QProcess::ExitStatus) {
-                const QString saida = QString::fromUtf8(proc->readAllStandardOutput());
-                proc->deleteLater();
-                QString achado = (code == 0) ? parseSwwwOutput(saida) : QString();
-                if (achado.isEmpty()) {
-                    achado = fallbackFromFiles();
-                }
-                applyPath(achado);
-            });
+    connect(proc, &QProcess::finished, this, [this, proc](int code, QProcess::ExitStatus) {
+        const QString saida = QString::fromUtf8(proc->readAllStandardOutput());
+        proc->deleteLater();
+        QString achado = (code == 0) ? parseSwwwOutput(saida) : QString();
+        if (achado.isEmpty()) {
+            achado = fallbackFromFiles();
+        }
+        applyPath(achado);
+    });
     connect(proc, &QProcess::errorOccurred, this, [this, proc]() {
         proc->deleteLater();
         applyPath(fallbackFromFiles());
@@ -637,8 +619,7 @@ void DockWallpaperSource::querySwww()
 //   ": HDMI-A-1: 1920x1080, scale: 2, currently displaying: image: /caminho.jpg"
 QString DockWallpaperSource::parseSwwwOutput(const QString &texto) const
 {
-    static const QRegularExpression re(
-        QStringLiteral("^:?\\s*([^:]+):.*?image:\\s*(.+?)\\s*$"));
+    static const QRegularExpression re(QStringLiteral("^:?\\s*([^:]+):.*?image:\\s*(.+?)\\s*$"));
 
     QString primeira;
     const QStringList linhas = texto.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
@@ -669,11 +650,9 @@ void DockWallpaperSource::queryPlasmaWallpaperAsync()
     }
     m_plasmaQueryPending = true;
 
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QStringLiteral("org.kde.plasmashell"),
-        QStringLiteral("/PlasmaShell"),
-        QStringLiteral("org.kde.PlasmaShell"),
-        QStringLiteral("wallpaper"));
+    QDBusMessage call =
+        QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+                                       QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("wallpaper"));
     call.setArguments({static_cast<uint>(0)});
 
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 500), this);
@@ -727,15 +706,13 @@ void DockWallpaperSource::queryPlasmaWallpaperAsync()
 
 QString DockWallpaperSource::plasmaWallpaperFromConfig() const
 {
-    const QString cfgPath = QDir::homePath()
-        + QStringLiteral("/.config/plasma-org.kde.plasma.desktop-appletsrc");
+    const QString cfgPath = QDir::homePath() + QStringLiteral("/.config/plasma-org.kde.plasma.desktop-appletsrc");
     QFile f(cfgPath);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return {};
     }
 
-    static const QRegularExpression containmentRe(
-        QStringLiteral("^\\[Containments\\]\\[(\\d+)\\]$"));
+    static const QRegularExpression containmentRe(QStringLiteral("^\\[Containments\\]\\[(\\d+)\\]$"));
     static const QRegularExpression wallpaperGeneralRe(
         QStringLiteral("^\\[Containments\\]\\[(\\d+)\\]\\[Wallpaper\\]\\[[^\\]]+\\]\\[General\\]$"));
 
@@ -796,8 +773,8 @@ QString DockWallpaperSource::plasmaWallpaperFromConfig() const
     for (auto it = containmentImage.cbegin(), end = containmentImage.cend(); it != end; ++it) {
         const QString &cid = it.key();
         const QString plugin = containmentPlugin.value(cid);
-        const bool isDesktop = plugin == QLatin1String("org.kde.plasma.folder")
-            || plugin == QLatin1String("org.kde.desktopcontainment");
+        const bool isDesktop =
+            plugin == QLatin1String("org.kde.plasma.folder") || plugin == QLatin1String("org.kde.desktopcontainment");
         if (isDesktop && containmentScreen.value(cid, -1) == 0) {
             return it.value();
         }
@@ -905,10 +882,9 @@ void DockWallpaperSource::applyPath(const QString &path)
         if (cached.valid) {
             metaCacheHit = true;
             m_imageSize = QSize(cached.natW, cached.natH);
-            analysisUpdated = !qFuzzyCompare(m_dockStripLuminance + 1.0, cached.bottomLuminance + 1.0)
-                || !qFuzzyCompare(m_topStripLuminance + 1.0, cached.topLuminance + 1.0)
-                || m_accentColor != cached.accentIdle
-                || m_accentFocusColor != cached.accentFocus;
+            analysisUpdated = !qFuzzyCompare(m_dockStripLuminance + 1.0, cached.bottomLuminance + 1.0) ||
+                              !qFuzzyCompare(m_topStripLuminance + 1.0, cached.topLuminance + 1.0) ||
+                              m_accentColor != cached.accentIdle || m_accentFocusColor != cached.accentFocus;
             m_dockStripLuminance = cached.bottomLuminance;
             m_topStripLuminance = cached.topLuminance;
             m_accentColor = cached.accentIdle;
@@ -974,10 +950,10 @@ void DockWallpaperSource::analyzeWallpaperAsync(const QString &path, int rev)
                 if (!alvo || alvo->m_revision != rev) {
                     return;
                 }
-                const bool changed = !qFuzzyCompare(alvo->m_dockStripLuminance + 1.0, res.bottomLuminance + 1.0)
-                    || !qFuzzyCompare(alvo->m_topStripLuminance + 1.0, res.topLuminance + 1.0)
-                    || alvo->m_accentColor != res.accentIdle
-                    || alvo->m_accentFocusColor != res.accentFocus;
+                const bool changed = !qFuzzyCompare(alvo->m_dockStripLuminance + 1.0, res.bottomLuminance + 1.0) ||
+                                     !qFuzzyCompare(alvo->m_topStripLuminance + 1.0, res.topLuminance + 1.0) ||
+                                     alvo->m_accentColor != res.accentIdle ||
+                                     alvo->m_accentFocusColor != res.accentFocus;
                 alvo->m_dockStripLuminance = res.bottomLuminance;
                 alvo->m_topStripLuminance = res.topLuminance;
                 alvo->m_accentColor = res.accentIdle;
@@ -995,8 +971,8 @@ void DockWallpaperSource::analyzeWallpaperAsync(const QString &path, int rev)
 // -----------------------------------------------------------------------------
 
 DockWallpaperProvider::DockWallpaperProvider(DockWallpaperSource *source)
-    : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading)
-    , m_source(source)
+    : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading),
+      m_source(source)
 {
 }
 
@@ -1030,8 +1006,8 @@ QImage DockWallpaperProvider::requestImage(const QString &id, QSize *size, const
     }
 
     // Cache em disco da faixa já recortada (~1 ms vs ~520-1000 ms decodificando PNG 8K).
-    const QString cachePath = stripCacheFilePath(
-        path, fi.size(), fi.lastModified().toMSecsSinceEpoch(), rx, ry, rw, rh, maxW, maxH);
+    const QString cachePath =
+        stripCacheFilePath(path, fi.size(), fi.lastModified().toMSecsSinceEpoch(), rx, ry, rw, rh, maxW, maxH);
     const QImage cached = loadCachedStrip(cachePath);
     if (!cached.isNull()) {
         if (size) {
@@ -1047,8 +1023,8 @@ QImage DockWallpaperProvider::requestImage(const QString &id, QSize *size, const
         return {};
     }
 
-    const double scale = qMin(1.0, qMin(static_cast<double>(maxW) / nat.width(),
-                                        static_cast<double>(maxH) / nat.height()));
+    const double scale =
+        qMin(1.0, qMin(static_cast<double>(maxW) / nat.width(), static_cast<double>(maxH) / nat.height()));
     const QSize scaledNat(qMax(16, static_cast<int>(std::lround(nat.width() * scale))),
                           qMax(16, static_cast<int>(std::lround(nat.height() * scale))));
 

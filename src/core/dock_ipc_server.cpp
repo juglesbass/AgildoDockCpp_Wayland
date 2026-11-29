@@ -13,13 +13,14 @@
 
 #include <unistd.h>
 
-namespace {
-    const char *kCmdOpenSettings = "open-settings";
-    const char *kCmdToggleDock = "toggle-dock";
-    constexpr qsizetype kMaxSocketPathBytes = 100;
-    constexpr qint64 kMaxLineBytes = 256;
-    constexpr qint64 kMaxBufferBytes = 1024;
-}
+namespace
+{
+const char *kCmdOpenSettings = "open-settings";
+const char *kCmdToggleDock = "toggle-dock";
+constexpr qsizetype kMaxSocketPathBytes = 100;
+constexpr qint64 kMaxLineBytes = 256;
+constexpr qint64 kMaxBufferBytes = 1024;
+} // namespace
 
 QString DockIpcServer::socketName()
 {
@@ -50,8 +51,7 @@ QString DockIpcServer::socketName()
     }
 
     const QByteArray display = qgetenv("WAYLAND_DISPLAY");
-    QString suffix = display.isEmpty() ? QStringLiteral("default")
-                                       : QString::fromLocal8Bit(display).trimmed();
+    QString suffix = display.isEmpty() ? QStringLiteral("default") : QString::fromLocal8Bit(display).trimmed();
     suffix.replace(QLatin1Char('/'), QLatin1Char('_'));
     suffix.replace(QLatin1Char('\\'), QLatin1Char('_'));
     if (suffix.isEmpty()) {
@@ -59,15 +59,12 @@ QString DockIpcServer::socketName()
     }
 
     const QString uidStr = QString::number(static_cast<qulonglong>(::getuid()));
-    const QString prefix = useUidPrefix
-        ? QStringLiteral("agildodock-%1-").arg(uidStr)
-        : QStringLiteral("agildodock-");
+    const QString prefix = useUidPrefix ? QStringLiteral("agildodock-%1-").arg(uidStr) : QStringLiteral("agildodock-");
 
     QString fullPath = baseDir + QLatin1Char('/') + prefix + suffix;
     if (fullPath.toLocal8Bit().size() > kMaxSocketPathBytes) {
-        const QByteArray digest = QCryptographicHash::hash(fullPath.toUtf8(), QCryptographicHash::Sha256)
-                                      .toHex()
-                                      .left(16);
+        const QByteArray digest =
+            QCryptographicHash::hash(fullPath.toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
         const QString hashStr = QString::fromLatin1(digest);
         fullPath = baseDir + QLatin1Char('/') + prefix + hashStr;
         if (fullPath.toLocal8Bit().size() > kMaxSocketPathBytes) {
@@ -108,8 +105,8 @@ DockIpcServer::InstanceLockResult DockIpcServer::tryAcquireInstanceLock(std::uni
         }
     }
 
-    qWarning() << "AgildoDock: nao foi possivel adquirir lock de instancia em" << path
-               << "(erro:" << lock->error() << ")";
+    qWarning() << "AgildoDock: nao foi possivel adquirir lock de instancia em" << path << "(erro:" << lock->error()
+               << ")";
     return InstanceLockResult::Error;
 }
 
@@ -129,9 +126,7 @@ bool DockIpcServer::sendToRunningInstance(const QString &command, int timeoutMs)
     return true;
 }
 
-bool DockIpcServer::sendToRunningInstanceWithRetry(const QString &command,
-                                                   int retryWindowMs,
-                                                   int attemptTimeoutMs)
+bool DockIpcServer::sendToRunningInstanceWithRetry(const QString &command, int retryWindowMs, int attemptTimeoutMs)
 {
     QElapsedTimer timer;
     timer.start();
@@ -157,10 +152,7 @@ bool DockIpcServer::isAnotherInstanceRunning(int timeoutMs)
     return true;
 }
 
-DockIpcServer::DockIpcServer(QObject *parent)
-    : QObject(parent)
-{
-}
+DockIpcServer::DockIpcServer(QObject *parent) : QObject(parent) {}
 
 bool DockIpcServer::listen()
 {
@@ -187,8 +179,7 @@ bool DockIpcServer::listen()
     connect(m_server, &QLocalServer::newConnection, this, &DockIpcServer::onNewConnection);
 
     if (!m_server->listen(name)) {
-        qWarning() << "AgildoDock: nao foi possivel escutar no socket" << name
-                   << "-" << m_server->errorString();
+        qWarning() << "AgildoDock: nao foi possivel escutar no socket" << name << "-" << m_server->errorString();
         delete m_server;
         m_server = nullptr;
         return false;

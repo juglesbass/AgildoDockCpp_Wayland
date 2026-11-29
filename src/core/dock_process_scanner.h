@@ -5,8 +5,9 @@
 #include <QStringList>
 #include <QVariantMap>
 
-class DockProcessScanner {
-public:
+class DockProcessScanner
+{
+  public:
     static QString readProcCmdlineFile(const QString &path);
     static QStringList splitCmdlineArgv(const QString &cmdLineLower);
     static QString commandExecBasename(const QString &command);

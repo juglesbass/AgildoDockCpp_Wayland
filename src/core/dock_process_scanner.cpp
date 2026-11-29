@@ -10,12 +10,13 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace {
+namespace
+{
 
 const QRegularExpression &genericExecRegex()
 {
-    static const QRegularExpression kGeneric(QStringLiteral(
-        "^(python[0-9.]*|bash|sh|dash|zsh|fish|perl|ruby|node|nodejs|java|env|electron[0-9]*)$"));
+    static const QRegularExpression kGeneric(
+        QStringLiteral("^(python[0-9.]*|bash|sh|dash|zsh|fish|perl|ruby|node|nodejs|java|env|electron[0-9]*)$"));
     return kGeneric;
 }
 
@@ -29,14 +30,8 @@ QString stripQuotes(QString token)
 QString stripKnownScriptExtension(const QString &fileNameLower)
 {
     static const QStringList kScriptExts = {
-        QStringLiteral(".py"),
-        QStringLiteral(".sh"),
-        QStringLiteral(".pl"),
-        QStringLiteral(".rb"),
-        QStringLiteral(".js"),
-        QStringLiteral(".mjs"),
-        QStringLiteral(".cjs"),
-        QStringLiteral(".jar"),
+        QStringLiteral(".py"), QStringLiteral(".sh"),  QStringLiteral(".pl"),  QStringLiteral(".rb"),
+        QStringLiteral(".js"), QStringLiteral(".mjs"), QStringLiteral(".cjs"), QStringLiteral(".jar"),
     };
     for (const QString &ext : kScriptExts) {
         if (fileNameLower.endsWith(ext) && fileNameLower.size() > ext.size()) {
@@ -77,15 +72,15 @@ QString extractEffectiveExec(const QStringList &rawTokens)
         }
 
         if (tok.startsWith(QLatin1Char('-'))) {
-            if (currentGeneric == QLatin1String("env")
-                && (tok == QLatin1String("-u") || tok == QLatin1String("-C") || tok == QLatin1String("-a"))) {
+            if (currentGeneric == QLatin1String("env") &&
+                (tok == QLatin1String("-u") || tok == QLatin1String("-C") || tok == QLatin1String("-a"))) {
                 ++i;
-            } else if (currentGeneric == QLatin1String("java")
-                       && (tok == QLatin1String("-cp") || tok == QLatin1String("-classpath")
-                           || tok == QLatin1String("-p") || tok == QLatin1String("--module-path"))) {
+            } else if (currentGeneric == QLatin1String("java") &&
+                       (tok == QLatin1String("-cp") || tok == QLatin1String("-classpath") ||
+                        tok == QLatin1String("-p") || tok == QLatin1String("--module-path"))) {
                 ++i;
-            } else if (currentGeneric != QLatin1String("env")
-                       && (tok == QLatin1String("-c") || tok == QLatin1String("-e"))) {
+            } else if (currentGeneric != QLatin1String("env") &&
+                       (tok == QLatin1String("-c") || tok == QLatin1String("-e"))) {
                 return {};
             }
             continue;
@@ -203,22 +198,18 @@ QStringList DockProcessScanner::execAliases(const QString &execBase)
     if (exec.isEmpty()) {
         return {};
     }
-    if (exec == QLatin1String("google-chrome-stable")
-        || exec == QLatin1String("google-chrome")
-        || exec == QLatin1String("chrome")) {
+    if (exec == QLatin1String("google-chrome-stable") || exec == QLatin1String("google-chrome") ||
+        exec == QLatin1String("chrome")) {
         return {QStringLiteral("google-chrome-stable"), QStringLiteral("google-chrome"), QStringLiteral("chrome")};
     }
-    if (exec == QLatin1String("microsoft-edge-stable")
-        || exec == QLatin1String("microsoft-edge")
-        || exec == QLatin1String("msedge")) {
+    if (exec == QLatin1String("microsoft-edge-stable") || exec == QLatin1String("microsoft-edge") ||
+        exec == QLatin1String("msedge")) {
         return {QStringLiteral("microsoft-edge-stable"), QStringLiteral("microsoft-edge"), QStringLiteral("msedge")};
     }
     if (exec == QLatin1String("brave-browser") || exec == QLatin1String("brave")) {
         return {QStringLiteral("brave-browser"), QStringLiteral("brave")};
     }
-    if (exec == QLatin1String("zen-browser")
-        || exec == QLatin1String("zen")
-        || exec == QLatin1String("zen-bin")) {
+    if (exec == QLatin1String("zen-browser") || exec == QLatin1String("zen") || exec == QLatin1String("zen-bin")) {
         return {QStringLiteral("zen-browser"), QStringLiteral("zen"), QStringLiteral("zen-bin")};
     }
     if (exec == QLatin1String("firefox") || exec == QLatin1String("firefox-bin")) {
@@ -253,9 +244,8 @@ bool DockProcessScanner::isIgnoredBackgroundProcess(const QString &cmdLineLower)
 
     QString normalized = lower;
     normalized.replace(QLatin1Char('\0'), QLatin1Char(' '));
-    return normalized.contains(QLatin1String("lact daemon"))
-        || normalized.contains(QLatin1String("lact-daemon"))
-        || normalized.contains(QLatin1String("noctalia"));
+    return normalized.contains(QLatin1String("lact daemon")) || normalized.contains(QLatin1String("lact-daemon")) ||
+           normalized.contains(QLatin1String("noctalia"));
 }
 
 bool DockProcessScanner::commandMatchesRunningCmdLine(const QString &cmdLineLower, const QString &command)
@@ -303,9 +293,8 @@ bool DockProcessScanner::commandMatchesRunningCmdLine(const QString &cmdLineLowe
     if (isBrowser) {
         for (const QString &rawArg : argv) {
             const QString arg = stripQuotes(rawArg);
-            if (arg.startsWith(QLatin1String("--app-id="))
-                || arg == QLatin1String("--type=renderer")
-                || arg == QLatin1String("--type=zygote")) {
+            if (arg.startsWith(QLatin1String("--app-id=")) || arg == QLatin1String("--type=renderer") ||
+                arg == QLatin1String("--type=zygote")) {
                 return false;
             }
         }

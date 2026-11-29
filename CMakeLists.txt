@@ -72,6 +72,13 @@ add_library(agildodock_core STATIC
     src/wayland/dock_hyprland_helper.cpp
     src/wayland/dock_window_management.cpp
     src/topbar/dock_topbar_backend.cpp
+    src/topbar/dock_topbar_sni.cpp
+    src/topbar/dock_topbar_controls.cpp
+    src/topbar/dock_topbar_notifications.cpp
+    src/topbar/dock_topbar_network.cpp
+    src/topbar/dock_topbar_weather_focus.cpp
+    src/topbar/dock_topbar_media.cpp
+    src/topbar/dock_topbar_actions.cpp
     src/topbar/dock_hardware_monitor.cpp
     src/media/dock_wallpaper_source.cpp
     src/downloads/dock_browser_downloads.cpp

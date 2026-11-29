@@ -33,8 +33,9 @@ struct HyprClient {
     int focusHistoryId = -1;
 };
 
-class DockHyprlandHelper {
-public:
+class DockHyprlandHelper
+{
+  public:
     static bool isHyprlandActive();
 
     static QList<HyprClient> getClients();
@@ -54,27 +55,21 @@ public:
     static bool hasMaximizedWindowOnScreen(const QRect &screenGeom);
     static HyprClient getActiveWindow();
 
-    static bool clientMatchesCommand(const HyprClient &client,
-                                     const QString &command,
+    static bool clientMatchesCommand(const HyprClient &client, const QString &command,
                                      const QHash<QString, QVariantMap> &knownApps);
 
-    static bool isAppRunning(const QString &command,
-                             const QHash<QString, QVariantMap> &knownApps,
+    static bool isAppRunning(const QString &command, const QHash<QString, QVariantMap> &knownApps,
                              const QSet<QString> &runningCmdLines);
 
-    static bool isAppFocused(const QString &command,
-                             const QHash<QString, QVariantMap> &knownApps);
+    static bool isAppFocused(const QString &command, const QHash<QString, QVariantMap> &knownApps);
 
-    static int appWindowCount(const QString &command,
-                              const QHash<QString, QVariantMap> &knownApps);
+    static int appWindowCount(const QString &command, const QHash<QString, QVariantMap> &knownApps);
 
-    static QStringList windowAddressesForCommand(const QString &command,
-                                                 const QHash<QString, QVariantMap> &knownApps);
+    static QStringList windowAddressesForCommand(const QString &command, const QHash<QString, QVariantMap> &knownApps);
 
     // Entre as janelas do app, minimizadas incluídas, a que o usuário usou por
     // último (menor focusHistoryID). Vazio quando o app não tem janela.
-    static QString preferredWindowForCommand(const QString &command,
-                                             const QHash<QString, QVariantMap> &knownApps);
+    static QString preferredWindowForCommand(const QString &command, const QHash<QString, QVariantMap> &knownApps);
 
     static void focusWindow(const QString &address);
     static void minimizeWindow(const QString &address);
@@ -133,21 +128,21 @@ class DockHyprlandEventListener : public QObject
 {
     Q_OBJECT
 
-public:
+  public:
     explicit DockHyprlandEventListener(QObject *parent = nullptr);
 
     // Liga ao socket. No-op (e devolve false) fora do Hyprland ou se o socket
     // nao existir.
     bool start();
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void configReloaded();
 
     // O conjunto de janelas (ou o foco) mudou. Serve para a doca reagir ao
     // evento em vez de esperar pela proxima varredura periodica.
     void windowsChanged();
 
-private:
+  private:
     void onReadyRead();
     bool connectToSocket();
     void scheduleReconnect();

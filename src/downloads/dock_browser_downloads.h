@@ -17,7 +17,7 @@ class DockBrowserDownloadWatcher : public QObject
 {
     Q_OBJECT
 
-public:
+  public:
     explicit DockBrowserDownloadWatcher(QObject *parent = nullptr);
 
     void setBrowserCommand(const QString &command);
@@ -29,16 +29,13 @@ public:
     QString activeDownloadFileName() const { return m_activeFileName; }
     double activeDownloadProgress() const { return m_activeProgress; }
 
-signals:
-    void browserDownloadProgress(const QString &command,
-                                 double progress,
-                                 bool visible,
-                                 const QString &filePath,
+  signals:
+    void browserDownloadProgress(const QString &command, double progress, bool visible, const QString &filePath,
                                  const QString &fileName);
     /// Caminho/nome do arquivo mudou — re-enriquecer ícone na doca.
     void activeDownloadMetadataChanged();
 
-private:
+  private:
     void pollActiveDownloads();
     void setupDownloadDirectoryWatcher();
     void setupBrowserWatchers();
@@ -58,7 +55,7 @@ private:
     QString m_activeFilePath;
     QString m_activeFileName;
     double m_activeProgress = 0.0;
-    
+
     QFutureWatcher<DownloadScanBest> *m_scanWatcher = nullptr;
 };
 

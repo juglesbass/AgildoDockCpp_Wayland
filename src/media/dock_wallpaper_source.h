@@ -28,7 +28,7 @@ class DockWallpaperSource : public QObject
     Q_PROPERTY(QColor accentColor READ accentColor NOTIFY analysisChanged)
     Q_PROPERTY(QColor accentFocusColor READ accentFocusColor NOTIFY analysisChanged)
 
-public:
+  public:
     explicit DockWallpaperSource(QObject *parent = nullptr);
     ~DockWallpaperSource() override;
 
@@ -54,19 +54,19 @@ public:
     QColor accentColor() const { return m_accentColor; }
     QColor accentFocusColor() const { return m_accentFocusColor; }
 
-public Q_SLOTS:
+  public Q_SLOTS:
     void refresh();
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void imagePathChanged();
     void outputNameChanged();
     void activeChanged();
     void analysisChanged();
 
-private Q_SLOTS:
+  private Q_SLOTS:
     void onPlasmaWallpaperChanged(uint screenNum);
 
-private:
+  private:
     void applyPath(const QString &path);
     void analyzeWallpaperAsync(const QString &path, int rev);
     void queryPlasmaWallpaperAsync();
@@ -99,11 +99,11 @@ private:
 // evitando o pico de +100 MB de RAM ao abrir wallpapers 4K/6K no QML.
 class DockWallpaperProvider : public QQuickImageProvider
 {
-public:
+  public:
     explicit DockWallpaperProvider(DockWallpaperSource *source);
 
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 
-private:
+  private:
     QPointer<DockWallpaperSource> m_source;
 };

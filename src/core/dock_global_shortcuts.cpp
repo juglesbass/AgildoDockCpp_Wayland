@@ -10,8 +10,7 @@
 #include <QStringList>
 
 DockGlobalShortcuts::DockGlobalShortcuts(QObject *targetRoot, QObject *parent)
-    : QObject(parent)
-    , m_targetRoot(targetRoot)
+    : QObject(parent), m_targetRoot(targetRoot)
 {
     ensureActions();
 }
@@ -99,8 +98,7 @@ void DockGlobalShortcuts::ensureActions()
 
     if (!m_openSettings) {
         m_openSettings = new QAction(this);
-        m_openSettings->setText(QCoreApplication::translate("DockGlobalShortcuts",
-                                                             "AgildoDock — Preferências"));
+        m_openSettings->setText(QCoreApplication::translate("DockGlobalShortcuts", "AgildoDock — Preferências"));
         m_openSettings->setObjectName(QStringLiteral("AgildoDock_OpenSettings"));
         if (isHypr) {
             m_hyprOpenSettingsCombo = hyprComboFromSequence(m_openSettingsSeq);
@@ -117,8 +115,7 @@ void DockGlobalShortcuts::ensureActions()
 
     if (!m_toggleDock) {
         m_toggleDock = new QAction(this);
-        m_toggleDock->setText(QCoreApplication::translate("DockGlobalShortcuts",
-                                                          "AgildoDock — Mostrar/Ocultar"));
+        m_toggleDock->setText(QCoreApplication::translate("DockGlobalShortcuts", "AgildoDock — Mostrar/Ocultar"));
         m_toggleDock->setObjectName(QStringLiteral("AgildoDock_ToggleDock"));
         if (isHypr) {
             m_hyprToggleDockCombo = hyprComboFromSequence(m_toggleDockSeq);

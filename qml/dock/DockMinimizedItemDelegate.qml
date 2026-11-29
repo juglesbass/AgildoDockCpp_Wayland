@@ -91,6 +91,18 @@ Item {
     implicitHeight: height
     visible: isValid && slotProgress > 0.001
 
+    function requestWindowSnapshotIfNeeded() {
+        if (!minRoot.isValid || minRoot.scheduledRemove || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        const rev = taskBackend.thumbnailRevision(String(model.uuid))
+        if (rev > 0) {
+            minRoot.localThumbRev = rev
+        } else if (taskBackend.screencastAvailable) {
+            taskBackend.captureWindowSnapshot(String(model.uuid))
+        }
+    }
+
     function startEntryNow() {
         if (!isValid || scheduledRemove) return
         exitAnim.stop()
@@ -101,6 +113,7 @@ Item {
             visualItem.opacity = 1.0
             visualItem.entryLift = 0.0
             Qt.callLater(minRoot.syncGeometryToCompositor)
+            Qt.callLater(minRoot.requestWindowSnapshotIfNeeded)
             return
         }
         entryAnim.start()
@@ -124,7 +137,6 @@ Item {
 
     onScheduledRemoveChanged: {
         if (scheduledRemove) {
-            snapshotDeferTimer.stop()
             startExitNow()
         } else {
             startEntryNow()
@@ -147,31 +159,11 @@ Item {
         )
     }
 
-    Timer {
-        id: snapshotDeferTimer
-        interval: 95
-        repeat: false
-        onTriggered: {
-            if (!minRoot.isValid || minRoot.scheduledRemove || typeof taskBackend === "undefined" || !taskBackend) {
-                return
-            }
-            const rev = taskBackend.thumbnailRevision(String(model.uuid))
-            if (rev > 0) {
-                minRoot.localThumbRev = rev
-            } else if (taskBackend.screencastAvailable) {
-                taskBackend.captureWindowSnapshot(String(model.uuid))
-            }
-        }
-    }
-
     Component.onCompleted: {
         if (isValid && typeof taskBackend !== "undefined" && taskBackend) {
             const rev = taskBackend.thumbnailRevision(String(model.uuid))
             if (rev > 0) {
                 localThumbRev = rev
-            } else if (taskBackend.screencastAvailable) {
-                // Adia o pedido de PipeWire screencast por ~95ms para não disputar os primeiros quadros da abertura do espaço.
-                snapshotDeferTimer.restart()
             }
         }
         visualItem.entryLift = entryLiftStartPx
@@ -268,7 +260,11 @@ Item {
                     }
                 }
             }
-            onFinished: Qt.callLater(minRoot.syncGeometryToCompositor)
+            onFinished: {
+                Qt.callLater(minRoot.syncGeometryToCompositor)
+                // Só inicia o PipeWire screencast depois que a animação de abertura do espaço termina (zero engasgo no meio dos 360 ms).
+                Qt.callLater(minRoot.requestWindowSnapshotIfNeeded)
+            }
         }
 
         ParallelAnimation {
@@ -407,6 +403,7 @@ Item {
                         readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
                         sourceSize: Qt.size(physSz, physSz)
                         fillMode: Image.PreserveAspectFit
+                        asynchronous: true
                         mipmap: true
                         smooth: true
                         cache: true
@@ -451,6 +448,7 @@ Item {
                     readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
                     sourceSize: Qt.size(physSz, physSz)
                     fillMode: Image.PreserveAspectFit
+                    asynchronous: true
                     mipmap: true
                     smooth: true
                     cache: true

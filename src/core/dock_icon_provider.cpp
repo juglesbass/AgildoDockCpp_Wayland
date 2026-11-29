@@ -10,7 +10,8 @@
 #include <QUrlQuery>
 #include <QtGlobal>
 
-namespace {
+namespace
+{
 
 QImage fitCenteredSquare(const QImage &src, int targetPx)
 {
@@ -19,8 +20,8 @@ QImage fitCenteredSquare(const QImage &src, int targetPx)
     }
 
     QImage img = (src.format() == QImage::Format_ARGB32_Premultiplied)
-        ? src
-        : src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                     ? src
+                     : src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 
     if (img.width() == targetPx && img.height() == targetPx) {
         return img;
@@ -73,10 +74,7 @@ QImage loadLocalOrResourceImage(const QString &path, int targetPx)
 
 } // namespace
 
-DockIconProvider::DockIconProvider()
-    : QQuickImageProvider(QQuickImageProvider::Image)
-{
-}
+DockIconProvider::DockIconProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
 
 QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
 {
@@ -89,7 +87,8 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
     if (qIdx >= 0) {
         rawSource = id.left(qIdx);
         const QUrlQuery query(id.mid(qIdx + 1));
-        monoColor = QUrl::fromPercentEncoding(query.queryItemValue(QStringLiteral("mono"), QUrl::FullyEncoded).toUtf8()).trimmed();
+        monoColor = QUrl::fromPercentEncoding(query.queryItemValue(QStringLiteral("mono"), QUrl::FullyEncoded).toUtf8())
+                        .trimmed();
     }
 
     QString source = QUrl::fromPercentEncoding(rawSource.toUtf8()).trimmed();
@@ -106,9 +105,9 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
 
     if (result.isNull() && !source.isEmpty()) {
         QIcon themeIcon = QIcon::fromTheme(source);
-        if (themeIcon.isNull() && (source.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)
-                                   || source.endsWith(QLatin1String(".svg"), Qt::CaseInsensitive)
-                                   || source.endsWith(QLatin1String(".xpm"), Qt::CaseInsensitive))) {
+        if (themeIcon.isNull() && (source.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) ||
+                                   source.endsWith(QLatin1String(".svg"), Qt::CaseInsensitive) ||
+                                   source.endsWith(QLatin1String(".xpm"), Qt::CaseInsensitive))) {
             result = loadLocalOrResourceImage(QStringLiteral("/usr/share/pixmaps/") + source, targetPx);
             if (result.isNull()) {
                 themeIcon = QIcon::fromTheme(source.left(source.lastIndexOf(QLatin1Char('.'))));

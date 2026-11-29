@@ -11,7 +11,7 @@ class DockUnityLauncherService : public QObject
 {
     Q_OBJECT
 
-public:
+  public:
     explicit DockUnityLauncherService(QObject *parent = nullptr);
 
     void rescanExistingLauncherEntries();
@@ -19,13 +19,13 @@ public:
     bool unityServiceRegistered() const;
     bool updateSignalConnected() const;
 
-signals:
+  signals:
     void launcherUpdateReceived(const QString &appUri, const QMap<QString, QVariant> &properties);
 
-public slots:
+  public slots:
     void onUnityLauncherUpdate(const QString &appUri, const QMap<QString, QVariant> &properties);
 
-private:
+  private:
     void registerUnityService();
     void connectUpdateSignal();
     void scanServiceForLauncherEntries(const QString &service);

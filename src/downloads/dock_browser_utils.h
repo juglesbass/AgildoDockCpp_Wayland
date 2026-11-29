@@ -4,7 +4,8 @@
 #include <QStringList>
 
 // Utilitários partilhados para deteção de navegadores e paths de configuração.
-namespace DockBrowserUtils {
+namespace DockBrowserUtils
+{
 
 QString execBasenameFromCommand(const QString &command);
 bool commandLooksLikeBrowser(const QString &command);

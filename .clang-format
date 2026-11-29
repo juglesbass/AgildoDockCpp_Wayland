@@ -3,13 +3,13 @@ BasedOnStyle: LLVM
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
-ColumnLimit: 100
-BreakBeforeBraces: Allman
+ColumnLimit: 120
+BreakBeforeBraces: Linux
 AllowShortFunctionsOnASingleLine: Inline
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
-SortIncludes: true
-ReflowComments: true
+SortIncludes: Never
+ReflowComments: false
 AlignConsecutiveAssignments: false
 AlignConsecutiveDeclarations: false
 PointerAlignment: Right

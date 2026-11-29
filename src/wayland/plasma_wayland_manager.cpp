@@ -31,7 +31,8 @@
 #include "qwayland-org-kde-plasma-virtual-desktop.h"
 #include "wayland-org-kde-plasma-virtual-desktop-client-protocol.h"
 
-namespace {
+namespace
+{
 
 constexpr quint32 kStateActive = QtWayland::org_kde_plasma_window_management::state_active;
 constexpr quint32 kStateMinimized = QtWayland::org_kde_plasma_window_management::state_minimized;
@@ -45,11 +46,9 @@ static bool isOwnDockWindow(const PlasmaWindowInfo &w)
 static bool isDesktopShellWindow(const PlasmaWindowInfo &w)
 {
     const QString cls = w.combinedClassLower();
-    return cls.contains(QLatin1String("plasmashell"))
-        || cls.contains(QLatin1String("org.kde.plasmashell"))
-        || cls.contains(QLatin1String("kwin"))
-        || cls.contains(QLatin1String("kdesktop"))
-        || cls.contains(QLatin1String("latte-dock"));
+    return cls.contains(QLatin1String("plasmashell")) || cls.contains(QLatin1String("org.kde.plasmashell")) ||
+           cls.contains(QLatin1String("kwin")) || cls.contains(QLatin1String("kdesktop")) ||
+           cls.contains(QLatin1String("latte-dock"));
 }
 
 static bool isManageableWindow(const PlasmaWindowInfo &w)
@@ -63,25 +62,19 @@ static bool isManageableWindow(const PlasmaWindowInfo &w)
 static bool titleLooksLikeDownloads(QStringView titleLower)
 {
     const QString t = titleLower.toString();
-    return t.contains(QStringLiteral("download"))
-        || t.contains(QStringLiteral("transfer"))
-        || t.contains(QStringLiteral("télécharg"))
-        || t.contains(QStringLiteral("descargas"))
-        || t.contains(QStringLiteral("scaricati"))
-        || t.contains(QStringLiteral("scarica"))
-        || t.contains(QStringLiteral("herunterlad"));
+    return t.contains(QStringLiteral("download")) || t.contains(QStringLiteral("transfer")) ||
+           t.contains(QStringLiteral("télécharg")) || t.contains(QStringLiteral("descargas")) ||
+           t.contains(QStringLiteral("scaricati")) || t.contains(QStringLiteral("scarica")) ||
+           t.contains(QStringLiteral("herunterlad"));
 }
 
 static bool titleLooksLikeTrash(QStringView titleLower)
 {
     const QString t = titleLower.toString();
-    return t.contains(QStringLiteral("trash"))
-        || t.contains(QStringLiteral("lixeira"))
-        || t.contains(QStringLiteral("reciclagem"))
-        || t.contains(QStringLiteral("papierkorb"))
-        || t.contains(QStringLiteral("corbeille"))
-        || t.contains(QStringLiteral("papelera"))
-        || t.contains(QStringLiteral("cestino"));
+    return t.contains(QStringLiteral("trash")) || t.contains(QStringLiteral("lixeira")) ||
+           t.contains(QStringLiteral("reciclagem")) || t.contains(QStringLiteral("papierkorb")) ||
+           t.contains(QStringLiteral("corbeille")) || t.contains(QStringLiteral("papelera")) ||
+           t.contains(QStringLiteral("cestino"));
 }
 
 static bool isDolphinScoped(const QString &cmdLower)
@@ -89,13 +82,11 @@ static bool isDolphinScoped(const QString &cmdLower)
     if (!cmdLower.startsWith(QLatin1String("dolphin"))) {
         return false;
     }
-    return cmdLower.contains(QLatin1String("trash:/"))
-        || cmdLower.contains(QLatin1String("~/downloads"))
-        || cmdLower.contains(QLatin1String("/downloads"));
+    return cmdLower.contains(QLatin1String("trash:/")) || cmdLower.contains(QLatin1String("~/downloads")) ||
+           cmdLower.contains(QLatin1String("/downloads"));
 }
 
-static bool windowMatchesCommandByClass(const PlasmaWindowInfo &w,
-                                        const QString &command,
+static bool windowMatchesCommandByClass(const PlasmaWindowInfo &w, const QString &command,
                                         const QHash<QString, QVariantMap> &knownApps)
 {
     const QString cmdLower = command.toLower();
@@ -106,16 +97,14 @@ static bool windowMatchesCommandByClass(const PlasmaWindowInfo &w,
         if (!clsLower.contains(QLatin1String("dolphin"))) {
             return false;
         }
-        return cmdLower.contains(QLatin1String("trash:/"))
-            ? titleLooksLikeTrash(titleLower)
-            : titleLooksLikeDownloads(titleLower);
+        return cmdLower.contains(QLatin1String("trash:/")) ? titleLooksLikeTrash(titleLower)
+                                                           : titleLooksLikeDownloads(titleLower);
     }
 
     return DockWindowManagement::commandMatchesForegroundHints(command, clsLower, titleLower, knownApps);
 }
 
-static bool windowMatchesCommandByProcess(const PlasmaWindowInfo &w,
-                                          const QString &command,
+static bool windowMatchesCommandByProcess(const PlasmaWindowInfo &w, const QString &command,
                                           const QHash<QString, QVariantMap> &knownApps)
 {
     if (w.procCmdlineLower.isEmpty()) {
@@ -126,8 +115,8 @@ static bool windowMatchesCommandByProcess(const PlasmaWindowInfo &w,
         return false;
     }
     const QString execLower = DockBrowserUtils::execBasenameFromCommand(command).toLower();
-    if (execLower == QLatin1String("dolphin") || execLower.contains(QLatin1String("dolphin"))
-        || execLower == QLatin1String("lact")) {
+    if (execLower == QLatin1String("dolphin") || execLower.contains(QLatin1String("dolphin")) ||
+        execLower == QLatin1String("lact")) {
         return false;
     }
 
@@ -177,6 +166,8 @@ struct PlasmaWaylandManager::Private {
 
     QTimer *notifyTimer = nullptr;
     bool pendingUnmapSignal = false;
+    bool shuttingDown = false;
+    bool retireFlushScheduled = false;
 
     QRect defaultMinGeomRect;
     QPointer<QQuickWindow> defaultMinGeomWindow;
@@ -198,8 +189,7 @@ struct PlasmaWaylandManager::Private {
         if (!surface) {
             return;
         }
-        tw->set_minimized_geometry(surface,
-                                   static_cast<uint32_t>(qMax(0, defaultMinGeomRect.x())),
+        tw->set_minimized_geometry(surface, static_cast<uint32_t>(qMax(0, defaultMinGeomRect.x())),
                                    static_cast<uint32_t>(qMax(0, defaultMinGeomRect.y())),
                                    static_cast<uint32_t>(qMax(1, defaultMinGeomRect.width())),
                                    static_cast<uint32_t>(qMax(1, defaultMinGeomRect.height())));
@@ -271,9 +261,7 @@ struct PlasmaWaylandManager::Private {
         filterCurrentDesktopSnapshot = filterCurrentDesktop;
     }
 
-    static bool windowOnCurrentDesktop(const PlasmaWindowInfo &w,
-                                       bool filterEnabled,
-                                       const QSet<QString> &activeIds)
+    static bool windowOnCurrentDesktop(const PlasmaWindowInfo &w, bool filterEnabled, const QSet<QString> &activeIds)
     {
         if (!filterEnabled || activeIds.isEmpty() || w.virtualDesktops.isEmpty()) {
             return true;
@@ -300,8 +288,18 @@ struct PlasmaWaylandManager::Private {
         }
     }
 
+    void retireStream(ScreencastStream *raw);
+    void retireWindow(TrackedWindow *raw);
+    void retireCollector(StackingOrderCollector *raw);
+    void retireDesktop(TrackedDesktop *raw);
+    void scheduleRetireFlush();
+    void flushRetiredObjects();
+
     void scheduleNotify(bool unmapped)
     {
+        if (shuttingDown) {
+            return;
+        }
         rebuildSnapshot();
         if (unmapped) {
             pendingUnmapSignal = true;
@@ -320,11 +318,10 @@ struct PlasmaWaylandManager::Private {
         ScreencastStream *raw = it.value();
         activeStreams.erase(it);
         if (raw) {
-            raw->closeProtocolObject();
+            retireStream(raw);
             flushDisplay();
-            QMetaObject::invokeMethod(q, [raw]() { delete raw; }, Qt::QueuedConnection);
         }
-        if (emitClosed) {
+        if (emitClosed && !shuttingDown && q) {
             Q_EMIT q->windowStreamClosed(uuid);
         }
     }
@@ -340,16 +337,18 @@ struct PlasmaWaylandManager::Private {
         TrackedWindow *raw = it.value();
         trackedWindows.erase(it);
         stackingOrder.removeAll(uuid);
-        scheduleNotify(true);
-        Q_EMIT q->windowRemoved(uuid);
+        if (!shuttingDown && q) {
+            scheduleNotify(true);
+            Q_EMIT q->windowRemoved(uuid);
+        }
 
-        // Destrói após sair do callback Wayland atual para evitar use-after-free.
-        QMetaObject::invokeMethod(q, [raw]() { delete raw; }, Qt::QueuedConnection);
+        // Mantém posse em retiredWindows até sair do callback Wayland atual (zero vazamento no shutdown).
+        retireWindow(raw);
     }
 
     void setStackingOrder(const QStringList &order)
     {
-        if (stackingOrder == order) {
+        if (shuttingDown || stackingOrder == order) {
             return;
         }
         stackingOrder = order;
@@ -362,25 +361,24 @@ struct PlasmaWaylandManager::Private {
             if (it->get() == collector) {
                 StackingOrderCollector *raw = it->release();
                 activeCollectors.erase(it);
-                QMetaObject::invokeMethod(q, [raw]() { delete raw; }, Qt::QueuedConnection);
+                retireCollector(raw);
                 return;
             }
         }
     }
 
-    class TrackedWindow final : public QtWayland::org_kde_plasma_window {
-    public:
+    class TrackedWindow final : public QtWayland::org_kde_plasma_window
+    {
+      public:
         TrackedWindow(Private *owner, const QString &uuid, struct ::org_kde_plasma_window *obj)
-            : QtWayland::org_kde_plasma_window(obj)
-            , m_owner(owner)
+            : QtWayland::org_kde_plasma_window(obj), m_owner(owner)
         {
             info.uuid = uuid;
         }
 
-        ~TrackedWindow() override
-        {
-            destroyProtocolObject();
-        }
+        ~TrackedWindow() override { destroyProtocolObject(); }
+
+        void detachOwner() { m_owner = nullptr; }
 
         void destroyProtocolObject()
         {
@@ -392,10 +390,10 @@ struct PlasmaWaylandManager::Private {
 
         PlasmaWindowInfo info;
 
-    protected:
+      protected:
         void org_kde_plasma_window_title_changed(const QString &title) override
         {
-            if (info.title == title) {
+            if (!m_owner || m_owner->shuttingDown || info.title == title) {
                 return;
             }
             info.title = title;
@@ -406,7 +404,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_app_id_changed(const QString &appId) override
         {
-            if (info.appId == appId) {
+            if (!m_owner || m_owner->shuttingDown || info.appId == appId) {
                 return;
             }
             info.appId = appId;
@@ -417,7 +415,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_resource_name_changed(const QString &resName) override
         {
-            if (info.resourceName == resName) {
+            if (!m_owner || m_owner->shuttingDown || info.resourceName == resName) {
                 return;
             }
             info.resourceName = resName;
@@ -428,7 +426,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_state_changed(uint32_t flags) override
         {
-            if (info.state == flags) {
+            if (!m_owner || m_owner->shuttingDown || info.state == flags) {
                 return;
             }
             const bool wasMinimized = info.isMinimized();
@@ -447,6 +445,9 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_geometry(int32_t x, int32_t y, uint32_t width, uint32_t height) override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             const QRect next(x, y, static_cast<int>(width), static_cast<int>(height));
             if (info.geometry == next) {
                 return;
@@ -459,13 +460,13 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_pid_changed(uint32_t pid) override
         {
-            if (info.pid == pid) {
+            if (!m_owner || m_owner->shuttingDown || info.pid == pid) {
                 return;
             }
             info.pid = pid;
             if (pid > 0) {
-                info.procCmdlineLower = DockProcessScanner::readProcCmdlineFile(
-                    QStringLiteral("/proc/%1/cmdline").arg(pid));
+                info.procCmdlineLower =
+                    DockProcessScanner::readProcCmdlineFile(QStringLiteral("/proc/%1/cmdline").arg(pid));
             } else {
                 info.procCmdlineLower.clear();
             }
@@ -476,6 +477,9 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_parent_window(struct ::org_kde_plasma_window *parent) override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             const bool hp = (parent != nullptr);
             if (info.hasParent == hp) {
                 return;
@@ -488,7 +492,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_virtual_desktop_entered(const QString &id) override
         {
-            if (id.isEmpty() || info.virtualDesktops.contains(id)) {
+            if (!m_owner || m_owner->shuttingDown || id.isEmpty() || info.virtualDesktops.contains(id)) {
                 return;
             }
             info.virtualDesktops.append(id);
@@ -499,6 +503,9 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_virtual_desktop_left(const QString &id) override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             if (info.virtualDesktops.removeAll(id) > 0 && info.initialStateDone) {
                 m_owner->scheduleNotify(false);
             }
@@ -506,6 +513,9 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_application_menu(const QString &service_name, const QString &object_path) override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             if (info.appMenuServiceName == service_name && info.appMenuObjectPath == object_path) {
                 return;
             }
@@ -518,6 +528,9 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_initial_state() override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             info.initialStateDone = true;
             if (info.isMinimized()) {
                 m_owner->updateMinimizedOrder(info.uuid, true);
@@ -530,19 +543,21 @@ struct PlasmaWaylandManager::Private {
         void org_kde_plasma_window_unmapped() override
         {
             destroyProtocolObject();
-            m_owner->removeTrackedWindow(info.uuid);
+            if (m_owner && !m_owner->shuttingDown) {
+                m_owner->removeTrackedWindow(info.uuid);
+            }
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
         bool m_destroyed = false;
     };
 
-    class StackingOrderCollector final : public QtWayland::org_kde_plasma_stacking_order {
-    public:
+    class StackingOrderCollector final : public QtWayland::org_kde_plasma_stacking_order
+    {
+      public:
         StackingOrderCollector(Private *owner, struct ::org_kde_plasma_stacking_order *obj)
-            : QtWayland::org_kde_plasma_stacking_order(obj)
-            , m_owner(owner)
+            : QtWayland::org_kde_plasma_stacking_order(obj), m_owner(owner)
         {
         }
 
@@ -554,9 +569,14 @@ struct PlasmaWaylandManager::Private {
             }
         }
 
-    protected:
+        void detachOwner() { m_owner = nullptr; }
+
+      protected:
         void org_kde_plasma_stacking_order_window(const QString &uuid) override
         {
+            if (!m_owner || m_owner->shuttingDown) {
+                return;
+            }
             if (!uuid.isEmpty()) {
                 m_order.append(uuid);
             }
@@ -568,30 +588,33 @@ struct PlasmaWaylandManager::Private {
                 m_destroyed = true;
                 org_kde_plasma_stacking_order_destroy(object());
             }
-            m_owner->setStackingOrder(m_order);
-            m_owner->removeCollector(this);
+            if (m_owner && !m_owner->shuttingDown) {
+                m_owner->setStackingOrder(m_order);
+                m_owner->removeCollector(this);
+            }
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
         QStringList m_order;
         bool m_destroyed = false;
     };
 
-    class WindowManagement final : public QtWayland::org_kde_plasma_window_management {
-    public:
+    class WindowManagement final : public QtWayland::org_kde_plasma_window_management
+    {
+      public:
         WindowManagement(Private *owner, struct ::org_kde_plasma_window_management *obj, quint32 ver)
-            : QtWayland::org_kde_plasma_window_management(obj)
-            , m_owner(owner)
-            , m_version(ver)
+            : QtWayland::org_kde_plasma_window_management(obj), m_owner(owner), m_version(ver)
         {
         }
 
-    protected:
+        void detachOwner() { m_owner = nullptr; }
+
+      protected:
         void org_kde_plasma_window_management_window_with_uuid(uint32_t id, const QString &uuid) override
         {
             Q_UNUSED(id);
-            if (uuid.isEmpty() || m_owner->trackedWindows.contains(uuid)) {
+            if (!m_owner || m_owner->shuttingDown || uuid.isEmpty() || m_owner->trackedWindows.contains(uuid)) {
                 return;
             }
             struct ::org_kde_plasma_window *wlWin = get_window_by_uuid(uuid);
@@ -605,7 +628,7 @@ struct PlasmaWaylandManager::Private {
         {
             // Em versões >= 13 o KWin envia window_with_uuid para cada janela;
             // ignoramos window(id) para não duplicar proxies.
-            if (m_version >= 13u) {
+            if (!m_owner || m_owner->shuttingDown || m_version >= 13u) {
                 return;
             }
             const QString key = QString::number(id);
@@ -621,7 +644,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_management_stacking_order_uuid_changed(const QString &uuids) override
         {
-            if (m_version >= 17u) {
+            if (!m_owner || m_owner->shuttingDown || m_version >= 17u) {
                 return;
             }
             m_owner->setStackingOrder(uuids.split(QLatin1Char(';'), Qt::SkipEmptyParts));
@@ -629,7 +652,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_window_management_stacking_order_changed_2() override
         {
-            if (m_version < 17u) {
+            if (!m_owner || m_owner->shuttingDown || m_version < 17u) {
                 return;
             }
             struct ::org_kde_plasma_stacking_order *orderObj = get_stacking_order();
@@ -639,24 +662,22 @@ struct PlasmaWaylandManager::Private {
             m_owner->activeCollectors.push_back(std::make_unique<StackingOrderCollector>(m_owner, orderObj));
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
         quint32 m_version = 0;
     };
 
-    class ScreencastStream final : public QtWayland::zkde_screencast_stream_unstable_v1 {
-    public:
+    class ScreencastStream final : public QtWayland::zkde_screencast_stream_unstable_v1
+    {
+      public:
         ScreencastStream(Private *owner, const QString &uuid, struct ::zkde_screencast_stream_unstable_v1 *obj)
-            : QtWayland::zkde_screencast_stream_unstable_v1(obj)
-            , m_owner(owner)
-            , m_uuid(uuid)
+            : QtWayland::zkde_screencast_stream_unstable_v1(obj), m_owner(owner), m_uuid(uuid)
         {
         }
 
-        ~ScreencastStream() override
-        {
-            closeProtocolObject();
-        }
+        ~ScreencastStream() override { closeProtocolObject(); }
+
+        void detachOwner() { m_owner = nullptr; }
 
         void closeProtocolObject()
         {
@@ -671,7 +692,7 @@ struct PlasmaWaylandManager::Private {
         quint64 objectSerial = 0;
         bool ready = false;
 
-    protected:
+      protected:
         void zkde_screencast_stream_unstable_v1_serial(uint32_t hi, uint32_t lo) override
         {
             objectSerial = (static_cast<quint64>(hi) << 32) | static_cast<quint64>(lo);
@@ -681,34 +702,36 @@ struct PlasmaWaylandManager::Private {
         {
             nodeId = node;
             ready = (nodeId > 0 || objectSerial > 0);
-            if (ready && m_owner && m_owner->q) {
+            if (ready && m_owner && !m_owner->shuttingDown && m_owner->q) {
                 Q_EMIT m_owner->q->windowStreamReady(m_uuid, nodeId, objectSerial);
             }
         }
 
         void zkde_screencast_stream_unstable_v1_closed() override
         {
-            if (m_owner) {
+            if (m_owner && !m_owner->shuttingDown) {
                 m_owner->closeStreamImmediate(m_uuid, true);
             }
         }
 
         void zkde_screencast_stream_unstable_v1_failed(const QString &error) override
         {
-            Q_UNUSED(error);
-            if (m_owner) {
+            qWarning() << "AgildoDock: PipeWire screencast stream failed for window" << m_uuid << ":"
+                       << (error.isEmpty() ? QStringLiteral("(no details)") : error);
+            if (m_owner && !m_owner->shuttingDown) {
                 m_owner->closeStreamImmediate(m_uuid, true);
             }
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
         QString m_uuid;
         bool m_closed = false;
     };
 
-    class ScreencastManager final : public QtWayland::zkde_screencast_unstable_v1 {
-    public:
+    class ScreencastManager final : public QtWayland::zkde_screencast_unstable_v1
+    {
+      public:
         explicit ScreencastManager(struct ::zkde_screencast_unstable_v1 *obj)
             : QtWayland::zkde_screencast_unstable_v1(obj)
         {
@@ -722,13 +745,12 @@ struct PlasmaWaylandManager::Private {
         }
     };
 
-    class TrackedDesktop final : public QtWayland::org_kde_plasma_virtual_desktop {
-    public:
-        TrackedDesktop(Private *owner, const QString &id, uint32_t initialPosition, struct ::org_kde_plasma_virtual_desktop *obj)
-            : QtWayland::org_kde_plasma_virtual_desktop(obj)
-            , m_owner(owner)
-            , m_id(id)
-            , m_position(initialPosition)
+    class TrackedDesktop final : public QtWayland::org_kde_plasma_virtual_desktop
+    {
+      public:
+        TrackedDesktop(Private *owner, const QString &id, uint32_t initialPosition,
+                       struct ::org_kde_plasma_virtual_desktop *obj)
+            : QtWayland::org_kde_plasma_virtual_desktop(obj), m_owner(owner), m_id(id), m_position(initialPosition)
         {
         }
 
@@ -739,36 +761,34 @@ struct PlasmaWaylandManager::Private {
             }
         }
 
+        void detachOwner() { m_owner = nullptr; }
+
         QString desktopId() const { return m_id; }
         QString desktopName() const { return m_name; }
         uint32_t desktopPosition() const { return m_position; }
 
-    protected:
+      protected:
         void org_kde_plasma_virtual_desktop_name(const QString &name) override
         {
-            if (m_name == name) {
+            if (!m_owner || m_owner->shuttingDown || m_name == name) {
                 return;
             }
             m_name = name;
-            if (m_owner) {
-                m_owner->scheduleNotify(false);
-            }
+            m_owner->scheduleNotify(false);
         }
 
         void org_kde_plasma_virtual_desktop_position(uint32_t index) override
         {
-            if (m_position == index) {
+            if (!m_owner || m_owner->shuttingDown || m_position == index) {
                 return;
             }
             m_position = index;
-            if (m_owner) {
-                m_owner->scheduleNotify(false);
-            }
+            m_owner->scheduleNotify(false);
         }
 
         void org_kde_plasma_virtual_desktop_activated() override
         {
-            if (m_owner && !m_owner->activeDesktopIds.contains(m_id)) {
+            if (m_owner && !m_owner->shuttingDown && !m_owner->activeDesktopIds.contains(m_id)) {
                 m_owner->activeDesktopIds.insert(m_id);
                 m_owner->scheduleNotify(false);
             }
@@ -776,14 +796,14 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_virtual_desktop_deactivated() override
         {
-            if (m_owner && m_owner->activeDesktopIds.remove(m_id)) {
+            if (m_owner && !m_owner->shuttingDown && m_owner->activeDesktopIds.remove(m_id)) {
                 m_owner->scheduleNotify(false);
             }
         }
 
         void org_kde_plasma_virtual_desktop_removed() override
         {
-            if (!m_owner) {
+            if (!m_owner || m_owner->shuttingDown) {
                 return;
             }
             m_owner->activeDesktopIds.remove(m_id);
@@ -792,22 +812,22 @@ struct PlasmaWaylandManager::Private {
                 TrackedDesktop *raw = it.value();
                 m_owner->trackedDesktops.erase(it);
                 m_owner->scheduleNotify(false);
-                QMetaObject::invokeMethod(m_owner->q, [raw]() { delete raw; }, Qt::QueuedConnection);
+                m_owner->retireDesktop(raw);
             }
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
         QString m_id;
         QString m_name;
         uint32_t m_position = 0;
     };
 
-    class VirtualDesktopManager final : public QtWayland::org_kde_plasma_virtual_desktop_management {
-    public:
+    class VirtualDesktopManager final : public QtWayland::org_kde_plasma_virtual_desktop_management
+    {
+      public:
         VirtualDesktopManager(Private *owner, struct ::org_kde_plasma_virtual_desktop_management *obj)
-            : QtWayland::org_kde_plasma_virtual_desktop_management(obj)
-            , m_owner(owner)
+            : QtWayland::org_kde_plasma_virtual_desktop_management(obj), m_owner(owner)
         {
         }
 
@@ -818,10 +838,14 @@ struct PlasmaWaylandManager::Private {
             }
         }
 
-    protected:
-        void org_kde_plasma_virtual_desktop_management_desktop_created(const QString &desktop_id, uint32_t position) override
+        void detachOwner() { m_owner = nullptr; }
+
+      protected:
+        void org_kde_plasma_virtual_desktop_management_desktop_created(const QString &desktop_id,
+                                                                       uint32_t position) override
         {
-            if (!m_owner || desktop_id.isEmpty() || m_owner->trackedDesktops.contains(desktop_id)) {
+            if (!m_owner || m_owner->shuttingDown || desktop_id.isEmpty() ||
+                m_owner->trackedDesktops.contains(desktop_id)) {
                 return;
             }
             struct ::org_kde_plasma_virtual_desktop *rawDesk = get_virtual_desktop(desktop_id);
@@ -834,7 +858,7 @@ struct PlasmaWaylandManager::Private {
 
         void org_kde_plasma_virtual_desktop_management_desktop_removed(const QString &desktop_id) override
         {
-            if (!m_owner) {
+            if (!m_owner || m_owner->shuttingDown) {
                 return;
             }
             m_owner->activeDesktopIds.remove(desktop_id);
@@ -843,13 +867,18 @@ struct PlasmaWaylandManager::Private {
                 TrackedDesktop *raw = it.value();
                 m_owner->trackedDesktops.erase(it);
                 m_owner->scheduleNotify(false);
-                QMetaObject::invokeMethod(m_owner->q, [raw]() { delete raw; }, Qt::QueuedConnection);
+                m_owner->retireDesktop(raw);
             }
         }
 
-    private:
+      private:
         Private *m_owner = nullptr;
     };
+
+    std::vector<std::unique_ptr<ScreencastStream>> retiredStreams;
+    std::vector<std::unique_ptr<TrackedWindow>> retiredWindows;
+    std::vector<std::unique_ptr<TrackedDesktop>> retiredDesktops;
+    std::vector<std::unique_ptr<StackingOrderCollector>> retiredCollectors;
 
     void bindManager(struct ::org_kde_plasma_window_management *obj, quint32 ver)
     {
@@ -868,10 +897,7 @@ struct PlasmaWaylandManager::Private {
         virtualDesktopManager = std::make_unique<VirtualDesktopManager>(this, obj);
     }
 
-    static void registry_global(void *data,
-                                struct wl_registry *reg,
-                                uint32_t name,
-                                const char *interface,
+    static void registry_global(void *data, struct wl_registry *reg, uint32_t name, const char *interface,
                                 uint32_t version)
     {
         auto *self = static_cast<PlasmaWaylandManager::Private *>(data);
@@ -910,9 +936,80 @@ struct PlasmaWaylandManager::Private {
 };
 
 const struct wl_registry_listener PlasmaWaylandManager::Private::registry_listener = {
-    PlasmaWaylandManager::Private::registry_global,
-    PlasmaWaylandManager::Private::registry_global_remove
-};
+    PlasmaWaylandManager::Private::registry_global, PlasmaWaylandManager::Private::registry_global_remove};
+
+void PlasmaWaylandManager::Private::scheduleRetireFlush()
+{
+    if (shuttingDown || retireFlushScheduled || !q) {
+        return;
+    }
+    retireFlushScheduled = true;
+    QPointer<PlasmaWaylandManager> guard(q);
+    QMetaObject::invokeMethod(
+        q,
+        [guard]() {
+            if (guard && guard->d) {
+                guard->d->flushRetiredObjects();
+            }
+        },
+        Qt::QueuedConnection);
+}
+
+void PlasmaWaylandManager::Private::flushRetiredObjects()
+{
+    retireFlushScheduled = false;
+    // Move para vetores locais antes de limpar, caso algum destrutor dispare lógica adicional.
+    auto streams = std::move(retiredStreams);
+    auto windows = std::move(retiredWindows);
+    auto desktops = std::move(retiredDesktops);
+    auto collectors = std::move(retiredCollectors);
+    streams.clear();
+    windows.clear();
+    desktops.clear();
+    collectors.clear();
+}
+
+void PlasmaWaylandManager::Private::retireStream(ScreencastStream *raw)
+{
+    if (!raw) {
+        return;
+    }
+    raw->detachOwner();
+    raw->closeProtocolObject();
+    retiredStreams.emplace_back(raw);
+    scheduleRetireFlush();
+}
+
+void PlasmaWaylandManager::Private::retireWindow(TrackedWindow *raw)
+{
+    if (!raw) {
+        return;
+    }
+    raw->detachOwner();
+    raw->destroyProtocolObject();
+    retiredWindows.emplace_back(raw);
+    scheduleRetireFlush();
+}
+
+void PlasmaWaylandManager::Private::retireCollector(StackingOrderCollector *raw)
+{
+    if (!raw) {
+        return;
+    }
+    raw->detachOwner();
+    retiredCollectors.emplace_back(raw);
+    scheduleRetireFlush();
+}
+
+void PlasmaWaylandManager::Private::retireDesktop(TrackedDesktop *raw)
+{
+    if (!raw) {
+        return;
+    }
+    raw->detachOwner();
+    retiredDesktops.emplace_back(raw);
+    scheduleRetireFlush();
+}
 
 PlasmaWaylandManager *PlasmaWaylandManager::instance()
 {
@@ -923,9 +1020,7 @@ PlasmaWaylandManager *PlasmaWaylandManager::instance()
     return s_instance;
 }
 
-PlasmaWaylandManager::PlasmaWaylandManager(QObject *parent)
-    : QObject(parent)
-    , d(new Private)
+PlasmaWaylandManager::PlasmaWaylandManager(QObject *parent) : QObject(parent), d(new Private)
 {
     d->q = this;
     d->notifyTimer = new QTimer(this);
@@ -970,6 +1065,40 @@ PlasmaWaylandManager::PlasmaWaylandManager(QObject *parent)
 PlasmaWaylandManager::~PlasmaWaylandManager()
 {
     if (d) {
+        d->shuttingDown = true;
+        if (d->notifyTimer) {
+            d->notifyTimer->stop();
+        }
+        for (auto *s : std::as_const(d->activeStreams)) {
+            if (s) {
+                s->detachOwner();
+                s->closeProtocolObject();
+            }
+        }
+        for (auto *w : std::as_const(d->trackedWindows)) {
+            if (w) {
+                w->detachOwner();
+                w->destroyProtocolObject();
+            }
+        }
+        for (auto *desk : std::as_const(d->trackedDesktops)) {
+            if (desk) {
+                desk->detachOwner();
+            }
+        }
+        for (auto &c : d->activeCollectors) {
+            if (c) {
+                c->detachOwner();
+            }
+        }
+        if (d->manager) {
+            d->manager->detachOwner();
+        }
+        if (d->virtualDesktopManager) {
+            d->virtualDesktopManager->detachOwner();
+        }
+        d->flushDisplay();
+        d->flushRetiredObjects();
         qDeleteAll(d->activeStreams);
         d->activeStreams.clear();
         d->screencast.reset();
@@ -984,6 +1113,7 @@ PlasmaWaylandManager::~PlasmaWaylandManager()
             wl_registry_destroy(d->registry);
             d->registry = nullptr;
         }
+        d->flushDisplay();
         delete d;
         d = nullptr;
     }
@@ -1035,7 +1165,8 @@ void PlasmaWaylandManager::activateVirtualDesktop(const QString &desktopId)
         return;
     }
     if (QThread::currentThread() != thread()) {
-        QMetaObject::invokeMethod(this, [this, desktopId]() { activateVirtualDesktop(desktopId); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this, [this, desktopId]() { activateVirtualDesktop(desktopId); }, Qt::QueuedConnection);
         return;
     }
     auto it = d->trackedDesktops.constFind(desktopId);
@@ -1073,8 +1204,7 @@ QList<PlasmaWindowInfo> PlasmaWaylandManager::minimizedWindows() const
 
     QList<PlasmaWindowInfo> result;
     for (const PlasmaWindowInfo &w : std::as_const(snap)) {
-        if (isManageableWindow(w) && w.isMinimized()
-            && Private::windowOnCurrentDesktop(w, filterDesk, activeDesk)) {
+        if (isManageableWindow(w) && w.isMinimized() && Private::windowOnCurrentDesktop(w, filterDesk, activeDesk)) {
             result.append(w);
         }
     }
@@ -1245,9 +1375,8 @@ bool PlasmaWaylandManager::hasFullscreenWindowOnScreen(const QRect &screenGeom) 
         }
         // Suporte a jogos / players em tela cheia sem borda (borderless fullscreen) que cobrem 100% do monitor
         // sem definir state_fullscreen — exclui janelas maximizadas normais e o papel de parede do Plasma.
-        if (!w.isMaximized()
-            && !isDesktopShellWindow(w)
-            && DockWindowManagement::windowGeometryCoversScreen(w.geometry, screenGeom, 2)) {
+        if (!w.isMaximized() && !isDesktopShellWindow(w) &&
+            DockWindowManagement::windowGeometryCoversScreen(w.geometry, screenGeom, 2)) {
             return true;
         }
     }
@@ -1383,18 +1512,22 @@ bool PlasmaWaylandManager::closeWindow(const QString &uuid)
     return true;
 }
 
-void PlasmaWaylandManager::reportIconGeometry(const QString &uuid, int x, int y, int width, int height, QQuickWindow *dockWindow)
+void PlasmaWaylandManager::reportIconGeometry(const QString &uuid, int x, int y, int width, int height,
+                                              QQuickWindow *dockWindow)
 {
     if (!isAvailable() || uuid.isEmpty() || !dockWindow) {
         return;
     }
     if (QThread::currentThread() != thread()) {
         QPointer<QQuickWindow> winGuard = dockWindow;
-        QMetaObject::invokeMethod(this, [this, uuid, x, y, width, height, winGuard]() {
-            if (winGuard) {
-                reportIconGeometry(uuid, x, y, width, height, winGuard.data());
-            }
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this, uuid, x, y, width, height, winGuard]() {
+                if (winGuard) {
+                    reportIconGeometry(uuid, x, y, width, height, winGuard.data());
+                }
+            },
+            Qt::QueuedConnection);
         return;
     }
 
@@ -1412,10 +1545,8 @@ void PlasmaWaylandManager::reportIconGeometry(const QString &uuid, int x, int y,
     // Reutiliza o proxy já rastreado — evita criar/destruir proxy Wayland a cada clique.
     auto it = d->trackedWindows.find(uuid);
     if (it != d->trackedWindows.end() && it.value() && it.value()->isInitialized()) {
-        it.value()->set_minimized_geometry(surface,
-                                           static_cast<uint32_t>(qMax(0, x)),
-                                           static_cast<uint32_t>(qMax(0, y)),
-                                           static_cast<uint32_t>(qMax(1, width)),
+        it.value()->set_minimized_geometry(surface, static_cast<uint32_t>(qMax(0, x)),
+                                           static_cast<uint32_t>(qMax(0, y)), static_cast<uint32_t>(qMax(1, width)),
                                            static_cast<uint32_t>(qMax(1, height)));
         d->flushDisplay();
         return;
@@ -1426,12 +1557,9 @@ void PlasmaWaylandManager::reportIconGeometry(const QString &uuid, int x, int y,
     if (!wlWin) {
         return;
     }
-    org_kde_plasma_window_set_minimized_geometry(wlWin,
-                                                 surface,
-                                                 static_cast<uint32_t>(qMax(0, x)),
-                                                 static_cast<uint32_t>(qMax(0, y)),
-                                                 static_cast<uint32_t>(qMax(1, width)),
-                                                 static_cast<uint32_t>(qMax(1, height)));
+    org_kde_plasma_window_set_minimized_geometry(
+        wlWin, surface, static_cast<uint32_t>(qMax(0, x)), static_cast<uint32_t>(qMax(0, y)),
+        static_cast<uint32_t>(qMax(1, width)), static_cast<uint32_t>(qMax(1, height)));
     org_kde_plasma_window_destroy(wlWin);
     d->flushDisplay();
 #endif
@@ -1444,11 +1572,14 @@ void PlasmaWaylandManager::reportDefaultMinimizedGeometry(int x, int y, int widt
     }
     if (QThread::currentThread() != thread()) {
         QPointer<QQuickWindow> winGuard = dockWindow;
-        QMetaObject::invokeMethod(this, [this, x, y, width, height, winGuard]() {
-            if (winGuard) {
-                reportDefaultMinimizedGeometry(x, y, width, height, winGuard.data());
-            }
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this, x, y, width, height, winGuard]() {
+                if (winGuard) {
+                    reportDefaultMinimizedGeometry(x, y, width, height, winGuard.data());
+                }
+            },
+            Qt::QueuedConnection);
         return;
     }
 
@@ -1471,11 +1602,8 @@ void PlasmaWaylandManager::reportDefaultMinimizedGeometry(int x, int y, int widt
         if (!tw || !tw->isInitialized() || !isManageableWindow(tw->info) || tw->info.isMinimized()) {
             continue;
         }
-        tw->set_minimized_geometry(surface,
-                                   static_cast<uint32_t>(qMax(0, x)),
-                                   static_cast<uint32_t>(qMax(0, y)),
-                                   static_cast<uint32_t>(qMax(1, width)),
-                                   static_cast<uint32_t>(qMax(1, height)));
+        tw->set_minimized_geometry(surface, static_cast<uint32_t>(qMax(0, x)), static_cast<uint32_t>(qMax(0, y)),
+                                   static_cast<uint32_t>(qMax(1, width)), static_cast<uint32_t>(qMax(1, height)));
         anySent = true;
     }
     if (anySent) {

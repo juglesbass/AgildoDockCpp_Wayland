@@ -11,6 +11,7 @@
 #include <QLockFile>
 #include <QProcess>
 #include <QSet>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
@@ -35,7 +36,7 @@ class TestTaskBackend : public QObject
 {
     Q_OBJECT
 
-private slots:
+  private slots:
     void initTestCase();
     void cleanupTestCase();
     void parseDropInfoFileUrl();
@@ -53,14 +54,17 @@ private slots:
     void hardwareMonitorParsers();
     void networkAndWeatherParsers();
     void fullBackupExportImportRoundtrip();
+    void fullBackupRejectsCorruptEmbeddedJsonAtomically();
     void processScannerCmdlineAndMatching();
     void appLauncherResolvePlan();
+    void customCommandValidationAndUrlLaunch();
     void ipcServerSecurityAndFraming();
     void ipcInstanceLockAndRecovery();
     void weatherDisabledByDefault();
 };
 
-static int initAppDetails() {
+static int initAppDetails()
+{
     qputenv("XDG_CONFIG_HOME", QByteArray(QDir::currentPath().toUtf8() + "/test_env/config"));
     qputenv("XDG_DATA_HOME", QByteArray(QDir::currentPath().toUtf8() + "/test_env/data"));
     QCoreApplication::setOrganizationName(QStringLiteral("AgildoSoft"));
@@ -69,26 +73,24 @@ static int initAppDetails() {
 }
 static int s_dummyInit = initAppDetails();
 
-void TestTaskBackend::initTestCase()
-{
-}
+void TestTaskBackend::initTestCase() {}
 
-void TestTaskBackend::cleanupTestCase()
-{
-}
+void TestTaskBackend::cleanupTestCase() {}
 
 void TestTaskBackend::parseDropInfoFileUrl()
 {
     TaskBackend backend;
     QVariantMap res = backend.parseDropInfo(QStringLiteral("file:///usr/share/applications/org.kde.dolphin.desktop"));
-    QCOMPARE(res.value(QStringLiteral("desktopPath")).toString(), QStringLiteral("/usr/share/applications/org.kde.dolphin.desktop"));
+    QCOMPARE(res.value(QStringLiteral("desktopPath")).toString(),
+             QStringLiteral("/usr/share/applications/org.kde.dolphin.desktop"));
 }
 
 void TestTaskBackend::parseDropInfoQuoted()
 {
     TaskBackend backend;
     QVariantMap res = backend.parseDropInfo(QStringLiteral("\"/usr/share/applications/org.kde.konsole.desktop\""));
-    QCOMPARE(res.value(QStringLiteral("desktopPath")).toString(), QStringLiteral("/usr/share/applications/org.kde.konsole.desktop"));
+    QCOMPARE(res.value(QStringLiteral("desktopPath")).toString(),
+             QStringLiteral("/usr/share/applications/org.kde.konsole.desktop"));
 }
 
 void TestTaskBackend::shouldHideFromDockSelf()
@@ -142,7 +144,8 @@ void TestTaskBackend::hyprlandDolphinMatching()
     downloadsClient.title = QStringLiteral("Downloads — Dolphin");
     downloadsClient.mapped = true;
 
-    QVERIFY(DockHyprlandHelper::clientMatchesCommand(downloadsClient, QStringLiteral("dolphin ~/Downloads"), knownApps));
+    QVERIFY(
+        DockHyprlandHelper::clientMatchesCommand(downloadsClient, QStringLiteral("dolphin ~/Downloads"), knownApps));
     QVERIFY(!DockHyprlandHelper::clientMatchesCommand(downloadsClient, QStringLiteral("dolphin"), knownApps));
     QVERIFY(!DockHyprlandHelper::clientMatchesCommand(downloadsClient, QStringLiteral("dolphin trash:/"), knownApps));
 
@@ -231,7 +234,8 @@ void TestTaskBackend::folderDropAndRecentItems()
     const QVariantList items = backend.listRecentFolderItems(info.value(QStringLiteral("cmd")).toString(), 10);
     QCOMPARE(items.size(), 2); // notas.txt + Projetos (ignora .oculto)
 
-    const QVariantList missingItems = backend.listRecentFolderItems(dirPath + QStringLiteral("/pasta-que-nao-existe"), 10);
+    const QVariantList missingItems =
+        backend.listRecentFolderItems(dirPath + QStringLiteral("/pasta-que-nao-existe"), 10);
     QVERIFY(missingItems.isEmpty());
 }
 
@@ -256,10 +260,8 @@ void TestTaskBackend::windowThumbProviderPercentEncodedAndBlankRejection()
     QCOMPARE(backend.thumbnailRevision(realUuid), 1);
 
     QSize outSize;
-    const QImage fetched = provider.requestImage(
-        QStringLiteral("%7Babcdef12-3456-7890-abcd-ef1234567890%7D?v=1"),
-        &outSize,
-        QSize());
+    const QImage fetched =
+        provider.requestImage(QStringLiteral("%7Babcdef12-3456-7890-abcd-ef1234567890%7D?v=1"), &outSize, QSize());
     QVERIFY(!fetched.isNull());
     QCOMPARE(fetched.size(), QSize(120, 80));
     QCOMPARE(outSize, QSize(120, 80));
@@ -275,12 +277,14 @@ void TestTaskBackend::topBarMenuLabelAndSniProvider()
 {
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("_Arquivo")), QStringLiteral("Arquivo"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("&Editar")), QStringLiteral("Editar"));
-    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Buscar & Substituir")), QStringLiteral("Buscar & Substituir"));
+    QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Buscar & Substituir")),
+             QStringLiteral("Buscar & Substituir"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Salvar _Como…")), QStringLiteral("Salvar Como…"));
     QCOMPARE(DockTopBarBackend::cleanMenuLabel(QStringLiteral("Foo__Bar")), QStringLiteral("Foo_Bar"));
 
-    QCOMPARE(DockTopBarBackend::stripNotificationMarkup(QStringLiteral("<b>Download</b> concluído<br/>Arquivo &amp; pasta")),
-             QStringLiteral("Download concluído\nArquivo & pasta"));
+    QCOMPARE(
+        DockTopBarBackend::stripNotificationMarkup(QStringLiteral("<b>Download</b> concluído<br/>Arquivo &amp; pasta")),
+        QStringLiteral("Download concluído\nArquivo & pasta"));
     QCOMPARE(DockTopBarBackend::stripNotificationMarkup(QStringLiteral("Texto simples   com  espaços")),
              QStringLiteral("Texto simples com espaços"));
 
@@ -302,15 +306,16 @@ void TestTaskBackend::topBarMenuLabelAndSniProvider()
             }
         }
     ])";
-    const QVariantList sinks = DockTopBarBackend::parsePactlSinksJson(
-        sampleSinks,
-        QStringLiteral("alsa_output.pci-0000_03_00.1.hdmi-stereo"));
+    const QVariantList sinks =
+        DockTopBarBackend::parsePactlSinksJson(sampleSinks, QStringLiteral("alsa_output.pci-0000_03_00.1.hdmi-stereo"));
     QCOMPARE(sinks.size(), 2);
     QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Beyond TV"));
-    QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("iconName")).toString(), QStringLiteral("audio-speakers-symbolic"));
+    QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("iconName")).toString(),
+             QStringLiteral("audio-speakers-symbolic"));
     QCOMPARE(sinks.at(0).toMap().value(QStringLiteral("active")).toBool(), true);
     QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Galaxy Buds Pro"));
-    QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("iconName")).toString(), QStringLiteral("audio-headphones-symbolic"));
+    QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("iconName")).toString(),
+             QStringLiteral("audio-headphones-symbolic"));
     QCOMPARE(sinks.at(1).toMap().value(QStringLiteral("active")).toBool(), false);
     QVERIFY(DockTopBarBackend::parsePactlSinksJson(QByteArray("{invalid"), QString()).isEmpty());
 
@@ -336,7 +341,8 @@ void TestTaskBackend::fullscreenAndMaximizedGeometryHelpers()
     QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(maximizedBetweenBars, primaryScreen));
     QVERIFY(DockWindowManagement::windowBelongsToScreen(maximizedBetweenBars, primaryScreen));
     QVERIFY(!DockWindowManagement::windowBelongsToScreen(maximizedBetweenBars, secondaryScreen));
-    QVERIFY(DockWindowManagement::activeWindowProbablyCoversWorkArea(maximizedBetweenBars.size(), primaryScreen.size(), 0.94, 0.86));
+    QVERIFY(DockWindowManagement::activeWindowProbablyCoversWorkArea(maximizedBetweenBars.size(), primaryScreen.size(),
+                                                                     0.94, 0.86));
 
     // Janela borderless fullscreen cobrindo 100% do monitor (ex.: jogo/player sem state_fullscreen)
     const QRect borderlessFull(0, 0, 1707, 960);
@@ -368,10 +374,9 @@ void TestTaskBackend::hardwareMonitorParsers()
     QVERIFY(qAbs(spark.at(0).toDouble() - 0.2) < 0.01);
     QVERIFY(qAbs(spark.at(2).toDouble() - 0.8) < 0.01);
 
-    const QByteArray memSample =
-        "MemTotal:        8000000 kB\n"
-        "MemFree:         2000000 kB\n"
-        "MemAvailable:    5600000 kB\n";
+    const QByteArray memSample = "MemTotal:        8000000 kB\n"
+                                 "MemFree:         2000000 kB\n"
+                                 "MemAvailable:    5600000 kB\n";
     int pct = 0;
     double usedGb = 0.0;
     double totalGb = 0.0;
@@ -387,12 +392,11 @@ void TestTaskBackend::hardwareMonitorParsers()
     QCOMPARE(totalTicks, static_cast<quint64>(1000));
     QCOMPARE(idleTicks, static_cast<quint64>(850));
 
-    const QByteArray netSample =
-        "Inter-|   Receive |  Transmit\n"
-        " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets\n"
-        "    lo: 999999 10 0 0 0 0 0 0 999999 10\n"
-        "  enp3: 4096 10 0 0 0 0 0 0 1024 5\n"
-        " wlan0: 2048 10 0 0 0 0 0 0  512 5\n";
+    const QByteArray netSample = "Inter-|   Receive |  Transmit\n"
+                                 " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets\n"
+                                 "    lo: 999999 10 0 0 0 0 0 0 999999 10\n"
+                                 "  enp3: 4096 10 0 0 0 0 0 0 1024 5\n"
+                                 " wlan0: 2048 10 0 0 0 0 0 0  512 5\n";
     quint64 rx = 0;
     quint64 tx = 0;
     QVERIFY(DockHardwareMonitor::parseProcNetDev(netSample, rx, tx));
@@ -402,11 +406,10 @@ void TestTaskBackend::hardwareMonitorParsers()
 
 void TestTaskBackend::networkAndWeatherParsers()
 {
-    const QString wifiRaw = QStringLiteral(
-        "yes:Casa\\:5G:88:WPA2\n"
-        "no:Vizinho:42:WPA2\n"
-        "no:Casa\\:5G:65:WPA2\n"
-        "no::90:--\n");
+    const QString wifiRaw = QStringLiteral("yes:Casa\\:5G:88:WPA2\n"
+                                           "no:Vizinho:42:WPA2\n"
+                                           "no:Casa\\:5G:65:WPA2\n"
+                                           "no::90:--\n");
     const QVariantList wifis = DockTopBarBackend::parseNmcliWifiOutput(wifiRaw);
     QCOMPARE(wifis.size(), 2);
     QCOMPARE(wifis.at(0).toMap().value(QStringLiteral("ssid")).toString(), QStringLiteral("Casa:5G"));
@@ -414,10 +417,9 @@ void TestTaskBackend::networkAndWeatherParsers()
     QCOMPARE(wifis.at(0).toMap().value(QStringLiteral("signal")).toInt(), 88);
     QCOMPARE(wifis.at(1).toMap().value(QStringLiteral("ssid")).toString(), QStringLiteral("Vizinho"));
 
-    const QString vpnRaw = QStringLiteral(
-        "Ethernet 1:802-3-ethernet:yes\n"
-        "WorkVPN:wireguard:yes\n"
-        "HomeVPN:vpn:no\n");
+    const QString vpnRaw = QStringLiteral("Ethernet 1:802-3-ethernet:yes\n"
+                                          "WorkVPN:wireguard:yes\n"
+                                          "HomeVPN:vpn:no\n");
     const QVariantList vpns = DockTopBarBackend::parseNmcliVpnOutput(vpnRaw);
     QCOMPARE(vpns.size(), 2);
     QCOMPARE(vpns.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("WorkVPN"));
@@ -450,9 +452,15 @@ void TestTaskBackend::networkAndWeatherParsers()
     QVERIFY(gLat < -23.0 && gLon < -46.0);
 
     // Detecção de códigos 2FA/OTP (positivos e prevenção de falsos positivos)
-    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Código de verificação"), QStringLiteral("Seu código é 482910")), QStringLiteral("482910"));
-    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Login"), QStringLiteral("Use token 731-904 para confirmar")), QStringLiteral("731904"));
-    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Relatório 2026"), QStringLiteral("Saldo atualizado: 1500 reais")), QString());
+    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Código de verificação"),
+                                               QStringLiteral("Seu código é 482910")),
+             QStringLiteral("482910"));
+    QCOMPARE(
+        DockTopBarBackend::extractOtpCode(QStringLiteral("Login"), QStringLiteral("Use token 731-904 para confirmar")),
+        QStringLiteral("731904"));
+    QCOMPARE(DockTopBarBackend::extractOtpCode(QStringLiteral("Relatório 2026"),
+                                               QStringLiteral("Saldo atualizado: 1500 reais")),
+             QString());
 }
 
 void TestTaskBackend::fullBackupExportImportRoundtrip()
@@ -461,7 +469,8 @@ void TestTaskBackend::fullBackupExportImportRoundtrip()
     QVERIFY(tmpDir.isValid());
     const QString backupFile = tmpDir.filePath(QStringLiteral("backup_test.json"));
 
-    QVERIFY(DockConfigManager::writeUserJsonFile(QStringLiteral("profiles.json"), QStringLiteral("{\"Trabalho\":{\"themeMode\":2}}")));
+    QVERIFY(DockConfigManager::writeUserJsonFile(QStringLiteral("profiles.json"),
+                                                 QStringLiteral("{\"Trabalho\":{\"themeMode\":2}}")));
     const QVariantMap expRes = DockConfigManager::exportFullBackup(backupFile);
     QVERIFY(expRes.value(QStringLiteral("ok")).toBool());
     QVERIFY(QFile::exists(backupFile));
@@ -518,7 +527,8 @@ void TestTaskBackend::processScannerCmdlineAndMatching()
     codeApp.insert(QStringLiteral("cmd"), QStringLiteral("code"));
     QVariantMap codeInsidersApp;
     codeInsidersApp.insert(QStringLiteral("cmd"), QStringLiteral("code-insiders"));
-    const QString insidersLine = QStringLiteral("/usr/share/code-insiders/code-insiders") + nul + QStringLiteral("--unity-launch");
+    const QString insidersLine =
+        QStringLiteral("/usr/share/code-insiders/code-insiders") + nul + QStringLiteral("--unity-launch");
     QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(insidersLine, codeApp));
     QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(insidersLine, codeInsidersApp));
 
@@ -528,11 +538,11 @@ void TestTaskBackend::processScannerCmdlineAndMatching()
     QCOMPARE(DockProcessScanner::commandExecBasename(QStringLiteral("env FOO=1 python3 -u /opt/app/agildomonitor.py")),
              QStringLiteral("agildomonitor"));
     QVERIFY(DockProcessScanner::commandExecBasename(QStringLiteral("python3")).isEmpty());
-    QCOMPARE(DockProcessScanner::primaryExecToken(
-                 QStringLiteral("/usr/bin/env") + nul + QStringLiteral("foo=1") + nul + QStringLiteral("/usr/bin/kcalc")),
+    QCOMPARE(DockProcessScanner::primaryExecToken(QStringLiteral("/usr/bin/env") + nul + QStringLiteral("foo=1") + nul +
+                                                  QStringLiteral("/usr/bin/kcalc")),
              QStringLiteral("kcalc"));
-    QCOMPARE(DockProcessScanner::primaryExecToken(
-                 QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-u") + nul + QStringLiteral("/opt/app/agildomonitor.py")),
+    QCOMPARE(DockProcessScanner::primaryExecToken(QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-u") +
+                                                  nul + QStringLiteral("/opt/app/agildomonitor.py")),
              QStringLiteral("agildomonitor"));
 
     QVariantMap pyApp;
@@ -540,9 +550,12 @@ void TestTaskBackend::processScannerCmdlineAndMatching()
     QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
         QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("/usr/bin/other_script.py"), pyApp));
     QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
-        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-c") + nul + QStringLiteral("agildomonitor"), pyApp));
-    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
-        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-u") + nul + QStringLiteral("/opt/app/agildomonitor.py"), pyApp));
+        QStringLiteral("/usr/bin/python3") + nul + QStringLiteral("-c") + nul + QStringLiteral("agildomonitor"),
+        pyApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/usr/bin/python3") + nul +
+                                                             QStringLiteral("-u") + nul +
+                                                             QStringLiteral("/opt/app/agildomonitor.py"),
+                                                         pyApp));
 
     QVariantMap genericPyApp;
     genericPyApp.insert(QStringLiteral("cmd"), QStringLiteral("python3"));
@@ -581,32 +594,31 @@ void TestTaskBackend::processScannerCmdlineAndMatching()
     // 6. PWA --app-id= exige token exato.
     QVariantMap pwaApp;
     pwaApp.insert(QStringLiteral("cmd"), QStringLiteral("google-chrome-stable --app-id=abc123"));
-    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
-        QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--profile-directory=default")
-            + nul + QStringLiteral("--app-id=abc123"),
-        pwaApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/opt/google/chrome/chrome") + nul +
+                                                             QStringLiteral("--profile-directory=default") + nul +
+                                                             QStringLiteral("--app-id=abc123"),
+                                                         pwaApp));
     QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
         QStringLiteral("/opt/google/chrome/chrome") + nul + QStringLiteral("--app-id=abc123456"), pwaApp));
-    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
-        QStringLiteral("/opt/google/chrome/chrome"), pwaApp));
+    QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/opt/google/chrome/chrome"), pwaApp));
 
     // 7. Daemons ignorados centralizados.
     QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/noctalia")));
     QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact-daemon")));
-    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(
-        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("daemon")));
+    QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact") + nul +
+                                                           QStringLiteral("daemon")));
     QVERIFY(DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact daemon")));
-    QVERIFY(!DockProcessScanner::isIgnoredBackgroundProcess(
-        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui")));
-    QVERIFY(!DockProcessScanner::isIgnoredBackgroundProcess(
-        QStringLiteral("/usr/bin/dolphin") + nul + QStringLiteral("/home/u/downloads")));
+    QVERIFY(
+        !DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui")));
+    QVERIFY(!DockProcessScanner::isIgnoredBackgroundProcess(QStringLiteral("/usr/bin/dolphin") + nul +
+                                                            QStringLiteral("/home/u/downloads")));
 
     QVariantMap lactApp;
     lactApp.insert(QStringLiteral("cmd"), QStringLiteral("lact gui"));
     QVERIFY(!DockProcessScanner::appMatchesRunningCmdLine(
         QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("daemon"), lactApp));
-    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(
-        QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui"), lactApp));
+    QVERIFY(DockProcessScanner::appMatchesRunningCmdLine(QStringLiteral("/usr/bin/lact") + nul + QStringLiteral("gui"),
+                                                         lactApp));
 }
 
 void TestTaskBackend::appLauncherResolvePlan()
@@ -620,41 +632,37 @@ void TestTaskBackend::appLauncherResolvePlan()
     QCOMPARE(kioPlan.arguments, QStringList({QStringLiteral("exec"), desktop}));
 
     // 2. Fallback para gio quando kioclient está ausente.
-    const auto gioPlan = DockAppLauncher::resolveLaunchPlan(
-        QStringLiteral("dolphin %u"), desktop, QString(), QStringLiteral("/usr/bin/gio"));
+    const auto gioPlan = DockAppLauncher::resolveLaunchPlan(QStringLiteral("dolphin %u"), desktop, QString(),
+                                                            QStringLiteral("/usr/bin/gio"));
     QCOMPARE(gioPlan.program, QStringLiteral("/usr/bin/gio"));
     QCOMPARE(gioPlan.arguments, QStringList({QStringLiteral("launch"), desktop}));
 
     // 3. Fallback direto via QProcess::splitCommand removendo field codes e expandindo ~ / ~/.
     const auto directPlan = DockAppLauncher::resolveLaunchPlan(
-        QStringLiteral("dolphin ~/Downloads ~ %f %F %u %U %d %D %n %N %i %c %k %v %m"),
-        desktop,
-        QString(),
-        QString());
+        QStringLiteral("dolphin ~/Downloads ~ %f %F %u %U %d %D %n %N %i %c %k %v %m"), desktop, QString(), QString());
     QCOMPARE(directPlan.program, QStringLiteral("dolphin"));
-    QCOMPARE(directPlan.arguments,
-             QStringList({QDir::homePath() + QStringLiteral("/Downloads"), QDir::homePath()}));
+    QCOMPARE(directPlan.arguments, QStringList({QDir::homePath() + QStringLiteral("/Downloads"), QDir::homePath()}));
 
     // 4. parseExecCommand preserva argumentos entre aspas com espaços.
-    const auto quotedPlan = DockAppLauncher::parseExecCommand(
-        QStringLiteral("\"/opt/My App/app\" --dir \"~/My Docs\" %U"));
+    const auto quotedPlan =
+        DockAppLauncher::parseExecCommand(QStringLiteral("\"/opt/My App/app\" --dir \"~/My Docs\" %U"));
     QCOMPARE(quotedPlan.program, QStringLiteral("/opt/My App/app"));
     QCOMPARE(quotedPlan.arguments,
              QStringList({QStringLiteral("--dir"), QDir::homePath() + QStringLiteral("/My Docs")}));
 
     // 5. Operadores de shell usam sh -c.
-    const auto andPlan = DockAppLauncher::resolveLaunchPlan(
-        QStringLiteral("echo hi && ls"), QString(), QString(), QString());
+    const auto andPlan =
+        DockAppLauncher::resolveLaunchPlan(QStringLiteral("echo hi && ls"), QString(), QString(), QString());
     QCOMPARE(andPlan.program, QStringLiteral("sh"));
     QCOMPARE(andPlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("echo hi && ls")}));
 
-    const auto pipePlan = DockAppLauncher::resolveLaunchPlan(
-        QStringLiteral("cat /tmp/a | grep b"), QString(), QString(), QString());
+    const auto pipePlan =
+        DockAppLauncher::resolveLaunchPlan(QStringLiteral("cat /tmp/a | grep b"), QString(), QString(), QString());
     QCOMPARE(pipePlan.program, QStringLiteral("sh"));
     QCOMPARE(pipePlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("cat /tmp/a | grep b")}));
 
-    const auto varPlan = DockAppLauncher::resolveLaunchPlan(
-        QStringLiteral("echo $HOME"), QString(), QString(), QString());
+    const auto varPlan =
+        DockAppLauncher::resolveLaunchPlan(QStringLiteral("echo $HOME"), QString(), QString(), QString());
     QCOMPARE(varPlan.program, QStringLiteral("sh"));
     QCOMPARE(varPlan.arguments, QStringList({QStringLiteral("-c"), QStringLiteral("echo $HOME")}));
 
@@ -670,9 +678,7 @@ void TestTaskBackend::ipcServerSecurityAndFraming()
         bool hadValue = false;
         QByteArray oldValue;
         explicit EnvGuard(const char *varName)
-            : name(varName)
-            , hadValue(qEnvironmentVariableIsSet(varName))
-            , oldValue(qgetenv(varName))
+            : name(varName), hadValue(qEnvironmentVariableIsSet(varName)), oldValue(qgetenv(varName))
         {
         }
         ~EnvGuard()
@@ -714,8 +720,8 @@ void TestTaskBackend::ipcServerSecurityAndFraming()
     QVERIFY(server.listen());
 
     const QFile::Permissions perms = QFileInfo(sockPath).permissions();
-    QVERIFY(!(perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup
-                       | QFileDevice::ReadOther | QFileDevice::WriteOther)));
+    QVERIFY(!(perms &
+              (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther)));
 
     QSignalSpy toggleSpy(&server, &DockIpcServer::toggleDockRequested);
     QSignalSpy settingsSpy(&server, &DockIpcServer::openSettingsRequested);
@@ -757,9 +763,7 @@ void TestTaskBackend::ipcInstanceLockAndRecovery()
         bool hadValue = false;
         QByteArray oldValue;
         explicit EnvGuard(const char *varName)
-            : name(varName)
-            , hadValue(qEnvironmentVariableIsSet(varName))
-            , oldValue(qgetenv(varName))
+            : name(varName), hadValue(qEnvironmentVariableIsSet(varName)), oldValue(qgetenv(varName))
         {
         }
         ~EnvGuard()
@@ -822,8 +826,7 @@ void TestTaskBackend::ipcInstanceLockAndRecovery()
 
     // Enquanto o vencedor mantém o lock, nova tentativa deve falhar com AlreadyRunning.
     std::unique_ptr<QLockFile> extraLock;
-    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(extraLock),
-             DockIpcServer::InstanceLockResult::AlreadyRunning);
+    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(extraLock), DockIpcServer::InstanceLockResult::AlreadyRunning);
     QVERIFY(!extraLock);
 
     // Captura o conteúdo legítimo do arquivo de lock antes de liberá-lo (para simular crash).
@@ -853,8 +856,7 @@ void TestTaskBackend::ipcInstanceLockAndRecovery()
     }
 
     std::unique_ptr<QLockFile> recoveredLock;
-    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(recoveredLock),
-             DockIpcServer::InstanceLockResult::Acquired);
+    QCOMPARE(DockIpcServer::tryAcquireInstanceLock(recoveredLock), DockIpcServer::InstanceLockResult::Acquired);
     QVERIFY(recoveredLock != nullptr);
     recoveredLock.reset();
 
@@ -889,12 +891,9 @@ void TestTaskBackend::ipcInstanceLockAndRecovery()
     DockIpcServer delayedServer;
     QSignalSpy delayedSettingsSpy(&delayedServer, &DockIpcServer::openSettingsRequested);
 
-    auto deliveryFuture = QtConcurrent::run([]() {
-        return DockIpcServer::sendToRunningInstanceWithRetry(QStringLiteral("open-settings"), 2000, 100);
-    });
-    QTimer::singleShot(80, &delayedServer, [&delayedServer]() {
-        QVERIFY(delayedServer.listen());
-    });
+    auto deliveryFuture = QtConcurrent::run(
+        []() { return DockIpcServer::sendToRunningInstanceWithRetry(QStringLiteral("open-settings"), 2000, 100); });
+    QTimer::singleShot(80, &delayedServer, [&delayedServer]() { QVERIFY(delayedServer.listen()); });
 
     QVERIFY(!delayedSettingsSpy.isEmpty() || delayedSettingsSpy.wait(2500));
     deliveryFuture.waitForFinished();
@@ -907,6 +906,144 @@ void TestTaskBackend::weatherDisabledByDefault()
     TaskBackend taskBackend;
     DockTopBarBackend topBar(&taskBackend);
     QCOMPARE(topBar.weatherEnabled(), false);
+}
+
+void TestTaskBackend::fullBackupRejectsCorruptEmbeddedJsonAtomically()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+
+    // 1. Estabelece estado válido inicial em QSettings e no disco.
+    const QString sentinelProfile = QStringLiteral("{\"Original\":{\"themeMode\":1}}");
+    QVERIFY(DockConfigManager::writeUserJsonFile(QStringLiteral("profiles.json"), sentinelProfile));
+    {
+        QSettings s(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        s.setValue(QStringLiteral("General/atomicSentinel"), QStringLiteral("intact"));
+        s.sync();
+    }
+
+    // 2. Backup com settings válidos + profiles.json válido + app_rules.json CORROMPIDO:
+    //    deve falhar ANTES de gravar qualquer chave em QSettings ou sobrescrever profiles.json.
+    const QString corruptRulesPath = tmpDir.filePath(QStringLiteral("corrupt_rules_backup.json"));
+    {
+        QFile f(corruptRulesPath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"({
+            "format": "agildodock-backup",
+            "version": 1,
+            "settings": { "General/atomicSentinel": "overwritten" },
+            "files": {
+                "profiles.json": "{\"Mutated\":{\"themeMode\":2}}",
+                "app_rules.json": "{not-valid-json"
+            }
+        })");
+    }
+    const QVariantMap res1 = DockConfigManager::importFullBackup(corruptRulesPath);
+    QVERIFY(!res1.value(QStringLiteral("ok")).toBool());
+    {
+        QSettings s(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        s.sync();
+        QCOMPARE(s.value(QStringLiteral("General/atomicSentinel")).toString(), QStringLiteral("intact"));
+    }
+    QCOMPARE(DockConfigManager::readUserJsonFile(QStringLiteral("profiles.json")), sentinelProfile);
+
+    // 3. Backup com dock_apps_snapshot.json com array 'apps' vazio: também deve falhar atomicamente.
+    const QString emptySnapPath = tmpDir.filePath(QStringLiteral("empty_snap_backup.json"));
+    {
+        QFile f(emptySnapPath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"({
+            "format": "agildodock-backup",
+            "version": 1,
+            "settings": { "General/atomicSentinel": "overwritten2" },
+            "files": {
+                "dock_apps_snapshot.json": "{\"apps\":[]}"
+            }
+        })");
+    }
+    const QVariantMap res2 = DockConfigManager::importFullBackup(emptySnapPath);
+    QVERIFY(!res2.value(QStringLiteral("ok")).toBool());
+    {
+        QSettings s(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        s.sync();
+        QCOMPARE(s.value(QStringLiteral("General/atomicSentinel")).toString(), QStringLiteral("intact"));
+    }
+
+    // 4. Backup com comando personalizado malicioso (injeção shell) em custom_commands.json deve falhar atomicamente.
+    const QString badCmdPath = tmpDir.filePath(QStringLiteral("bad_custom_cmd_backup.json"));
+    {
+        QFile f(badCmdPath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"({
+            "format": "agildodock-backup",
+            "version": 1,
+            "settings": { "General/atomicSentinel": "overwritten3" },
+            "files": {
+                "custom_commands.json": "{\"app\":[{\"label\":\"Bad\",\"cmd\":\"/bin/true; rm -rf /\"}]}"
+            }
+        })");
+    }
+    const QVariantMap res3 = DockConfigManager::importFullBackup(badCmdPath);
+    QVERIFY(!res3.value(QStringLiteral("ok")).toBool());
+    {
+        QSettings s(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        s.sync();
+        QCOMPARE(s.value(QStringLiteral("General/atomicSentinel")).toString(), QStringLiteral("intact"));
+    }
+
+    // 5. Campo 'files' não-objeto também deve ser rejeitado atomicamente.
+    const QString badFilesTypePath = tmpDir.filePath(QStringLiteral("bad_files_type.json"));
+    {
+        QFile f(badFilesTypePath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"({
+            "format": "agildodock-backup",
+            "version": 1,
+            "settings": { "General/atomicSentinel": "overwritten4" },
+            "files": ["not-an-object"]
+        })");
+    }
+    const QVariantMap res4 = DockConfigManager::importFullBackup(badFilesTypePath);
+    QVERIFY(!res4.value(QStringLiteral("ok")).toBool());
+    {
+        QSettings s(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+        s.sync();
+        QCOMPARE(s.value(QStringLiteral("General/atomicSentinel")).toString(), QStringLiteral("intact"));
+    }
+}
+
+void TestTaskBackend::customCommandValidationAndUrlLaunch()
+{
+    // Sintaxe válida + rejeição de injeção/controle/vazio
+    QVERIFY(DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("dolphin ~/Downloads")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QString()));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("   ")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("echo ok; rm -rf /")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("echo ok && id")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("echo $(whoami)")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommandSyntax(QStringLiteral("echo ok\nwhoami")));
+
+    // Validação com resolução de executável
+    QVERIFY(DockAppLauncher::isValidCustomCommand(QStringLiteral("/bin/sh --version")));
+    QVERIFY(!DockAppLauncher::isValidCustomCommand(QStringLiteral("definitely_nonexistent_agildo_bin_987654")));
+
+    // parseExecCommand (reaproveitado por launchAppWithUrls) remove todos os field codes e expande ~
+    const DockAppLauncher::LaunchPlan plan =
+        DockAppLauncher::parseExecCommand(QStringLiteral("kate %d %D %n %N %v %m %U ~/notas.txt"));
+    QCOMPARE(plan.program, QStringLiteral("kate"));
+    QCOMPARE(plan.arguments, QStringList{QDir::homePath() + QStringLiteral("/notas.txt")});
+
+    // Persistência de custom_commands.json rejeita comandos com operadores de shell
+    QVERIFY(!DockConfigManager::writeUserJsonFile(
+        QStringLiteral("custom_commands.json"),
+        QStringLiteral("{\"kate\":[{\"label\":\"Evil\",\"cmd\":\"kate && id\"}]}")));
+    QVERIFY(DockConfigManager::writeUserJsonFile(
+        QStringLiteral("custom_commands.json"),
+        QStringLiteral("{\"kate\":[{\"label\":\"Nova\",\"cmd\":\"kate --new\"}]}")));
+
+    TaskBackend backend;
+    QVERIFY(!backend.launchCustomCommand(QStringLiteral("echo hi; id")));
+    QVERIFY(!backend.launchCustomCommand(QStringLiteral("definitely_nonexistent_agildo_bin_987654")));
 }
 
 QTEST_MAIN(TestTaskBackend)

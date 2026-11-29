@@ -78,9 +78,9 @@ Item {
 
     onOperacionalChanged: if (operacional) refreshWindowBehind()
     onVisibleChanged: if (visible) refreshWindowBehind()
-    // Evita consultar areaHasWindowBehind() em C++ a cada frame da onda enquanto a barra expande.
+    // Evita consultar areaHasWindowBehind() em C++ a cada frame da onda ou abertura de miniatura enquanto a barra expande.
     onBarScreenXChanged: {
-        if (operacional && visible && !dockRoot.waveActiveMotion && dockRoot.waveAmplitude < 0.01) {
+        if (operacional && visible && !dockRoot.waveActiveMotion && !dockRoot.rowSpanAnimating && dockRoot.waveAmplitude < 0.01) {
             windowBehindDebounce.restart()
         }
     }

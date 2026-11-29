@@ -9,37 +9,50 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    container: archlinux:latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Install clang-format
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-format
+        run: pacman -Syu --noconfirm clang python
 
       - name: Check C++ code formatting
         run: |
-          find . -name "*.cpp" -o -name "*.h" | while read file; do
-            clang-format --dry-run -Werror "$file" || echo "::warning::File $file needs formatting"
-          done
+          find src tests -type f \( -name "*.cpp" -o -name "*.h" \) -print0 \
+            | xargs -0 clang-format --dry-run -Werror
 
-      - name: Check for common issues
+      - name: Check CMakeLists.txt hygiene
         run: |
-          if grep -r "TODO\|FIXME\|XXX" --include="*.cpp" --include="*.h" .; then
-            echo "⚠️ Found TODO/FIXME/XXX comments - please review"
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          text = Path("CMakeLists.txt").read_text(encoding="utf-8")
+          errors = []
+          depth = 0
+          for lineno, line in enumerate(text.splitlines(), 1):
+              if "\t" in line:
+                  errors.append(f"CMakeLists.txt:{lineno}: tab indentation found")
+              if line.endswith(" ") or line.endswith("\r"):
+                  errors.append(f"CMakeLists.txt:{lineno}: trailing whitespace")
+              code = line.split("#", 1)[0]
+              depth += code.count("(") - code.count(")")
+              if depth < 0:
+                  errors.append(f"CMakeLists.txt:{lineno}: unmatched ')'")
+                  break
+          if depth != 0:
+              errors.append(f"CMakeLists.txt: unbalanced parentheses (depth={depth})")
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print("CMakeLists.txt hygiene OK")
+          PY
+
+      - name: Check for unresolved FIXME/XXX markers
+        run: |
+          if grep -rnE '\b(FIXME|XXX)\b' src tests; then
+            echo "Found unresolved FIXME/XXX markers" >&2
+            exit 1
           fi
-
-  cmake-lint:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install cmake-format
-        run: sudo apt-get install -y cmake-format
-
-      - name: Check CMakeLists.txt
-        run: cmake-format --check CMakeLists.txt || echo "::warning::CMakeLists.txt needs formatting"

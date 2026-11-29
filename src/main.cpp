@@ -29,7 +29,8 @@
 #include "dock_topbar_backend.h"
 #include "dock_wallpaper_source.h"
 
-namespace {
+namespace
+{
 
 void installAgildoTranslators(QGuiApplication &app)
 {
@@ -37,7 +38,8 @@ void installAgildoTranslators(QGuiApplication &app)
 
     const QByteArray forced = qgetenv("AGILDO_DOCK_LOCALE");
     if (!forced.isEmpty()) {
-        qmCandidates << QStringLiteral(":/i18n/agildodock_") + QString::fromUtf8(forced).trimmed() + QStringLiteral(".qm");
+        qmCandidates << QStringLiteral(":/i18n/agildodock_") + QString::fromUtf8(forced).trimmed() +
+                            QStringLiteral(".qm");
     }
 
     const QLocale systemLocale;
@@ -95,7 +97,8 @@ QIcon carregarIconeAgildoDock()
 
 } // namespace
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[])
+{
 #if defined(__GLIBC__)
     // Limita arenas malloc por thread (evita múltiplos blocos anônimos de 64 MB retidos pelo Mesa/Qt)
     // e força mmap direto para blocos grandes para que free() devolva páginas imediatamente ao kernel.
@@ -125,8 +128,8 @@ int main(int argc, char *argv[]) {
         if (qstrcmp(argv[i], "--version") == 0 || qstrcmp(argv[i], "-v") == 0) {
             QCoreApplication core(argc, argv);
             QTextStream out(stdout);
-            out << QCoreApplication::applicationName() << QLatin1Char(' ')
-                << QCoreApplication::applicationVersion() << Qt::endl;
+            out << QCoreApplication::applicationName() << QLatin1Char(' ') << QCoreApplication::applicationVersion()
+                << Qt::endl;
             return 0;
         }
         if (qstrcmp(argv[i], "--open-settings") == 0) {
@@ -151,9 +154,8 @@ int main(int argc, char *argv[]) {
                                << pendingCommand;
                 }
             } else {
-                QTextStream(stderr)
-                    << QCoreApplication::applicationName()
-                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+                QTextStream(stderr) << QCoreApplication::applicationName()
+                                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
             }
             return 0;
         }
@@ -163,9 +165,8 @@ int main(int argc, char *argv[]) {
                     return 0;
                 }
             } else if (DockIpcServer::isAnotherInstanceRunning()) {
-                QTextStream(stderr)
-                    << QCoreApplication::applicationName()
-                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+                QTextStream(stderr) << QCoreApplication::applicationName()
+                                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
                 return 0;
             }
         }
@@ -186,9 +187,8 @@ int main(int argc, char *argv[]) {
             if (!pendingCommand.isEmpty()) {
                 DockIpcServer::sendToRunningInstance(pendingCommand);
             } else {
-                QTextStream(stderr)
-                    << QCoreApplication::applicationName()
-                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+                QTextStream(stderr) << QCoreApplication::applicationName()
+                                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
             }
             return 0;
         }
@@ -253,7 +253,7 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    QWindow *window = qobject_cast<QWindow*>(engine.rootObjects().first());
+    QWindow *window = qobject_cast<QWindow *>(engine.rootObjects().first());
     if (!window) {
         qWarning("AgildoDock: raiz QML não é uma QWindow.");
         return 1;
@@ -296,8 +296,7 @@ int main(int argc, char *argv[]) {
     // limpa as layerrule e os binds acima. Este listener ouve só o evento
     // `configreloaded` e volta a aplicá-los.
     auto *hyprEvents = new DockHyprlandEventListener(&app);
-    QObject::connect(hyprEvents, &DockHyprlandEventListener::configReloaded,
-                     globalShortcuts, [globalShortcuts]() {
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::configReloaded, globalShortcuts, [globalShortcuts]() {
         DockHyprlandHelper::applyDockLayerRules();
         globalShortcuts->reapplyHyprlandBinds();
     });
@@ -305,10 +304,8 @@ int main(int argc, char *argv[]) {
     // Abrir, fechar ou focar uma janela chega aqui pelo socket de eventos do
     // Hyprland. Antes a doca so' notava na varredura seguinte; agora reage ao
     // evento, e a releitura pesada acontece fora da thread da GUI.
-    QObject::connect(hyprEvents, &DockHyprlandEventListener::windowsChanged,
-                     taskBackend, [taskBackend]() {
-        taskBackend->notifyExternalWindowsChanged();
-    });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::windowsChanged, taskBackend,
+                     [taskBackend]() { taskBackend->notifyExternalWindowsChanged(); });
     hyprEvents->start();
 
     QMetaObject::invokeMethod(rootObject, "applyLayerShellFromSettings", Qt::DirectConnection);
@@ -325,9 +322,7 @@ int main(int argc, char *argv[]) {
     // Arrancámos por causa de um atalho e não havia doca a correr: honrar o
     // pedido agora que o QML existe.
     if (!pendingCommand.isEmpty()) {
-        const char *slot = pendingCommand == QLatin1String("open-settings")
-            ? "openSettingsGlobal"
-            : "toggleDockGlobal";
+        const char *slot = pendingCommand == QLatin1String("open-settings") ? "openSettingsGlobal" : "toggleDockGlobal";
         QMetaObject::invokeMethod(rootObject, slot, Qt::QueuedConnection);
     }
 

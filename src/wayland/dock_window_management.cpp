@@ -17,15 +17,22 @@
 #include <KWindowSystem/netwm.h>
 #endif
 
-namespace {
+namespace
+{
 
 enum class AppType { Generic, AgildoMonitor, Zen, Faugus, Lact, Chromium };
-static AppType identifyApp(const QString &execNameLower) {
-    if (execNameLower.contains(QLatin1String("agildomonitor"))) return AppType::AgildoMonitor;
-    if (execNameLower.contains(QLatin1String("zen"))) return AppType::Zen;
-    if (execNameLower.contains(QLatin1String("faugus"))) return AppType::Faugus;
-    if (execNameLower == QLatin1String("lact")) return AppType::Lact;
-    if (execNameLower.contains(QLatin1String("chrom")) || execNameLower.contains(QLatin1String("edge"))) return AppType::Chromium;
+static AppType identifyApp(const QString &execNameLower)
+{
+    if (execNameLower.contains(QLatin1String("agildomonitor")))
+        return AppType::AgildoMonitor;
+    if (execNameLower.contains(QLatin1String("zen")))
+        return AppType::Zen;
+    if (execNameLower.contains(QLatin1String("faugus")))
+        return AppType::Faugus;
+    if (execNameLower == QLatin1String("lact"))
+        return AppType::Lact;
+    if (execNameLower.contains(QLatin1String("chrom")) || execNameLower.contains(QLatin1String("edge")))
+        return AppType::Chromium;
     return AppType::Generic;
 }
 
@@ -74,7 +81,8 @@ static WId topmostOwnedX11Window(const QString &command, const QHash<QString, QV
 
 } // namespace
 
-namespace DockWindowManagement {
+namespace DockWindowManagement
+{
 
 bool nativeX11ClientUsable()
 {
@@ -95,10 +103,8 @@ bool fullForeignWindowCtlAvailable()
     return nativeX11ClientUsable();
 }
 
-bool commandMatchesForegroundHints(const QString &command,
-                                     QStringView wmCombinedClassLower,
-                                     QStringView captionLower,
-                                     const QHash<QString, QVariantMap> &knownApps)
+bool commandMatchesForegroundHints(const QString &command, QStringView wmCombinedClassLower, QStringView captionLower,
+                                   const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return false;
@@ -126,8 +132,8 @@ bool commandMatchesForegroundHints(const QString &command,
             }
         }
 
-        if (!appId.isEmpty()
-            && (cls.contains(QLatin1String("crx_") + appId) || cls.contains(QLatin1String("chrome-") + appId))) {
+        if (!appId.isEmpty() &&
+            (cls.contains(QLatin1String("crx_") + appId) || cls.contains(QLatin1String("chrome-") + appId))) {
             return true;
         }
         if (!appName.isEmpty() && cap.contains(appName)) {
@@ -217,8 +223,7 @@ bool decodeX11WId(const QString &packed, WId *out)
     return true;
 }
 
-QString resolveWindowHandleForLaunch(const QString &command,
-                                     const QHash<QString, QVariantMap> &knownApps)
+QString resolveWindowHandleForLaunch(const QString &command, const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return {};
@@ -237,8 +242,7 @@ QString resolveWindowHandleForLaunch(const QString &command,
     return {};
 }
 
-QStringList resolveAllWindowHandlesForLaunch(const QString &command,
-                                             const QHash<QString, QVariantMap> &knownApps)
+QStringList resolveAllWindowHandlesForLaunch(const QString &command, const QHash<QString, QVariantMap> &knownApps)
 {
     if (command.isEmpty()) {
         return {};
@@ -263,17 +267,14 @@ bool activateKWinWindowView(const QStringList &handles)
         return false;
     }
 
-    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"),
-                                                      QStringLiteral("/org/kde/KWin/Effect/WindowView1"),
-                                                      QStringLiteral("org.kde.KWin.Effect.WindowView1"),
-                                                      QStringLiteral("activate"));
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/Effect/WindowView1"),
+        QStringLiteral("org.kde.KWin.Effect.WindowView1"), QStringLiteral("activate"));
     msg.setArguments({handles});
     return QDBusConnection::sessionBus().send(msg);
 }
 
-bool fillActiveHintsFromNativeStacking(QString &outClassLower,
-                                       QString &outTitleLower,
-                                       QSize *outInnerSizeOpt,
+bool fillActiveHintsFromNativeStacking(QString &outClassLower, QString &outTitleLower, QSize *outInnerSizeOpt,
                                        QSize * /*ignored*/)
 {
 #if defined(KWINDOWSYSTEM_HAVE_X11) && QT_CONFIG(xcb)
@@ -284,16 +285,13 @@ bool fillActiveHintsFromNativeStacking(QString &outClassLower,
     if (wid == 0) {
         return false;
     }
-    KWindowInfo iw(wid,
-                     NET::WMGeometry | NET::WMVisibleName,
-                     NET::WM2WindowClass);
+    KWindowInfo iw(wid, NET::WMGeometry | NET::WMVisibleName, NET::WM2WindowClass);
     if (!iw.valid(false)) {
         return false;
     }
     const QString vn = iw.visibleName();
     outTitleLower = vn.toLower();
     outClassLower = QString::fromUtf8(iw.windowClassName()).toLower();
-
 
     if (outInnerSizeOpt) {
         *outInnerSizeOpt = iw.geometry().size();
@@ -307,15 +305,13 @@ bool fillActiveHintsFromNativeStacking(QString &outClassLower,
 #endif
 }
 
-bool activeWindowProbablyCoversWorkArea(const QSize &windowInner,
-                                        const QSize &screenPx,
-                                        qreal widthRatio,
+bool activeWindowProbablyCoversWorkArea(const QSize &windowInner, const QSize &screenPx, qreal widthRatio,
                                         qreal heightRatio)
 {
     bool covers = false;
     if (windowInner.isValid() && screenPx.width() > 0 && screenPx.height() > 0) {
-        covers = windowInner.width() >= int(screenPx.width() * widthRatio)
-                 && windowInner.height() >= int(screenPx.height() * heightRatio);
+        covers = windowInner.width() >= int(screenPx.width() * widthRatio) &&
+                 windowInner.height() >= int(screenPx.height() * heightRatio);
     }
     return covers;
 }
@@ -335,26 +331,21 @@ bool windowBelongsToScreen(const QRect &windowGeom, const QRect &screenGeom)
     const qint64 interArea = static_cast<qint64>(inter.width()) * static_cast<qint64>(inter.height());
     const qint64 winArea = static_cast<qint64>(windowGeom.width()) * static_cast<qint64>(windowGeom.height());
     const qint64 scrArea = static_cast<qint64>(screenGeom.width()) * static_cast<qint64>(screenGeom.height());
-    return (winArea > 0 && interArea * 2 >= winArea)
-        || (scrArea > 0 && interArea * 2 >= scrArea);
+    return (winArea > 0 && interArea * 2 >= winArea) || (scrArea > 0 && interArea * 2 >= scrArea);
 }
 
 bool windowGeometryCoversScreen(const QRect &windowGeom, const QRect &screenGeom, int tolerancePx)
 {
-    if (!windowGeom.isValid() || windowGeom.isEmpty()
-        || !screenGeom.isValid() || screenGeom.width() < 100 || screenGeom.height() < 100) {
+    if (!windowGeom.isValid() || windowGeom.isEmpty() || !screenGeom.isValid() || screenGeom.width() < 100 ||
+        screenGeom.height() < 100) {
         return false;
     }
     const int tol = qMax(0, tolerancePx);
-    return windowGeom.x() <= screenGeom.x() + tol
-        && windowGeom.y() <= screenGeom.y() + tol
-        && windowGeom.right() >= screenGeom.right() - tol
-        && windowGeom.bottom() >= screenGeom.bottom() - tol;
+    return windowGeom.x() <= screenGeom.x() + tol && windowGeom.y() <= screenGeom.y() + tol &&
+           windowGeom.right() >= screenGeom.right() - tol && windowGeom.bottom() >= screenGeom.bottom() - tol;
 }
 
-bool activatePackedOrMinimize(const QString &packedWin,
-                              bool minimizeIfFocused,
-                              const QString &commandForHints,
+bool activatePackedOrMinimize(const QString &packedWin, bool minimizeIfFocused, const QString &commandForHints,
                               QString &outActiveAppClassGuess)
 {
     WId wid = 0;

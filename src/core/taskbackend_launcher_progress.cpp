@@ -10,7 +10,8 @@
 #include <algorithm>
 #include <utility>
 
-namespace {
+namespace
+{
 
 QString downloadsDockCommand()
 {
@@ -62,8 +63,8 @@ QString TaskBackend::iconThemeForDownloadFile(const QString &filePath)
     QMimeDatabase db;
     const QMimeType mime = db.mimeTypeForFile(filePath, QMimeDatabase::MatchExtension);
     const QString mimeIcon = mime.iconName();
-    if (!mimeIcon.isEmpty() && mimeIcon != QLatin1String("text-x-generic")
-        && mimeIcon != QLatin1String("application-octet-stream")) {
+    if (!mimeIcon.isEmpty() && mimeIcon != QLatin1String("text-x-generic") &&
+        mimeIcon != QLatin1String("application-octet-stream")) {
         return mimeIcon;
     }
 
@@ -83,8 +84,6 @@ void TaskBackend::enrichLauncherProgressEntry(QVariantMap &entry) const
     if (!entry.value(QStringLiteral("progressVisible")).toBool()) {
         return;
     }
-
-
 
     QString filePath = entry.value(QStringLiteral("progressFilePathHint")).toString().trimmed();
     QString fileName = entry.value(QStringLiteral("progressFileNameHint")).toString().trimmed();
@@ -131,32 +130,25 @@ void TaskBackend::setupUnityLauncherProgressWatcher()
 {
     m_unityLauncher = new DockUnityLauncherService(this);
 
-    connect(m_unityLauncher,
-            &DockUnityLauncherService::launcherUpdateReceived,
-            this,
+    connect(m_unityLauncher, &DockUnityLauncherService::launcherUpdateReceived, this,
             &TaskBackend::mergeUnityLauncherUpdate);
     m_unityLauncher->rescanExistingLauncherEntries();
 
     if (m_debugLogsEnabled) {
         qInfo() << "AgildoDock[debug]: Unity com.canonical.Unity"
                 << (m_unityLauncher->unityServiceRegistered() ? QStringLiteral("registrado")
-                                                                : QStringLiteral("indisponível (plasmashell?)"))
+                                                              : QStringLiteral("indisponível (plasmashell?)"))
                 << "| LauncherEntry Update"
-                << (m_unityLauncher->updateSignalConnected() ? QStringLiteral("conectado")
-                                                             : QStringLiteral("falhou"));
+                << (m_unityLauncher->updateSignalConnected() ? QStringLiteral("conectado") : QStringLiteral("falhou"));
     }
 }
 
 void TaskBackend::setupBrowserDownloadWatcher()
 {
     m_browserDownloadWatcher = new DockBrowserDownloadWatcher(this);
-    connect(m_browserDownloadWatcher,
-            &DockBrowserDownloadWatcher::browserDownloadProgress,
-            this,
+    connect(m_browserDownloadWatcher, &DockBrowserDownloadWatcher::browserDownloadProgress, this,
             &TaskBackend::mergeBrowserDownloadProgress);
-    connect(m_browserDownloadWatcher,
-            &DockBrowserDownloadWatcher::activeDownloadMetadataChanged,
-            this,
+    connect(m_browserDownloadWatcher, &DockBrowserDownloadWatcher::activeDownloadMetadataChanged, this,
             &TaskBackend::reapplyActiveDownloadMetadata);
     updateBrowserDownloadCommand();
 }
@@ -305,10 +297,9 @@ bool TaskBackend::publishLauncherProgressForSource(const QString &sourceCommand,
     const QString nextIcon = nextTargetMap.value(QStringLiteral("progressIcon")).toString();
     const QString nextFileName = nextTargetMap.value(QStringLiteral("progressFileName")).toString();
 
-    const bool targetChanged = hadTarget != hasTarget || previousVisible != nextVisible
-        || qAbs(previousProgress - nextProgress) >= 0.0002
-        || previousIcon != nextIcon
-        || previousFileName != nextFileName;
+    const bool targetChanged = hadTarget != hasTarget || previousVisible != nextVisible ||
+                               qAbs(previousProgress - nextProgress) >= 0.0002 || previousIcon != nextIcon ||
+                               previousFileName != nextFileName;
     const bool sourceCleared = targetCmd != sourceCommand && m_launcherProgress.contains(sourceCommand);
 
     if (!targetChanged && !sourceCleared) {
@@ -371,11 +362,8 @@ void TaskBackend::notifyLauncherProgressForCommand(const QString &command, bool 
     }
 }
 
-void TaskBackend::mergeBrowserDownloadProgress(const QString &command,
-                                               double progress,
-                                               bool visible,
-                                               const QString &filePath,
-                                               const QString &fileName)
+void TaskBackend::mergeBrowserDownloadProgress(const QString &command, double progress, bool visible,
+                                               const QString &filePath, const QString &fileName)
 {
     if (command.isEmpty()) {
         return;
@@ -439,8 +427,8 @@ QString TaskBackend::commandForUnityAppUri(const QString &appUri) const
     }
 
     const QString refLower = desktopRef.toLower();
-    if (refLower.contains(QLatin1String("zen")) || refLower.contains(QLatin1String("mozilla"))
-        || refLower.contains(QLatin1String("firefox"))) {
+    if (refLower.contains(QLatin1String("zen")) || refLower.contains(QLatin1String("mozilla")) ||
+        refLower.contains(QLatin1String("firefox"))) {
         QStringList keys = m_execBasenameToCmd.keys();
         std::sort(keys.begin(), keys.end());
         for (const QString &key : std::as_const(keys)) {
@@ -480,13 +468,14 @@ void TaskBackend::mergeUnityLauncherUpdate(const QString &appUri, const QMap<QSt
             const QString filePath = m_browserDownloadWatcher->activeDownloadFilePath();
             if (!filePath.isEmpty()) {
                 entry.insert(QStringLiteral("progressFilePathHint"), filePath);
-                entry.insert(QStringLiteral("progressFileNameHint"), m_browserDownloadWatcher->activeDownloadFileName());
+                entry.insert(QStringLiteral("progressFileNameHint"),
+                             m_browserDownloadWatcher->activeDownloadFileName());
             }
         }
     }
 
-    if (publishLauncherProgressForSource(cmd, entry)
-        && m_debugLogsEnabled && debugCategoryEnabled(QStringLiteral("launcher"))) {
+    if (publishLauncherProgressForSource(cmd, entry) && m_debugLogsEnabled &&
+        debugCategoryEnabled(QStringLiteral("launcher"))) {
         qInfo() << "AgildoDock[debug][launcher]" << targetCmd << entry;
     }
 }

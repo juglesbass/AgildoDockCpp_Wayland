@@ -1,4 +1,5 @@
 #include "dock_config_manager.h"
+#include "dock_app_launcher.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -12,23 +13,29 @@
 #include <QUrl>
 #include <QDebug>
 
-namespace {
-    static bool debugLogsEnabled() {
-        const QByteArray v = qgetenv("AGILDO_DOCK_DEBUG").trimmed();
-        return !v.isEmpty() && v != "0" && v.toLower() != "false" && v.toLower() != "off";
-    }
-    
-    static bool persistLogEnabled() {
-        if (!debugLogsEnabled()) return false;
-        const QString raw = QString::fromUtf8(qgetenv("AGILDO_DOCK_DEBUG_CATS")).trimmed().toLower();
-        if (raw.isEmpty()) return true;
-        const QStringList parts = raw.split(',', Qt::SkipEmptyParts);
-        for (const QString &p : parts) {
-            if (p.trimmed() == QLatin1String("persist")) return true;
-        }
-        return false;
-    }
+namespace
+{
+static bool debugLogsEnabled()
+{
+    const QByteArray v = qgetenv("AGILDO_DOCK_DEBUG").trimmed();
+    return !v.isEmpty() && v != "0" && v.toLower() != "false" && v.toLower() != "off";
 }
+
+static bool persistLogEnabled()
+{
+    if (!debugLogsEnabled())
+        return false;
+    const QString raw = QString::fromUtf8(qgetenv("AGILDO_DOCK_DEBUG_CATS")).trimmed().toLower();
+    if (raw.isEmpty())
+        return true;
+    const QStringList parts = raw.split(',', Qt::SkipEmptyParts);
+    for (const QString &p : parts) {
+        if (p.trimmed() == QLatin1String("persist"))
+            return true;
+    }
+    return false;
+}
+} // namespace
 
 QString DockConfigManager::dockAppsSnapshotPath()
 {
@@ -51,8 +58,7 @@ bool DockConfigManager::saveDockAppsSnapshot(const QString &dockAppsJson)
     QJsonDocument doc = QJsonDocument::fromJson(dockAppsJson.toUtf8(), &jerr);
     if (jerr.error != QJsonParseError::NoError) {
         if (debugLogsEnabled()) {
-            qWarning() << "AgildoDock[debug]: snapshot dockApps inválido, ignorando:"
-                       << jerr.errorString();
+            qWarning() << "AgildoDock[debug]: snapshot dockApps inválido, ignorando:" << jerr.errorString();
         }
         return false;
     }
@@ -148,6 +154,41 @@ bool DockConfigManager::writeUserJsonFile(const QString &relativeName, const QSt
         qWarning() << "AgildoDock[debug][persist]: JSON inválido para" << relativeName << err.errorString();
         return false;
     }
+    if (relativeName == QLatin1String("custom_commands.json")) {
+        if (!doc.isObject()) {
+            qWarning() << "AgildoDock[debug][persist]: custom_commands.json deve ser objeto JSON.";
+            return false;
+        }
+        const QJsonObject rootObj = doc.object();
+        for (auto it = rootObj.constBegin(); it != rootObj.constEnd(); ++it) {
+            if (!it.value().isArray()) {
+                qWarning() << "AgildoDock[debug][persist]: entrada inválida em custom_commands.json para" << it.key();
+                return false;
+            }
+            const QJsonArray arr = it.value().toArray();
+            for (const QJsonValue &entry : arr) {
+                QString cmdText;
+                if (entry.isString()) {
+                    cmdText = entry.toString();
+                } else if (entry.isObject()) {
+                    const QJsonObject obj = entry.toObject();
+                    cmdText = obj.value(QStringLiteral("cmd")).toString();
+                    if (cmdText.isEmpty()) {
+                        cmdText = obj.value(QStringLiteral("command")).toString();
+                    }
+                } else {
+                    qWarning() << "AgildoDock[debug][persist]: item inválido em custom_commands.json para" << it.key();
+                    return false;
+                }
+                QString cmdReason;
+                if (!DockAppLauncher::isValidCustomCommandSyntax(cmdText, &cmdReason)) {
+                    qWarning() << "AgildoDock[debug][persist]: comando personalizado inválido em custom_commands.json:"
+                               << cmdReason;
+                    return false;
+                }
+            }
+        }
+    }
     const QString outPath = appDataPathForFile(relativeName);
     const QString outDir = QFileInfo(outPath).absolutePath();
     bool mkOk = QDir().mkpath(outDir);
@@ -195,7 +236,8 @@ QString DockConfigManager::readUserJsonFile(const QString &relativeName)
     return QString::fromUtf8(raw);
 }
 
-namespace {
+namespace
+{
 
 static QString normalizeBackupLocalPath(const QString &filePathOrUrl)
 {
@@ -253,6 +295,87 @@ static QVariant backupJsonToVariant(const QJsonValue &val)
     return val.toString();
 }
 
+static bool validateEmbeddedBackupJson(const QString &fileName, const QString &jsonText, QString *errorOut)
+{
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8(), &err);
+    if (err.error != QJsonParseError::NoError) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("JSON inválido em %1: %2").arg(fileName, err.errorString());
+        }
+        return false;
+    }
+
+    if (fileName == QLatin1String("dock_apps_snapshot.json")) {
+        if (!doc.isObject() || !doc.object().value(QStringLiteral("apps")).isArray() ||
+            doc.object().value(QStringLiteral("apps")).toArray().isEmpty()) {
+            if (errorOut) {
+                *errorOut = QStringLiteral(
+                    "Snapshot inválido em dock_apps_snapshot.json (esperado objeto com lista 'apps' não vazia).");
+            }
+            return false;
+        }
+        return true;
+    }
+
+    if (fileName == QLatin1String("widgets.json")) {
+        if (!doc.isArray()) {
+            if (errorOut) {
+                *errorOut = QStringLiteral("Estrutura inválida em widgets.json (esperado array JSON).");
+            }
+            return false;
+        }
+        return true;
+    }
+
+    if (!doc.isObject()) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("Estrutura inválida em %1 (esperado objeto JSON).").arg(fileName);
+        }
+        return false;
+    }
+
+    if (fileName == QLatin1String("custom_commands.json")) {
+        const QJsonObject rootObj = doc.object();
+        for (auto it = rootObj.constBegin(); it != rootObj.constEnd(); ++it) {
+            if (!it.value().isArray()) {
+                if (errorOut) {
+                    *errorOut = QStringLiteral("Entrada inválida em custom_commands.json para '%1'.").arg(it.key());
+                }
+                return false;
+            }
+            const QJsonArray arr = it.value().toArray();
+            for (const QJsonValue &entry : arr) {
+                QString cmdText;
+                if (entry.isString()) {
+                    cmdText = entry.toString();
+                } else if (entry.isObject()) {
+                    const QJsonObject obj = entry.toObject();
+                    cmdText = obj.value(QStringLiteral("cmd")).toString();
+                    if (cmdText.isEmpty()) {
+                        cmdText = obj.value(QStringLiteral("command")).toString();
+                    }
+                } else {
+                    if (errorOut) {
+                        *errorOut = QStringLiteral("Item inválido em custom_commands.json para '%1'.").arg(it.key());
+                    }
+                    return false;
+                }
+                QString cmdReason;
+                if (!DockAppLauncher::isValidCustomCommandSyntax(cmdText, &cmdReason)) {
+                    if (errorOut) {
+                        *errorOut = QStringLiteral("Comando personalizado inválido em custom_commands.json ('%1'): %2")
+                                        .arg(it.key(), cmdReason);
+                    }
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
 } // namespace
 
 QVariantMap DockConfigManager::exportFullBackup(const QString &filePathOrUrl)
@@ -279,12 +402,8 @@ QVariantMap DockConfigManager::exportFullBackup(const QString &filePathOrUrl)
     if (!snap.isEmpty()) {
         filesObj.insert(QStringLiteral("dock_apps_snapshot.json"), snap);
     }
-    const QStringList userFiles = {
-        QStringLiteral("profiles.json"),
-        QStringLiteral("app_rules.json"),
-        QStringLiteral("custom_commands.json"),
-        QStringLiteral("widgets.json")
-    };
+    const QStringList userFiles = {QStringLiteral("profiles.json"), QStringLiteral("app_rules.json"),
+                                   QStringLiteral("custom_commands.json"), QStringLiteral("widgets.json")};
     for (const QString &name : userFiles) {
         const QString content = readUserJsonFile(name);
         if (!content.isEmpty()) {
@@ -354,20 +473,26 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     }
 
     const QJsonObject root = doc.object();
-    if (root.value(QStringLiteral("format")).toString() != QLatin1String("agildodock-backup")
-        || !root.value(QStringLiteral("settings")).isObject()) {
+    if (root.value(QStringLiteral("format")).toString() != QLatin1String("agildodock-backup") ||
+        !root.value(QStringLiteral("settings")).isObject()) {
         res.insert(QStringLiteral("ok"), false);
         res.insert(QStringLiteral("error"), QStringLiteral("Arquivo não é um backup válido da AgildoDock."));
         return res;
     }
 
+    // 1. Pré-validação completa de settings e de todos os JSONs embutidos ANTES de gravar qualquer estado.
     const QJsonObject settingsObj = root.value(QStringLiteral("settings")).toObject();
-    QSettings settings(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+    QList<QPair<QString, QVariant>> validatedSettings;
+    validatedSettings.reserve(settingsObj.size());
     QVariantMap restoredGeneralMap;
-    int restoredKeys = 0;
     for (auto it = settingsObj.constBegin(); it != settingsObj.constEnd(); ++it) {
+        if (it.key().trimmed().isEmpty()) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), QStringLiteral("Backup contém chave de configuração vazia."));
+            return res;
+        }
         const QVariant val = backupJsonToVariant(it.value());
-        settings.setValue(it.key(), val);
+        validatedSettings.append({it.key(), val});
         QString propKey = it.key();
         if (propKey.startsWith(QLatin1String("General/"))) {
             propKey = propKey.mid(8);
@@ -375,34 +500,94 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
         } else if (!propKey.contains(QLatin1Char('/'))) {
             restoredGeneralMap.insert(propKey, val);
         }
-        ++restoredKeys;
     }
-    settings.sync();
 
-    int restoredFiles = 0;
-    const QJsonObject filesObj = root.value(QStringLiteral("files")).toObject();
-    const QString snap = filesObj.value(QStringLiteral("dock_apps_snapshot.json")).toString();
-    if (!snap.isEmpty() && saveDockAppsSnapshot(snap)) {
-        ++restoredFiles;
+    const QJsonValue filesVal = root.value(QStringLiteral("files"));
+    if (!filesVal.isUndefined() && !filesVal.isNull() && !filesVal.isObject()) {
+        res.insert(QStringLiteral("ok"), false);
+        res.insert(QStringLiteral("error"), QStringLiteral("Campo 'files' inválido no arquivo de backup."));
+        return res;
     }
-    const QStringList allowedFiles = {
-        QStringLiteral("profiles.json"),
-        QStringLiteral("app_rules.json"),
-        QStringLiteral("custom_commands.json"),
-        QStringLiteral("widgets.json")
-    };
-    for (const QString &name : allowedFiles) {
-        const QString content = filesObj.value(name).toString();
-        if (!content.isEmpty() && writeUserJsonFile(name, content)) {
-            ++restoredFiles;
+    const QJsonObject filesObj = filesVal.toObject();
+
+    const QStringList allowedUserFiles = {QStringLiteral("profiles.json"), QStringLiteral("app_rules.json"),
+                                          QStringLiteral("custom_commands.json"), QStringLiteral("widgets.json")};
+
+    QString validatedSnapshot;
+    if (filesObj.contains(QStringLiteral("dock_apps_snapshot.json"))) {
+        const QJsonValue snapVal = filesObj.value(QStringLiteral("dock_apps_snapshot.json"));
+        if (!snapVal.isString()) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), QStringLiteral("Conteúdo inválido para dock_apps_snapshot.json."));
+            return res;
+        }
+        const QString snapStr = snapVal.toString();
+        if (!snapStr.trimmed().isEmpty()) {
+            QString valErr;
+            if (!validateEmbeddedBackupJson(QStringLiteral("dock_apps_snapshot.json"), snapStr, &valErr)) {
+                res.insert(QStringLiteral("ok"), false);
+                res.insert(QStringLiteral("error"), valErr);
+                return res;
+            }
+            validatedSnapshot = snapStr;
         }
     }
 
+    QList<QPair<QString, QString>> validatedUserFiles;
+    validatedUserFiles.reserve(allowedUserFiles.size());
+    for (const QString &name : allowedUserFiles) {
+        if (!filesObj.contains(name)) {
+            continue;
+        }
+        const QJsonValue fileVal = filesObj.value(name);
+        if (!fileVal.isString()) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), QStringLiteral("Conteúdo inválido para %1.").arg(name));
+            return res;
+        }
+        const QString content = fileVal.toString();
+        if (content.trimmed().isEmpty()) {
+            continue;
+        }
+        QString valErr;
+        if (!validateEmbeddedBackupJson(name, content, &valErr)) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), valErr);
+            return res;
+        }
+        validatedUserFiles.append({name, content});
+    }
+
+    // 2. Tudo validado: grava arquivos (via QSaveFile atômico) e aplica QSettings.
+    int restoredFiles = 0;
+    if (!validatedSnapshot.isEmpty()) {
+        if (!saveDockAppsSnapshot(validatedSnapshot)) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), QStringLiteral("Falha ao gravar dock_apps_snapshot.json."));
+            return res;
+        }
+        ++restoredFiles;
+    }
+    for (const auto &pair : std::as_const(validatedUserFiles)) {
+        if (!writeUserJsonFile(pair.first, pair.second)) {
+            res.insert(QStringLiteral("ok"), false);
+            res.insert(QStringLiteral("error"), QStringLiteral("Falha ao gravar %1.").arg(pair.first));
+            return res;
+        }
+        ++restoredFiles;
+    }
+
+    QSettings settings(QStringLiteral("AgildoSoft"), QStringLiteral("AgildoDock"));
+    for (const auto &pair : std::as_const(validatedSettings)) {
+        settings.setValue(pair.first, pair.second);
+    }
+    settings.sync();
+
     res.insert(QStringLiteral("ok"), true);
     res.insert(QStringLiteral("path"), srcPath);
-    res.insert(QStringLiteral("keysCount"), restoredKeys);
+    res.insert(QStringLiteral("keysCount"), static_cast<int>(validatedSettings.size()));
     res.insert(QStringLiteral("filesCount"), restoredFiles);
     res.insert(QStringLiteral("settings"), restoredGeneralMap);
-    res.insert(QStringLiteral("dockAppsSnapshot"), snap);
+    res.insert(QStringLiteral("dockAppsSnapshot"), validatedSnapshot);
     return res;
 }

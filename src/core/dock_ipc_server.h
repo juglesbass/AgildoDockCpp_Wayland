@@ -23,12 +23,8 @@ class DockIpcServer : public QObject
 {
     Q_OBJECT
 
-public:
-    enum class InstanceLockResult {
-        Acquired,
-        AlreadyRunning,
-        Error
-    };
+  public:
+    enum class InstanceLockResult { Acquired, AlreadyRunning, Error };
 
     // Nome do socket, derivado do WAYLAND_DISPLAY para nao colidir entre
     // sessoes simultaneas do mesmo utilizador.
@@ -55,8 +51,7 @@ public:
      * Versao com retentativas curtas para o caso em que outra instancia acabou
      * de adquirir o lock mas ainda esta' a inicializar o socket IPC.
      */
-    static bool sendToRunningInstanceWithRetry(const QString &command,
-                                               int retryWindowMs = 1500,
+    static bool sendToRunningInstanceWithRetry(const QString &command, int retryWindowMs = 1500,
                                                int attemptTimeoutMs = 400);
 
     /*!
@@ -74,11 +69,11 @@ public:
     // ja' estiver ativa no socket).
     bool listen();
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void openSettingsRequested();
     void toggleDockRequested();
 
-private:
+  private:
     void onNewConnection();
 
     QLocalServer *m_server = nullptr;

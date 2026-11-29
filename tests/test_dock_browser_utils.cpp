@@ -6,7 +6,7 @@ class TestDockBrowserUtils : public QObject
 {
     Q_OBJECT
 
-private slots:
+  private slots:
     void execBasenameFromCommand_data();
     void execBasenameFromCommand();
     void chromiumBrowsers();
@@ -22,8 +22,7 @@ void TestDockBrowserUtils::execBasenameFromCommand_data()
     QTest::addColumn<QString>("command");
     QTest::addColumn<QString>("expected");
 
-    QTest::newRow("path") << QStringLiteral("/usr/bin/chromium --ozone-platform=wayland")
-                          << QStringLiteral("chromium");
+    QTest::newRow("path") << QStringLiteral("/usr/bin/chromium --ozone-platform=wayland") << QStringLiteral("chromium");
     QTest::newRow("quoted") << QStringLiteral("\"brave-browser\" %U") << QStringLiteral("brave-browser");
     QTest::newRow("plain") << QStringLiteral("firefox") << QStringLiteral("firefox");
 }
@@ -71,8 +70,7 @@ void TestDockBrowserUtils::wmClassMatching()
     QVERIFY(DockBrowserUtils::commandMatchesWmClass(QStringLiteral("google-chrome-stable"),
                                                     QStringLiteral("google-chrome")));
     QVERIFY(DockBrowserUtils::commandMatchesWmClass(QStringLiteral("zen"), QStringLiteral("zen")));
-    QVERIFY(!DockBrowserUtils::commandMatchesWmClass(QStringLiteral("firefox"),
-                                                     QStringLiteral("google-chrome")));
+    QVERIFY(!DockBrowserUtils::commandMatchesWmClass(QStringLiteral("firefox"), QStringLiteral("google-chrome")));
 }
 
 void TestDockBrowserUtils::processRunsExec_data()
@@ -84,16 +82,17 @@ void TestDockBrowserUtils::processRunsExec_data()
 
     const QString python = QStringLiteral("/usr/bin/python3.13");
 
-    QTest::newRow("binario direto")
-        << QStringLiteral("/usr/bin/konsole") << QStringList{QStringLiteral("/usr/bin/konsole")}
-        << QStringLiteral("konsole") << true;
+    QTest::newRow("binario direto") << QStringLiteral("/usr/bin/konsole")
+                                    << QStringList{QStringLiteral("/usr/bin/konsole")} << QStringLiteral("konsole")
+                                    << true;
     QTest::newRow("jogo dentro da pasta da Steam")
         << QStringLiteral("/home/u/.local/share/Steam/steamapps/common/Jogo/jogo.exe")
         << QStringList{QStringLiteral("/home/u/.local/share/Steam/steamapps/common/Jogo/jogo.exe")}
         << QStringLiteral("steam") << false;
-    QTest::newRow("script em Python")
-        << python << QStringList{QStringLiteral("python3"), QStringLiteral("/usr/bin/agildomonitor")}
-        << QStringLiteral("agildomonitor") << true;
+    QTest::newRow("script em Python") << python
+                                      << QStringList{QStringLiteral("python3"),
+                                                     QStringLiteral("/usr/bin/agildomonitor")}
+                                      << QStringLiteral("agildomonitor") << true;
     QTest::newRow("script com opcao e extensao")
         << python
         << QStringList{QStringLiteral("/usr/bin/python3"), QStringLiteral("-u"),
@@ -102,9 +101,10 @@ void TestDockBrowserUtils::processRunsExec_data()
     QTest::newRow("outro script em Python")
         << python << QStringList{QStringLiteral("python3"), QStringLiteral("/usr/bin/outroapp")}
         << QStringLiteral("agildomonitor") << false;
-    QTest::newRow("env com variavel")
-        << QString() << QStringList{QStringLiteral("env"), QStringLiteral("QT_SCALE=1"), QStringLiteral("/usr/bin/kcalc")}
-        << QStringLiteral("kcalc") << true;
+    QTest::newRow("env com variavel") << QString()
+                                      << QStringList{QStringLiteral("env"), QStringLiteral("QT_SCALE=1"),
+                                                     QStringLiteral("/usr/bin/kcalc")}
+                                      << QStringLiteral("kcalc") << true;
     QTest::newRow("interpretador nunca identifica app")
         << QStringLiteral("/usr/bin/python3") << QStringList{QStringLiteral("/usr/bin/python3")}
         << QStringLiteral("python3") << false;
@@ -123,8 +123,8 @@ void TestDockBrowserUtils::processRunsExec_data()
         << QStringLiteral("claude-desktop") << true;
     QTest::newRow("argv reescrito de outro app")
         << QStringLiteral("/usr/lib/electron37/electron")
-        << QStringList{QStringLiteral("/usr/lib/slack/slack --enable-features=X")}
-        << QStringLiteral("claude-desktop") << false;
+        << QStringList{QStringLiteral("/usr/lib/slack/slack --enable-features=X")} << QStringLiteral("claude-desktop")
+        << false;
 }
 
 void TestDockBrowserUtils::processRunsExec()

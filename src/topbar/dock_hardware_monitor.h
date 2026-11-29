@@ -49,10 +49,11 @@ class DockHardwareMonitor : public QObject
     Q_PROPERTY(QVariantList gpuHistory READ gpuHistory NOTIFY metricsChanged)
     Q_PROPERTY(QVariantList ramHistory READ ramHistory NOTIFY metricsChanged)
     Q_PROPERTY(QVariantList netHistory READ netHistory NOTIFY metricsChanged)
-    Q_PROPERTY(bool topProcessesExpanded READ topProcessesExpanded WRITE setTopProcessesExpanded NOTIFY topProcessesChanged)
+    Q_PROPERTY(
+        bool topProcessesExpanded READ topProcessesExpanded WRITE setTopProcessesExpanded NOTIFY topProcessesChanged)
     Q_PROPERTY(QVariantList topProcesses READ topProcesses NOTIFY topProcessesChanged)
 
-public:
+  public:
     explicit DockHardwareMonitor(QObject *parent = nullptr);
 
     bool active() const { return m_active; }
@@ -108,13 +109,13 @@ public:
     static bool parseProcNetDev(const QByteArray &raw, quint64 &rxBytes, quint64 &txBytes);
     static QVariantList normalizeSparkline(const QList<double> &values, double minFloor, double maxCeiling);
 
-Q_SIGNALS:
+  Q_SIGNALS:
     void activeChanged();
     void popupOpenChanged();
     void metricsChanged();
     void topProcessesChanged();
 
-private:
+  private:
     void discoverSensors();
     void loadStaticNames();
     void updatePollingState();

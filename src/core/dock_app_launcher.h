@@ -6,8 +6,9 @@
 
 class TaskBackend;
 
-class DockAppLauncher {
-public:
+class DockAppLauncher
+{
+  public:
     struct LaunchPlan {
         QString program;
         QStringList arguments;
@@ -18,12 +19,11 @@ public:
     explicit DockAppLauncher(TaskBackend *backend);
 
     static LaunchPlan parseExecCommand(const QString &command);
-    static LaunchPlan resolveLaunchPlan(const QString &command,
-                                        const QString &desktopPath,
-                                        const QString &kioclientExecutable,
-                                        const QString &gioExecutable);
-    static LaunchPlan resolveLaunchPlan(const QString &command,
-                                        const QString &desktopPath = QString());
+    static bool isValidCustomCommandSyntax(const QString &command, QString *reasonOut = nullptr);
+    static bool isValidCustomCommand(const QString &command, QString *reasonOut = nullptr);
+    static LaunchPlan resolveLaunchPlan(const QString &command, const QString &desktopPath,
+                                        const QString &kioclientExecutable, const QString &gioExecutable);
+    static LaunchPlan resolveLaunchPlan(const QString &command, const QString &desktopPath = QString());
 
     void forceLaunchApp(const QString &command);
     bool tryShowAppWindowOverview(const QString &command);
@@ -33,7 +33,7 @@ public:
     void closeApp(const QString &command);
     void cycleAppWindows(const QString &command, int direction);
 
-private:
+  private:
     TaskBackend *m_backend;
 };
 
