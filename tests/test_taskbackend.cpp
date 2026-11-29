@@ -266,6 +266,16 @@ void TestTaskBackend::windowThumbProviderPercentEncodedAndBlankRejection()
     QCOMPARE(fetched.size(), QSize(120, 80));
     QCOMPARE(outSize, QSize(120, 80));
 
+    // 2b. Re-captura da mesma janela deve incrementar revisão e devolver o novo conteúdo atualizado.
+    QImage updatedImg(120, 80, QImage::Format_ARGB32_Premultiplied);
+    updatedImg.fill(QColor(220, 48, 48));
+    backend.cacheWindowThumbnail(realUuid, QVariant::fromValue(updatedImg));
+    QCOMPARE(backend.thumbnailRevision(realUuid), 2);
+    const QImage fetched2 =
+        provider.requestImage(QStringLiteral("%7Babcdef12-3456-7890-abcd-ef1234567890%7D?v=2"), &outSize, QSize());
+    QVERIFY(!fetched2.isNull());
+    QCOMPARE(qRed(fetched2.pixel(10, 10)), 220);
+
     // 3. UUID inexistente deve devolver QImage nulo (para o QML exibir fallback).
     QSize missSize;
     const QImage missing = provider.requestImage(QStringLiteral("%7Bmissing-uuid%7D"), &missSize, QSize());

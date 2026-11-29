@@ -1367,11 +1367,11 @@ Item {
             }
             if (willMinimizeNow) {
                 if (dock.liveMinimizedWindowsPosition !== 0) {
-                    // Captura 1 snapshot leve antes de minimizar caso ainda não esteja em cache
+                    // Captura um snapshot fresco da janela ativa antes de minimizar (atualiza conteúdo atual, ex.: novo site/aba).
                     if (taskBackend.screencastAvailable) {
                         const wins = taskBackend.openWindowsForCommand(model.cmd) || []
-                        if (wins.length > 0 && wins[0].uuid && !taskBackend.hasCachedThumbnail(String(wins[0].uuid))) {
-                            taskBackend.captureWindowSnapshot(String(wins[0].uuid))
+                        if (wins.length > 0 && wins[0].uuid) {
+                            taskBackend.captureWindowSnapshot(String(wins[0].uuid), true)
                         }
                     }
                 } else {

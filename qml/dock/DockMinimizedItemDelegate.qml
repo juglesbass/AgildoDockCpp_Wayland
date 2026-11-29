@@ -95,11 +95,15 @@ Item {
         if (!minRoot.isValid || minRoot.scheduledRemove || typeof taskBackend === "undefined" || !taskBackend) {
             return
         }
-        const rev = taskBackend.thumbnailRevision(String(model.uuid))
+        const uuid = String(model.uuid)
+        const rev = taskBackend.thumbnailRevision(uuid)
         if (rev > 0) {
             minRoot.localThumbRev = rev
-        } else if (taskBackend.screencastAvailable) {
-            taskBackend.captureWindowSnapshot(String(model.uuid))
+        }
+        // Sempre solicita atualização do snapshot após abrir o slot (o C++ evita captura duplicada
+        // se o snapshot acabou de ser gravado < 900 ms atrás, mas recaptura sempre que a janela foi usada).
+        if (taskBackend.screencastAvailable) {
+            taskBackend.captureWindowSnapshot(uuid, false)
         }
     }
 

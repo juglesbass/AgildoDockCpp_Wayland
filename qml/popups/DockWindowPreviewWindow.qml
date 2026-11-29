@@ -431,7 +431,7 @@ Window {
                                     onReadyChanged: {
                                         if (ready && !winCard.snapshotSaved && winCard.winUuid.length > 0) {
                                             winCard.snapshotSaved = true
-                                            taskBackend.captureWindowSnapshot(winCard.winUuid)
+                                            taskBackend.captureWindowSnapshot(winCard.winUuid, true)
                                         }
                                     }
                                 }

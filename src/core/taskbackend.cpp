@@ -929,8 +929,18 @@ void TaskBackend::syncFromPlasmaWayland()
     }
 
     if (!active.uuid.isEmpty()) {
+        const QString nextTitleLower = active.title.toLower();
+        const bool titleOrFocusChanged =
+            (active.uuid != m_lastActiveWindowUuid) || (nextTitleLower != m_activeAppTitle);
+        m_lastActiveWindowUuid = active.uuid;
         m_activeAppClass = active.combinedClassLower();
-        m_activeAppTitle = active.title.toLower();
+        m_activeAppTitle = nextTitleLower;
+        // Ao restaurar/focar ou mudar de aba/título na janela ativa, marca o snapshot antigo como obsoleto
+        // (mantendo a imagem em cache para evitar piscar) para recapturar na próxima minimização.
+        if (titleOrFocusChanged && !active.isMinimized()) {
+            QMutexLocker locker(&m_thumbCacheMutex);
+            m_windowThumbTimestampMs.remove(active.uuid);
+        }
 
         bool covers = maximized || active.isFullscreen() || active.isMaximized();
         if (!covers && active.geometry.isValid() && screenGeom.isValid()) {
@@ -2221,20 +2231,29 @@ QVariantMap TaskBackend::windowStreamInfo(const QString &uuid) const
     return {};
 }
 
-void TaskBackend::captureWindowSnapshot(const QString &uuid)
+void TaskBackend::captureWindowSnapshot(const QString &uuid, bool forceRefresh)
 {
     if (!screencastAvailable() || uuid.isEmpty()) {
         return;
     }
+    if (!forceRefresh) {
+        QMutexLocker locker(&m_thumbCacheMutex);
+        const qint64 lastMs = m_windowThumbTimestampMs.value(uuid, 0);
+        if (lastMs > 0 && (QDateTime::currentMSecsSinceEpoch() - lastMs) < 900) {
+            return;
+        }
+    }
     if (m_pendingSnapshotUuids.contains(uuid) || m_activeSnapshotStreams.contains(uuid)) {
         return;
     }
+    const quint64 seq = m_snapshotRequestSeq.value(uuid, 0) + 1;
+    m_snapshotRequestSeq.insert(uuid, seq);
     m_pendingSnapshotUuids.insert(uuid);
     m_waylandManager->acquireWindowStream(uuid);
 
     QPointer<TaskBackend> guard(this);
-    QTimer::singleShot(1800, this, [guard, uuid]() {
-        if (guard) {
+    QTimer::singleShot(1800, this, [guard, uuid, seq]() {
+        if (guard && guard->m_snapshotRequestSeq.value(uuid, 0) == seq) {
             guard->cancelPendingSnapshot(uuid);
         }
     });
@@ -2360,6 +2379,7 @@ void TaskBackend::storePreparedWindowThumbnail(const QString &uuid, const QImage
         m_windowThumbCache.insert(uuid, preparedImg);
         rev = m_windowThumbRev.value(uuid, 0) + 1;
         m_windowThumbRev.insert(uuid, rev);
+        m_windowThumbTimestampMs.insert(uuid, QDateTime::currentMSecsSinceEpoch());
         m_windowThumbLru.removeAll(uuid);
         m_windowThumbLru.append(uuid);
         constexpr int kMaxCachedThumbs = 12;
@@ -2367,6 +2387,7 @@ void TaskBackend::storePreparedWindowThumbnail(const QString &uuid, const QImage
             const QString oldest = m_windowThumbLru.takeFirst();
             m_windowThumbCache.remove(oldest);
             m_windowThumbRev.remove(oldest);
+            m_windowThumbTimestampMs.remove(oldest);
         }
     }
     emit windowThumbnailCached(uuid, rev);
@@ -2419,6 +2440,7 @@ void TaskBackend::evictWindowThumbnail(const QString &uuid)
     QMutexLocker locker(&m_thumbCacheMutex);
     m_windowThumbCache.remove(uuid);
     m_windowThumbRev.remove(uuid);
+    m_windowThumbTimestampMs.remove(uuid);
     m_windowThumbLru.removeAll(uuid);
 }
 

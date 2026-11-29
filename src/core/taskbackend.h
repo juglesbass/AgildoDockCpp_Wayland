@@ -117,7 +117,7 @@ class TaskBackend : public QObject
     Q_INVOKABLE void releaseWindowStream(const QString &uuid);
     Q_INVOKABLE void releaseAllWindowStreams();
     Q_INVOKABLE QVariantMap windowStreamInfo(const QString &uuid) const;
-    Q_INVOKABLE void captureWindowSnapshot(const QString &uuid);
+    Q_INVOKABLE void captureWindowSnapshot(const QString &uuid, bool forceRefresh = false);
     Q_INVOKABLE void cacheWindowThumbnail(const QString &uuid, const QVariant &imageVar);
     Q_INVOKABLE bool hasCachedThumbnail(const QString &uuid) const;
     Q_INVOKABLE int thumbnailRevision(const QString &uuid) const;
@@ -268,6 +268,7 @@ class TaskBackend : public QObject
     QWindow *m_mainWindow = nullptr;
 
     QSet<QString> m_runningCmdLines;
+    QString m_lastActiveWindowUuid;
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;
@@ -334,8 +335,10 @@ class TaskBackend : public QObject
     mutable QMutex m_thumbCacheMutex;
     QHash<QString, QImage> m_windowThumbCache;
     QHash<QString, int> m_windowThumbRev;
+    QHash<QString, qint64> m_windowThumbTimestampMs;
     QStringList m_windowThumbLru;
     QSet<QString> m_pendingSnapshotUuids;
+    QHash<QString, quint64> m_snapshotRequestSeq;
     QHash<QString, QPointer<QObject>> m_activeSnapshotStreams;
 
     QString m_desiredScreenName;
