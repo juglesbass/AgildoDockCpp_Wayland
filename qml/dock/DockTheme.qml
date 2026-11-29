@@ -100,13 +100,13 @@ QtObject {
               a: "#24FFFFFF", b: "#0AFFFFFF", c: "#18000000" },
 
             { id: "Neon",         nome: qsTr("Neon"),
-              themeMode: 2, accent: 0, bg3d: 3, indicator: 4, mono: true,
+              themeMode: 2, accent: 0, bg3d: 3, indicator: 4, mono: false,
               opacity: 0.40, mix: 0.38, glow: 0.30, shadow: 0.45,
               a: "#0A1424", b: "#101C32", c: "#081018" },
 
             { id: "Minimal",      nome: qsTr("Minimalista"),
-              themeMode: 0, accent: 1, bg3d: 0, indicator: 3, mono: true,
-              opacity: 0.42, mix: 0.35, glow: 0.07, shadow: 0.18,
+              themeMode: 0, accent: 1, bg3d: 0, indicator: 3, mono: false,
+              opacity: 0.46, mix: 0.35, glow: 0.12, shadow: 0.20,
               a: "#171717", b: "#171717", c: "#171717" },
 
             // ---- Paletas conhecidas -------------------------------------
@@ -148,8 +148,8 @@ QtObject {
             // Sem gradiente e sem brilho: para quem quer a doca a desaparecer
             // no fundo em vez de se afirmar.
             { id: "Graphite",     nome: qsTr("Grafite"),
-              themeMode: 0, accent: 0, bg3d: 0, indicator: 3, mono: true,
-              opacity: 0.55, mix: 0.50, glow: 0.05, shadow: 0.22,
+              themeMode: 0, accent: 0, bg3d: 0, indicator: 3, mono: false,
+              opacity: 0.55, mix: 0.50, glow: 0.10, shadow: 0.22,
               a: "#202020", b: "#242424", c: "#181818" },
         ]
     }

@@ -56,10 +56,13 @@ Window {
                    ? Qt.rgba(0.96, 0.97, 0.99, Math.min(0.84, effectiveOpacity + 0.10))
                    : Qt.rgba(0.07, 0.08, 0.11, effectiveOpacity)
         }
+        const targetAlpha = isLightTheme
+            ? Math.min(0.84, Math.max(0.44, effectiveOpacity + 0.16))
+            : effectiveOpacity
         return Qt.rgba(Qt.color(dock.liveGradientColorA).r,
                        Qt.color(dock.liveGradientColorA).g,
                        Qt.color(dock.liveGradientColorA).b,
-                       effectiveOpacity)
+                       targetAlpha)
     }
     readonly property color barBgBottom: {
         if (adaptiveDarkInk) {
@@ -70,10 +73,13 @@ Window {
                    ? Qt.rgba(0.92, 0.94, 0.98, Math.min(0.80, effectiveOpacity + 0.06))
                    : Qt.rgba(0.04, 0.05, 0.08, Math.min(0.90, effectiveOpacity + 0.05))
         }
+        const targetAlpha = isLightTheme
+            ? Math.min(0.80, Math.max(0.40, effectiveOpacity + 0.12))
+            : Math.min(0.96, effectiveOpacity + 0.05)
         return Qt.rgba(Qt.color(dock.liveGradientColorC).r,
                        Qt.color(dock.liveGradientColorC).g,
                        Qt.color(dock.liveGradientColorC).b,
-                       Math.min(0.96, effectiveOpacity + 0.05))
+                       targetAlpha)
     }
     readonly property color barBorderColor: (isLightTheme || adaptiveDarkInk)
         ? Qt.rgba(0, 0, 0, isFloating ? 0.14 : 0.11)
@@ -167,7 +173,8 @@ Window {
             return
         }
         var visibleH = Math.round(effectiveBarHeight + barSurface.slideOffsetY)
-        if (!barSurfaceRetracted && dock.liveBg3dStyle !== 0 && barSurface.width > 10 && visibleH >= 6) {
+        // Mantém o blur KWin ativo na Top Bar translúcida em todos os temas/presets (inclusive Minimalista/Grafite).
+        if (!barSurfaceRetracted && effectiveOpacity < 0.99 && barSurface.width > 10 && visibleH >= 6) {
             topBarBackend.setTopBarBlur(
                 topBarWin,
                 true,
@@ -428,6 +435,8 @@ Window {
         function onLiveTopBarShowSecondsChanged() { updateClockText() }
         function onLiveDockScreenNameChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveBg3dStyleChanged() { blurSettleTimer.restart() }
+        function onLivePresetNameChanged() { blurSettleTimer.restart() }
+        function onLiveTopBarOpacityChanged() { blurSettleTimer.restart() }
         function onLiveDockRadiusChanged() { blurSettleTimer.restart() }
     }
 

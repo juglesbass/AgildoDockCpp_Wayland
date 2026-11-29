@@ -217,7 +217,8 @@ Rectangle {
         if (immediate)
             _blurSyncPending = false
 
-        if (dockRoot.liveBg3dStyle === 0 || dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen) {
+        if (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen
+                || dockRoot.liveBgOpacity >= 0.99) {
             resetBlurCache()
             taskBackend.clearBlurRegion()
             return

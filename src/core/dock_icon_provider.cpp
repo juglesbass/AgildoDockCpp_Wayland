@@ -133,9 +133,33 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
     }
 
     if (!monoColor.isEmpty() && QColor::isValidColorName(monoColor)) {
-        QPainter p(&result);
-        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        p.fillRect(result.rect(), QColor(monoColor));
+        // Tinting monocromático preservando luminância e detalhes internos (estilo macOS Tinted Icons),
+        // em vez de CompositionMode_SourceIn que transformava ícones coloridos em blocos sólidos.
+        const QColor tint(monoColor);
+        const double tr = tint.redF();
+        const double tg = tint.greenF();
+        const double tb = tint.blueF();
+        QImage argb =
+            (result.format() == QImage::Format_ARGB32) ? result : result.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < argb.height(); ++y) {
+            auto *row = reinterpret_cast<QRgb *>(argb.scanLine(y));
+            for (int x = 0; x < argb.width(); ++x) {
+                const QRgb px = row[x];
+                const int a = qAlpha(px);
+                if (a == 0) {
+                    continue;
+                }
+                const double luma = (0.299 * qRed(px) + 0.587 * qGreen(px) + 0.114 * qBlue(px)) / 255.0;
+                // Curva suave de contraste para destacar glifos/bordas internos do ícone
+                const double tone = qBound(0.0, 0.18 + 0.82 * luma, 1.0);
+                const double hi = qBound(0.0, (luma - 0.68) * 1.4, 0.45);
+                const int outR = qBound(0, qRound((tr * tone * (1.0 - hi) + hi) * 255.0), 255);
+                const int outG = qBound(0, qRound((tg * tone * (1.0 - hi) + hi) * 255.0), 255);
+                const int outB = qBound(0, qRound((tb * tone * (1.0 - hi) + hi) * 255.0), 255);
+                row[x] = qRgba(outR, outG, outB, a);
+            }
+        }
+        result = argb.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     }
 
     if (size) {

@@ -28,6 +28,10 @@
 
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
+#include <wayland-client.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QtGui/qpa/qplatformwindow_p.h>
+#endif
 
 namespace
 {
@@ -133,6 +137,26 @@ static QScreen *resolveScreenByName(const QString &screenName)
         }
     }
     return QGuiApplication::primaryScreen();
+}
+
+static void commitTopBarWaylandSurface(QQuickWindow *win)
+{
+    if (!win) {
+        return;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (auto *waylandWin = win->nativeInterface<QNativeInterface::Private::QWaylandWindow>()) {
+        if (wl_surface *surface = waylandWin->surface()) {
+            wl_surface_commit(surface);
+            if (auto *waylandApp =
+                    qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() : nullptr) {
+                if (wl_display *display = waylandApp->display()) {
+                    wl_display_flush(display);
+                }
+            }
+        }
+    }
+#endif
 }
 
 } // namespace
@@ -676,8 +700,12 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
     if (wantActive) {
         if (m_appliedBarScreenName != desired || !lw->wantsToBeOnActiveScreen()) {
             const bool wasVis = win->isVisible();
-            if (wasVis)
+            if (wasVis) {
                 win->hide();
+                m_lastTopBarBlurEnabled = false;
+                m_lastTopBarBlurRect = QRect();
+                m_lastTopBarBlurRadius = -1;
+            }
             lw->setWantsToBeOnActiveScreen(true);
             m_appliedBarScreenName = desired;
             if (wasVis)
@@ -690,8 +718,12 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
             if (lw->wantsToBeOnActiveScreen() || lw->screen() != target || win->screen() != target ||
                 m_appliedBarScreenName != resolved) {
                 const bool wasVis = win->isVisible();
-                if (wasVis)
+                if (wasVis) {
                     win->hide();
+                    m_lastTopBarBlurEnabled = false;
+                    m_lastTopBarBlurRect = QRect();
+                    m_lastTopBarBlurRadius = -1;
+                }
                 lw->setWantsToBeOnActiveScreen(false);
                 lw->setScreen(target);
                 win->setScreen(target);
@@ -877,6 +909,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
             m_lastTopBarBlurRadius = -1;
         }
         KWindowEffects::enableBlurBehind(win, false);
+        commitTopBarWaylandSurface(win);
         win->requestUpdate();
         return;
     }
@@ -888,6 +921,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
             m_lastTopBarBlurRect = QRect();
             m_lastTopBarBlurRadius = -1;
             KWindowEffects::enableBlurBehind(win, false);
+            commitTopBarWaylandSurface(win);
             win->requestUpdate();
         }
         return;
@@ -914,6 +948,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
         KWindowEffects::enableBlurBehind(win, true, QRegion(targetRect));
     }
     if (win->isVisible()) {
+        commitTopBarWaylandSurface(win);
         win->requestUpdate();
     }
 }

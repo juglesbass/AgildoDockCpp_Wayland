@@ -1454,6 +1454,7 @@ void TaskBackend::enableWindowBlur(QQuickWindow *win, bool enable, int x, int y,
 
     if (!enable) {
         KWindowEffects::enableBlurBehind(win, false);
+        commitWaylandWindowInputRegion(win);
         win->requestUpdate();
         return;
     }
@@ -1477,6 +1478,7 @@ void TaskBackend::enableWindowBlur(QQuickWindow *win, bool enable, int x, int y,
     } else {
         KWindowEffects::enableBlurBehind(win, true);
     }
+    commitWaylandWindowInputRegion(win);
     win->requestUpdate();
 }
 

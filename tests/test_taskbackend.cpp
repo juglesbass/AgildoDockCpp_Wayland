@@ -27,6 +27,7 @@
 #include "dock_config_manager.h"
 #include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
+#include "dock_icon_provider.h"
 #include "dock_ipc_server.h"
 #include "dock_process_scanner.h"
 #include "dock_topbar_backend.h"
@@ -61,6 +62,7 @@ class TestTaskBackend : public QObject
     void ipcServerSecurityAndFraming();
     void ipcInstanceLockAndRecovery();
     void weatherDisabledByDefault();
+    void monochromeIconTintPreservesLuminanceDetails();
 };
 
 static int initAppDetails()
@@ -1054,6 +1056,38 @@ void TestTaskBackend::customCommandValidationAndUrlLaunch()
     TaskBackend backend;
     QVERIFY(!backend.launchCustomCommand(QStringLiteral("echo hi; id")));
     QVERIFY(!backend.launchCustomCommand(QStringLiteral("definitely_nonexistent_agildo_bin_987654")));
+}
+
+void TestTaskBackend::monochromeIconTintPreservesLuminanceDetails()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString iconPath = tmpDir.filePath(QStringLiteral("two_tone.png"));
+
+    QImage twoTone(64, 64, QImage::Format_ARGB32);
+    twoTone.fill(Qt::transparent);
+    for (int y = 4; y < 60; ++y) {
+        for (int x = 4; x < 60; ++x) {
+            // Metade superior escura (desenho interno) e metade inferior branca (fundo do ícone)
+            twoTone.setPixelColor(x, y, y < 32 ? QColor(20, 24, 30, 255) : QColor(245, 245, 245, 255));
+        }
+    }
+    QVERIFY(twoTone.save(iconPath));
+
+    DockIconProvider provider;
+    QSize outSize;
+    const QString queryId = QString::fromLatin1(QUrl::toPercentEncoding(iconPath)) + QStringLiteral("?mono=%23FFFFFF");
+    const QImage tinted = provider.requestImage(queryId, &outSize, QSize(64, 64));
+    QVERIFY(!tinted.isNull());
+    QCOMPARE(tinted.size(), QSize(64, 64));
+
+    const QRgb topPx = tinted.pixel(32, 16);
+    const QRgb bottomPx = tinted.pixel(32, 48);
+    QCOMPARE(qAlpha(tinted.pixel(0, 0)), 0);
+    QCOMPARE(qAlpha(topPx), 255);
+    QCOMPARE(qAlpha(bottomPx), 255);
+    // Com tint preservando luminância, a área escura interna permanece claramente distinta da clara.
+    QVERIFY(qGray(bottomPx) - qGray(topPx) >= 120);
 }
 
 QTEST_MAIN(TestTaskBackend)
