@@ -632,6 +632,11 @@ Window {
         updateZone()
         dockBg.invalidateBlurGeometry()
     }
+    onLiveIconSpacingChanged: {
+        updateZone()
+        dockBg.invalidateBlurGeometry()
+        pointerMaskDebouncer.restart()
+    }
     onLiveWaveIntensityChanged: dockBg.invalidateBlurGeometry()
     onLiveWaveRadiusFactorChanged: dockBg.invalidateBlurGeometry()
     onLiveBg3dStyleChanged: Qt.callLater(function() { dockBg.syncBlurAfterStyleChange() })

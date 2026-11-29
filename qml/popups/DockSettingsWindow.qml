@@ -1700,7 +1700,7 @@ Window {
 
                     // SEÇÃO 1: ITENS (ESTILO IMAGEM REFERÊNCIA)
                     ColumnLayout {
-                        visible: settingsWin.cardMatch("itens tamanho absoluto zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta icones")
+                        visible: settingsWin.cardMatch("itens tamanho absoluto espacamento espaco distancia icones zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta")
                         Layout.fillWidth: true
                         spacing: 12
 
@@ -1734,6 +1734,19 @@ Window {
                                 dock.liveMinIconSize = val
                                 dock.setLiveMaxIconZoomPercent(prevZoom)
                             }
+                        }
+
+                        LatteSliderRow {
+                            labelText: qsTr("Espaçamento entre ícones")
+                            valueText: Math.round(dock.liveIconSpacing) + " px."
+                            fromValue: 0
+                            toValue: 28
+                            stepValue: 1
+                            currentValue: dock.liveIconSpacing
+                            uiTextPrimary: settingsWin.uiTextPrimary
+                            uiAccent: settingsWin.uiAccent
+                            settingsDark: settingsWin.settingsDark
+                            onMoved: (val) => dock.liveIconSpacing = val
                         }
 
                         Label {
