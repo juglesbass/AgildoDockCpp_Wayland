@@ -68,7 +68,22 @@ build() {
     -DCMAKE_BUILD_TYPE=None \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -Wno-dev
-  cmake --build build --parallel
+
+  # Limita o paralelismo pela menor entre -jN (ou nproc) e ~1 job a cada 1,5 GiB de RAM,
+  # evitando saturacao de memoria/OOM em sistemas com muitos threads e 8 GB de RAM
+  # (inclusive quando /etc/makepkg.conf define MAKEFLAGS="-j$(nproc)" por padrao).
+  local _jobs _mem_mb _mem_jobs
+  if [[ "${MAKEFLAGS:-}" =~ -j[[:space:]]*([0-9]+) ]]; then
+    _jobs="${BASH_REMATCH[1]}"
+  else
+    _jobs="$(nproc)"
+  fi
+  _mem_mb="$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)"
+  _mem_jobs="$(( _mem_mb / 1536 ))"
+  (( _mem_jobs < 1 )) && _mem_jobs=1
+  (( _jobs > _mem_jobs )) && _jobs="${_mem_jobs}"
+
+  cmake --build build --parallel "${_jobs}"
 }
 
 check() {
