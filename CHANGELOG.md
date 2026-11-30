@@ -2,6 +2,27 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.1.3] — 2026-11-30
+
+### Adicionado
+- **Espaçamento dos ícones da dock:** novo slider em *Aparência → Itens* para ajustar o espaço entre ícones.
+- **Ordem igual à Dock do macOS:** um único divisor, com janelas minimizadas posicionadas entre *Downloads* e *Lixeira*.
+
+### Corrigido
+- **Downloads/Lixeira com zoom ao passar o mouse:** os slots voltam a crescer com o efeito de onda (removido tamanho explícito do `Loader` que quebrava o binding de largura).
+- **Espaçamento mais compacto estilo macOS:** `baseItemPaddingPx` reduzido de 15 para 4.
+- **Minimizar no KDE Plasma:** eliminado o engasgo ao minimizar; a miniatura da janela agora é atualizada em minimizações seguintes em vez de ficar congelada na primeira captura.
+- **Temas:** detalhes de ícones monocromáticos preservados e blur do KWin corrigido em temas planos e na Barra Superior.
+- **IPC:** eliminada a corrida de arranque simultâneo de duas instâncias com `QLockFile` atômico.
+- Endurecimento de PipeWire, backup e launcher; backend da Barra Superior modularizado.
+
+### Interface
+- **Janela de Preferências:** escala de espaçamento unificada (grid de 4 px), um único estilo de título de secção, selo *Avançado* reutilizável e cores de estado semânticas; traduções `en_US`, `pt_BR` e `pt_PT` atualizadas.
+
+### Build & CI
+- **AUR:** paralelismo da compilação limitado pela RAM disponível (~1,5 GiB por job), evitando OOM em máquinas com 8 GB.
+- Novo job de CI com Sanitizers.
+
 ## [2.1.2] — 2026-11-28
 
 ### Corrigido & Segurança

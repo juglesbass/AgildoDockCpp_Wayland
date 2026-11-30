@@ -105,7 +105,7 @@ cmake --build build                                # gera .qm
 Para reverter a uma release anterior:
 
 ```bash
-git checkout v2.1.2    # ou qualquer tag: git tag -l
+git checkout v2.1.3    # ou qualquer tag: git tag -l
 ```
 
 ## Acessibilidade
