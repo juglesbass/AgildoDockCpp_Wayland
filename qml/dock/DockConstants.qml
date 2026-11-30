@@ -123,7 +123,7 @@ QtObject {
     readonly property real dockHoverMarginPx: 25.0
 
     // ── Geometria & Layout ──────────────────────────────────────────────
-    readonly property real baseItemPaddingPx: 15.0
+    readonly property real baseItemPaddingPx: 4.0
     readonly property real dividerWidthRatio: 0.4
     readonly property int fallbackScreenWidthPx: 1920
     readonly property int fallbackScreenHeightPx: 1080
