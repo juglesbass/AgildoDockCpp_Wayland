@@ -521,7 +521,7 @@ Item {
                 }
 
                 Item {
-                    width: containerRoot.dockRoot.systemTrashCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    width: containerRoot.dockRoot.trashPreSpacing
                     height: 1
                     visible: width > 0
                 }
@@ -820,7 +820,7 @@ Item {
 
                 Item {
                     width: 1
-                    height: containerRoot.dockRoot.systemTrashCount > 0 ? containerRoot.dockRoot.baseSpacing : 0
+                    height: containerRoot.dockRoot.trashPreSpacing
                     visible: height > 0
                 }
 

@@ -662,6 +662,12 @@ Window {
 
     property real baseMinSize: _rawBaseMinSize * axisFitFactor
     property real baseSpacing: _rawBaseSpacing * axisFitFactor
+    readonly property real trashPreSpacing: systemTrashCount > 0
+        ? Math.max(baseSpacing, 8.0 * liveScaleFactor * axisFitFactor)
+        : 0
+    readonly property real trashGapExtraPx: systemTrashCount > 0
+        ? Math.max(0, trashPreSpacing - baseSpacing)
+        : 0
     property real baseItemPadding: _rawBaseItemPadding * axisFitFactor
     property real baseItemWidth: baseMinSize + baseItemPadding
     property real baseStride: baseItemWidth + baseSpacing
@@ -727,7 +733,8 @@ Window {
     property real nonMinBaseRowWidth: (nonMinItemsCount * baseItemWidth)
         + (Math.max(0, nonMinItemsCount + nonMinDivCount - 1) * baseSpacing)
         + (nonMinDivCount * dividerWidth)
-    property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth
+        + trashGapExtraPx
+    property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth + trashGapExtraPx
     readonly property real logicalRowSpan: nonMinBaseRowWidth
         + ((animatedLeftMinCount + animatedRightMinCount) * baseStride)
         + ((animatedLeftMinDivCount + animatedRightMinDivCount) * dividerStride)

@@ -255,6 +255,7 @@ Item {
                 return appsEndX
                     + ((dock.div2Count + dock.animatedRightMinDivCount) * dock.dividerStride)
                     + ((dock.systemPreMinCount + dock.animatedRightMinCount + dock.systemTrashRank(itemIndex)) * dock.baseStride)
+                    + dock.trashGapExtraPx
             }
             return appsEndX
                 + (dock.div2Count * dock.dividerStride)
