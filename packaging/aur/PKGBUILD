@@ -59,7 +59,7 @@ validpgpkeys=()
 _source_file="${_repo}-${pkgver}.tar.gz"
 # ATENÇÃO: não envies SKIP ao servidor AUR com tarball estático — corre «updpkgsums» aqui primeiro.
 source=("${_source_file}::https://github.com/${_githubuser}/${_repo}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('7e190703964ac61171394ff9680afe2809f675202719566f8fcf2ff46b84bee2')
+sha256sums=('dbe81ce17a82168aae38555c56bb8610b3c1a6750896b8fe62fc3cf3047205d2')
 
 build() {
   cd "${srcdir}/${_repo}-${pkgver}"
