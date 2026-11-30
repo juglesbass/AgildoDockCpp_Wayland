@@ -436,7 +436,6 @@ Item {
                             required property var model
                             active: !containerRoot.dockRoot.isTrashSystemEntry(model)
                             visible: active
-                            width: active && item ? item.width : 0
                             height: mainRow.height
                             sourceComponent: DockIconDelegate {
                                 dock: containerRoot.dockRoot
@@ -541,7 +540,6 @@ Item {
                             required property var model
                             active: containerRoot.dockRoot.isTrashSystemEntry(model)
                             visible: active
-                            width: active && item ? item.width : 0
                             height: mainRow.height
                             sourceComponent: DockIconDelegate {
                                 dock: containerRoot.dockRoot
@@ -737,7 +735,6 @@ Item {
                             active: !containerRoot.dockRoot.isTrashSystemEntry(model)
                             visible: active
                             width: mainColumn.width
-                            height: active && item ? item.height : 0
                             sourceComponent: DockIconDelegate {
                                 dock: containerRoot.dockRoot
                                 index: vSysPreLoader.index
@@ -839,7 +836,6 @@ Item {
                             active: containerRoot.dockRoot.isTrashSystemEntry(model)
                             visible: active
                             width: mainColumn.width
-                            height: active && item ? item.height : 0
                             sourceComponent: DockIconDelegate {
                                 dock: containerRoot.dockRoot
                                 index: vSysTrashLoader.index
