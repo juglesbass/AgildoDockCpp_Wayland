@@ -468,22 +468,22 @@
         <translation>Settings — AgildoDock</translation>
     </message>
     <message>
-        <location line="+929"/>
+        <location line="+1083"/>
         <source>Comportamento</source>
         <translation>Behavior</translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="+146"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
     </message>
     <message>
-        <location line="-123"/>
+        <location line="-146"/>
         <source>Aparência</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location line="+718"/>
+        <location line="+731"/>
         <source>Tema</source>
         <translation>Theme</translation>
     </message>
@@ -528,7 +528,7 @@
         <translation>Pink</translation>
     </message>
     <message>
-        <location line="+462"/>
+        <location line="+423"/>
         <source>Brilho da Borda: %1%</source>
         <translation>Border Glow: %1%</translation>
     </message>
@@ -559,12 +559,12 @@
     </message>
     <message>
         <location line="+17"/>
-        <location line="+698"/>
+        <location line="+695"/>
         <source>Aplicar</source>
         <translation>Apply</translation>
     </message>
     <message>
-        <location line="-694"/>
+        <location line="-691"/>
         <source>Salvar</source>
         <translation>Save</translation>
     </message>
@@ -584,7 +584,7 @@
         <translation>Confirm quit</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
         <source>Atalhos, Automações e JSON Avançado</source>
         <translation>Shortcuts, Automations &amp; Advanced JSON</translation>
     </message>
@@ -599,14 +599,14 @@
         <translation>Open settings shortcut</translation>
     </message>
     <message>
-        <location line="-1008"/>
+        <location line="-964"/>
         <location line="+12"/>
-        <location line="+710"/>
+        <location line="+664"/>
         <source>Padrão</source>
         <translation>Default</translation>
     </message>
     <message>
-        <location line="-696"/>
+        <location line="-650"/>
         <source>Scroll no ícone</source>
         <translation>Scroll on icon</translation>
     </message>
@@ -651,12 +651,12 @@
         <translation>Preview</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+10"/>
         <source>Presets e Temas</source>
         <translation>Presets &amp; Themes</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+44"/>
         <source>Wallpaper (Dinâmico)</source>
         <translation>Wallpaper (Dynamic)</translation>
     </message>
@@ -666,12 +666,12 @@
         <translation>Follow system theme (Light/Dark automatically)</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+11"/>
         <source>Itens</source>
         <translation>Items</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+3"/>
         <source>Tamanho</source>
         <translation>Size</translation>
     </message>
@@ -706,12 +706,12 @@
         <translation>Icon size inside the application menu. Above 96 px some legacy icons that only exist in low resolution may appear less sharp.</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+35"/>
         <source>Plano de fundo</source>
         <translation>Background</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+27"/>
         <source>Contorno</source>
         <translation>Corner radius</translation>
     </message>
@@ -761,7 +761,7 @@
         <translation>Color C</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+17"/>
         <source>Indicadores de Tarefas</source>
         <translation>Task Indicators</translation>
     </message>
@@ -771,7 +771,7 @@
         <translation>Visual indicator for running applications.</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+40"/>
         <source>Efeito Magnético e Animações</source>
         <translation>Magnification &amp; Animations</translation>
     </message>
@@ -811,17 +811,17 @@
         <translation>Animation Profile</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>Ajustes Finos de Aparência e Geometria</source>
         <translation>Fine Appearance &amp; Geometry Tweaks</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Detalhes de fundo, margem e deslocamento da doca.</source>
         <translation>Background details, margins, and dock offset.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <source>Estilo Fundo</source>
         <translation>Background Style</translation>
     </message>
@@ -831,7 +831,7 @@
         <translation>Glass</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+443"/>
         <source>Barra Superior AgildoDock</source>
         <translation>AgildoDock Top Bar</translation>
     </message>
@@ -916,8 +916,8 @@
         <translation>Show seconds in clock</translation>
     </message>
     <message>
-        <location line="-1478"/>
-        <location line="+1564"/>
+        <location line="-1431"/>
+        <location line="+1512"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Automatically hide for fullscreen windows</translation>
     </message>
@@ -947,7 +947,7 @@
         <translation>Apply &amp; Close</translation>
     </message>
     <message>
-        <location line="-904"/>
+        <location line="-902"/>
         <source>Ponto</source>
         <translation>Dot</translation>
     </message>
@@ -972,17 +972,17 @@
         <translation>Pulse</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+115"/>
         <source>Ícones monocromáticos</source>
         <translation>Monochrome icons</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-720"/>
         <source>Não roubar foco do teclado</source>
         <translation>Do not steal keyboard focus</translation>
     </message>
     <message>
-        <location line="+715"/>
+        <location line="+667"/>
         <source>Suave</source>
         <translation>Smooth</translation>
     </message>
@@ -1002,12 +1002,12 @@
         <translation>No animation</translation>
     </message>
     <message>
-        <location line="-681"/>
+        <location line="-633"/>
         <source>Ação clique esquerdo</source>
         <translation>Left-click action</translation>
     </message>
     <message>
-        <location line="-969"/>
+        <location line="-1003"/>
         <source>Margem superior</source>
         <translation>Top margin</translation>
     </message>
@@ -1042,20 +1042,39 @@
         <translation>Primary</translation>
     </message>
     <message>
-        <location line="+418"/>
-        <location line="+482"/>
-        <location line="+764"/>
-        <location line="+278"/>
+        <location line="-415"/>
+        <location line="+833"/>
+        <location line="+4"/>
         <source>Avançado</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location line="-1464"/>
+        <location line="-530"/>
+        <source>Diminuir</source>
+        <translation>Decrease</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Aumentar</source>
+        <translation>Increase</translation>
+    </message>
+    <message>
+        <location line="+575"/>
         <source>Procurar…</source>
         <translation>Search…</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+6"/>
+        <source>Procurar nas definições</source>
+        <translation>Search settings</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Limpar busca</source>
+        <translation>Clear search</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Tweaks &amp; Effects</translation>
     </message>
@@ -1065,7 +1084,7 @@
         <translation>Top Bar</translation>
     </message>
     <message>
-        <location line="+155"/>
+        <location line="+178"/>
         <source>Posição da Doca</source>
         <translation>Dock Position</translation>
     </message>
@@ -1081,12 +1100,12 @@
     </message>
     <message>
         <location line="+5"/>
-        <location line="+190"/>
+        <location line="+185"/>
         <source>◂ Esquerda</source>
         <translation>◂ Left</translation>
     </message>
     <message>
-        <location line="-185"/>
+        <location line="-180"/>
         <source>▴ Superior</source>
         <translation>▴ Top</translation>
     </message>
@@ -1176,7 +1195,7 @@
         <translation>Live window previews when hovering over running apps</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+9"/>
         <source>Janelas minimizadas na doca (estilo macOS)</source>
         <translation>Minimized windows on the dock (macOS style)</translation>
     </message>
@@ -1196,17 +1215,17 @@
         <translation>Displays thumbnails of minimized windows in a dedicated section and targets KWin minimize animations to it.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Ações e Ocultamento Avançado</source>
         <translation>Actions &amp; Advanced Hiding</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Cliques do rato e tempos de resposta ao ocultar.</source>
         <translation>Mouse button actions and hide response timing.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+7"/>
         <source>Atraso para ocultar:</source>
         <translation>Auto-hide delay:</translation>
     </message>
@@ -1251,7 +1270,7 @@
         <translation>Minimize/Restore</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+253"/>
         <source>Noite Azul</source>
         <translation>Blue Night</translation>
     </message>
@@ -1261,17 +1280,17 @@
         <translation>Amethyst</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+59"/>
         <source>Espaçamento entre ícones</source>
         <translation>Icon spacing</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+61"/>
         <source>Escala</source>
         <translation>Scale</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+3"/>
         <source>Escala global</source>
         <translation>Global scale</translation>
     </message>
@@ -1281,12 +1300,13 @@
         <translation>Proportionally scales the entire dock (icons, bar height, margins, and corner radius).</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+13"/>
+        <location line="+7"/>
         <source>Modo Vidro (desfoque)</source>
         <translation>Glass Mode (blur)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+5"/>
         <source>Espessura</source>
         <translation>Thickness</translation>
     </message>
@@ -1301,7 +1321,7 @@
         <translation>Enable Glass Mode above to customize gradient colors (in solid mode, the color follows the selected Theme).</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+163"/>
         <source>Offset X: %1 px</source>
         <translation>Offset X: %1 px</translation>
     </message>
@@ -1383,7 +1403,7 @@
         <translation>Import Backup…</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+127"/>
         <source>Tema dinâmico por app em foco</source>
         <translation>Dynamic theme by focused app</translation>
     </message>
@@ -1438,12 +1458,12 @@
         <translation>Redo</translation>
     </message>
     <message>
-        <location line="-122"/>
+        <location line="-124"/>
         <source>Encerrar doca</source>
         <translation>Quit dock</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+133"/>
         <source>+ Monitor</source>
         <translation>+ Monitor</translation>
     </message>
@@ -1518,7 +1538,7 @@
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+33"/>
         <source>Atraso ao encostar no topo</source>
         <translation>Top-edge reveal delay</translation>
     </message>

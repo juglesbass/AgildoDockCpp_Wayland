@@ -53,6 +53,26 @@ Window {
     // Cantos mais macios e sombra em vez de borda dura.
     readonly property int uiCardRadius: 14
 
+    // ---- Escala de espaco (grid de 4px) -----------------------------------
+    // Antes os valores 4/8/10/12/16/20/24 estavam espalhados sem regra; uma
+    // escala pequena mantem ritmo visual e torna ajustes futuros triviais.
+    readonly property int spaceXs: 4
+    readonly property int spaceSm: 8
+    readonly property int spaceMd: 12
+    readonly property int spaceLg: 16
+    readonly property int spaceXl: 20
+    // padding interno dos cards e espaco entre elementos dentro deles
+    readonly property int cardPadding: spaceMd
+    readonly property int cardSpacing: 10
+    // cantos pequenos (botoes, campos, selos) vs cantos de card
+    readonly property int radiusSm: 6
+    readonly property int radiusMd: spaceSm
+
+    // ---- Cores de estado (semanticas, nao cravadas no uso) ----------------
+    readonly property color uiSuccess: "#22C55E"
+    readonly property color uiDanger: "#EF4444"
+    readonly property color uiWarning: "#F59E0B"
+
     color: uiBgColor
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
     transientParent: null
@@ -94,16 +114,17 @@ Window {
         _closingByApply = false
     }
 
-    property int activeTab: 0 // 0: Behavior, 1: Appearance, 2: Tweaks
+    // 0: Comportamento, 1: Aparência, 2: Ajustes & Efeitos, 3: Barra Superior
+    property int activeTab: 0
 
     // ---- Busca -------------------------------------------------------------
-    // Sao 54 controlos espalhados por tres abas, mais os que o modo avancado
+    // Sao 54 controlos espalhados por quatro abas, mais os que o modo avancado
     // revela. Sem busca, encontrar uma opcao concreta obrigava a percorrer tudo.
     property string searchText: ""
     readonly property bool searching: searchText.trim().length > 0
 
-    // Enquanto se procura, as tres abas ficam visiveis ao mesmo tempo: a opcao
-    // pode estar em qualquer uma, e obrigar a adivinhar qual derrotava o efeito.
+    // Enquanto se procura, as quatro abas ficam visiveis ao mesmo tempo: a
+    // opcao pode estar em qualquer uma, e obrigar a adivinhar qual derrotava o efeito.
     function cardMatch(terms) {
         if (!searching)
             return true
@@ -112,16 +133,21 @@ Window {
     }
     property bool advancedMode: false
 
-    // Componente de botão segmentado reutilizável
-    // Amostra de cor clicavel + campo hex.
-    //
-    // So' havia o campo hex. Numa aba chamada "Aparencia", escolher cor
-    // escrevendo #14161A e' o oposto de pratico: nao se ve' o que se esta' a
-    // escolher ate' confirmar. O hex fica, para quem quer colar um valor exacto.
-    // Uma linha de contexto sob o titulo da seccao. As opcoes eram rotulos
-    // nus: "Desviar da Janela Ativa" nao diz o que faz nem em que difere de
-    // "Desviar de Maximizadas". Alem de esclarecer, preenche com algo util o
-    // espaco que sobrava nas abas.
+    // ---- Titulo de seccao -------------------------------------------------
+    // Um unico estilo de titulo em todas as abas. Antes havia quatro mistos:
+    // 15px DemiBold, 18px bold, fsBody+Medium e fsHint+bold a competir.
+    component SectionTitle: Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        font.weight: Font.DemiBold
+        font.pixelSize: settingsWin.fsTitle
+        color: settingsWin.uiTextPrimary
+    }
+
+    // ---- Linha de contexto sob o titulo da seccao -------------------------
+    // As opcoes eram rotulos nus: "Desviar da Janela Ativa" nao diz o que faz
+    // nem em que difere de "Desviar de Maximizadas". Alem de esclarecer,
+    // preenche com algo util o espaco que sobrava nas abas.
     component SectionHint: Label {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
@@ -130,6 +156,63 @@ Window {
         Layout.bottomMargin: 2
     }
 
+    // ---- Selo "Avancado" --------------------------------------------------
+    // Repetido antes tres vezes com largura fixa 70 e texto branco cravado;
+    // numa paleta clara o contraste vem de escurecer, nao de branco por cima.
+    component AdvancedBadge: Rectangle {
+        radius: 4
+        color: settingsWin.uiAccent
+        implicitWidth: badgeLabel.implicitWidth + 2 * settingsWin.spaceSm
+        implicitHeight: 18
+        Text {
+            id: badgeLabel
+            anchors.centerIn: parent
+            text: qsTr("Avançado")
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            color: settingsWin.uiAccentActiveText
+        }
+    }
+
+    // ---- Separador interno de card ----------------------------------------
+    component SettingsDivider: Rectangle {
+        Layout.fillWidth: true
+        height: 1
+        color: settingsWin.uiCardBorder
+        opacity: 0.6
+    }
+
+    // ---- Card de seccao ---------------------------------------------------
+    // O mesmo bloco repetido dezenas de vezes: fundo, raio, borda, padding
+    // 12 e spacing 10/12. Um so' componente mantem ritmo visual e torna o
+    // ajuste futuro trivial. `advanced` marca cards so' do modo avancado.
+    component SettingsCard: Rectangle {
+        id: cardRoot
+        default property alias contentData: cardBody.data
+        property alias bodySpacing: cardBody.spacing
+        property bool advanced: false
+        property string searchTerms: ""
+
+        Layout.fillWidth: true
+        implicitHeight: cardBody.implicitHeight + 2 * settingsWin.cardPadding
+        color: settingsWin.uiCardBg
+        radius: settingsWin.uiCardRadius
+        border.width: 1
+        border.color: advanced ? settingsWin.uiAccent : settingsWin.uiCardBorder
+        visible: (!advanced || settingsWin.advancedMode) && settingsWin.cardMatch(searchTerms)
+
+        ColumnLayout {
+            id: cardBody
+            anchors.fill: parent
+            anchors.margins: settingsWin.cardPadding
+            spacing: settingsWin.cardSpacing
+        }
+    }
+
+    // ---- Amostra de cor clicavel + campo hex ------------------------------
+    // So' havia o campo hex. Numa aba chamada "Aparencia", escolher cor
+    // escrevendo #14161A e' o oposto de pratico: nao se ve' o que se esta' a
+    // escolher ate' confirmar. O hex fica, para quem quer colar um valor exacto.
     component ColorField: ColumnLayout {
         id: cf
         property string label: ""
@@ -230,11 +313,20 @@ Window {
 
         implicitWidth: Math.max(92, btnText.implicitWidth + 24)
         implicitHeight: 34
-        radius: 6
+        radius: settingsWin.radiusSm
         color: highlighted ? (btnMouse.pressed ? Qt.darker(settingsWin.uiAccent, 1.2) : settingsWin.uiAccent)
                            : (btnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06))
         border.color: highlighted ? settingsWin.uiAccent : (btnMouse.containsMouse ? settingsWin.uiAccent : settingsWin.uiCardBorder)
         border.width: 1
+
+        // Teclado + leitor de ecra, como em SegmentedButton.
+        activeFocusOnTab: true
+        Keys.onSpacePressed: btnRoot.clicked()
+        Keys.onReturnPressed: btnRoot.clicked()
+        Keys.onEnterPressed: btnRoot.clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: btnRoot.text
+        Accessible.onPressAction: btnRoot.clicked()
 
         Behavior on color { ColorAnimation { duration: 100 } }
 
@@ -242,9 +334,11 @@ Window {
             id: btnText
             anchors.centerIn: parent
             text: btnRoot.text
-            color: highlighted ? "#FFFFFF" : (btnMouse.containsMouse ? settingsWin.uiAccent : settingsWin.uiTextPrimary)
+            // A paleta de destaque e' clara: contraste vem de escurecer, nao
+            // de branco por cima (igual a SegmentedButton).
+            color: highlighted ? settingsWin.uiAccentActiveText : (btnMouse.containsMouse ? settingsWin.uiAccent : settingsWin.uiTextPrimary)
             font.pixelSize: settingsWin.fsHint
-            font.bold: highlighted || btnMouse.containsMouse
+            font.weight: highlighted || btnMouse.containsMouse ? Font.DemiBold : Font.Normal
         }
 
         MouseArea {
@@ -255,8 +349,20 @@ Window {
             z: 10
             onClicked: btnRoot.clicked()
         }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -2
+            radius: btnRoot.radius + 2
+            color: "transparent"
+            border.width: 2
+            border.color: settingsWin.uiAccent
+            visible: btnRoot.activeFocus
+            z: 11
+        }
     }
 
+    // ---- Botao segmentado reutilizavel ------------------------------------
     component SegmentedButton: Rectangle {
         id: segBtn
         property string labelText: ""
@@ -269,10 +375,21 @@ Window {
         // a largura ficava em zero e os botoes desapareciam da janela.
         implicitWidth: Math.max(92, segLabel.implicitWidth + 28)
         Layout.fillWidth: true
-        radius: 6
+        radius: settingsWin.radiusSm
         color: selected ? settingsWin.uiAccent : (mouseArea.containsMouse ? (settingsWin.settingsDark ? "#2E3646" : "#E5E7EB") : "transparent")
         border.color: selected ? settingsWin.uiAccent : (settingsWin.settingsDark ? "#3A4559" : "#D1D5DB")
         border.width: selected ? 0 : 1
+
+        // Botoes custom tambem precisam de teclado: Tab + Espaco/Enter, com
+        // anel de foco visivel; e nome acessivel + estado para leitores.
+        activeFocusOnTab: true
+        Keys.onSpacePressed: segBtn.clicked()
+        Keys.onReturnPressed: segBtn.clicked()
+        Keys.onEnterPressed: segBtn.clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: segBtn.labelText
+        Accessible.checked: segBtn.selected
+        Accessible.onPressAction: segBtn.clicked()
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -284,7 +401,7 @@ Window {
                 text: segBtn.labelText
                 color: segBtn.selected ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
                 font.pixelSize: settingsWin.fsHint
-                font.bold: segBtn.selected
+                font.weight: segBtn.selected ? Font.DemiBold : Font.Normal
             }
         }
 
@@ -292,7 +409,20 @@ Window {
             id: mouseArea
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: segBtn.clicked()
+        }
+
+        // Anel de foco
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -2
+            radius: segBtn.radius + 2
+            color: "transparent"
+            border.width: 2
+            border.color: settingsWin.uiAccent
+            visible: segBtn.activeFocus
+            z: 1
         }
     }
 
@@ -332,22 +462,32 @@ Window {
                     text: delayCtrl.delayValue + " ms"
                     color: settingsWin.uiTextPrimary
                     font.pixelSize: settingsWin.fsHint
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     Layout.fillWidth: true
                 }
 
                 Rectangle {
                     width: 20; height: 20; radius: 4
                     color: minusMouse.containsMouse ? (settingsWin.settingsDark ? "#323B4A" : "#D1D5DB") : "transparent"
-                    Text { text: "-"; anchors.centerIn: parent; color: settingsWin.uiTextPrimary; font.bold: true }
-                    MouseArea { id: minusMouse; anchors.fill: parent; hoverEnabled: true; onClicked: delayCtrl.valueUpdated(Math.max(delayCtrl.minValue, delayCtrl.delayValue - delayCtrl.step)) }
+                    Text { text: "-"; anchors.centerIn: parent; color: settingsWin.uiTextPrimary; font.weight: Font.DemiBold }
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: delayCtrl.valueUpdated(Math.max(delayCtrl.minValue, delayCtrl.delayValue - delayCtrl.step))
+                    Keys.onReturnPressed: delayCtrl.valueUpdated(Math.max(delayCtrl.minValue, delayCtrl.delayValue - delayCtrl.step))
+                    Accessible.role: Accessible.Button
+                    Accessible.name: delayCtrl.labelText + ": " + qsTr("Diminuir")
+                    MouseArea { id: minusMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: delayCtrl.valueUpdated(Math.max(delayCtrl.minValue, delayCtrl.delayValue - delayCtrl.step)) }
                 }
 
                 Rectangle {
                     width: 20; height: 20; radius: 4
                     color: plusMouse.containsMouse ? (settingsWin.settingsDark ? "#323B4A" : "#D1D5DB") : "transparent"
-                    Text { text: "+"; anchors.centerIn: parent; color: settingsWin.uiTextPrimary; font.bold: true }
-                    MouseArea { id: plusMouse; anchors.fill: parent; hoverEnabled: true; onClicked: delayCtrl.valueUpdated(Math.min(delayCtrl.maxValue, delayCtrl.delayValue + delayCtrl.step)) }
+                    Text { text: "+"; anchors.centerIn: parent; color: settingsWin.uiTextPrimary; font.weight: Font.DemiBold }
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: delayCtrl.valueUpdated(Math.min(delayCtrl.maxValue, delayCtrl.delayValue + delayCtrl.step))
+                    Keys.onReturnPressed: delayCtrl.valueUpdated(Math.min(delayCtrl.maxValue, delayCtrl.delayValue + delayCtrl.step))
+                    Accessible.role: Accessible.Button
+                    Accessible.name: delayCtrl.labelText + ": " + qsTr("Aumentar")
+                    MouseArea { id: plusMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: delayCtrl.valueUpdated(Math.min(delayCtrl.maxValue, delayCtrl.delayValue + delayCtrl.step)) }
                 }
             }
         }
@@ -372,8 +512,8 @@ Window {
         }
 
         color: settingsWin.settingsDark ? "#13151A" : "#FFFFFF"
-        radius: 6
-        border.color: jsonEditor.jsonValid ? settingsWin.uiCardBorder : "#EF4444"
+        radius: settingsWin.radiusSm
+        border.color: jsonEditor.jsonValid ? settingsWin.uiCardBorder : settingsWin.uiDanger
         border.width: 1
         clip: true
 
@@ -849,7 +989,7 @@ Window {
                         text: "AgildoDock"
                         font.pixelSize: 15
                         font.italic: true
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         color: settingsWin.uiTextPrimary
                     }
                 }
@@ -860,10 +1000,11 @@ Window {
                 // Toggle Modo Avançado (Advanced)
                 RowLayout {
                     spacing: 6
-                    Label { text: qsTr("Avançado"); color: settingsWin.advancedMode ? settingsWin.uiAccent : settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint; font.bold: settingsWin.advancedMode }
+                    Label { text: qsTr("Avançado"); color: settingsWin.advancedMode ? settingsWin.uiAccent : settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint; font.weight: settingsWin.advancedMode ? Font.DemiBold : Font.Normal }
                     Switch {
                         checked: settingsWin.advancedMode
                         onToggled: settingsWin.advancedMode = checked
+                        Accessible.name: qsTr("Avançado")
                     }
                 }
             }
@@ -926,17 +1067,30 @@ Window {
                                 background: Item {}
                                 color: settingsWin.uiTextPrimary
                                 font.pixelSize: settingsWin.fsHint
+                                Accessible.name: qsTr("Procurar nas definições")
                             }
-                            Label {
+                            Rectangle {
+                                id: clearSearchBtn
                                 visible: settingsWin.searching
-                                text: "✕"
-                                color: settingsWin.uiTextSecondary
-                                font.pixelSize: settingsWin.fsHint
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                radius: 9
+                                color: clearSearchMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                                function clearSearch() { settingsWin.searchText = ""; buscaField.text = "" }
+                                activeFocusOnTab: true
+                                Keys.onSpacePressed: clearSearchBtn.clearSearch()
+                                Keys.onReturnPressed: clearSearchBtn.clearSearch()
+                                Accessible.role: Accessible.Button
+                                Accessible.name: qsTr("Limpar busca")
+                                Accessible.onPressAction: clearSearchBtn.clearSearch()
+                                Text { anchors.centerIn: parent; text: "✕"; color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                                 MouseArea {
+                                    id: clearSearchMouse
                                     anchors.fill: parent
                                     anchors.margins: -4
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: { settingsWin.searchText = ""; buscaField.text = "" }
+                                    onClicked: clearSearchBtn.clearSearch()
                                 }
                             }
                         }
@@ -949,36 +1103,59 @@ Window {
                         model: [qsTr("Comportamento"), qsTr("Aparência"), qsTr("Ajustes & Efeitos"), qsTr("Barra Superior")]
 
                         Rectangle {
+                            id: catItem
                             required property int index
                             required property string modelData
+                            readonly property bool isSelected: !settingsWin.searching && settingsWin.activeTab === index
                             Layout.fillWidth: true
                             implicitHeight: 36
-                            radius: 8
+                            radius: settingsWin.radiusMd
                             // Enquanto se procura, nenhuma categoria fica marcada:
                             // o resultado vem de todas, e destacar uma seria mentira.
-                            color: (!settingsWin.searching && settingsWin.activeTab === index)
-                                   ? settingsWin.uiAccent : "transparent"
+                            color: isSelected ? settingsWin.uiAccent : "transparent"
+
+                            function activate() {
+                                settingsWin.activeTab = catItem.index
+                                settingsWin.searchText = ""
+                                buscaField.text = ""
+                            }
+
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: catItem.activate()
+                            Keys.onReturnPressed: catItem.activate()
+                            Keys.onEnterPressed: catItem.activate()
+                            Accessible.role: Accessible.Button
+                            Accessible.name: catItem.modelData
+                            Accessible.checked: catItem.isSelected
+                            Accessible.onPressAction: catItem.activate()
 
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
-                                anchors.leftMargin: 12
-                                text: parent.modelData
+                                anchors.leftMargin: settingsWin.spaceMd
+                                anchors.right: parent.right
+                                anchors.rightMargin: settingsWin.spaceSm
+                                text: catItem.modelData
                                 font.pixelSize: settingsWin.fsBody
-                                font.weight: (!settingsWin.searching && settingsWin.activeTab === parent.index)
-                                             ? Font.DemiBold : Font.Normal
-                                color: (!settingsWin.searching && settingsWin.activeTab === parent.index)
-                                       ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
+                                font.weight: catItem.isSelected ? Font.DemiBold : Font.Normal
+                                color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
+                                elide: Text.ElideRight
                             }
 
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    settingsWin.activeTab = parent.index
-                                    settingsWin.searchText = ""
-                                    buscaField.text = ""
-                                }
+                                onClicked: catItem.activate()
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -2
+                                radius: catItem.radius + 2
+                                color: "transparent"
+                                border.width: 2
+                                border.color: settingsWin.uiAccent
+                                visible: catItem.activeFocus
                             }
                         }
                     }
@@ -1072,7 +1249,7 @@ Window {
                     text: qsTr("⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).")
                     wrapMode: Text.WordWrap
                     font.pixelSize: settingsWin.fsHint
-                    color: "#F59E0B"
+                    color: settingsWin.uiWarning
                     Layout.fillWidth: true
                 }
 
@@ -1101,7 +1278,7 @@ Window {
                             anchors.margins: 12
                             spacing: 10
 
-                            Label { text: qsTr("Posição da Doca"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Posição da Doca") }
                             SectionHint { text: qsTr("Em que borda e monitor a doca fica ancorada.") }
 
                             GridLayout {
@@ -1181,7 +1358,7 @@ Window {
                             anchors.margins: 12
                             spacing: 10
 
-                            Label { text: qsTr("Visibilidade"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Visibilidade") }
                             SectionHint { text: qsTr("Quando a doca aparece e se cede espaço às janelas.") }
 
                             // Uma linha, igual a "Posicao da Doca" logo acima.
@@ -1258,7 +1435,7 @@ Window {
                             anchors.margins: 12
                             spacing: 10
 
-                            Label { text: qsTr("Exibição de Tarefas"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Exibição de Tarefas") }
                             SectionHint { text: qsTr("O que mostrar além dos ícones que fixaste.") }
 
                             CheckBox {
@@ -1282,16 +1459,11 @@ Window {
                                 palette.text: settingsWin.uiTextPrimary
                             }
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: settingsWin.uiCardBorder
-                                opacity: 0.6
-                            }
+                            SettingsDivider {}
 
                             Label {
                                 text: qsTr("Janelas minimizadas na doca (estilo macOS)")
-                                font.weight: Font.Medium
+                                font.weight: Font.DemiBold
                                 font.pixelSize: settingsWin.fsBody
                                 color: settingsWin.uiTextPrimary
                             }
@@ -1340,10 +1512,12 @@ Window {
                             spacing: 10
 
                             RowLayout {
-                                Label { text: qsTr("Ações e Ocultamento Avançado"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                                SectionHint { text: qsTr("Cliques do rato e tempos de resposta ao ocultar.") }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Layout.fillWidth: true
+                                spacing: settingsWin.spaceSm
+                                SectionTitle { text: qsTr("Ações e Ocultamento Avançado") }
+                                AdvancedBadge {}
                             }
+                            SectionHint { text: qsTr("Cliques do rato e tempos de resposta ao ocultar.") }
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -1384,7 +1558,7 @@ Window {
                                 palette.text: settingsWin.uiTextPrimary
                             }
 
-                            Rectangle { Layout.fillWidth: true; height: 1; color: settingsWin.uiCardBorder; Layout.topMargin: 4; Layout.bottomMargin: 4 }
+                            SettingsDivider { Layout.topMargin: 4; Layout.bottomMargin: 4 }
 
                             // Ações de clique e scroll
                             RowLayout {
@@ -1460,7 +1634,7 @@ Window {
                     visible: settingsWin.searching ? settingsWin.cardMatch("aparencia presets temas vidro escuro claro liquido neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                                    : settingsWin.activeTab === 1
                     Layout.fillWidth: true
-                    spacing: 20
+                    spacing: settingsWin.spaceLg
 
                     readonly property bool glassLensAvailable: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
 
@@ -1627,17 +1801,10 @@ Window {
                     }
 
                     // SEÇÃO 0: ESTILOS PREDEFINIDOS (PRESETS)
-                    ColumnLayout {
-                        visible: settingsWin.cardMatch("presets temas vidro escuro claro liquido neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite noite azul ametista tema destaque cor wallpaper sistema")
-                        Layout.fillWidth: true
-                        spacing: 12
+                    SettingsCard {
+                        searchTerms: "presets temas vidro escuro claro liquido neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite noite azul ametista tema destaque cor wallpaper sistema"
 
-                        Label {
-                            text: qsTr("Presets e Temas")
-                            font.pixelSize: 18
-                            font.bold: true
-                            color: settingsWin.uiTextPrimary
-                        }
+                        SectionTitle { text: qsTr("Presets e Temas") }
 
                         // Flow em vez de RowLayout: com treze temas uma unica linha nao cabe,
                         // e o Flow quebra sozinho conforme a largura da janela.
@@ -1696,20 +1863,11 @@ Window {
                         }
                     }
 
-                    Rectangle { visible: !settingsWin.searching; Layout.fillWidth: true; height: 1; color: settingsWin.uiCardBorder }
-
                     // SEÇÃO 1: ITENS (ESTILO IMAGEM REFERÊNCIA)
-                    ColumnLayout {
-                        visible: settingsWin.cardMatch("itens tamanho absoluto espacamento espaco distancia icones zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta")
-                        Layout.fillWidth: true
-                        spacing: 12
+                    SettingsCard {
+                        searchTerms: "itens tamanho absoluto espacamento espaco distancia icones zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta"
 
-                        Label {
-                            text: qsTr("Itens")
-                            font.pixelSize: 18
-                            font.bold: true
-                            color: settingsWin.uiTextPrimary
-                        }
+                        SectionTitle { text: qsTr("Itens") }
 
                         Label {
                             text: qsTr("Tamanho")
@@ -1794,20 +1952,11 @@ Window {
                         }
                     }
 
-                    Rectangle { visible: !settingsWin.searching; Layout.fillWidth: true; height: 1; color: settingsWin.uiCardBorder }
-
                     // SEÇÃO 2: ESCALA GLOBAL DA DOCK
-                    ColumnLayout {
-                        visible: settingsWin.cardMatch("escala global comprimento maximo tamanho proporcao dock")
-                        Layout.fillWidth: true
-                        spacing: 12
+                    SettingsCard {
+                        searchTerms: "escala global comprimento maximo tamanho proporcao dock"
 
-                        Label {
-                            text: qsTr("Escala")
-                            font.pixelSize: 18
-                            font.bold: true
-                            color: settingsWin.uiTextPrimary
-                        }
+                        SectionTitle { text: qsTr("Escala") }
 
                         LatteSliderRow {
                             labelText: qsTr("Escala global")
@@ -1827,24 +1976,14 @@ Window {
                         }
                     }
 
-                    Rectangle { visible: !settingsWin.searching; Layout.fillWidth: true; height: 1; color: settingsWin.uiCardBorder }
-
                     // SEÇÃO 3: PLANO DE FUNDO (MODO VIDRO, ESPESSURA, RAIO, OPACIDADE, LENTE E GRADIENTE)
-                    ColumnLayout {
-                        visible: settingsWin.cardMatch("plano fundo vidro desfoque solido tamanho espessura contorno raio opacidade transparencia lente refractar gradiente cor")
-                        Layout.fillWidth: true
-                        spacing: 12
+                    SettingsCard {
+                        searchTerms: "plano fundo vidro desfoque solido tamanho espessura contorno raio opacidade transparencia lente refractar gradiente cor"
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
-                            Label {
-                                text: qsTr("Plano de fundo")
-                                font.pixelSize: 18
-                                font.bold: true
-                                color: settingsWin.uiTextPrimary
-                            }
-                            Item { Layout.fillWidth: true }
+                            spacing: settingsWin.spaceSm
+                            SectionTitle { text: qsTr("Plano de fundo"); Layout.fillWidth: true }
                             Label {
                                 text: qsTr("Modo Vidro (desfoque)")
                                 font.pixelSize: settingsWin.fsHint
@@ -1853,6 +1992,7 @@ Window {
                             Switch {
                                 checked: dock.liveBg3dStyle !== 0
                                 onToggled: dock.liveBg3dStyle = checked ? 3 : 0
+                                Accessible.name: qsTr("Modo Vidro (desfoque)")
                             }
                         }
 
@@ -1898,7 +2038,7 @@ Window {
                         Label {
                             text: qsTr("Lente de Vidro")
                             font.pixelSize: settingsWin.fsBody
-                            font.bold: true
+                            font.weight: Font.DemiBold
                             color: settingsWin.uiTextPrimary
                             Layout.topMargin: 4
                         }
@@ -1944,7 +2084,7 @@ Window {
                         Label {
                             text: qsTr("Cores do Gradiente (Estilo Vidro)")
                             font.pixelSize: settingsWin.fsBody
-                            font.bold: true
+                            font.weight: Font.DemiBold
                             color: settingsWin.uiTextPrimary
                             Layout.topMargin: 4
                         }
@@ -1983,37 +2123,23 @@ Window {
                         }
                     }
 
-                    Rectangle { visible: !settingsWin.searching; Layout.fillWidth: true; height: 1; color: settingsWin.uiCardBorder }
-
                     // INDICADORES (BÁSICO)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: indCol.implicitHeight + 24
-                        color: settingsWin.uiCardBg
+                    SettingsCard {
                         // Filtro da busca: o card some quando o texto procurado nao bate.
-                        visible: settingsWin.cardMatch("indicadores ponto linha barra sublinhado pulso luz tarefas abertas estilo")
-                        radius: settingsWin.uiCardRadius
-                        border.color: settingsWin.uiCardBorder
+                        searchTerms: "indicadores ponto linha barra sublinhado pulso luz tarefas abertas estilo"
 
-                        ColumnLayout {
-                            id: indCol
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 10
+                        SectionTitle { text: qsTr("Indicadores de Tarefas") }
+                        SectionHint { text: qsTr("A marca que assinala uma aplicação aberta.") }
 
-                            Label { text: qsTr("Indicadores de Tarefas"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                            SectionHint { text: qsTr("A marca que assinala uma aplicação aberta.") }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: settingsWin.spaceSm
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                SegmentedButton { labelText: qsTr("Ponto"); selected: dock.liveIndicatorStyle === 0; onClicked: dock.liveIndicatorStyle = 0 }
-                                SegmentedButton { labelText: qsTr("Linha"); selected: dock.liveIndicatorStyle === 1; onClicked: dock.liveIndicatorStyle = 1 }
-                                SegmentedButton { labelText: qsTr("Barra"); selected: dock.liveIndicatorStyle === 2; onClicked: dock.liveIndicatorStyle = 2 }
-                                SegmentedButton { labelText: qsTr("Sublinhado"); selected: dock.liveIndicatorStyle === 3; onClicked: dock.liveIndicatorStyle = 3 }
-                                SegmentedButton { labelText: qsTr("Pulso"); selected: dock.liveIndicatorStyle === 4; onClicked: dock.liveIndicatorStyle = 4 }
-                            }
+                            SegmentedButton { labelText: qsTr("Ponto"); selected: dock.liveIndicatorStyle === 0; onClicked: dock.liveIndicatorStyle = 0 }
+                            SegmentedButton { labelText: qsTr("Linha"); selected: dock.liveIndicatorStyle === 1; onClicked: dock.liveIndicatorStyle = 1 }
+                            SegmentedButton { labelText: qsTr("Barra"); selected: dock.liveIndicatorStyle === 2; onClicked: dock.liveIndicatorStyle = 2 }
+                            SegmentedButton { labelText: qsTr("Sublinhado"); selected: dock.liveIndicatorStyle === 3; onClicked: dock.liveIndicatorStyle = 3 }
+                            SegmentedButton { labelText: qsTr("Pulso"); selected: dock.liveIndicatorStyle === 4; onClicked: dock.liveIndicatorStyle = 4 }
                         }
                     }
                 }
@@ -2043,7 +2169,7 @@ Window {
                             anchors.margins: 12
                             spacing: 12
 
-                            Label { text: qsTr("Efeito Magnético e Animações"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Efeito Magnético e Animações") }
                             SectionHint { text: qsTr("Como os ícones reagem ao rato e a que velocidade.") }
 
                             ColumnLayout {
@@ -2104,10 +2230,12 @@ Window {
                             spacing: 12
 
                             RowLayout {
-                                Label { text: qsTr("Ajustes Finos de Aparência e Geometria"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                                SectionHint { text: qsTr("Detalhes de fundo, margem e deslocamento da doca.") }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Layout.fillWidth: true
+                                spacing: settingsWin.spaceSm
+                                SectionTitle { text: qsTr("Ajustes Finos de Aparência e Geometria") }
+                                AdvancedBadge {}
                             }
+                            SectionHint { text: qsTr("Detalhes de fundo, margem e deslocamento da doca.") }
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -2184,7 +2312,7 @@ Window {
                             anchors.margins: 12
                             spacing: 10
 
-                            Label { text: qsTr("Perfis Rápidos de Configuração"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Perfis Rápidos de Configuração") }
                             SectionHint { text: qsTr("Guarda a configuração atual e volta a ela num clique.") }
 
                             // Uma linha por perfil, em vez de duas grelhas de
@@ -2277,7 +2405,7 @@ Window {
                             anchors.margins: 12
                             spacing: 10
 
-                            Label { text: qsTr("Backup & Restauração Completa"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
+                            SectionTitle { text: qsTr("Backup & Restauração Completa") }
                             SectionHint { text: qsTr("Exporta ou restaura num clique todas as preferências da doca, barra superior, apps fixados, perfis e regras.") }
 
                             RowLayout {
@@ -2302,7 +2430,7 @@ Window {
                                 wrapMode: Text.WordWrap
                                 text: backupCard.statusMsg
                                 font.pixelSize: settingsWin.fsHint
-                                color: backupCard.statusError ? "#EF4444" : "#22C55E"
+                                color: backupCard.statusError ? settingsWin.uiDanger : settingsWin.uiSuccess
                             }
                         }
                     }
@@ -2383,8 +2511,10 @@ Window {
                             spacing: 12
 
                             RowLayout {
-                                Label { text: qsTr("Atalhos, Automações e JSON Avançado"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: settingsWin.uiTextPrimary }
-                                Rectangle { radius: 4; color: settingsWin.uiAccent; implicitWidth: 70; implicitHeight: 18; Text { anchors.centerIn: parent; text: qsTr("Avançado"); font.pixelSize: 10; color: "#FFF"; font.bold: true } }
+                                Layout.fillWidth: true
+                                spacing: settingsWin.spaceSm
+                                SectionTitle { text: qsTr("Atalhos, Automações e JSON Avançado") }
+                                AdvancedBadge {}
                             }
 
                             RowLayout {
@@ -2472,7 +2602,7 @@ Window {
                                 ActionBtn { text: qsTr("Refazer"); onClicked: dock.redoCustomization() }
                             }
 
-                            Label { text: qsTr("Widgets/Plugins leves (JSON array)"); font.bold: true; font.pixelSize: settingsWin.fsHint; color: settingsWin.uiTextPrimary }
+                            Label { text: qsTr("Widgets/Plugins leves (JSON array)"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsBody; color: settingsWin.uiTextPrimary }
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -2510,7 +2640,7 @@ Window {
                                 placeholderText: "[{\"name\":\"CPU\",\"icon\":\"utilities-system-monitor\",\"cmd\":\"plasma-systemmonitor\"}]"
                             }
 
-                            Label { text: qsTr("Regras por app (JSON)"); font.bold: true; font.pixelSize: settingsWin.fsHint; color: settingsWin.uiTextPrimary }
+                            Label { text: qsTr("Regras por app (JSON)"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsBody; color: settingsWin.uiTextPrimary }
                             JsonEditor {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
@@ -2519,7 +2649,7 @@ Window {
                                 placeholderText: "{\"firefox\":{\"badgeText\":\"3\"}}"
                             }
 
-                            Label { text: qsTr("Comandos custom por app (JSON)"); font.bold: true; font.pixelSize: settingsWin.fsHint; color: settingsWin.uiTextPrimary }
+                            Label { text: qsTr("Comandos custom por app (JSON)"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsBody; color: settingsWin.uiTextPrimary }
                             JsonEditor {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 64
@@ -2583,7 +2713,7 @@ Window {
 
                                 Label {
                                     text: qsTr("Formato da barra")
-                                    font.weight: Font.Medium
+                                    font.weight: Font.DemiBold
                                     font.pixelSize: settingsWin.fsBody
                                     color: settingsWin.uiTextPrimary
                                 }
@@ -2606,7 +2736,7 @@ Window {
 
                                 Label {
                                     text: qsTr("Posição do relógio")
-                                    font.weight: Font.Medium
+                                    font.weight: Font.DemiBold
                                     font.pixelSize: settingsWin.fsBody
                                     color: settingsWin.uiTextPrimary
                                 }
@@ -2790,12 +2920,7 @@ Window {
                                 }
                             }
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: settingsWin.uiCardBorder
-                                opacity: 0.6
-                            }
+                            SettingsDivider {}
 
                             CheckBox {
                                 text: qsTr("Ocultar automaticamente em janelas em tela cheia")
