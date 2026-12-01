@@ -1,0 +1,761 @@
+#include "dock_topbar_backend.h"
+#include "dock_hyprland_helper.h"
+#include "plasma_wayland_manager.h"
+#include "taskbackend.h"
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
+#include <QGuiApplication>
+#include <QPainterPath>
+#include <QScreen>
+
+#include <KWindowEffects>
+#include <LayerShellQt/Window>
+#include <wayland-client.h>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QtGui/qpa/qplatformwindow_p.h>
+#endif
+
+namespace
+{
+
+static QString formatShortcutVariant(const QVariant &v)
+{
+    if (!v.isValid() || !v.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QDBusArgument outer = v.value<QDBusArgument>();
+    QStringList combos;
+    outer.beginArray();
+    while (!outer.atEnd()) {
+        QStringList keys;
+        outer >> keys;
+        if (!keys.isEmpty()) {
+            combos.append(keys.join(QLatin1Char('+')));
+        }
+    }
+    outer.endArray();
+    return combos.isEmpty() ? QString() : combos.first();
+}
+
+static QVariantMap parseDbusMenuNode(const QDBusArgument &arg, int depth)
+{
+    int id = 0;
+    QVariantMap props;
+    QVariantList children;
+
+    arg.beginStructure();
+    arg >> id;
+    arg >> props;
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        QDBusVariant childVar;
+        arg >> childVar;
+        const QVariant inner = childVar.variant();
+        if (depth < 3 && inner.canConvert<QDBusArgument>()) {
+            const QVariantMap childMap = parseDbusMenuNode(inner.value<QDBusArgument>(), depth + 1);
+            if (!childMap.isEmpty()) {
+                children.append(childMap);
+            }
+        }
+    }
+    arg.endArray();
+    arg.endStructure();
+
+    const bool visible =
+        props.contains(QStringLiteral("visible")) ? props.value(QStringLiteral("visible")).toBool() : true;
+    if (!visible) {
+        return {};
+    }
+
+    const QString typeStr = props.value(QStringLiteral("type")).toString();
+    const bool isSeparator = (typeStr == QLatin1String("separator"));
+    const QString rawLabel = props.value(QStringLiteral("label")).toString();
+    const QString cleanLabel = DockTopBarBackend::cleanMenuLabel(rawLabel);
+    const bool enabled =
+        props.contains(QStringLiteral("enabled")) ? props.value(QStringLiteral("enabled")).toBool() : true;
+    const QString iconName = props.value(QStringLiteral("icon-name")).toString();
+    const QString toggleType = props.value(QStringLiteral("toggle-type")).toString();
+    const int toggleState = props.value(QStringLiteral("toggle-state"), -1).toInt();
+    const QString shortcut = formatShortcutVariant(props.value(QStringLiteral("shortcut")));
+    const bool hasChildren =
+        !children.isEmpty() || props.value(QStringLiteral("children-display")).toString() == QLatin1String("submenu");
+
+    QVariantMap item;
+    item.insert(QStringLiteral("id"), id);
+    item.insert(QStringLiteral("label"), cleanLabel);
+    item.insert(QStringLiteral("enabled"), enabled);
+    item.insert(QStringLiteral("isSeparator"), isSeparator);
+    item.insert(QStringLiteral("iconName"), iconName);
+    item.insert(QStringLiteral("toggleType"), toggleType);
+    item.insert(QStringLiteral("toggleState"), toggleState);
+    item.insert(QStringLiteral("shortcut"), shortcut);
+    item.insert(QStringLiteral("hasChildren"), hasChildren);
+    item.insert(QStringLiteral("children"), children);
+    return item;
+}
+
+static QVariantList extractDbusMenuChildren(const QDBusMessage &reply)
+{
+    if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().size() < 2) {
+        return {};
+    }
+    const QVariant layoutVar = reply.arguments().at(1);
+    if (!layoutVar.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QVariantMap rootNode = parseDbusMenuNode(layoutVar.value<QDBusArgument>(), 0);
+    return rootNode.value(QStringLiteral("children")).toList();
+}
+
+static QScreen *resolveScreenByName(const QString &screenName)
+{
+    const QString desired = screenName.trimmed();
+    if (!desired.isEmpty() && desired != QLatin1String("__active__")) {
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        for (QScreen *sc : screens) {
+            if (sc && sc->name() == desired) {
+                return sc;
+            }
+        }
+    }
+    return QGuiApplication::primaryScreen();
+}
+
+static void commitTopBarWaylandSurface(QQuickWindow *win)
+{
+    if (!win) {
+        return;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (auto *waylandWin = win->nativeInterface<QNativeInterface::Private::QWaylandWindow>()) {
+        if (wl_surface *surface = waylandWin->surface()) {
+            wl_surface_commit(surface);
+            if (auto *waylandApp =
+                    qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() : nullptr) {
+                if (wl_display *display = waylandApp->display()) {
+                    wl_display_flush(display);
+                }
+            }
+        }
+    }
+#endif
+}
+
+} // namespace
+
+void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, int barHeight, int topMargin,
+                                              int sideMargin, const QString &screenName, bool autoHide,
+                                              bool reserveSpace, bool retractedSensorStrip)
+{
+    if (!win) {
+        return;
+    }
+    m_topBarWindow = win;
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+
+    lw->setScope(QStringLiteral("agildodock-topbar"));
+    lw->setLayer(LayerShellQt::Window::LayerTop);
+    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    lw->setActivateOnShow(false);
+    lw->setCloseOnDismissed(false);
+
+    const LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                                                  LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight;
+    lw->setAnchors(anchors);
+
+    const int safeHeight = qBound(22, barHeight, 48);
+    // Quando recolhida na faixa sensora (auto-ocultar / maximizada), encosta no topo real (y = 0) mesmo no estilo Flutuante.
+    const int safeTop = (floating && !retractedSensorStrip) ? qBound(2, topMargin, 24) : 0;
+    const int safeSide = (floating && !retractedSensorStrip) ? qBound(4, sideMargin, 64) : 0;
+    lw->setMargins(QMargins(safeSide, safeTop, safeSide, 0));
+
+    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop);
+    lw->setExclusiveZone(exZone);
+
+    // Sincroniza monitor alvo com o da doca
+    const QString desired = screenName.trimmed();
+    const bool wantActive = (desired == QLatin1String("__active__"));
+    if (wantActive) {
+        if (m_appliedBarScreenName != desired || !lw->wantsToBeOnActiveScreen()) {
+            const bool wasVis = win->isVisible();
+            if (wasVis) {
+                win->hide();
+                m_lastTopBarBlurEnabled = false;
+                m_lastTopBarBlurRect = QRect();
+                m_lastTopBarBlurRadius = -1;
+            }
+            lw->setWantsToBeOnActiveScreen(true);
+            m_appliedBarScreenName = desired;
+            if (wasVis)
+                win->show();
+        }
+    } else {
+        QScreen *target = resolveScreenByName(desired);
+        if (target) {
+            const QString resolved = target->name();
+            if (lw->wantsToBeOnActiveScreen() || lw->screen() != target || win->screen() != target ||
+                m_appliedBarScreenName != resolved) {
+                const bool wasVis = win->isVisible();
+                if (wasVis) {
+                    win->hide();
+                    m_lastTopBarBlurEnabled = false;
+                    m_lastTopBarBlurRect = QRect();
+                    m_lastTopBarBlurRadius = -1;
+                }
+                lw->setWantsToBeOnActiveScreen(false);
+                lw->setScreen(target);
+                win->setScreen(target);
+                m_appliedBarScreenName = resolved;
+                if (wasVis)
+                    win->show();
+            }
+        }
+    }
+
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::setTopBarMapped(QQuickWindow *win, bool mapped, bool floating, int barHeight, int topMargin,
+                                        int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace)
+{
+    if (!win) {
+        return;
+    }
+    m_topBarWindow = win;
+    if (!mapped) {
+        if (win->isVisible() && win->handle()) {
+            KWindowEffects::enableBlurBehind(win, false);
+        }
+        m_lastTopBarBlurEnabled = false;
+        m_lastTopBarBlurRect = QRect();
+        m_lastTopBarBlurRadius = -1;
+        if (LayerShellQt::Window *lw = LayerShellQt::Window::get(win)) {
+            lw->setExclusiveZone(0);
+        }
+        if (win->isVisible()) {
+            win->hide();
+        }
+        return;
+    }
+
+    // Configura LayerShell (âncoras, camada, monitor e exclusiveZone) ANTES de mapear a superfície Wayland!
+    configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace);
+    m_lastTopBarBlurEnabled = false;
+    m_lastTopBarBlurRect = QRect();
+    m_lastTopBarBlurRadius = -1;
+    if (!win->isVisible()) {
+        win->show();
+    }
+    win->requestUpdate();
+}
+
+void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+    lw->setScope(scopeName);
+    lw->setLayer(LayerShellQt::Window::LayerOverlay);
+    lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
+                                                : LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    lw->setActivateOnShow(!nonInteractive);
+    lw->setCloseOnDismissed(true);
+    lw->setExclusiveZone(-1);
+    lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+    if (m_topBarWindow && m_topBarWindow->screen()) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+}
+
+void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight,
+                                            int marginRight, int desiredWidth, int desiredHeight)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+
+    const auto targetAnchors =
+        anchorRight
+            ? (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorRight)
+            : (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+    const QMargins targetMargins = anchorRight ? QMargins(0, qMax(0, marginTop), qMax(0, marginRight), 0)
+                                               : QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0);
+
+    // Blindagem Wayland LayerShell: superfícies ancoradas em apenas um eixo não podem mapear com largura/altura 0.
+    const int safeW = qMax(1, desiredWidth > 0 ? desiredWidth : win->width());
+    const int safeH = qMax(1, desiredHeight > 0 ? desiredHeight : win->height());
+
+    const bool wasVisible = win->isVisible();
+    const bool screenMismatch = m_topBarWindow && m_topBarWindow->screen() &&
+                                (lw->screen() != m_topBarWindow->screen() || win->screen() != m_topBarWindow->screen());
+    const bool anchorChanged = (lw->anchors() != targetAnchors);
+
+    // Ao alternar âncora (ex.: Menu à esquerda → Centro de Controle à direita) ou monitor em uma janela
+    // LayerShell reutilizada, remapeia a superfície Wayland mantendo o mesmo QQuickWindow + contexto OpenGL!
+    if (wasVisible && (anchorChanged || screenMismatch)) {
+        if (win->handle()) {
+            KWindowEffects::enableBlurBehind(win, false);
+        }
+        win->hide();
+    }
+
+    if (m_topBarWindow && m_topBarWindow->screen() && (!win->isVisible() || screenMismatch)) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+
+    lw->setAnchors(targetAnchors);
+    lw->setMargins(targetMargins);
+    if (win->width() != safeW || win->height() != safeH) {
+        win->resize(safeW, safeH);
+    }
+    lw->setDesiredSize(QSize(safeW, safeH));
+
+    if (wasVisible && !win->isVisible()) {
+        win->show();
+        if (!win->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
+            win->requestActivate();
+        }
+    }
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+    const int safeW = qMax(120, desiredWidth > 0 ? desiredWidth : win->width());
+    const int safeH = qMax(40, desiredHeight > 0 ? desiredHeight : win->height());
+    lw->setScope(QStringLiteral("agildodock-topbar-osd"));
+    lw->setLayer(LayerShellQt::Window::LayerOverlay);
+    lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    lw->setActivateOnShow(false);
+    lw->setCloseOnDismissed(false);
+    lw->setExclusiveZone(-1);
+    lw->setAnchors(LayerShellQt::Window::AnchorBottom);
+    lw->setMargins(QMargins(0, 0, 0, qMax(16, bottomMargin)));
+    if (m_topBarWindow && m_topBarWindow->screen()) {
+        lw->setScreen(m_topBarWindow->screen());
+        if (win->screen() != m_topBarWindow->screen()) {
+            win->setScreen(m_topBarWindow->screen());
+        }
+    }
+    if (win->width() != safeW || win->height() != safeH) {
+        win->resize(safeW, safeH);
+    }
+    lw->setDesiredSize(QSize(safeW, safeH));
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int y, int w, int h, int radius)
+{
+    if (!win || !win->isVisible() || !win->handle()) {
+        return;
+    }
+    const bool isMainBar = (win == m_topBarWindow);
+    if (!enable) {
+        if (isMainBar && !m_lastTopBarBlurEnabled) {
+            return;
+        }
+        if (isMainBar) {
+            m_lastTopBarBlurEnabled = false;
+            m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRadius = -1;
+        }
+        KWindowEffects::enableBlurBehind(win, false);
+        commitTopBarWaylandSurface(win);
+        win->requestUpdate();
+        return;
+    }
+    const int rw = (w > 0) ? w : win->width();
+    const int rh = (h > 0) ? h : win->height();
+    if (rw < 8 || rh < 4) {
+        if (isMainBar && m_lastTopBarBlurEnabled) {
+            m_lastTopBarBlurEnabled = false;
+            m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRadius = -1;
+            KWindowEffects::enableBlurBehind(win, false);
+            commitTopBarWaylandSurface(win);
+            win->requestUpdate();
+        }
+        return;
+    }
+    const int clampedRadius = qBound(0, radius, qMin(rw, rh) / 2);
+    const QRect targetRect(x, y, rw, rh);
+    if (isMainBar && m_lastTopBarBlurEnabled && m_lastTopBarBlurRect == targetRect &&
+        m_lastTopBarBlurRadius == clampedRadius) {
+        return;
+    }
+    if (isMainBar) {
+        m_lastTopBarBlurEnabled = true;
+        m_lastTopBarBlurRect = targetRect;
+        m_lastTopBarBlurRadius = clampedRadius;
+    }
+    if (clampedRadius > 0) {
+        QPainterPath path;
+        path.addRoundedRect(QRectF(x, y, rw, rh), clampedRadius, clampedRadius);
+        const QPolygon poly = path.toFillPolygon().toPolygon();
+        if (!poly.isEmpty()) {
+            KWindowEffects::enableBlurBehind(win, true, QRegion(poly));
+        }
+    } else {
+        KWindowEffects::enableBlurBehind(win, true, QRegion(targetRect));
+    }
+    if (win->isVisible()) {
+        commitTopBarWaylandSurface(win);
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::refreshActiveWindow()
+{
+    if (!m_enabled) {
+        return;
+    }
+
+    QScreen *targetScreen =
+        (m_topBarWindow && m_topBarWindow->screen()) ? m_topBarWindow->screen() : QGuiApplication::primaryScreen();
+    const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
+
+    PlasmaWaylandManager *wm = PlasmaWaylandManager::instance();
+    if (wm && wm->isAvailable()) {
+        // Atualiza lista de áreas de trabalho virtuais
+        const QVariantList nextDesks = wm->virtualDesktops();
+        if (nextDesks != m_virtualDesktops) {
+            m_virtualDesktops = nextDesks;
+            emit virtualDesktopsChanged();
+        }
+
+        const PlasmaWindowInfo active = wm->activeWindow();
+        const bool nextFull =
+            wm->hasFullscreenWindowOnScreen(screenGeom) || (!active.uuid.isEmpty() && active.isFullscreen());
+        const bool nextMax = nextFull || wm->hasMaximizedWindowOnScreen(screenGeom);
+
+        if (!active.uuid.isEmpty()) {
+            QVariantMap meta;
+            if (m_taskBackend) {
+                meta = m_taskBackend->resolveAppMetadata(active.combinedClassLower(), active.title.toLower(),
+                                                         active.procCmdlineLower, active.appId);
+            }
+            const QString nextName = meta.value(QStringLiteral("name")).toString().isEmpty()
+                                         ? (active.appId.isEmpty() ? QStringLiteral("Área de Trabalho") : active.appId)
+                                         : meta.value(QStringLiteral("name")).toString();
+            const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
+            const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
+
+            if (m_activeAppName != nextName || m_activeAppIcon != nextIcon || m_activeAppCmd != nextCmd ||
+                m_activeWindowUuid != active.uuid || m_activeWindowTitle != active.title ||
+                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+                m_activeAppName = nextName;
+                m_activeAppIcon = nextIcon;
+                m_activeAppCmd = nextCmd;
+                m_activeWindowUuid = active.uuid;
+                m_activeWindowTitle = active.title;
+                m_activeWindowFullscreen = nextFull;
+                m_activeWindowMaximized = nextMax;
+                emit activeAppChanged();
+            }
+
+            bindActiveAppMenu(active.appMenuServiceName, active.appMenuObjectPath);
+            return;
+        }
+
+        // Quando um popup da própria barra está aberto, preservamos o último app/menu
+        // para não piscar para "Área de Trabalho" — mas sempre propagamos tela cheia/maximizada!
+        if (m_activePopupMenuId >= 0 && !nextFull) {
+            if (m_activeWindowMaximized != nextMax) {
+                m_activeWindowMaximized = nextMax;
+                emit activeAppChanged();
+            }
+            return;
+        }
+
+        if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
+            !m_activeWindowUuid.isEmpty() || m_activeAppName != QLatin1String("Área de Trabalho")) {
+            m_activeAppName = QStringLiteral("Área de Trabalho");
+            m_activeAppIcon = QStringLiteral("user-desktop");
+            m_activeAppCmd.clear();
+            m_activeWindowUuid.clear();
+            m_activeWindowTitle.clear();
+            m_activeWindowFullscreen = nextFull;
+            m_activeWindowMaximized = nextMax;
+            emit activeAppChanged();
+        }
+        bindActiveAppMenu(QString(), QString());
+        return;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const HyprClient active = DockHyprlandHelper::getActiveWindow();
+        const bool nextFull = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        const bool nextMax = nextFull || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
+        if (!active.address.isEmpty()) {
+            QVariantMap meta;
+            if (m_taskBackend) {
+                meta = m_taskBackend->resolveAppMetadata(active.cls.toLower(), active.title.toLower(), QString(),
+                                                         active.cls);
+            }
+            const QString nextName = meta.value(QStringLiteral("name")).toString().isEmpty()
+                                         ? active.cls
+                                         : meta.value(QStringLiteral("name")).toString();
+            const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
+            const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
+            if (m_activeAppName != nextName || m_activeAppIcon != nextIcon || m_activeAppCmd != nextCmd ||
+                m_activeWindowUuid != active.address || m_activeWindowTitle != active.title ||
+                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+                m_activeAppName = nextName;
+                m_activeAppIcon = nextIcon;
+                m_activeAppCmd = nextCmd;
+                m_activeWindowUuid = active.address;
+                m_activeWindowTitle = active.title;
+                m_activeWindowFullscreen = nextFull;
+                m_activeWindowMaximized = nextMax;
+                emit activeAppChanged();
+            }
+        } else if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+            m_activeWindowFullscreen = nextFull;
+            m_activeWindowMaximized = nextMax;
+            emit activeAppChanged();
+        }
+    }
+}
+
+void DockTopBarBackend::bindActiveAppMenu(const QString &service, const QString &path)
+{
+    if (m_menuService == service && m_menuPath == path) {
+        return;
+    }
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!m_menuService.isEmpty() && !m_menuPath.isEmpty() && bus.isConnected()) {
+        bus.disconnect(m_menuService, m_menuPath, QStringLiteral("com.canonical.dbusmenu"),
+                       QStringLiteral("LayoutUpdated"), this, SLOT(onActiveMenuLayoutUpdated(uint, int)));
+    }
+
+    m_menuService = service;
+    m_menuPath = path;
+
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty()) {
+        if (!m_globalMenuItems.isEmpty()) {
+            m_globalMenuItems.clear();
+            emit globalMenuChanged();
+        }
+        return;
+    }
+
+    if (bus.isConnected()) {
+        bus.connect(m_menuService, m_menuPath, QStringLiteral("com.canonical.dbusmenu"),
+                    QStringLiteral("LayoutUpdated"), this, SLOT(onActiveMenuLayoutUpdated(uint, int)));
+    }
+    fetchTopLevelMenuItems(m_menuService, m_menuPath);
+}
+
+void DockTopBarBackend::onActiveMenuLayoutUpdated(uint revision, int parentId)
+{
+    Q_UNUSED(revision);
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty()) {
+        return;
+    }
+    if (parentId == 0) {
+        fetchTopLevelMenuItems(m_menuService, m_menuPath);
+    } else if (parentId == m_activePopupMenuId && m_activePopupService == m_menuService &&
+               m_activePopupPath == m_menuPath) {
+        fetchDbusMenuSubtree(m_menuService, m_menuPath, parentId, false);
+    }
+}
+
+void DockTopBarBackend::fetchTopLevelMenuItems(const QString &service, const QString &path)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || service.isEmpty() || path.isEmpty()) {
+        return;
+    }
+
+    const quint64 seq = ++m_topLevelFetchSeq;
+    QDBusMessage msg = QDBusMessage::createMethodCall(service, path, QStringLiteral("com.canonical.dbusmenu"),
+                                                      QStringLiteral("GetLayout"));
+    msg << static_cast<int>(0) << static_cast<int>(1) << QStringList();
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, seq, service, path]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (seq != m_topLevelFetchSeq || service != m_menuService || path != m_menuPath) {
+            return;
+        }
+        const QVariantList raw = extractDbusMenuChildren(reply);
+        QVariantList filtered;
+        filtered.reserve(raw.size());
+        for (const QVariant &v : raw) {
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("isSeparator")).toBool() &&
+                !m.value(QStringLiteral("label")).toString().isEmpty()) {
+                filtered.append(m);
+            }
+        }
+        if (filtered != m_globalMenuItems) {
+            m_globalMenuItems = std::move(filtered);
+            emit globalMenuChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::requestGlobalMenuPopup(int menuId)
+{
+    if (m_menuService.isEmpty() || m_menuPath.isEmpty() || menuId < 0) {
+        return;
+    }
+    requestDbusMenuPopup(m_menuService, m_menuPath, menuId);
+}
+
+void DockTopBarBackend::requestDbusMenuPopup(const QString &service, const QString &menuPath, int parentId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || service.isEmpty() || menuPath.isEmpty()) {
+        return;
+    }
+
+    m_activePopupService = service;
+    m_activePopupPath = menuPath;
+    m_activePopupMenuId = parentId;
+
+    // Notifica AboutToShow para apps que populam submenus sob demanda (Qt/KDE/GTK).
+    QDBusMessage aboutMsg = QDBusMessage::createMethodCall(service, menuPath, QStringLiteral("com.canonical.dbusmenu"),
+                                                           QStringLiteral("AboutToShow"));
+    aboutMsg << parentId;
+
+    const quint64 seq = ++m_popupFetchSeq;
+    const bool isTray = (service != m_menuService || menuPath != m_menuPath);
+    auto *aboutWatcher = new QDBusPendingCallWatcher(bus.asyncCall(aboutMsg, 600), this);
+    connect(aboutWatcher, &QDBusPendingCallWatcher::finished, this,
+            [this, aboutWatcher, seq, service, menuPath, parentId, isTray]() {
+                aboutWatcher->deleteLater();
+                if (seq != m_popupFetchSeq) {
+                    return;
+                }
+                fetchDbusMenuSubtree(service, menuPath, parentId, isTray);
+            });
+}
+
+void DockTopBarBackend::fetchDbusMenuSubtree(const QString &service, const QString &path, int parentId,
+                                             bool isTrayPopup)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    const quint64 seq = m_popupFetchSeq;
+    QDBusMessage msg = QDBusMessage::createMethodCall(service, path, QStringLiteral("com.canonical.dbusmenu"),
+                                                      QStringLiteral("GetLayout"));
+    msg << parentId << static_cast<int>(2) << QStringList();
+
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, seq, service, path, isTrayPopup]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (seq != m_popupFetchSeq) {
+            return;
+        }
+        m_popupMenuItems = extractDbusMenuChildren(reply);
+        emit popupMenuChanged();
+        if (isTrayPopup && !m_popupMenuItems.isEmpty()) {
+            emit trayMenuReady(service, path);
+        }
+    });
+}
+
+void DockTopBarBackend::requestNestedSubmenu(int submenuId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || m_activePopupService.isEmpty() || m_activePopupPath.isEmpty() || submenuId <= 0) {
+        return;
+    }
+
+    const QString service = m_activePopupService;
+    const QString path = m_activePopupPath;
+
+    QDBusMessage aboutMsg = QDBusMessage::createMethodCall(service, path, QStringLiteral("com.canonical.dbusmenu"),
+                                                           QStringLiteral("AboutToShow"));
+    aboutMsg << submenuId;
+
+    auto *aboutWatcher = new QDBusPendingCallWatcher(bus.asyncCall(aboutMsg, 600), this);
+    connect(aboutWatcher, &QDBusPendingCallWatcher::finished, this, [this, aboutWatcher, service, path, submenuId]() {
+        aboutWatcher->deleteLater();
+        if (service != m_activePopupService || path != m_activePopupPath) {
+            return;
+        }
+        QDBusMessage layoutMsg = QDBusMessage::createMethodCall(service, path, QStringLiteral("com.canonical.dbusmenu"),
+                                                                QStringLiteral("GetLayout"));
+        layoutMsg << submenuId << static_cast<int>(2) << QStringList();
+        auto *layoutWatcher =
+            new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(layoutMsg, 1200), this);
+        connect(layoutWatcher, &QDBusPendingCallWatcher::finished, this,
+                [this, layoutWatcher, service, path, submenuId]() {
+                    const QDBusMessage reply = layoutWatcher->reply();
+                    layoutWatcher->deleteLater();
+                    if (service != m_activePopupService || path != m_activePopupPath) {
+                        return;
+                    }
+                    const QVariantList items = extractDbusMenuChildren(reply);
+                    emit nestedSubmenuReady(submenuId, items);
+                });
+    });
+}
+
+void DockTopBarBackend::triggerActivePopupItem(int itemId)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || m_activePopupService.isEmpty() || m_activePopupPath.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        m_activePopupService, m_activePopupPath, QStringLiteral("com.canonical.dbusmenu"), QStringLiteral("Event"));
+    msg << itemId << QStringLiteral("clicked") << QVariant::fromValue(QDBusVariant(QVariant(0)))
+        << static_cast<uint>(QDateTime::currentSecsSinceEpoch());
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::closeActivePopupMenu()
+{
+    m_activePopupMenuId = -1;
+    m_activePopupService.clear();
+    m_activePopupPath.clear();
+    if (!m_popupMenuItems.isEmpty()) {
+        m_popupMenuItems.clear();
+    }
+    emit popupMenuChanged();
+}
