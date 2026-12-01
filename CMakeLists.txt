@@ -144,6 +144,10 @@ set(AGILDO_DOCK_QML_FILES
     qml/dock/DockTheme.qml
     qml/dock/DockAppRules.qml
     qml/dock/DockModelsStore.qml
+    qml/dock/DockPersistenceController.qml
+    qml/dock/DockPopupsHost.qml
+    qml/dock/DockDropHandler.qml
+    qml/dock/DockWindowRegionController.qml
     qml/dock/DockPhysicsState.qml
     qml/dock/DockContainer.qml
     qml/dock/DockBlurBackground.qml
@@ -229,6 +233,10 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockIconDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockMinimizedItemDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockModelsStore.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPersistenceController.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPopupsHost.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockDropHandler.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockWindowRegionController.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockOverlayLayer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPhysicsState.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockTheme.qml"

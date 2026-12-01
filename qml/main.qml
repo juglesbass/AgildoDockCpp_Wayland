@@ -1,10 +1,5 @@
 import QtQuick
-import QtQuick.Layouts
-import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Window
-import org.kde.kirigami as Kirigami
-import QtCore
 
 Window {
     id: root
@@ -99,8 +94,6 @@ Window {
     property string liveWidgetsJson: "[]"
     property string livePresetName: "Dark Glass"
     property bool settingsApplied: false
-    property var customizationUndoStack: []
-    property var customizationRedoStack: []
 
     // ── Propriedades de tema derivadas de DockTheme (singleton) ──
     readonly property var themeColors: DockTheme.themePalette(liveThemeMode)
@@ -239,17 +232,63 @@ Window {
     function setAppClickRule(cmd, field, value) { return appRules.setAppClickRule(cmd, field, value) }
     function migrateAppRulesJson() { return appRules.migrateAppRulesJson() }
 
-    function openSettingsGlobal() {
-        settingsUnloadTimer.stop()
-        if (!settingsWinLoader.active) {
-            settingsWinLoader.active = true
-        } else if (settingsWinLoader.item) {
-            settingsWinLoader.item.show()
-            settingsWinLoader.item.raise()
-            settingsWinLoader.item.requestActivate()
-        }
+
+    DockPersistenceController {
+        id: persistence
+        dockRoot: root
     }
 
+    DockWindowRegionController {
+        id: regionCtrl
+        dockRoot: root
+    }
+
+    DockPopupsHost {
+        id: popupsHost
+        dockRoot: root
+    }
+
+    property alias customizationUndoStack: persistence.customizationUndoStack
+    property alias customizationRedoStack: persistence.customizationRedoStack
+    readonly property alias appSettings: persistence.settings
+    readonly property var dockSettings: persistence.settings
+    readonly property alias pointerMaskDebouncer: regionCtrl.pointerMaskDebouncer
+
+    readonly property alias iconContextMenu: popupsHost.iconContextMenu
+    readonly property alias appMenuWindow: popupsHost.appMenuWindow
+    readonly property alias widgetPickerWindow: popupsHost.widgetPickerWindow
+    readonly property alias settingsWin: popupsHost.settingsWin
+    readonly property alias isWindowPreviewOpen: popupsHost.isWindowPreviewOpen
+    readonly property alias isWidgetPickerOpen: popupsHost.isWidgetPickerOpen
+    readonly property alias isAppMenuOpen: popupsHost.isAppMenuOpen
+
+    function pushCustomizationHistory() { persistence.pushCustomizationHistory() }
+    function restoreCustomizationSnapshot(snap, fromUndo) { persistence.restoreCustomizationSnapshot(snap, fromUndo) }
+    function undoCustomization() { persistence.undoCustomization() }
+    function redoCustomization() { persistence.redoCustomization() }
+    function applyAppearancePreset(presetName) { persistence.applyAppearancePreset(presetName) }
+    function applyScheduledThemeByClock() { persistence.applyScheduledThemeByClock() }
+    function syncThemeWithSystem() { persistence.syncThemeWithSystem() }
+    function applyImportedBackup(importRes) { return persistence.applyImportedBackup(importRes) }
+
+    function computeDesiredExclusiveZonePx() { return regionCtrl.computeDesiredExclusiveZonePx() }
+    function applyPointerInputMaskNow() { regionCtrl.applyPointerInputMaskNow() }
+    function updateZone() { regionCtrl.updateZone() }
+    function refreshPointerInputMask() { regionCtrl.refreshPointerInputMask() }
+
+    function openSettingsGlobal() { popupsHost.openSettingsGlobal() }
+    function showIconContextMenu(anchorItem, data) { popupsHost.showIconContextMenu(anchorItem, data) }
+    function showDockSurfaceContextMenu(anchorItem, globalX, globalY) { popupsHost.showDockSurfaceContextMenu(anchorItem, globalX, globalY) }
+    function toggleFolderStack(anchorItem, title, cmd, iconName) { popupsHost.toggleFolderStack(anchorItem, title, cmd, iconName) }
+    function showWindowPreview(anchorItem, cmd, name, icon) { popupsHost.showWindowPreview(anchorItem, cmd, name, icon) }
+    function scheduleWindowPreviewHide() { popupsHost.scheduleWindowPreviewHide() }
+    function cancelWindowPreviewHide() { popupsHost.cancelWindowPreviewHide() }
+    function hideWindowPreviewImmediate() { popupsHost.hideWindowPreviewImmediate() }
+    function openWidgetPickerGlobal() { popupsHost.openWidgetPickerGlobal() }
+    function toggleAppMenu(anchorItem, globalX, globalY) { popupsHost.toggleAppMenu(anchorItem, globalX, globalY) }
+    function openPinnedAppPicker() { popupsHost.openPinnedAppPicker() }
+    function openFolderStackPicker() { popupsHost.openFolderStackPicker() }
+    function openSystemShortcutPicker() { popupsHost.openSystemShortcutPicker() }
     function toggleDockGlobal() {
         root.visible = !root.visible
         if (root.visible) {
@@ -262,124 +301,6 @@ Window {
         if (typeof globalShortcuts !== "undefined" && globalShortcuts) {
             globalShortcuts.setOpenSettingsShortcut(liveOpenSettingsShortcut)
             globalShortcuts.setToggleDockShortcut(liveToggleDockShortcut)
-        }
-    }
-
-    function pushCustomizationHistory() {
-        let snap = JSON.stringify({
-            scale: liveScaleFactor, spacing: liveIconSpacing, margin: liveDockMargin, opacity: liveBgOpacity,
-            min: liveMinIconSize, max: liveMaxIconSize, theme: liveThemeMode, accent: liveAccentMode,
-            wave: liveWaveIntensity, radius: liveDockRadius, bgStyle: liveBg3dStyle, gradA: liveGradientColorA,
-            gradB: liveGradientColorB, gradC: liveGradientColorC, gradMix: liveGradientMix, borderW: liveBorderWidth,
-            borderGlow: liveBorderGlow, shadow: liveShadowStrength, indStyle: liveIndicatorStyle,
-            mono: liveMonochromeIcons, edge: liveDockEdge, offX: liveDockOffsetX, offY: liveDockOffsetY
-        })
-        customizationUndoStack.push(snap)
-        if (customizationUndoStack.length > DockConstants.maxUndoStackDepth) customizationUndoStack.shift()
-        customizationRedoStack = []
-    }
-
-    function restoreCustomizationSnapshot(snap, fromUndo) {
-        try {
-            let s = JSON.parse(snap)
-            if (fromUndo) {
-                customizationRedoStack.push(JSON.stringify({
-                    scale: liveScaleFactor, spacing: liveIconSpacing, margin: liveDockMargin, opacity: liveBgOpacity,
-                    min: liveMinIconSize, max: liveMaxIconSize, theme: liveThemeMode, accent: liveAccentMode,
-                    wave: liveWaveIntensity, radius: liveDockRadius, bgStyle: liveBg3dStyle, gradA: liveGradientColorA,
-                    gradB: liveGradientColorB, gradC: liveGradientColorC, gradMix: liveGradientMix, borderW: liveBorderWidth,
-                    borderGlow: liveBorderGlow, shadow: liveShadowStrength, indStyle: liveIndicatorStyle,
-                    mono: liveMonochromeIcons, edge: liveDockEdge, offX: liveDockOffsetX, offY: liveDockOffsetY
-                }))
-            } else {
-                customizationUndoStack.push(JSON.stringify({
-                    scale: liveScaleFactor, spacing: liveIconSpacing, margin: liveDockMargin, opacity: liveBgOpacity,
-                    min: liveMinIconSize, max: liveMaxIconSize, theme: liveThemeMode, accent: liveAccentMode,
-                    wave: liveWaveIntensity, radius: liveDockRadius, bgStyle: liveBg3dStyle, gradA: liveGradientColorA,
-                    gradB: liveGradientColorB, gradC: liveGradientColorC, gradMix: liveGradientMix, borderW: liveBorderWidth,
-                    borderGlow: liveBorderGlow, shadow: liveShadowStrength, indStyle: liveIndicatorStyle,
-                    mono: liveMonochromeIcons, edge: liveDockEdge, offX: liveDockOffsetX, offY: liveDockOffsetY
-                }))
-            }
-            liveScaleFactor = s.scale; liveIconSpacing = s.spacing; liveDockMargin = s.margin; liveBgOpacity = s.opacity
-            liveMinIconSize = s.min; liveMaxIconSize = s.max
-            clampMaxIconSizeForZoomCap()
-            liveThemeMode = s.theme; liveAccentMode = s.accent
-            liveWaveIntensity = s.wave; liveDockRadius = s.radius; liveBg3dStyle = normalizeBg3dStyle(s.bgStyle)
-            liveGradientColorA = s.gradA; liveGradientColorB = s.gradB; liveGradientColorC = s.gradC
-            liveGradientMix = s.gradMix; liveBorderWidth = s.borderW; liveBorderGlow = s.borderGlow
-            liveShadowStrength = s.shadow; liveIndicatorStyle = s.indStyle; liveMonochromeIcons = s.mono
-            liveDockEdge = s.edge; liveDockOffsetX = s.offX; liveDockOffsetY = s.offY
-            updateZone()
-        } catch (e) {
-            taskBackend.debugLog("ui", "Falha ao restaurar snapshot de customização.")
-        }
-    }
-
-    function undoCustomization() {
-        if (customizationUndoStack.length === 0) return
-            let snap = customizationUndoStack.pop()
-            restoreCustomizationSnapshot(snap, true)
-    }
-
-    function redoCustomization() {
-        if (customizationRedoStack.length === 0) return
-            let snap = customizationRedoStack.pop()
-            restoreCustomizationSnapshot(snap, false)
-    }
-
-    function applyAppearancePreset(presetName) {
-        // Os valores vivem em DockTheme.appearancePresets(). Antes eram cinco
-        // ramos de if/else aqui e cinco botoes escritos a mao na janela de
-        // configuracoes: acrescentar um tema obrigava a editar os dois.
-        const t = DockTheme.presetById(presetName)
-        if (!t)
-            return
-
-        pushCustomizationHistory()
-        livePresetName = presetName
-
-        if (!liveFollowSystemTheme) {
-            liveThemeMode = t.themeMode
-        } else {
-            syncThemeWithSystem()
-        }
-        liveAccentMode = t.accent
-        liveBg3dStyle = t.bg3d
-        liveIndicatorStyle = t.indicator
-        liveMonochromeIcons = t.mono
-        liveBgOpacity = t.opacity
-        liveGradientMix = t.mix
-        liveBorderGlow = t.glow
-        liveShadowStrength = t.shadow
-        liveGradientColorA = t.a
-        liveGradientColorB = t.b
-        liveGradientColorC = t.c
-        updateZone()
-        dockBg.syncBlurAfterStyleChange()
-    }
-
-    function applyScheduledThemeByClock() {
-        if (liveFollowSystemTheme) {
-            syncThemeWithSystem()
-            return
-        }
-        if (!liveScheduleThemeEnabled) return
-            const hour = (new Date()).getHours()
-            const isNight = (hour >= liveNightStartHour || hour < liveDayStartHour)
-            liveThemeMode = isNight ? liveNightThemeMode : liveDayThemeMode
-    }
-
-    function syncThemeWithSystem() {
-        if (!liveFollowSystemTheme || typeof taskBackend === "undefined" || !taskBackend) {
-            return
-        }
-        if (taskBackend.systemPrefersDark) {
-            if (liveThemeMode === 1) {
-                liveThemeMode = (liveNightThemeMode === 1) ? 0 : liveNightThemeMode
-            }
-        } else {
-            liveThemeMode = 1
         }
     }
 
@@ -427,20 +348,6 @@ Window {
         && !root.isAppMenuOpen
         && !root.isWidgetPickerOpen
 
-    function computeDesiredExclusiveZonePx() {
-        var pureAutoHide = root.liveBehaviorAutoHide && !root.liveBehaviorDodgeWindows
-        var dodgingMaximized = root.liveBehaviorAutoHide && root.liveBehaviorDodgeWindows
-            && typeof taskBackend !== "undefined" && taskBackend !== null
-            && taskBackend.activeWindowMaximized
-        var dodgingActive = !root.liveBehaviorAutoHide && root.liveBehaviorDodgeWindows
-            && typeof taskBackend !== "undefined" && taskBackend !== null
-            && taskBackend.activeWindowCoversWorkArea
-        if (root.dockRetracted || pureAutoHide || root.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
-            return 0
-        }
-        return Math.round(root.effectiveBarThickness + root.liveDockMargin * root.liveScaleFactor)
-    }
-
     Timer {
         id: fullscreenRestoreSettleTimer
         interval: 80
@@ -461,13 +368,7 @@ Window {
         if (dockHiddenForFullscreen) {
             fullscreenRestoreSettleTimer.stop()
             hideDockIconTip()
-            hideWindowPreviewImmediate()
-            if (iconContextMenu && iconContextMenu.visible) {
-                iconContextMenu.closeMenu()
-            }
-            if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
-                folderStackLoader.item.closeStack()
-            }
+            popupsHost.closePopupsForFullscreen()
             root.dockRetracted = true
             taskBackend.setDockFullscreenHidden(true, 0)
         } else {
@@ -480,7 +381,6 @@ Window {
             fullscreenRestoreSettleTimer.restart()
         }
     }
-
     onLiveTopBarEnabledChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.enabled = liveTopBarEnabled
@@ -546,34 +446,6 @@ Window {
             liveDockEditMode = false
             dockSettings.dockEditMode = false
         }
-    }
-
-    function showIconContextMenu(anchorItem, data) {
-        hideWindowPreviewImmediate()
-        iconContextMenuUnloadTimer.stop()
-        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
-            folderStackLoader.item.closeStack()
-        }
-        if (iconContextMenuLoader.active && iconContextMenuLoader.item) {
-            iconContextMenuLoader.item.openForIcon(anchorItem, data)
-            return
-        }
-        _pendingIconCtxArgs = { kind: "icon", anchorItem: anchorItem, data: data }
-        iconContextMenuLoader.active = true
-    }
-
-    function showDockSurfaceContextMenu(anchorItem, globalX, globalY) {
-        hideWindowPreviewImmediate()
-        iconContextMenuUnloadTimer.stop()
-        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
-            folderStackLoader.item.closeStack()
-        }
-        if (iconContextMenuLoader.active && iconContextMenuLoader.item) {
-            iconContextMenuLoader.item.openForSurface(anchorItem, globalX, globalY)
-            return
-        }
-        _pendingIconCtxArgs = { kind: "surface", anchorItem: anchorItem, globalX: globalX, globalY: globalY }
-        iconContextMenuLoader.active = true
     }
 
     function setDockEdge(edge) {
@@ -1051,223 +923,6 @@ Window {
         taskBackend.applyLayerShellScreen(root.liveDockScreenName)
     }
 
-
-
-    Settings {
-        id: dockSettings
-        category: "General"
-        property real scaleFactor: 1.0
-        property real iconSpacing: 10.0
-        property real bgOpacity: 0.66
-        property real dockMargin: 5.0
-        property real minIconSize: 45.0
-        property real maxIconSize: 75.0
-        property int themeMode: 0
-        property int accentMode: 0
-        property real waveIntensity: 1.0
-        property real dockRadius: 22.0
-        property real dockThickness: 68.0
-        property bool monochromeIcons: false
-        property int indicatorStyle: 0
-        property real indicatorScale: 1.0
-        property int bg3dStyle: 3
-        property string gradientColorA: "#111111"
-        property string gradientColorB: "#191D22"
-        property string gradientColorC: "#1E1E1E"
-        property real gradientMix: 0.65
-        property real borderWidth: 1.0
-        property real borderGlow: 0.24
-        property real shadowStrength: 0.30
-        property bool glassLens: true
-        property real glassLensIntensity: 0.55
-        property int appMenuIconSize: 84
-        property int animationProfile: 0
-        property real waveRadiusFactor: 3.15
-        property real waveFalloff: 1.0
-        property int waveInertia: 1
-        property real launchBounceIntensity: 1.0
-        property bool autoThemeByActiveApp: false
-        property bool followSystemTheme: false
-        property bool dockEditMode: false
-        property int dockEdge: 0
-        property string dockScreenName: ""
-        property real dockOffsetX: 0
-        property real dockOffsetY: 0
-        property int leftClickAction: 0
-        property int middleClickAction: 2
-        property int rightClickAction: 1
-        property string toggleDockShortcut: "Ctrl+Alt+D"
-        property string openSettingsShortcut: "Meta+D"
-        property bool scheduleThemeEnabled: false
-        property int dayThemeMode: 1
-        property int nightThemeMode: 0
-        property int nightStartHour: 18
-        property int dayStartHour: 7
-        property string profilesJson: "{}"
-        property string appRulesJson: "{}"
-        property string customCommandsJson: "{}"
-        property string userWidgetsJson: "[]"
-        property string presetName: "Dark Glass"
-        property string dockApps: ""
-        property bool behaviorAutoHide: false
-        property bool behaviorDodgeWindows: false
-        property bool behaviorHideInFullscreen: true
-        property bool behaviorKeepAppsFocused: false
-        property bool behaviorWindowOverviewOnRefocus: true
-        property bool behaviorShowUnpinnedApps: true
-        property bool behaviorRememberRecentApps: false
-        property bool behaviorFilterCurrentDesktop: false
-        property int behaviorAutoHideDelayMs: 900
-        property int scrollWheelAction: 0
-        property int downloadProgressDisplayMode: 2
-        property int minimizedWindowsPosition: 2
-        property bool showWindowPreviews: false
-        property bool topBarEnabled: true
-        property int topBarStyle: 0
-        property int topBarHeight: 26
-        property real topBarOpacity: 0.24
-        property int topBarClockPosition: 0
-        property bool topBarShowGlobalMenu: true
-        property bool topBarShowTray: true
-        property bool topBarShowMedia: true
-        property bool topBarShowWorkspaces: true
-        property bool topBarShowSeconds: false
-        property bool topBarHideInFullscreen: true
-        property bool topBarDodgeMaximized: false
-        property bool topBarAutoHide: false
-        property bool topBarDoNotDisturb: false
-        property bool topBarShowSearch: true
-        property bool topBarShowNotifications: true
-        property bool topBarAdaptiveContrast: true
-        property int topBarRevealDelayMs: 180
-        property bool topBarShowHardwareMonitor: true
-        property bool topBarShowOsd: true
-        property bool topBarShowWeather: false
-        property string topBarWeatherCity: ""
-        property bool folderStackGridMode: false
-    }
-
-    function applyImportedBackup(importRes) {
-        if (!importRes || importRes.ok !== true) {
-            return false
-        }
-        const map = importRes.settings || ({})
-        for (let key in map) {
-            if (dockSettings[key] !== undefined) {
-                try {
-                    dockSettings[key] = map[key]
-                } catch (e) {}
-            }
-        }
-        const snap = String(importRes.dockAppsSnapshot || map.dockApps || "")
-        if (snap.length > 0 && populatePinnedAppsFromJson(snap) && appModel.count > 0) {
-            dockSettings.dockApps = snap
-        }
-        if (typeof dockSettings.sync === "function") {
-            dockSettings.sync()
-        }
-        reloadCustomWidgets()
-        updateDynamicApps()
-        updateMinimizedWindows()
-        updateZone()
-        applyLayerShellFromSettings()
-        applyDockRetractedState()
-        Qt.callLater(refreshDockBlur)
-        return true
-    }
-
-    property alias appSettings: dockSettings
-
-    Timer {
-        id: zoneDebouncer
-        interval: DockConstants.zoneUpdateDebounceMs
-        repeat: false
-        onTriggered: {
-            taskBackend.updateExclusiveZone(root.computeDesiredExclusiveZonePx())
-        }
-    }
-
-    readonly property bool pointerMaskWaveExpanded: root.dockHovered || root.waveAmplitude >= 0.05
-    onPointerMaskWaveExpandedChanged: {
-        if (!root.dockRetracted && !root.dockContextMenuOpen) {
-            root.applyPointerInputMaskNow()
-        }
-    }
-
-    function applyPointerInputMaskNow() {
-        if (root.dockRetracted || root.dockContextMenuOpen) {
-            taskBackend.setPointerInputRect(0, 0, 0, 0)
-            return
-        }
-        var winW = Math.round(root.width)
-        var winH = Math.round(root.height)
-        if (winW <= 10 || winH <= 10) {
-            taskBackend.setPointerInputRect(0, 0, 0, 0)
-            return
-        }
-
-        // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
-        // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
-        // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
-        var sidePad = 24 * root.liveScaleFactor * root.axisFitFactor
-        var expanded = root.pointerMaskWaveExpanded
-        var activeAxisSpan = expanded
-            ? Math.ceil(root.baseRowWidth + sidePad + Math.max(88 * root.liveScaleFactor, root.maxIconsExpansion * 0.72))
-            : Math.ceil(root.baseRowWidth + sidePad + (8 * root.liveScaleFactor))
-        var axisOffsetDepth = root.dockLayoutVertical ? Math.abs(root.liveDockOffsetX) : Math.abs(root.liveDockOffsetY)
-        var restReach = Math.ceil(root.effectiveBarThickness + ((root.liveDockMargin + 2) * root.liveScaleFactor) + axisOffsetDepth)
-        var baseEx = Math.round(root.dockVerticalMotionSlopPx)
-        var axisDepth = root.dockLayoutVertical ? winW : winH
-        var ex = expanded ? baseEx : Math.max(baseEx, axisDepth - restReach)
-
-        if (root.dockLayoutVertical) {
-            var maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
-            var maskY = Math.max(0, Math.min(winH - maskH, Math.round((winH - maskH) * 0.5 + root.liveDockOffsetY)))
-            var maskX = 0
-            var maskW = winW
-            if (ex > 0 && winW >= ex + DockConstants.pointerMaskMinMarginPx) {
-                if (root.liveDockEdge === 2) {
-                    maskW = Math.max(10, winW - ex)
-                } else if (root.liveDockEdge === 3) {
-                    maskX = Math.min(winW - 10, ex)
-                    maskW = winW - maskX
-                }
-            }
-            taskBackend.setPointerInputRect(maskX, maskY, maskW, maskH)
-            return
-        }
-
-        var hMaskW = Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
-        var hMaskX = Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + root.liveDockOffsetX)))
-        var hMaskY = 0
-        var hMaskH = winH
-        if (ex > 0 && winH >= ex + DockConstants.pointerMaskMinMarginPx) {
-            if (root.liveDockEdge === 1) {
-                hMaskH = Math.max(10, winH - ex)
-            } else {
-                hMaskY = Math.min(winH - 10, ex)
-                hMaskH = winH - hMaskY
-            }
-        }
-        taskBackend.setPointerInputRect(hMaskX, hMaskY, hMaskW, hMaskH)
-    }
-
-    Timer {
-        id: pointerMaskDebouncer
-        interval: DockConstants.pointerMaskDebounceMs
-        repeat: false
-        onTriggered: root.applyPointerInputMaskNow()
-    }
-
-    function updateZone() {
-        zoneDebouncer.restart()
-        pointerMaskDebouncer.restart()
-    }
-
-    function refreshPointerInputMask() {
-        pointerMaskDebouncer.restart()
-    }
-
     function refreshDockBlur() {
         dockBg.syncBlurAfterStyleChange()
     }
@@ -1340,502 +995,15 @@ Window {
     }
 
     Component.onCompleted: {
-        root.liveScaleFactor  = dockSettings.scaleFactor
-        root.liveIconSpacing  = dockSettings.iconSpacing
-        root.liveDockMargin   = dockSettings.dockMargin
-        root.liveBgOpacity    = dockSettings.bgOpacity
-        root.liveMinIconSize  = dockSettings.minIconSize
-        root.liveMaxIconSize  = Math.max(dockSettings.minIconSize, dockSettings.maxIconSize)
-        root.clampMaxIconSizeForZoomCap()
-        root.liveThemeMode    = dockSettings.themeMode
-        root.liveAccentMode   = dockSettings.accentMode
-        root.liveWaveIntensity = Math.max(0.6, Math.min(1.0, dockSettings.waveIntensity))
-        root.liveDockRadius   = Math.max(DockConstants.minDockRadiusPx, Math.min(DockConstants.maxDockRadiusPx, dockSettings.dockRadius !== undefined ? dockSettings.dockRadius : 22.0))
-        root.liveDockThickness = Math.max(DockConstants.minDockThicknessPx, Math.min(DockConstants.maxDockThicknessPx, dockSettings.dockThickness !== undefined && !isNaN(dockSettings.dockThickness) ? dockSettings.dockThickness : 68.0))
-        root.liveMonochromeIcons = dockSettings.monochromeIcons
-        root.liveIndicatorStyle = dockSettings.indicatorStyle
-        root.liveIndicatorScale = dockSettings.indicatorScale
-        root.liveBg3dStyle = root.normalizeBg3dStyle(dockSettings.bg3dStyle)
-        root.liveGradientColorA = dockSettings.gradientColorA
-        root.liveGradientColorB = dockSettings.gradientColorB
-        root.liveGradientColorC = dockSettings.gradientColorC
-        root.liveGradientMix = dockSettings.gradientMix
-        // gradientAngle: propriedade removida — sem efeito visual
-        root.liveBorderWidth = dockSettings.borderWidth
-        root.liveBorderGlow = dockSettings.borderGlow
-        root.liveShadowStrength = dockSettings.shadowStrength
-        root.liveGlassLens = dockSettings.glassLens
-        root.liveGlassLensIntensity = dockSettings.glassLensIntensity
-        root.liveAppMenuIconSize = dockSettings.appMenuIconSize
-        root.liveAnimationProfile = dockSettings.animationProfile
-        root.liveWaveRadiusFactor = dockSettings.waveRadiusFactor
-        root.liveWaveFalloff = dockSettings.waveFalloff
-        root.liveWaveInertia = dockSettings.waveInertia !== undefined ? dockSettings.waveInertia : 1
-        root.liveLaunchBounceIntensity = dockSettings.launchBounceIntensity
-        root.liveAutoThemeByActiveApp = dockSettings.autoThemeByActiveApp
-        root.liveFollowSystemTheme = dockSettings.followSystemTheme === true
-        root.liveDockEditMode = dockSettings.dockEditMode
-        root.liveDockEdge = Math.max(0, Math.min(3, dockSettings.dockEdge !== undefined ? dockSettings.dockEdge : 0))
-        root.liveDockScreenName = dockSettings.dockScreenName !== undefined ? String(dockSettings.dockScreenName) : ""
-        root.liveDockOffsetX = dockSettings.dockOffsetX
-        root.liveDockOffsetY = dockSettings.dockOffsetY
-        root.liveLeftClickAction = dockSettings.leftClickAction
-        root.liveMiddleClickAction = dockSettings.middleClickAction
-        root.liveRightClickAction = dockSettings.rightClickAction
-        root.liveToggleDockShortcut = dockSettings.toggleDockShortcut
-        root.liveOpenSettingsShortcut = dockSettings.openSettingsShortcut
-        root.liveScheduleThemeEnabled = dockSettings.scheduleThemeEnabled
-        root.liveDayThemeMode = dockSettings.dayThemeMode
-        root.liveNightThemeMode = dockSettings.nightThemeMode
-        root.liveNightStartHour = dockSettings.nightStartHour
-        root.liveDayStartHour = dockSettings.dayStartHour
-        root.liveProfilesJson = dockSettings.profilesJson
-        root.liveAppRulesJson = dockSettings.appRulesJson
-        root.liveCustomCommandsJson = dockSettings.customCommandsJson
-        root.liveWidgetsJson = dockSettings.userWidgetsJson
-        root.livePresetName = dockSettings.presetName
-        root.settingsApplied = true
-        if (root.liveProfilesJson === "{}") {
-            const persistedProfiles = taskBackend.readUserJsonFile("profiles.json")
-            if (persistedProfiles !== "") root.liveProfilesJson = persistedProfiles
-        }
-        if (root.liveAppRulesJson === "{}") {
-            const persistedRules = taskBackend.readUserJsonFile("app_rules.json")
-            if (persistedRules !== "") root.liveAppRulesJson = persistedRules
-        }
-        migrateAppRulesJson()
-        if (root.liveCustomCommandsJson === "{}") {
-            const persistedCommands = taskBackend.readUserJsonFile("custom_commands.json")
-            if (persistedCommands !== "") root.liveCustomCommandsJson = persistedCommands
-        }
-        if (root.liveWidgetsJson === "[]") {
-            const persistedWidgets = taskBackend.readUserJsonFile("widgets.json")
-            if (persistedWidgets !== "") root.liveWidgetsJson = persistedWidgets
-        }
-        dockSettings.profilesJson = root.liveProfilesJson
-        dockSettings.appRulesJson = root.liveAppRulesJson
-        dockSettings.customCommandsJson = root.liveCustomCommandsJson
-        dockSettings.userWidgetsJson = root.liveWidgetsJson
-
-        root.liveBehaviorAutoHide = dockSettings.behaviorAutoHide
-        root.liveBehaviorDodgeWindows = dockSettings.behaviorDodgeWindows
-        root.liveBehaviorHideInFullscreen = dockSettings.behaviorHideInFullscreen !== undefined ? dockSettings.behaviorHideInFullscreen : true
-        root.liveBehaviorKeepAppsFocused = dockSettings.behaviorKeepAppsFocused
-        root.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
-        root.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
-        root.liveBehaviorRememberRecentApps = dockSettings.behaviorRememberRecentApps
-        root.liveBehaviorFilterCurrentDesktop = dockSettings.behaviorFilterCurrentDesktop === true
-        root.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs
-        root.liveScrollWheelAction = dockSettings.scrollWheelAction
-        root.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
-        root.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
-        root.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
-        root.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
-        root.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
-        root.liveTopBarHeight = Math.max(22, Math.min(44, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
-        root.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
-        root.liveTopBarClockPosition = dockSettings.topBarClockPosition !== undefined ? dockSettings.topBarClockPosition : 0
-        root.liveTopBarShowGlobalMenu = dockSettings.topBarShowGlobalMenu !== undefined ? dockSettings.topBarShowGlobalMenu : true
-        root.liveTopBarShowTray = dockSettings.topBarShowTray !== undefined ? dockSettings.topBarShowTray : true
-        root.liveTopBarShowMedia = dockSettings.topBarShowMedia !== undefined ? dockSettings.topBarShowMedia : true
-        root.liveTopBarShowWorkspaces = dockSettings.topBarShowWorkspaces !== undefined ? dockSettings.topBarShowWorkspaces : true
-        root.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
-        root.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
-        root.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
-        root.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
-        root.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
-        root.liveTopBarShowSearch = dockSettings.topBarShowSearch !== undefined ? dockSettings.topBarShowSearch : true
-        root.liveTopBarShowNotifications = dockSettings.topBarShowNotifications !== undefined ? dockSettings.topBarShowNotifications : true
-        root.liveTopBarAdaptiveContrast = dockSettings.topBarAdaptiveContrast !== undefined ? dockSettings.topBarAdaptiveContrast : true
-        root.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dockSettings.topBarRevealDelayMs !== undefined ? dockSettings.topBarRevealDelayMs : 180))
-        root.liveTopBarShowHardwareMonitor = dockSettings.topBarShowHardwareMonitor !== undefined ? dockSettings.topBarShowHardwareMonitor : true
-        root.liveTopBarShowOsd = dockSettings.topBarShowOsd !== undefined ? dockSettings.topBarShowOsd : true
-        root.liveTopBarShowWeather = dockSettings.topBarShowWeather === true
-        root.liveTopBarWeatherCity = dockSettings.topBarWeatherCity !== undefined ? String(dockSettings.topBarWeatherCity) : ""
-        if (typeof topBarBackend !== "undefined" && topBarBackend) {
-            topBarBackend.globalMenuEnabled = root.liveTopBarShowGlobalMenu
-            topBarBackend.hardwareMonitorEnabled = root.liveTopBarShowHardwareMonitor
-            topBarBackend.osdEnabled = root.liveTopBarShowOsd
-            topBarBackend.weatherManualCity = root.liveTopBarWeatherCity
-            topBarBackend.weatherEnabled = root.liveTopBarShowWeather
-            topBarBackend.doNotDisturb = root.liveTopBarDoNotDisturb
-            topBarBackend.enabled = root.liveTopBarEnabled
-        }
-        taskBackend.windowOverviewOnRefocus = root.liveBehaviorWindowOverviewOnRefocus
-        taskBackend.filterByCurrentDesktop = root.liveBehaviorFilterCurrentDesktop
-        taskBackend.setDownloadProgressDisplayMode(root.liveDownloadProgressDisplayMode)
-        syncGlobalShortcuts()
-
-        applyScheduledThemeByClock()
-        syncThemeWithSystem()
-        updateZone()
-        let savedData = dockSettings.dockApps
-        let success = populatePinnedAppsFromJson(savedData)
-        if (!success || appModel.count === 0) {
-            const recovered = taskBackend.loadDockAppsSnapshot()
-            if (recovered !== "" && populatePinnedAppsFromJson(recovered) && appModel.count > 0) {
-                dockSettings.dockApps = recovered
-                if (typeof dockSettings.sync === "function") dockSettings.sync()
-                console.warn(qsTr("Configuração recuperada do backup local de segurança."))
-            }
-        }
-
-        if (appModel.count === 0) {
-            const defaults = taskBackend.defaultFirstRunApps() || []
-            for (let di = 0; di < defaults.length; ++di) {
-                const defApp = defaults[di]
-                if (defApp && defApp.name && defApp.cmd) {
-                    appModel.append({
-                        name: defApp.name,
-                        icon: defApp.icon || "application-x-executable",
-                        cmd: defApp.cmd
-                    })
-                }
-            }
-            if (appModel.count === 0) {
-                appModel.append({name: qsTr("Ficheiros"), icon: "system-file-manager", cmd: "dolphin"})
-                appModel.append({name: qsTr("Terminal"), icon: "utilities-terminal", cmd: "konsole"})
-            }
-            saveApps()
-        } else {
-            taskBackend.saveDockAppsSnapshot(dockSettings.dockApps)
-        }
-
-        systemModel.clear()
-        systemModel.append({name: qsTr("Transferências"), icon: "folder-downloads", cmd: "dolphin ~/Downloads", isSystem: true})
-        systemModel.append({name: qsTr("Reciclagem"), icon: "user-trash", cmd: "dolphin trash:/", isSystem: true})
-        reloadCustomWidgets()
-        if (root.liveBehaviorRememberRecentApps) {
-            loadLastSeenDynamic()
-            ghostClearTimer.start()
-        }
-        if (root.liveBehaviorShowUnpinnedApps)
-            updateDynamicApps()
-        updateMinimizedWindows()
+        persistence.loadInitialState()
         _latchedWinSpan = _initialBucketedWinSpan
         Qt.callLater(syncMinimizedZoneGeometry)
     }
-
-
 
     DockContainer {
         id: dockContainer
         dockRoot: root
     }
-
-    property var _pendingIconCtxArgs: null
-    readonly property var iconContextMenu: iconContextMenuLoader.item
-
-    Timer {
-        id: iconContextMenuUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (iconContextMenuLoader.active && (!iconContextMenuLoader.item || !iconContextMenuLoader.item.visible)) {
-                iconContextMenuLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: iconContextMenuLoader
-        active: false
-        sourceComponent: DockIconContextMenu {
-            dock: root
-            onVisibleChanged: {
-                if (visible) iconContextMenuUnloadTimer.stop()
-                else iconContextMenuUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item && root._pendingIconCtxArgs) {
-                var a = root._pendingIconCtxArgs
-                root._pendingIconCtxArgs = null
-                if (a.kind === "icon") {
-                    item.openForIcon(a.anchorItem, a.data)
-                } else if (a.kind === "surface") {
-                    item.openForSurface(a.anchorItem, a.globalX, a.globalY)
-                }
-            }
-        }
-    }
-
-    property var _pendingAppMenuArgs: null
-    readonly property var appMenuWindow: appMenuLoader.item
-
-    Timer {
-        id: appMenuUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (appMenuLoader.active && (!appMenuLoader.item || (!appMenuLoader.item.visible && !appMenuLoader.item.menuOpen))) {
-                appMenuLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: appMenuLoader
-        active: false
-        sourceComponent: DockAppMenuWindow {
-            dock: root
-            onVisibleChanged: {
-                if (visible || menuOpen) appMenuUnloadTimer.stop()
-                else appMenuUnloadTimer.restart()
-            }
-            onMenuOpenChanged: {
-                if (visible || menuOpen) appMenuUnloadTimer.stop()
-                else appMenuUnloadTimer.restart()
-            }
-        }
-        onLoaded: {
-            if (item && root._pendingAppMenuArgs) {
-                var a = root._pendingAppMenuArgs
-                root._pendingAppMenuArgs = null
-                item.openMenu(a.anchorItem, a.globalX, a.globalY)
-            }
-        }
-    }
-
-    Loader {
-        id: topBarLoader
-        active: root.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend !== null
-        sourceComponent: DockTopBarWindow {
-            dock: root
-        }
-    }
-
-    property var _pendingStackArgs: null
-
-    Timer {
-        id: folderStackUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (folderStackLoader.active && (!folderStackLoader.item || !folderStackLoader.item.visible)) {
-                folderStackLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: folderStackLoader
-        active: false
-        sourceComponent: DockFolderStackWindow {
-            dock: root
-            onVisibleChanged: {
-                if (visible) {
-                    folderStackUnloadTimer.stop()
-                    root.dockAutoHideLatched = false
-                    autoHideDockTimer.stop()
-                    root.dockRetracted = false
-                    root.updateZone()
-                } else {
-                    folderStackUnloadTimer.restart()
-                    if (root.liveBehaviorAutoHide) {
-                        root.restartAutoHideTimer()
-                    }
-                    root.applyDockRetractedState()
-                }
-            }
-        }
-        onLoaded: {
-            if (item && root._pendingStackArgs) {
-                var a = root._pendingStackArgs
-                root._pendingStackArgs = null
-                item.openForIcon(a.anchor, a.title, a.cmd, a.iconName)
-            }
-        }
-    }
-
-    function toggleFolderStack(anchorItem, title, cmd, iconName) {
-        hideWindowPreviewImmediate()
-        folderStackUnloadTimer.stop()
-        if (iconContextMenu && iconContextMenu.visible) {
-            iconContextMenu.closeMenu()
-        }
-        if (appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen)) {
-            appMenuWindow.closeMenu()
-        }
-        if (folderStackLoader.active && folderStackLoader.item) {
-            if (folderStackLoader.item.visible && folderStackLoader.item.folderCmd === cmd) {
-                folderStackLoader.item.closeStack()
-            } else {
-                folderStackLoader.item.openForIcon(anchorItem, title, cmd, iconName)
-            }
-            return
-        }
-        _pendingStackArgs = { anchor: anchorItem, title: title, cmd: cmd, iconName: iconName || "folder-downloads" }
-        folderStackLoader.active = true
-    }
-
-    property var _pendingPreviewArgs: null
-
-    Timer {
-        id: windowPreviewHideTimer
-        interval: 220
-        repeat: false
-        onTriggered: {
-            if (windowPreviewLoader.active && windowPreviewLoader.item && !windowPreviewLoader.item.popupHovered) {
-                windowPreviewLoader.item.closePreview()
-            }
-        }
-    }
-
-    Timer {
-        id: windowPreviewUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (windowPreviewLoader.active && (!windowPreviewLoader.item || !windowPreviewLoader.item.visible)) {
-                windowPreviewLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: windowPreviewLoader
-        active: false
-        sourceComponent: DockWindowPreviewWindow {
-            dock: root
-            onVisibleChanged: {
-                if (visible) {
-                    windowPreviewUnloadTimer.stop()
-                    root.dockAutoHideLatched = false
-                    autoHideDockTimer.stop()
-                    root.dockRetracted = false
-                } else {
-                    windowPreviewUnloadTimer.restart()
-                    if (root.liveBehaviorAutoHide) {
-                        root.restartAutoHideTimer()
-                    }
-                    root.applyDockRetractedState()
-                }
-            }
-        }
-        onLoaded: {
-            if (item && root._pendingPreviewArgs) {
-                var p = root._pendingPreviewArgs
-                root._pendingPreviewArgs = null
-                item.openForApp(p.anchor, p.cmd, p.name, p.icon)
-            }
-        }
-    }
-
-    readonly property bool isWindowPreviewOpen: Boolean(windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible)
-
-    function showWindowPreview(anchorItem, cmd, name, icon) {
-        if (!root.liveShowWindowPreviews || root.dockContextMenuOpen || root.isAppMenuOpen) {
-            return
-        }
-        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
-            return
-        }
-        windowPreviewHideTimer.stop()
-        windowPreviewUnloadTimer.stop()
-        if (windowPreviewLoader.active && windowPreviewLoader.item) {
-            windowPreviewLoader.item.openForApp(anchorItem, cmd, name, icon)
-            return
-        }
-        _pendingPreviewArgs = { anchor: anchorItem, cmd: cmd, name: name, icon: icon }
-        windowPreviewLoader.active = true
-    }
-
-    function scheduleWindowPreviewHide() {
-        if (windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible) {
-            windowPreviewHideTimer.restart()
-        }
-    }
-
-    function cancelWindowPreviewHide() {
-        windowPreviewHideTimer.stop()
-    }
-
-    function hideWindowPreviewImmediate() {
-        windowPreviewHideTimer.stop()
-        _pendingPreviewArgs = null
-        if (windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible) {
-            windowPreviewLoader.item.closePreview()
-        }
-    }
-
-    Loader {
-        id: widgetPickerLoader
-        active: false
-        sourceComponent: DockWidgetPickerWindow {
-            dock: root
-        }
-        onLoaded: {
-            if (item) {
-                item.openPicker()
-            }
-        }
-    }
-
-    readonly property var widgetPickerWindow: widgetPickerLoader.item
-
-    function openWidgetPickerGlobal() {
-        widgetPickerUnloadTimer.stop()
-        if (!widgetPickerLoader.active) {
-            widgetPickerLoader.active = true
-        } else if (widgetPickerLoader.item) {
-            widgetPickerLoader.item.openPicker()
-        }
-    }
-
-    readonly property bool isWidgetPickerOpen: Boolean(widgetPickerWindow && widgetPickerWindow.visible)
-
-    readonly property bool isAppMenuOpen: Boolean(appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen))
-
-    onIsAppMenuOpenChanged: {
-        if (isAppMenuOpen) {
-            root.dockAutoHideLatched = false
-            autoHideDockTimer.stop()
-            root.dockRetracted = false
-            root.updateZone()
-        } else {
-            if (root.liveBehaviorAutoHide) {
-                root.restartAutoHideTimer()
-            }
-            root.applyDockRetractedState()
-        }
-    }
-
-    function toggleAppMenu(anchorItem, globalX, globalY) {
-        hideWindowPreviewImmediate()
-        appMenuUnloadTimer.stop()
-        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
-            folderStackLoader.item.closeStack()
-        }
-        if (appMenuLoader.active && appMenuLoader.item) {
-            if (appMenuLoader.item.visible && appMenuLoader.item.menuOpen) {
-                appMenuLoader.item.closeMenu()
-            } else {
-                root.dockAutoHideLatched = false
-                autoHideDockTimer.stop()
-                root.dockRetracted = false
-                root.updateZone()
-                appMenuLoader.item.openMenu(anchorItem, globalX, globalY)
-            }
-            return
-        }
-        root.dockAutoHideLatched = false
-        autoHideDockTimer.stop()
-        root.dockRetracted = false
-        root.updateZone()
-        _pendingAppMenuArgs = { anchorItem: anchorItem, globalX: globalX, globalY: globalY }
-        appMenuLoader.active = true
-    }
-
-
 
     DropArea {
         id: edgeDragDropArea
@@ -1856,280 +1024,11 @@ Window {
         }
     }
 
-    DropArea {
+    DockDropHandler {
         id: mainDropArea
+        dockRoot: root
         anchors.fill: dockContainer
         z: -1
-        enabled: !root.dockContextMenuOpen
-        keys: ["text/uri-list", "text/plain", "application/x-desktop", "text/x-plasmoidservicename", "text/x-plasma-widget", "appItemDrag"]
-
-        onEntered: function(drag) {
-            if (drag.keys && drag.keys.indexOf("appItemDrag") >= 0) return
-            drag.acceptProposedAction()
-            root.dockRetracted = false
-            root.dockAutoHideLatched = false
-            root.applyDockRetractedState()
-            
-            root.isDraggingOverDock = true
-            root.dockMouseX = drag.x
-            root.dockMouseY = drag.y
-            // Na doca vertical o eixo da onda e' o Y, mas a posicao continua a
-            // viver em logicalMouseX -- nao existe nenhum logicalMouseY, e
-            // escrever nele era um erro em tempo de execucao que deixava a onda
-            // parada ao arrastar arquivos para uma doca lateral.
-            if (!root.dockLayoutVertical) {
-                root.setWaveAnchorLogicalX(drag.x - (mainRowRef ? mainRowRef.x : 0))
-            } else {
-                root.setWaveAnchorLogicalX(drag.y - (mainColumnRef ? mainColumnRef.y : 0))
-            }
-        }
-
-        onPositionChanged: function(drag) {
-            if (drag.keys && drag.keys.indexOf("appItemDrag") >= 0) return
-            drag.acceptProposedAction()
-            root.dockMouseX = drag.x
-            root.dockMouseY = drag.y
-            if (!root.dockLayoutVertical) {
-                root.setWaveAnchorLogicalX(drag.x - (mainRowRef ? mainRowRef.x : 0))
-            } else {
-                root.setWaveAnchorLogicalX(drag.y - (mainColumnRef ? mainColumnRef.y : 0))
-            }
-        }
-
-        onExited: {
-            root.isDraggingOverDock = false
-        }
-
-        onContainsDragChanged: {
-            if (containsDrag) {
-                root.dockRetracted = false
-                root.dockAutoHideLatched = false
-                root.applyDockRetractedState()
-            } else {
-                root.isDraggingOverDock = false
-            }
-        }
-        onDropped: function(drop) {
-            root.isDraggingOverDock = false
-            drop.acceptProposedAction()
-            var plasmoidId = ""
-            var hasPlasmoidFormat = drop.keys ? drop.keys.indexOf("text/x-plasmoidservicename") >= 0 : false
-            var hasWidgetFormat = drop.keys ? drop.keys.indexOf("text/x-plasma-widget") >= 0 : false
-            var hasDesktopFormat = drop.keys ? drop.keys.indexOf("application/x-desktop") >= 0 : false
-
-            if (hasPlasmoidFormat) {
-                plasmoidId = String(drop.getDataAsString("text/x-plasmoidservicename")).trim()
-            } else if (hasWidgetFormat) {
-                plasmoidId = String(drop.getDataAsString("text/x-plasma-widget")).trim()
-            }
-
-            if (!plasmoidId && drop.hasText) {
-                var txt = String(drop.text).trim()
-                if (txt.indexOf("org.kde.plasma.") >= 0) {
-                    plasmoidId = txt
-                }
-            }
-
-            if (plasmoidId) {
-                let info = taskBackend.parsePlasmoidDropInfo(plasmoidId)
-                if (info && info.name) {
-                    root.addPlasmoidFromDropInfo(info)
-                    return
-                }
-            }
-
-            if (hasDesktopFormat) {
-                var desktopPath = String(drop.getDataAsString("application/x-desktop")).trim()
-                if (desktopPath) {
-                    root.addPinnedAppFromDesktopUrl(desktopPath)
-                    return
-                }
-            }
-
-            if (drop.hasUrls && drop.urls.length > 0) {
-                for (var i = 0; i < drop.urls.length; i++) {
-                    var urlStr = drop.urls[i].toString()
-                    
-                    if (urlStr.indexOf("org.kde.plasma.") >= 0 || urlStr.indexOf("/plasma/plasmoids/") >= 0) {
-                        let info = taskBackend.parsePlasmoidDropInfo(urlStr)
-                        if (info && info.name) {
-                            root.addPlasmoidFromDropInfo(info)
-                            continue
-                        }
-                    }
-
-                    if (taskBackend.isLocalDirectory(urlStr)) {
-                        root.addFolderStackFromUrl(urlStr)
-                        continue
-                    }
-                    
-                    root.addPinnedAppFromDesktopUrl(urlStr)
-                }
-                return
-            }
-
-            if (drop.hasText && drop.text) {
-                var textLines = String(drop.text).split("\n")
-                for (var j = 0; j < textLines.length; j++) {
-                    var line = textLines[j].trim()
-                    if (line.length > 0) {
-                        if (taskBackend.isLocalDirectory(line)) {
-                            root.addFolderStackFromUrl(line)
-                        } else {
-                            root.addPinnedAppFromDesktopUrl(line)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    FileDialog {
-        id: pinnedAppPicker
-        title: qsTr("Escolher aplicativo para fixar na doca")
-        nameFilters: [
-            qsTr("Atalhos de aplicação (*.desktop)"),
-            qsTr("Todos os ficheiros (*)")
-        ]
-        fileMode: FileDialog.OpenFile
-        onAccepted: root.addPinnedAppFromDesktopUrl(selectedFile.toString())
-    }
-
-    FileDialog {
-        id: systemShortcutPicker
-        title: qsTr("Escolher atalho do sistema")
-        nameFilters: [
-            qsTr("Atalhos de aplicação (*.desktop)"),
-            qsTr("Todos os ficheiros (*)")
-        ]
-        fileMode: FileDialog.OpenFile
-        onAccepted: root.addWidgetShortcutFromDesktopUrl(selectedFile.toString())
-    }
-
-    FolderDialog {
-        id: folderStackPicker
-        title: qsTr("Escolher pasta para adicionar como pilha na doca")
-        onAccepted: root.addFolderStackFromUrl(selectedFolder.toString())
-    }
-
-    function openPinnedAppPicker() {
-        pinnedAppPicker.open()
-    }
-
-    function openFolderStackPicker() {
-        folderStackPicker.open()
-    }
-
-    function openSystemShortcutPicker() {
-        systemShortcutPicker.open()
-    }
-
-    Timer {
-        id: settingsUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (settingsWinLoader.active && (!settingsWinLoader.item || !settingsWinLoader.item.visible)) {
-                settingsWinLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Timer {
-        id: widgetPickerUnloadTimer
-        interval: 6000
-        repeat: false
-        onTriggered: {
-            if (widgetPickerLoader.active && (!widgetPickerLoader.item || !widgetPickerLoader.item.visible)) {
-                widgetPickerLoader.active = false
-                gc()
-                taskBackend.trimMemory()
-            }
-        }
-    }
-
-    Loader {
-        id: settingsWinLoader
-        active: false
-        sourceComponent: DockSettingsWindow {
-            dock: root
-            onVisibleChanged: {
-                if (visible) {
-                    settingsUnloadTimer.stop()
-                    root.dockAutoHideLatched = false
-                    autoHideDockTimer.stop()
-                    root.dockRetracted = false
-                    root.updateZone()
-                    Qt.callLater(root.applyPointerInputMaskNow)
-                } else {
-                    settingsUnloadTimer.restart()
-                    if (root.liveBehaviorAutoHide) {
-                        root.restartAutoHideTimer()
-                    }
-                    root.applyDockRetractedState()
-                }
-            }
-        }
-        onLoaded: {
-            if (item) {
-                item.show()
-                item.raise()
-                item.requestActivate()
-            }
-        }
-    }
-
-    readonly property var settingsWin: settingsWinLoader.item
-
-    Connections {
-        target: widgetPickerWindow
-        function onVisibleChanged() {
-            if (widgetPickerWindow && widgetPickerWindow.visible) {
-                widgetPickerUnloadTimer.stop()
-                root.dockAutoHideLatched = false
-                autoHideDockTimer.stop()
-                root.dockRetracted = false
-                root.updateZone()
-            } else {
-                widgetPickerUnloadTimer.restart()
-                if (root.liveBehaviorAutoHide) {
-                    root.restartAutoHideTimer()
-                }
-                root.applyDockRetractedState()
-            }
-        }
-    }
-
-    Connections {
-        target: appMenuWindow
-        function onVisibleChanged() {
-            if (root.isAppMenuOpen) {
-                root.dockAutoHideLatched = false
-                autoHideDockTimer.stop()
-                root.dockRetracted = false
-                root.updateZone()
-            } else {
-                if (root.liveBehaviorAutoHide) {
-                    root.restartAutoHideTimer()
-                }
-                root.applyDockRetractedState()
-            }
-        }
-        function onMenuOpenChanged() {
-            if (root.isAppMenuOpen) {
-                root.dockAutoHideLatched = false
-                autoHideDockTimer.stop()
-                root.dockRetracted = false
-                root.updateZone()
-            } else {
-                if (root.liveBehaviorAutoHide) {
-                    root.restartAutoHideTimer()
-                }
-                root.applyDockRetractedState()
-            }
-        }
     }
 
     Shortcut {

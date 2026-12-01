@@ -1,0 +1,115 @@
+import QtQuick
+
+// Controla zona exclusiva Wayland e região de entrada de ponteiro da superfície principal.
+Item {
+    id: regionRoot
+    visible: false
+
+    required property var dockRoot
+
+    readonly property alias pointerMaskDebouncer: pointerMaskDebouncer
+
+    function computeDesiredExclusiveZonePx() {
+        const pureAutoHide = dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
+        const dodgingMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowMaximized
+        const dodgingActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowCoversWorkArea
+        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
+            return 0
+        }
+        return Math.round(dockRoot.effectiveBarThickness + dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+    }
+
+    Timer {
+        id: zoneDebouncer
+        interval: DockConstants.zoneUpdateDebounceMs
+        repeat: false
+        onTriggered: {
+            taskBackend.updateExclusiveZone(regionRoot.computeDesiredExclusiveZonePx())
+        }
+    }
+
+    readonly property bool pointerMaskWaveExpanded: dockRoot.dockHovered || dockRoot.waveAmplitude >= 0.05
+    onPointerMaskWaveExpandedChanged: {
+        if (!dockRoot.dockRetracted && !dockRoot.dockContextMenuOpen) {
+            applyPointerInputMaskNow()
+        }
+    }
+
+    function applyPointerInputMaskNow() {
+        if (dockRoot.dockRetracted || dockRoot.dockContextMenuOpen) {
+            taskBackend.setPointerInputRect(0, 0, 0, 0)
+            return
+        }
+        const winW = Math.round(dockRoot.width)
+        const winH = Math.round(dockRoot.height)
+        if (winW <= 10 || winH <= 10) {
+            taskBackend.setPointerInputRect(0, 0, 0, 0)
+            return
+        }
+
+        // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
+        // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
+        // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
+        const sidePad = 24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
+        const expanded = pointerMaskWaveExpanded
+        const activeAxisSpan = expanded
+            ? Math.ceil(dockRoot.baseRowWidth + sidePad + Math.max(88 * dockRoot.liveScaleFactor, dockRoot.maxIconsExpansion * 0.72))
+            : Math.ceil(dockRoot.baseRowWidth + sidePad + (8 * dockRoot.liveScaleFactor))
+        const axisOffsetDepth = dockRoot.dockLayoutVertical ? Math.abs(dockRoot.liveDockOffsetX) : Math.abs(dockRoot.liveDockOffsetY)
+        const restReach = Math.ceil(dockRoot.effectiveBarThickness + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor) + axisOffsetDepth)
+        const baseEx = Math.round(dockRoot.dockVerticalMotionSlopPx)
+        const axisDepth = dockRoot.dockLayoutVertical ? winW : winH
+        const ex = expanded ? baseEx : Math.max(baseEx, axisDepth - restReach)
+
+        if (dockRoot.dockLayoutVertical) {
+            const maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
+            const maskY = Math.max(0, Math.min(winH - maskH, Math.round((winH - maskH) * 0.5 + dockRoot.liveDockOffsetY)))
+            let maskX = 0
+            let maskW = winW
+            if (ex > 0 && winW >= ex + DockConstants.pointerMaskMinMarginPx) {
+                if (dockRoot.liveDockEdge === 2) {
+                    maskW = Math.max(10, winW - ex)
+                } else if (dockRoot.liveDockEdge === 3) {
+                    maskX = Math.min(winW - 10, ex)
+                    maskW = winW - maskX
+                }
+            }
+            taskBackend.setPointerInputRect(maskX, maskY, maskW, maskH)
+            return
+        }
+
+        const hMaskW = Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
+        const hMaskX = Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + dockRoot.liveDockOffsetX)))
+        let hMaskY = 0
+        let hMaskH = winH
+        if (ex > 0 && winH >= ex + DockConstants.pointerMaskMinMarginPx) {
+            if (dockRoot.liveDockEdge === 1) {
+                hMaskH = Math.max(10, winH - ex)
+            } else {
+                hMaskY = Math.min(winH - 10, ex)
+                hMaskH = winH - hMaskY
+            }
+        }
+        taskBackend.setPointerInputRect(hMaskX, hMaskY, hMaskW, hMaskH)
+    }
+
+    Timer {
+        id: pointerMaskDebouncer
+        interval: DockConstants.pointerMaskDebounceMs
+        repeat: false
+        onTriggered: regionRoot.applyPointerInputMaskNow()
+    }
+
+    function updateZone() {
+        zoneDebouncer.restart()
+        pointerMaskDebouncer.restart()
+    }
+
+    function refreshPointerInputMask() {
+        pointerMaskDebouncer.restart()
+    }
+}

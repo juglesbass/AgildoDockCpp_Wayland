@@ -1,0 +1,450 @@
+import QtQuick
+import QtCore
+
+// Persistência de configurações em Settings, histórico Undo/Redo e aplicação de presets/temas.
+Item {
+    id: persistRoot
+    visible: false
+
+    required property var dockRoot
+
+    property var customizationUndoStack: []
+    property var customizationRedoStack: []
+
+    readonly property alias settings: dockSettings
+
+    Settings {
+        id: dockSettings
+        category: "General"
+        property real scaleFactor: 1.0
+        property real iconSpacing: 10.0
+        property real bgOpacity: 0.66
+        property real dockMargin: 5.0
+        property real minIconSize: 45.0
+        property real maxIconSize: 75.0
+        property int themeMode: 0
+        property int accentMode: 0
+        property real waveIntensity: 1.0
+        property real dockRadius: 22.0
+        property real dockThickness: 68.0
+        property bool monochromeIcons: false
+        property int indicatorStyle: 0
+        property real indicatorScale: 1.0
+        property int bg3dStyle: 3
+        property string gradientColorA: "#111111"
+        property string gradientColorB: "#191D22"
+        property string gradientColorC: "#1E1E1E"
+        property real gradientMix: 0.65
+        property real borderWidth: 1.0
+        property real borderGlow: 0.24
+        property real shadowStrength: 0.30
+        property bool glassLens: true
+        property real glassLensIntensity: 0.55
+        property int appMenuIconSize: 84
+        property int animationProfile: 0
+        property real waveRadiusFactor: 3.15
+        property real waveFalloff: 1.0
+        property int waveInertia: 1
+        property real launchBounceIntensity: 1.0
+        property bool autoThemeByActiveApp: false
+        property bool followSystemTheme: false
+        property bool dockEditMode: false
+        property int dockEdge: 0
+        property string dockScreenName: ""
+        property real dockOffsetX: 0
+        property real dockOffsetY: 0
+        property int leftClickAction: 0
+        property int middleClickAction: 2
+        property int rightClickAction: 1
+        property string toggleDockShortcut: "Ctrl+Alt+D"
+        property string openSettingsShortcut: "Meta+D"
+        property bool scheduleThemeEnabled: false
+        property int dayThemeMode: 1
+        property int nightThemeMode: 0
+        property int nightStartHour: 18
+        property int dayStartHour: 7
+        property string profilesJson: "{}"
+        property string appRulesJson: "{}"
+        property string customCommandsJson: "{}"
+        property string userWidgetsJson: "[]"
+        property string presetName: "Dark Glass"
+        property string dockApps: ""
+        property bool behaviorAutoHide: false
+        property bool behaviorDodgeWindows: false
+        property bool behaviorHideInFullscreen: true
+        property bool behaviorKeepAppsFocused: false
+        property bool behaviorWindowOverviewOnRefocus: true
+        property bool behaviorShowUnpinnedApps: true
+        property bool behaviorRememberRecentApps: false
+        property bool behaviorFilterCurrentDesktop: false
+        property int behaviorAutoHideDelayMs: 900
+        property int scrollWheelAction: 0
+        property int downloadProgressDisplayMode: 2
+        property int minimizedWindowsPosition: 2
+        property bool showWindowPreviews: false
+        property bool topBarEnabled: true
+        property int topBarStyle: 0
+        property int topBarHeight: 26
+        property real topBarOpacity: 0.24
+        property int topBarClockPosition: 0
+        property bool topBarShowGlobalMenu: true
+        property bool topBarShowTray: true
+        property bool topBarShowMedia: true
+        property bool topBarShowWorkspaces: true
+        property bool topBarShowSeconds: false
+        property bool topBarHideInFullscreen: true
+        property bool topBarDodgeMaximized: false
+        property bool topBarAutoHide: false
+        property bool topBarDoNotDisturb: false
+        property bool topBarShowSearch: true
+        property bool topBarShowNotifications: true
+        property bool topBarAdaptiveContrast: true
+        property int topBarRevealDelayMs: 180
+        property bool topBarShowHardwareMonitor: true
+        property bool topBarShowOsd: true
+        property bool topBarShowWeather: false
+        property string topBarWeatherCity: ""
+        property bool folderStackGridMode: false
+    }
+
+    function _captureSnapshot() {
+        return JSON.stringify({
+            scale: dockRoot.liveScaleFactor,
+            spacing: dockRoot.liveIconSpacing,
+            margin: dockRoot.liveDockMargin,
+            opacity: dockRoot.liveBgOpacity,
+            min: dockRoot.liveMinIconSize,
+            max: dockRoot.liveMaxIconSize,
+            theme: dockRoot.liveThemeMode,
+            accent: dockRoot.liveAccentMode,
+            wave: dockRoot.liveWaveIntensity,
+            radius: dockRoot.liveDockRadius,
+            bgStyle: dockRoot.liveBg3dStyle,
+            gradA: dockRoot.liveGradientColorA,
+            gradB: dockRoot.liveGradientColorB,
+            gradC: dockRoot.liveGradientColorC,
+            gradMix: dockRoot.liveGradientMix,
+            borderW: dockRoot.liveBorderWidth,
+            borderGlow: dockRoot.liveBorderGlow,
+            shadow: dockRoot.liveShadowStrength,
+            indStyle: dockRoot.liveIndicatorStyle,
+            mono: dockRoot.liveMonochromeIcons,
+            edge: dockRoot.liveDockEdge,
+            offX: dockRoot.liveDockOffsetX,
+            offY: dockRoot.liveDockOffsetY
+        })
+    }
+
+    function pushCustomizationHistory() {
+        customizationUndoStack.push(_captureSnapshot())
+        if (customizationUndoStack.length > DockConstants.maxUndoStackDepth) {
+            customizationUndoStack.shift()
+        }
+        customizationRedoStack = []
+    }
+
+    function restoreCustomizationSnapshot(snap, fromUndo) {
+        try {
+            const s = JSON.parse(snap)
+            if (fromUndo) {
+                customizationRedoStack.push(_captureSnapshot())
+            } else {
+                customizationUndoStack.push(_captureSnapshot())
+            }
+            dockRoot.liveScaleFactor = s.scale
+            dockRoot.liveIconSpacing = s.spacing
+            dockRoot.liveDockMargin = s.margin
+            dockRoot.liveBgOpacity = s.opacity
+            dockRoot.liveMinIconSize = s.min
+            dockRoot.liveMaxIconSize = s.max
+            dockRoot.clampMaxIconSizeForZoomCap()
+            dockRoot.liveThemeMode = s.theme
+            dockRoot.liveAccentMode = s.accent
+            dockRoot.liveWaveIntensity = s.wave
+            dockRoot.liveDockRadius = s.radius
+            dockRoot.liveBg3dStyle = dockRoot.normalizeBg3dStyle(s.bgStyle)
+            dockRoot.liveGradientColorA = s.gradA
+            dockRoot.liveGradientColorB = s.gradB
+            dockRoot.liveGradientColorC = s.gradC
+            dockRoot.liveGradientMix = s.gradMix
+            dockRoot.liveBorderWidth = s.borderW
+            dockRoot.liveBorderGlow = s.borderGlow
+            dockRoot.liveShadowStrength = s.shadow
+            dockRoot.liveIndicatorStyle = s.indStyle
+            dockRoot.liveMonochromeIcons = s.mono
+            dockRoot.liveDockEdge = s.edge
+            dockRoot.liveDockOffsetX = s.offX
+            dockRoot.liveDockOffsetY = s.offY
+            dockRoot.updateZone()
+        } catch (e) {
+            taskBackend.debugLog("ui", "Falha ao restaurar snapshot de customização.")
+        }
+    }
+
+    function undoCustomization() {
+        if (customizationUndoStack.length === 0) return
+        const snap = customizationUndoStack.pop()
+        restoreCustomizationSnapshot(snap, true)
+    }
+
+    function redoCustomization() {
+        if (customizationRedoStack.length === 0) return
+        const snap = customizationRedoStack.pop()
+        restoreCustomizationSnapshot(snap, false)
+    }
+
+    function applyAppearancePreset(presetName) {
+        const t = DockTheme.presetById(presetName)
+        if (!t) return
+
+        pushCustomizationHistory()
+        dockRoot.livePresetName = presetName
+
+        if (!dockRoot.liveFollowSystemTheme) {
+            dockRoot.liveThemeMode = t.themeMode
+        } else {
+            syncThemeWithSystem()
+        }
+        dockRoot.liveAccentMode = t.accent
+        dockRoot.liveBg3dStyle = t.bg3d
+        dockRoot.liveIndicatorStyle = t.indicator
+        dockRoot.liveMonochromeIcons = t.mono
+        dockRoot.liveBgOpacity = t.opacity
+        dockRoot.liveGradientMix = t.mix
+        dockRoot.liveBorderGlow = t.glow
+        dockRoot.liveShadowStrength = t.shadow
+        dockRoot.liveGradientColorA = t.a
+        dockRoot.liveGradientColorB = t.b
+        dockRoot.liveGradientColorC = t.c
+        dockRoot.updateZone()
+        dockRoot.dockBg.syncBlurAfterStyleChange()
+    }
+
+    function applyScheduledThemeByClock() {
+        if (dockRoot.liveFollowSystemTheme) {
+            syncThemeWithSystem()
+            return
+        }
+        if (!dockRoot.liveScheduleThemeEnabled) return
+        const hour = (new Date()).getHours()
+        const isNight = (hour >= dockRoot.liveNightStartHour || hour < dockRoot.liveDayStartHour)
+        dockRoot.liveThemeMode = isNight ? dockRoot.liveNightThemeMode : dockRoot.liveDayThemeMode
+    }
+
+    function syncThemeWithSystem() {
+        if (!dockRoot.liveFollowSystemTheme || typeof taskBackend === "undefined" || !taskBackend) {
+            return
+        }
+        if (taskBackend.systemPrefersDark) {
+            if (dockRoot.liveThemeMode === 1) {
+                dockRoot.liveThemeMode = (dockRoot.liveNightThemeMode === 1) ? 0 : dockRoot.liveNightThemeMode
+            }
+        } else {
+            dockRoot.liveThemeMode = 1
+        }
+    }
+
+    function applyImportedBackup(importRes) {
+        if (!importRes || importRes.ok !== true) {
+            return false
+        }
+        const map = importRes.settings || ({})
+        for (let key in map) {
+            if (dockSettings[key] !== undefined) {
+                try {
+                    dockSettings[key] = map[key]
+                } catch (e) {}
+            }
+        }
+        const snap = String(importRes.dockAppsSnapshot || map.dockApps || "")
+        if (snap.length > 0 && dockRoot.populatePinnedAppsFromJson(snap) && dockRoot.appModel.count > 0) {
+            dockSettings.dockApps = snap
+        }
+        if (typeof dockSettings.sync === "function") {
+            dockSettings.sync()
+        }
+        dockRoot.reloadCustomWidgets()
+        dockRoot.updateDynamicApps()
+        dockRoot.updateMinimizedWindows()
+        dockRoot.updateZone()
+        dockRoot.applyLayerShellFromSettings()
+        dockRoot.applyDockRetractedState()
+        Qt.callLater(dockRoot.refreshDockBlur)
+        return true
+    }
+
+    function loadInitialState() {
+        dockRoot.liveScaleFactor = dockSettings.scaleFactor
+        dockRoot.liveIconSpacing = dockSettings.iconSpacing
+        dockRoot.liveDockMargin = dockSettings.dockMargin
+        dockRoot.liveBgOpacity = dockSettings.bgOpacity
+        dockRoot.liveMinIconSize = dockSettings.minIconSize
+        dockRoot.liveMaxIconSize = Math.max(dockSettings.minIconSize, dockSettings.maxIconSize)
+        dockRoot.clampMaxIconSizeForZoomCap()
+        dockRoot.liveThemeMode = dockSettings.themeMode
+        dockRoot.liveAccentMode = dockSettings.accentMode
+        dockRoot.liveWaveIntensity = Math.max(0.6, Math.min(1.0, dockSettings.waveIntensity))
+        dockRoot.liveDockRadius = Math.max(DockConstants.minDockRadiusPx, Math.min(DockConstants.maxDockRadiusPx, dockSettings.dockRadius !== undefined ? dockSettings.dockRadius : 22.0))
+        dockRoot.liveDockThickness = Math.max(DockConstants.minDockThicknessPx, Math.min(DockConstants.maxDockThicknessPx, dockSettings.dockThickness !== undefined && !isNaN(dockSettings.dockThickness) ? dockSettings.dockThickness : 68.0))
+        dockRoot.liveMonochromeIcons = dockSettings.monochromeIcons
+        dockRoot.liveIndicatorStyle = dockSettings.indicatorStyle
+        dockRoot.liveIndicatorScale = dockSettings.indicatorScale
+        dockRoot.liveBg3dStyle = dockRoot.normalizeBg3dStyle(dockSettings.bg3dStyle)
+        dockRoot.liveGradientColorA = dockSettings.gradientColorA
+        dockRoot.liveGradientColorB = dockSettings.gradientColorB
+        dockRoot.liveGradientColorC = dockSettings.gradientColorC
+        dockRoot.liveGradientMix = dockSettings.gradientMix
+        dockRoot.liveBorderWidth = dockSettings.borderWidth
+        dockRoot.liveBorderGlow = dockSettings.borderGlow
+        dockRoot.liveShadowStrength = dockSettings.shadowStrength
+        dockRoot.liveGlassLens = dockSettings.glassLens
+        dockRoot.liveGlassLensIntensity = dockSettings.glassLensIntensity
+        dockRoot.liveAppMenuIconSize = dockSettings.appMenuIconSize
+        dockRoot.liveAnimationProfile = dockSettings.animationProfile
+        dockRoot.liveWaveRadiusFactor = dockSettings.waveRadiusFactor
+        dockRoot.liveWaveFalloff = dockSettings.waveFalloff
+        dockRoot.liveWaveInertia = dockSettings.waveInertia !== undefined ? dockSettings.waveInertia : 1
+        dockRoot.liveLaunchBounceIntensity = dockSettings.launchBounceIntensity
+        dockRoot.liveAutoThemeByActiveApp = dockSettings.autoThemeByActiveApp
+        dockRoot.liveFollowSystemTheme = dockSettings.followSystemTheme === true
+        dockRoot.liveDockEditMode = dockSettings.dockEditMode
+        dockRoot.liveDockEdge = Math.max(0, Math.min(3, dockSettings.dockEdge !== undefined ? dockSettings.dockEdge : 0))
+        dockRoot.liveDockScreenName = dockSettings.dockScreenName !== undefined ? String(dockSettings.dockScreenName) : ""
+        dockRoot.liveDockOffsetX = dockSettings.dockOffsetX
+        dockRoot.liveDockOffsetY = dockSettings.dockOffsetY
+        dockRoot.liveLeftClickAction = dockSettings.leftClickAction
+        dockRoot.liveMiddleClickAction = dockSettings.middleClickAction
+        dockRoot.liveRightClickAction = dockSettings.rightClickAction
+        dockRoot.liveToggleDockShortcut = dockSettings.toggleDockShortcut
+        dockRoot.liveOpenSettingsShortcut = dockSettings.openSettingsShortcut
+        dockRoot.liveScheduleThemeEnabled = dockSettings.scheduleThemeEnabled
+        dockRoot.liveDayThemeMode = dockSettings.dayThemeMode
+        dockRoot.liveNightThemeMode = dockSettings.nightThemeMode
+        dockRoot.liveNightStartHour = dockSettings.nightStartHour
+        dockRoot.liveDayStartHour = dockSettings.dayStartHour
+        dockRoot.liveProfilesJson = dockSettings.profilesJson
+        dockRoot.liveAppRulesJson = dockSettings.appRulesJson
+        dockRoot.liveCustomCommandsJson = dockSettings.customCommandsJson
+        dockRoot.liveWidgetsJson = dockSettings.userWidgetsJson
+        dockRoot.livePresetName = dockSettings.presetName
+        dockRoot.settingsApplied = true
+        if (dockRoot.liveProfilesJson === "{}") {
+            const persistedProfiles = taskBackend.readUserJsonFile("profiles.json")
+            if (persistedProfiles !== "") dockRoot.liveProfilesJson = persistedProfiles
+        }
+        if (dockRoot.liveAppRulesJson === "{}") {
+            const persistedRules = taskBackend.readUserJsonFile("app_rules.json")
+            if (persistedRules !== "") dockRoot.liveAppRulesJson = persistedRules
+        }
+        dockRoot.migrateAppRulesJson()
+        if (dockRoot.liveCustomCommandsJson === "{}") {
+            const persistedCommands = taskBackend.readUserJsonFile("custom_commands.json")
+            if (persistedCommands !== "") dockRoot.liveCustomCommandsJson = persistedCommands
+        }
+        if (dockRoot.liveWidgetsJson === "[]") {
+            const persistedWidgets = taskBackend.readUserJsonFile("widgets.json")
+            if (persistedWidgets !== "") dockRoot.liveWidgetsJson = persistedWidgets
+        }
+        dockSettings.profilesJson = dockRoot.liveProfilesJson
+        dockSettings.appRulesJson = dockRoot.liveAppRulesJson
+        dockSettings.customCommandsJson = dockRoot.liveCustomCommandsJson
+        dockSettings.userWidgetsJson = dockRoot.liveWidgetsJson
+
+        dockRoot.liveBehaviorAutoHide = dockSettings.behaviorAutoHide
+        dockRoot.liveBehaviorDodgeWindows = dockSettings.behaviorDodgeWindows
+        dockRoot.liveBehaviorHideInFullscreen = dockSettings.behaviorHideInFullscreen !== undefined ? dockSettings.behaviorHideInFullscreen : true
+        dockRoot.liveBehaviorKeepAppsFocused = dockSettings.behaviorKeepAppsFocused
+        dockRoot.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
+        dockRoot.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
+        dockRoot.liveBehaviorRememberRecentApps = dockSettings.behaviorRememberRecentApps
+        dockRoot.liveBehaviorFilterCurrentDesktop = dockSettings.behaviorFilterCurrentDesktop === true
+        dockRoot.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs
+        dockRoot.liveScrollWheelAction = dockSettings.scrollWheelAction
+        dockRoot.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
+        dockRoot.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
+        dockRoot.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
+        dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
+        dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
+        dockRoot.liveTopBarHeight = Math.max(22, Math.min(44, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
+        dockRoot.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
+        dockRoot.liveTopBarClockPosition = dockSettings.topBarClockPosition !== undefined ? dockSettings.topBarClockPosition : 0
+        dockRoot.liveTopBarShowGlobalMenu = dockSettings.topBarShowGlobalMenu !== undefined ? dockSettings.topBarShowGlobalMenu : true
+        dockRoot.liveTopBarShowTray = dockSettings.topBarShowTray !== undefined ? dockSettings.topBarShowTray : true
+        dockRoot.liveTopBarShowMedia = dockSettings.topBarShowMedia !== undefined ? dockSettings.topBarShowMedia : true
+        dockRoot.liveTopBarShowWorkspaces = dockSettings.topBarShowWorkspaces !== undefined ? dockSettings.topBarShowWorkspaces : true
+        dockRoot.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
+        dockRoot.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
+        dockRoot.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
+        dockRoot.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
+        dockRoot.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
+        dockRoot.liveTopBarShowSearch = dockSettings.topBarShowSearch !== undefined ? dockSettings.topBarShowSearch : true
+        dockRoot.liveTopBarShowNotifications = dockSettings.topBarShowNotifications !== undefined ? dockSettings.topBarShowNotifications : true
+        dockRoot.liveTopBarAdaptiveContrast = dockSettings.topBarAdaptiveContrast !== undefined ? dockSettings.topBarAdaptiveContrast : true
+        dockRoot.liveTopBarRevealDelayMs = Math.max(0, Math.min(500, dockSettings.topBarRevealDelayMs !== undefined ? dockSettings.topBarRevealDelayMs : 180))
+        dockRoot.liveTopBarShowHardwareMonitor = dockSettings.topBarShowHardwareMonitor !== undefined ? dockSettings.topBarShowHardwareMonitor : true
+        dockRoot.liveTopBarShowOsd = dockSettings.topBarShowOsd !== undefined ? dockSettings.topBarShowOsd : true
+        dockRoot.liveTopBarShowWeather = dockSettings.topBarShowWeather === true
+        dockRoot.liveTopBarWeatherCity = dockSettings.topBarWeatherCity !== undefined ? String(dockSettings.topBarWeatherCity) : ""
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.globalMenuEnabled = dockRoot.liveTopBarShowGlobalMenu
+            topBarBackend.hardwareMonitorEnabled = dockRoot.liveTopBarShowHardwareMonitor
+            topBarBackend.osdEnabled = dockRoot.liveTopBarShowOsd
+            topBarBackend.weatherManualCity = dockRoot.liveTopBarWeatherCity
+            topBarBackend.weatherEnabled = dockRoot.liveTopBarShowWeather
+            topBarBackend.doNotDisturb = dockRoot.liveTopBarDoNotDisturb
+            topBarBackend.enabled = dockRoot.liveTopBarEnabled
+        }
+        taskBackend.windowOverviewOnRefocus = dockRoot.liveBehaviorWindowOverviewOnRefocus
+        taskBackend.filterByCurrentDesktop = dockRoot.liveBehaviorFilterCurrentDesktop
+        taskBackend.setDownloadProgressDisplayMode(dockRoot.liveDownloadProgressDisplayMode)
+        dockRoot.syncGlobalShortcuts()
+
+        applyScheduledThemeByClock()
+        syncThemeWithSystem()
+        dockRoot.updateZone()
+        const savedData = dockSettings.dockApps
+        const success = dockRoot.populatePinnedAppsFromJson(savedData)
+        if (!success || dockRoot.appModel.count === 0) {
+            const recovered = taskBackend.loadDockAppsSnapshot()
+            if (recovered !== "" && dockRoot.populatePinnedAppsFromJson(recovered) && dockRoot.appModel.count > 0) {
+                dockSettings.dockApps = recovered
+                if (typeof dockSettings.sync === "function") dockSettings.sync()
+                console.warn(qsTr("Configuração recuperada do backup local de segurança."))
+            }
+        }
+
+        if (dockRoot.appModel.count === 0) {
+            const defaults = taskBackend.defaultFirstRunApps() || []
+            for (let di = 0; di < defaults.length; ++di) {
+                const defApp = defaults[di]
+                if (defApp && defApp.name && defApp.cmd) {
+                    dockRoot.appModel.append({
+                        name: defApp.name,
+                        icon: defApp.icon || "application-x-executable",
+                        cmd: defApp.cmd
+                    })
+                }
+            }
+            if (dockRoot.appModel.count === 0) {
+                dockRoot.appModel.append({name: qsTr("Ficheiros"), icon: "system-file-manager", cmd: "dolphin"})
+                dockRoot.appModel.append({name: qsTr("Terminal"), icon: "utilities-terminal", cmd: "konsole"})
+            }
+            dockRoot.saveApps()
+        } else {
+            taskBackend.saveDockAppsSnapshot(dockSettings.dockApps)
+        }
+
+        dockRoot.systemModel.clear()
+        dockRoot.systemModel.append({name: qsTr("Transferências"), icon: "folder-downloads", cmd: "dolphin ~/Downloads", isSystem: true})
+        dockRoot.systemModel.append({name: qsTr("Reciclagem"), icon: "user-trash", cmd: "dolphin trash:/", isSystem: true})
+        dockRoot.reloadCustomWidgets()
+        if (dockRoot.liveBehaviorRememberRecentApps) {
+            dockRoot.loadLastSeenDynamic()
+            dockRoot.ghostClearTimer.start()
+        }
+        if (dockRoot.liveBehaviorShowUnpinnedApps) {
+            dockRoot.updateDynamicApps()
+        }
+        dockRoot.updateMinimizedWindows()
+    }
+}

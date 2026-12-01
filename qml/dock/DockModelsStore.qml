@@ -5,6 +5,7 @@ QtObject {
     id: storeRoot
 
     required property var dockRoot
+    readonly property var dockSettings: (dockRoot && dockRoot.appSettings) ? dockRoot.appSettings : null
 
     // Modelos — ícone e rótulo fiéis ao lançador "Apps" do macOS Tahoe
     readonly property ListModel launcherModel: ListModel {

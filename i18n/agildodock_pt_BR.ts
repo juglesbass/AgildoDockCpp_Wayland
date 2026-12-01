@@ -445,7 +445,7 @@
 <context>
     <name>DockModelsStore</name>
     <message>
-        <location filename="../qml/dock/DockModelsStore.qml" line="+12"/>
+        <location filename="../qml/dock/DockModelsStore.qml" line="+13"/>
         <source>Aplicativos</source>
         <translation>Aplicativos</translation>
     </message>
@@ -458,6 +458,64 @@
         <location line="+271"/>
         <source>Reciclagem</source>
         <translation>Lixeira</translation>
+    </message>
+</context>
+<context>
+    <name>DockPersistenceController</name>
+    <message>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+412"/>
+        <source>Configuração recuperada do backup local de segurança.</source>
+        <translation>Configuração restaurada do backup local de segurança.</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Ficheiros</source>
+        <translation>Arquivos</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Transferências</source>
+        <translation>Downloads</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reciclagem</source>
+        <translation>Lixeira</translation>
+    </message>
+</context>
+<context>
+    <name>DockPopupsHost</name>
+    <message>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+490"/>
+        <source>Escolher aplicativo para fixar na doca</source>
+        <translation>Escolher aplicativo para fixar na doca</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+11"/>
+        <source>Atalhos de aplicação (*.desktop)</source>
+        <translation>Atalhos de aplicativo (*.desktop)</translation>
+    </message>
+    <message>
+        <location line="-10"/>
+        <location line="+11"/>
+        <source>Todos os ficheiros (*)</source>
+        <translation>Todos os arquivos (*)</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Escolher atalho do sistema</source>
+        <translation>Escolher atalho do sistema</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Escolher pasta para adicionar como pilha na doca</source>
+        <translation>Escolher pasta para adicionar como pilha na doca</translation>
     </message>
 </context>
 <context>
@@ -2370,61 +2428,9 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+935"/>
+        <location filename="../qml/main.qml" line="+835"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
-    </message>
-    <message>
-        <location line="+562"/>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
-    </message>
-    <message>
-        <location line="+492"/>
-        <source>Escolher aplicativo para fixar na doca</source>
-        <translation>Escolher aplicativo para fixar na doca</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <location line="+11"/>
-        <source>Atalhos de aplicação (*.desktop)</source>
-        <translation>Atalhos de aplicativo (*.desktop)</translation>
-    </message>
-    <message>
-        <location line="-10"/>
-        <location line="+11"/>
-        <source>Todos os ficheiros (*)</source>
-        <translation>Todos os arquivos (*)</translation>
-    </message>
-    <message>
-        <location line="-3"/>
-        <source>Escolher atalho do sistema</source>
-        <translation>Escolher atalho do sistema</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Escolher pasta para adicionar como pilha na doca</source>
-        <translation>Escolher pasta para adicionar como pilha na doca</translation>
-    </message>
-    <message>
-        <location line="-515"/>
-        <source>Ficheiros</source>
-        <translation>Arquivos</translation>
-    </message>
-    <message>
-        <location line="-17"/>
-        <source>Configuração recuperada do backup local de segurança.</source>
-        <translation>Configuração restaurada do backup local de segurança.</translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>Transferências</source>
-        <translation>Downloads</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Reciclagem</source>
-        <translation>Lixeira</translation>
     </message>
 </context>
 </TS>
