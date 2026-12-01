@@ -350,10 +350,16 @@ Window {
     }
 
     onVisibleChanged: {
-        if (visible) applyWindowBlur()
+        if (visible) {
+            applyWindowBlur()
+        } else {
+            openGraceTimer.stop()
+            appMenuBlurSettleTimer.stop()
+            menuOpen = false
+        }
     }
     onActiveChanged: {
-        if (!active && menuOpen && !isResizing) {
+        if (!active && visible && menuOpen && !isResizing && !openGraceTimer.running) {
             closeMenu()
         }
     }
@@ -411,19 +417,12 @@ Window {
     }
 
     Timer {
-        id: blurFadeOutTimer
-        interval: 110
+        id: openGraceTimer
+        interval: 120
         repeat: false
-        onTriggered: {
-            if (!appMenuWin.menuOpen) {
-                taskBackend.enableWindowBlur(appMenuWin, false)
-            }
-        }
     }
 
     function openMenu(anchor, xG, yG) {
-        closeAnimTimer.stop()
-        blurFadeOutTimer.stop()
         optionsMenuOpen = false
         anchorItem = anchor
         anchorGlobalX = xG
@@ -455,11 +454,13 @@ Window {
         macAppsGrid.positionViewAtBeginning()
         repositionCenteredTahoe()
 
+        menuOpen = true
+        openGraceTimer.restart()
         if (!wasAlreadyVisible) {
-            menuOpen = false
             appMenuWin.show()
+            applyWindowBlur()
             Qt.callLater(function() {
-                menuOpen = true
+                if (!appMenuWin.visible || !appMenuWin.menuOpen) return
                 appMenuWin.requestActivate()
                 macAppsGrid.positionViewAtBeginning()
                 applyWindowBlur()
@@ -467,7 +468,6 @@ Window {
                 menuHeader.focusSearch()
             })
         } else {
-            menuOpen = true
             appMenuWin.requestActivate()
             applyWindowBlur()
             appMenuBlurSettleTimer.restart()
@@ -476,26 +476,17 @@ Window {
     }
 
     function closeMenu() {
-        if (menuOpen || appMenuWin.visible) {
-            lastClosedAtMs = Date.now()
+        if (!menuOpen && !appMenuWin.visible) {
+            return
         }
+        lastClosedAtMs = Date.now()
         menuOpen = false
         optionsMenuOpen = false
         keyboardIndex = -1
+        openGraceTimer.stop()
         appMenuBlurSettleTimer.stop()
         menuOverlays.closeAppContextMenu()
-        blurFadeOutTimer.restart()
-        closeAnimTimer.restart()
-    }
-
-    Timer {
-        id: closeAnimTimer
-        interval: 220
-        repeat: false
-        onTriggered: {
-            appMenuWin.visible = false
-            taskBackend.enableWindowBlur(appMenuWin, false)
-        }
+        appMenuWin.visible = false
     }
 
     function scheduleReposition() {
@@ -696,33 +687,6 @@ Window {
             border.width: 1
             clip: true
             z: 1
-
-            scale: appMenuWin.menuOpen ? 1.0 : 0.94
-            opacity: appMenuWin.menuOpen ? 1.0 : 0.0
-            transformOrigin: Item.Center
-
-            transform: Translate {
-                y: appMenuWin.menuOpen ? 0 : Math.round(10 * dock.liveScaleFactor)
-                Behavior on y {
-                    NumberAnimation {
-                        duration: appMenuWin.menuOpen ? 210 : 200
-                        easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
-                    }
-                }
-            }
-
-            Behavior on scale {
-                NumberAnimation {
-                    duration: appMenuWin.menuOpen ? 210 : 200
-                    easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
-                }
-            }
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: appMenuWin.menuOpen ? 180 : 190
-                    easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
-                }
-            }
 
             // Brilho especular sutil no topo do vidro
             Rectangle {
