@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Window
+import org.kde.kirigami as Kirigami
 
 // Janela de configurações completa — estilo moderno inspirado no Latte Dock.
 Window {
@@ -115,6 +116,12 @@ Window {
 
     // 0: Comportamento, 1: Aparência, 2: Ajustes & Efeitos, 3: Barra Superior
     property int activeTab: 0
+    readonly property var sidebarCategories: [
+        { label: qsTr("Comportamento"), icon: "preferences-system-windows" },
+        { label: qsTr("Aparência"), icon: "preferences-desktop-theme" },
+        { label: qsTr("Ajustes & Efeitos"), icon: "preferences-desktop-effects" },
+        { label: qsTr("Barra Superior"), icon: "configure-toolbars" }
+    ]
 
     // ---- Busca -------------------------------------------------------------
     // Sao 54 controlos espalhados por quatro abas, mais os que o modo avancado
@@ -548,6 +555,7 @@ Window {
                 spacing: 16
 
                 RowLayout {
+                    Layout.preferredWidth: 192
                     spacing: 8
                     Rectangle {
                         width: 26; height: 26; radius: 13
@@ -562,6 +570,18 @@ Window {
                         font.weight: Font.DemiBold
                         color: settingsWin.uiTextPrimary
                     }
+                    Item { Layout.fillWidth: true }
+                }
+
+                Label {
+                    text: settingsWin.searching
+                          ? qsTr("Resultados da busca")
+                          : (settingsWin.sidebarCategories[settingsWin.activeTab]
+                             ? settingsWin.sidebarCategories[settingsWin.activeTab].label
+                             : "")
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                    color: settingsWin.uiTextPrimary
                 }
 
                 Item { Layout.fillWidth: true }
@@ -670,19 +690,24 @@ Window {
 
                     // ---- Categorias ----
                     Repeater {
-                        model: [qsTr("Comportamento"), qsTr("Aparência"), qsTr("Ajustes & Efeitos"), qsTr("Barra Superior")]
+                        model: settingsWin.sidebarCategories
 
                         Rectangle {
                             id: catItem
                             required property int index
-                            required property string modelData
+                            required property var modelData
                             readonly property bool isSelected: !settingsWin.searching && settingsWin.activeTab === index
                             Layout.fillWidth: true
                             implicitHeight: 36
                             radius: settingsWin.radiusMd
                             // Enquanto se procura, nenhuma categoria fica marcada:
                             // o resultado vem de todas, e destacar uma seria mentira.
-                            color: isSelected ? settingsWin.uiAccent : "transparent"
+                            color: isSelected
+                                   ? settingsWin.uiAccent
+                                   : (catMouse.containsMouse
+                                      ? (settingsWin.settingsDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05))
+                                      : "transparent")
+                            Behavior on color { ColorAnimation { duration: 100 } }
 
                             function activate() {
                                 settingsWin.activeTab = catItem.index
@@ -695,25 +720,38 @@ Window {
                             Keys.onReturnPressed: catItem.activate()
                             Keys.onEnterPressed: catItem.activate()
                             Accessible.role: Accessible.Button
-                            Accessible.name: catItem.modelData
+                            Accessible.name: catItem.modelData.label
                             Accessible.checked: catItem.isSelected
                             Accessible.onPressAction: catItem.activate()
 
-                            Label {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
+                            RowLayout {
+                                anchors.fill: parent
                                 anchors.leftMargin: settingsWin.spaceMd
-                                anchors.right: parent.right
                                 anchors.rightMargin: settingsWin.spaceSm
-                                text: catItem.modelData
-                                font.pixelSize: settingsWin.fsBody
-                                font.weight: catItem.isSelected ? Font.DemiBold : Font.Normal
-                                color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
-                                elide: Text.ElideRight
+                                spacing: settingsWin.spaceSm
+
+                                Kirigami.Icon {
+                                    source: catItem.modelData.icon
+                                    implicitWidth: 16
+                                    implicitHeight: 16
+                                    isMask: true
+                                    color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextSecondary
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: catItem.modelData.label
+                                    font.pixelSize: settingsWin.fsBody
+                                    font.weight: catItem.isSelected ? Font.DemiBold : Font.Normal
+                                    color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
+                                    elide: Text.ElideRight
+                                }
                             }
 
                             MouseArea {
+                                id: catMouse
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: catItem.activate()
                             }

@@ -11,6 +11,9 @@ Label {
     Layout.fillWidth: true
     wrapMode: Text.WordWrap
     font.pixelSize: _w ? _w.fsHint : 12
+    lineHeight: 1.25
     color: _w ? _w.uiTextSecondary : "#9AA1AE"
-    Layout.bottomMargin: 2
+    opacity: 0.85
+    Layout.topMargin: 4
+    Layout.bottomMargin: 4
 }

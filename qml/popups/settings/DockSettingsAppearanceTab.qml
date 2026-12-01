@@ -185,18 +185,24 @@ ColumnLayout {
 
         SettingsSectionTitle { text: qsTr("Presets e Temas") }
 
-        // Flow em vez de RowLayout: com treze temas uma unica linha nao cabe,
-        // e o Flow quebra sozinho conforme a largura da janela.
-        Flow {
+        // Grade uniforme de 4 colunas com amostra de cor do gradiente de cada tema.
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 6
+            columns: 4
+            columnSpacing: 8
+            rowSpacing: 8
 
             Repeater {
                 model: DockTheme.appearancePresets()
 
                 SettingsSegmentedButton {
                     required property var modelData
+                    Layout.fillWidth: true
                     labelText: modelData.nome
+                    showSwatch: true
+                    swatchColorA: modelData.a
+                    swatchColorB: modelData.b
+                    swatchColorC: modelData.c
                     selected: dock.livePresetName === modelData.id
                     onClicked: dock.applyAppearancePreset(modelData.id)
                 }
@@ -242,7 +248,7 @@ ColumnLayout {
         }
     }
 
-    // SEÇÃO 1: ITENS (ESTILO IMAGEM REFERÊNCIA)
+    // SEÇÃO 1: ITENS
     SettingsCard {
         searchTerms: "itens tamanho absoluto espacamento espaco distancia icones zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta"
 
@@ -251,13 +257,14 @@ ColumnLayout {
         Label {
             text: qsTr("Tamanho")
             font.pixelSize: settingsWin.fsHint
+            font.weight: Font.DemiBold
             color: settingsWin.uiTextSecondary
-            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 2
         }
 
         LatteSliderRow {
-            labelText: qsTr("Absoluto")
-            valueText: Math.round(dock.liveMinIconSize) + " px."
+            labelText: qsTr("Tamanho dos ícones")
+            valueText: Math.round(dock.liveMinIconSize) + " px"
             fromValue: 30
             toValue: 80
             stepValue: 1
@@ -275,7 +282,7 @@ ColumnLayout {
 
         LatteSliderRow {
             labelText: qsTr("Espaçamento entre ícones")
-            valueText: Math.round(dock.liveIconSpacing) + " px."
+            valueText: Math.round(dock.liveIconSpacing) + " px"
             fromValue: 0
             toValue: 28
             stepValue: 1
@@ -286,16 +293,19 @@ ColumnLayout {
             onMoved: (val) => dock.liveIconSpacing = val
         }
 
+        SettingsDivider {}
+
         Label {
             text: qsTr("Efeitos")
             font.pixelSize: settingsWin.fsHint
+            font.weight: Font.DemiBold
             color: settingsWin.uiTextSecondary
-            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 2
         }
 
         LatteSliderRow {
             labelText: qsTr("Zoom ao passar o mouse")
-            valueText: Math.round(dock.liveMaxIconZoomPercent) + " %"
+            valueText: Math.round(dock.liveMaxIconZoomPercent) + "%"
             fromValue: 0
             toValue: 100
             stepValue: 5
@@ -306,16 +316,19 @@ ColumnLayout {
             onMoved: (val) => dock.setLiveMaxIconZoomPercent(val)
         }
 
+        SettingsDivider {}
+
         Label {
             text: qsTr("Menu de aplicativos")
             font.pixelSize: settingsWin.fsHint
+            font.weight: Font.DemiBold
             color: settingsWin.uiTextSecondary
-            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 2
         }
 
         LatteSliderRow {
-            labelText: qsTr("Tamanho dos ícones")
-            valueText: Math.round(dock.liveAppMenuIconSize) + " px."
+            labelText: qsTr("Ícones do menu")
+            valueText: Math.round(dock.liveAppMenuIconSize) + " px"
             fromValue: 48
             toValue: 128
             stepValue: 4
@@ -339,7 +352,7 @@ ColumnLayout {
 
         LatteSliderRow {
             labelText: qsTr("Escala global")
-            valueText: Math.round(dock.liveScaleFactor * 100) + " %"
+            valueText: Math.round(dock.liveScaleFactor * 100) + "%"
             fromValue: 0.5
             toValue: 1.8
             stepValue: 0.05
@@ -377,7 +390,7 @@ ColumnLayout {
 
         LatteSliderRow {
             labelText: qsTr("Espessura")
-            valueText: Math.round(dock.liveDockThickness) + " px."
+            valueText: Math.round(dock.liveDockThickness) + " px"
             fromValue: 4
             toValue: 120
             stepValue: 1
@@ -390,7 +403,7 @@ ColumnLayout {
 
         LatteSliderRow {
             labelText: qsTr("Contorno")
-            valueText: Math.round(dock.liveDockRadius) + " px."
+            valueText: Math.round(dock.liveDockRadius) + " px"
             fromValue: 8
             toValue: 40
             stepValue: 1
@@ -403,7 +416,7 @@ ColumnLayout {
 
         LatteSliderRow {
             labelText: qsTr("Opacidade")
-            valueText: Math.round(dock.liveBgOpacity * 100) + " %"
+            valueText: Math.round(dock.liveBgOpacity * 100) + "%"
             fromValue: 0.0
             toValue: 1.0
             stepValue: 0.02
@@ -449,7 +462,7 @@ ColumnLayout {
             enabled: appearanceTab.glassLensAvailable && dock.liveGlassLens
             opacity: enabled ? 1.0 : 0.45
             labelText: qsTr("Intensidade da lente")
-            valueText: Math.round(dock.liveGlassLensIntensity * 100) + " %"
+            valueText: Math.round(dock.liveGlassLensIntensity * 100) + "%"
             fromValue: 0.1
             toValue: 1.0
             stepValue: 0.05

@@ -121,7 +121,7 @@ ColumnLayout {
 
                 LatteSliderRow {
                     labelText: qsTr("Opacidade do vidro")
-                    valueText: Math.round(dock.liveTopBarOpacity * 100) + " %"
+                    valueText: Math.round(dock.liveTopBarOpacity * 100) + "%"
                     fromValue: 0.08
                     toValue: 0.95
                     stepValue: 0.02
