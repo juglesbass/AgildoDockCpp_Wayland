@@ -402,6 +402,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.verticalCenterOffset: Math.round(parent.height * 0.08)
                         source: "image://dockicon/" + encodeURIComponent(String(model.icon || "preferences-system-windows"))
+                                + "?v=" + taskBackend.iconThemeRevision
                         width: Math.round(parent.height * 0.50)
                         height: width
                         readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
@@ -449,6 +450,7 @@ Item {
                     width: Math.round(parent.width * 0.82)
                     height: width
                     source: "image://dockicon/" + encodeURIComponent(String(model.icon || "preferences-system-windows"))
+                            + "?v=" + taskBackend.iconThemeRevision
                     readonly property int physSz: Math.max(32, Math.min(256, Math.ceil(width * Math.max(1.0, Screen.devicePixelRatio))))
                     sourceSize: Qt.size(physSz, physSz)
                     fillMode: Image.PreserveAspectFit

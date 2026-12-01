@@ -548,7 +548,8 @@ Item {
                 : ""
             source: rawIconSource.length > 0
                 ? ("image://dockicon/" + encodeURIComponent(rawIconSource)
-                   + (monoHex.length > 0 ? ("?mono=" + encodeURIComponent(monoHex)) : ""))
+                   + "?v=" + taskBackend.iconThemeRevision
+                   + (monoHex.length > 0 ? ("&mono=" + encodeURIComponent(monoHex)) : ""))
                 : ""
             // Teto inteiro garante scale <= 1.0 no pico (evita upscale borrado) sem re-rasterizar na onda.
             property real maxVisualSize: Math.ceil(

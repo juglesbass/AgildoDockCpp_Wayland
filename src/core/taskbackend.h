@@ -43,6 +43,7 @@ class TaskBackend : public QObject
     Q_PROPERTY(QVariantList availableScreens READ availableScreens NOTIFY screensChanged)
     Q_PROPERTY(bool filterByCurrentDesktop READ filterByCurrentDesktop WRITE setFilterByCurrentDesktop NOTIFY
                    filterByCurrentDesktopChanged)
+    Q_PROPERTY(int iconThemeRevision READ iconThemeRevision NOTIFY iconThemeRevisionChanged)
 
   public:
     explicit TaskBackend(QObject *parent = nullptr);
@@ -60,6 +61,8 @@ class TaskBackend : public QObject
     QVariantList availableScreens() const;
     bool filterByCurrentDesktop() const;
     void setFilterByCurrentDesktop(bool enabled);
+    int iconThemeRevision() const { return m_iconThemeRevision; }
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     Q_INVOKABLE QString detectDistroLogoIcon() const;
     Q_INVOKABLE QVariantList defaultFirstRunApps() const;
@@ -194,11 +197,14 @@ class TaskBackend : public QObject
     void systemPrefersDarkChanged();
     void screensChanged();
     void filterByCurrentDesktopChanged();
+    void iconThemeRevisionChanged();
     void dockVolumeAdjusted(int deltaSteps);
     void dockBrightnessAdjusted(int deltaSteps);
 
   private slots:
     void updateTrashStatus();
+    void onKdeIconThemeChanged(int group = 0);
+    void onKdeGlobalSettingsChanged(int type, int arg);
 
   private slots:
     void completeLaunchApp(const QString &command, const QString &winId);
@@ -345,6 +351,16 @@ class TaskBackend : public QObject
     QString m_appliedScreenName;
     QTimer *m_screenReapplyTimer = nullptr;
     bool m_filterByCurrentDesktop = false;
+
+    void setupIconThemeWatcher();
+    void scheduleIconThemeRefresh(bool force);
+    void refreshSystemIconTheme();
+    QString readConfiguredIconTheme() const;
+    QFileSystemWatcher *m_iconThemeWatcher = nullptr;
+    QTimer *m_iconThemeRefreshTimer = nullptr;
+    QString m_lastAppliedIconTheme;
+    int m_iconThemeRevision = 0;
+    bool m_iconThemeRefreshForced = false;
 };
 
 class DockWindowThumbProvider : public QQuickImageProvider

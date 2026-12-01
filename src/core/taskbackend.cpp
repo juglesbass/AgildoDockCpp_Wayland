@@ -6,8 +6,12 @@
 #include "dock_window_management.h"
 #include "plasma_wayland_manager.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QClipboard>
+#include <QDBusConnection>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -15,10 +19,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
+#include <QPixmapCache>
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QScreen>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTextStream>
@@ -113,6 +119,7 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
     setupBrowserDownloadWatcher();
     setupTrashWatcher();
     setupApplicationsWatcher();
+    setupIconThemeWatcher();
 
     if (QStyleHints *hints = QGuiApplication::styleHints()) {
         connect(hints, &QStyleHints::colorSchemeChanged, this,
@@ -482,4 +489,150 @@ void TaskBackend::openContainingFolder(const QString &pathOrUrl) const
         proc.setArguments({parentDir});
         proc.startDetached();
     }
+}
+
+QString TaskBackend::readConfiguredIconTheme() const
+{
+    auto kdeGlobals = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+    if (kdeGlobals) {
+        kdeGlobals->reparseConfiguration();
+        const QString kdeTheme =
+            kdeGlobals->group(QStringLiteral("Icons")).readEntry(QStringLiteral("Theme"), QString()).trimmed();
+        if (!kdeTheme.isEmpty()) {
+            return kdeTheme;
+        }
+    }
+
+    const QString configRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+    if (!configRoot.isEmpty()) {
+        const QString qt6ctPath = QDir(configRoot).filePath(QStringLiteral("qt6ct/qt6ct.conf"));
+        if (QFileInfo::exists(qt6ctPath)) {
+            QSettings qt6ct(qt6ctPath, QSettings::IniFormat);
+            const QString qt6ctTheme = qt6ct.value(QStringLiteral("Appearance/icon_theme")).toString().trimmed();
+            if (!qt6ctTheme.isEmpty()) {
+                return qt6ctTheme;
+            }
+        }
+    }
+
+    return QIcon::themeName().trimmed();
+}
+
+void TaskBackend::setupIconThemeWatcher()
+{
+    m_lastAppliedIconTheme = readConfiguredIconTheme();
+
+    m_iconThemeRefreshTimer = new QTimer(this);
+    m_iconThemeRefreshTimer->setSingleShot(true);
+    m_iconThemeRefreshTimer->setInterval(100);
+    connect(m_iconThemeRefreshTimer, &QTimer::timeout, this, &TaskBackend::refreshSystemIconTheme);
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        bus.connect(QString(), QStringLiteral("/KIconLoader"), QStringLiteral("org.kde.KIconLoader"),
+                    QStringLiteral("iconChanged"), this, SLOT(onKdeIconThemeChanged(int)));
+        bus.connect(QString(), QStringLiteral("/KGlobalSettings"), QStringLiteral("org.kde.KGlobalSettings"),
+                    QStringLiteral("notifyChange"), this, SLOT(onKdeGlobalSettingsChanged(int, int)));
+    }
+
+    if (qGuiApp) {
+        qGuiApp->installEventFilter(this);
+    }
+
+    m_iconThemeWatcher = new QFileSystemWatcher(this);
+    const QString configRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+    if (!configRoot.isEmpty()) {
+        const QDir configDir(configRoot);
+        if (configDir.exists()) {
+            m_iconThemeWatcher->addPath(configDir.absolutePath());
+        }
+        const QString kdeGlobalsPath = configDir.filePath(QStringLiteral("kdeglobals"));
+        if (QFileInfo::exists(kdeGlobalsPath)) {
+            m_iconThemeWatcher->addPath(kdeGlobalsPath);
+        }
+        const QString qt6ctDir = configDir.filePath(QStringLiteral("qt6ct"));
+        if (QFileInfo::exists(qt6ctDir)) {
+            m_iconThemeWatcher->addPath(qt6ctDir);
+        }
+        const QString qt6ctConf = configDir.filePath(QStringLiteral("qt6ct/qt6ct.conf"));
+        if (QFileInfo::exists(qt6ctConf)) {
+            m_iconThemeWatcher->addPath(qt6ctConf);
+        }
+
+        auto rearmConfigFiles = [this, kdeGlobalsPath, qt6ctConf]() {
+            if (!m_iconThemeWatcher) {
+                return;
+            }
+            const QStringList watched = m_iconThemeWatcher->files();
+            if (QFileInfo::exists(kdeGlobalsPath) && !watched.contains(kdeGlobalsPath)) {
+                m_iconThemeWatcher->addPath(kdeGlobalsPath);
+            }
+            if (QFileInfo::exists(qt6ctConf) && !watched.contains(qt6ctConf)) {
+                m_iconThemeWatcher->addPath(qt6ctConf);
+            }
+        };
+
+        connect(m_iconThemeWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
+            if (m_iconThemeWatcher && QFileInfo::exists(path) && !m_iconThemeWatcher->files().contains(path)) {
+                m_iconThemeWatcher->addPath(path);
+            }
+            scheduleIconThemeRefresh(false);
+        });
+        connect(m_iconThemeWatcher, &QFileSystemWatcher::directoryChanged, this,
+                [this, rearmConfigFiles](const QString &) {
+                    rearmConfigFiles();
+                    scheduleIconThemeRefresh(false);
+                });
+    }
+}
+
+bool TaskBackend::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == qGuiApp && event && event->type() == QEvent::ThemeChange) {
+        scheduleIconThemeRefresh(true);
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void TaskBackend::onKdeIconThemeChanged(int)
+{
+    scheduleIconThemeRefresh(true);
+}
+
+void TaskBackend::onKdeGlobalSettingsChanged(int type, int)
+{
+    // KGlobalSettings::IconChanged == 4
+    if (type == 4) {
+        scheduleIconThemeRefresh(true);
+    }
+}
+
+void TaskBackend::scheduleIconThemeRefresh(bool force)
+{
+    if (force) {
+        m_iconThemeRefreshForced = true;
+    }
+    if (m_iconThemeRefreshTimer) {
+        m_iconThemeRefreshTimer->start();
+    }
+}
+
+void TaskBackend::refreshSystemIconTheme()
+{
+    const bool forced = std::exchange(m_iconThemeRefreshForced, false);
+    const QString configuredTheme = readConfiguredIconTheme();
+    const bool themeChanged = !configuredTheme.isEmpty() && configuredTheme != m_lastAppliedIconTheme;
+    if (!forced && !themeChanged) {
+        return;
+    }
+
+    if (!configuredTheme.isEmpty()) {
+        m_lastAppliedIconTheme = configuredTheme;
+        if (QIcon::themeName() != configuredTheme) {
+            QIcon::setThemeName(configuredTheme);
+        }
+    }
+    QPixmapCache::clear();
+    ++m_iconThemeRevision;
+    emit iconThemeRevisionChanged();
 }
