@@ -187,6 +187,7 @@ void TaskBackend::storePreparedWindowThumbnail(const QString &uuid, const QImage
         return;
     }
     int rev = 0;
+    QStringList evicted;
     {
         QMutexLocker locker(&m_thumbCacheMutex);
         m_windowThumbCache.insert(uuid, preparedImg);
@@ -201,6 +202,12 @@ void TaskBackend::storePreparedWindowThumbnail(const QString &uuid, const QImage
             m_windowThumbCache.remove(oldest);
             m_windowThumbRev.remove(oldest);
             m_windowThumbTimestampMs.remove(oldest);
+            evicted.append(oldest);
+        }
+    }
+    for (const QString &evictedId : std::as_const(evicted)) {
+        if (!m_pendingSnapshotUuids.contains(evictedId)) {
+            m_snapshotRequestSeq.remove(evictedId);
         }
     }
     emit windowThumbnailCached(uuid, rev);
@@ -250,11 +257,16 @@ void TaskBackend::evictWindowThumbnail(const QString &uuid)
     if (uuid.isEmpty()) {
         return;
     }
-    QMutexLocker locker(&m_thumbCacheMutex);
-    m_windowThumbCache.remove(uuid);
-    m_windowThumbRev.remove(uuid);
-    m_windowThumbTimestampMs.remove(uuid);
-    m_windowThumbLru.removeAll(uuid);
+    {
+        QMutexLocker locker(&m_thumbCacheMutex);
+        m_windowThumbCache.remove(uuid);
+        m_windowThumbRev.remove(uuid);
+        m_windowThumbTimestampMs.remove(uuid);
+        m_windowThumbLru.removeAll(uuid);
+    }
+    if (!m_pendingSnapshotUuids.contains(uuid)) {
+        m_snapshotRequestSeq.remove(uuid);
+    }
 }
 
 DockWindowThumbProvider::DockWindowThumbProvider(TaskBackend *backend)
