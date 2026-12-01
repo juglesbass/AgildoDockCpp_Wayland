@@ -23,6 +23,16 @@ Item {
     property bool isValid: model.name !== undefined && model.icon !== ""
     property bool scheduledRemove: model.removing === true
     property bool reorderDragging: false
+    onReorderDraggingChanged: {
+        if (reorderDragging) {
+            launchAnim.stop()
+            launchNextHopAnim.stop()
+            launchSettleAnim.stop()
+            singleJumpAnim.stop()
+            attentionBounceAnim.stop()
+            stopLaunchAnim.restart()
+        }
+    }
     property bool dragWillUnpin: false
     property var appRule: dock.appRuleForCommand(model.cmd)
     readonly property int autoNotificationCount: (typeof taskBackend !== "undefined" && taskBackend && model.cmd && taskBackend.notificationBadges && taskBackend.notificationBadges[model.cmd] !== undefined)
@@ -177,8 +187,6 @@ Item {
         }
         if (isRunning && isLaunching) {
             delegateRoot.isLaunching = false
-            launchAnim.stop()
-            stopLaunchAnim.start()
         }
         if (mouseArea.containsMouse && !hoverDelay.running) {
             refreshNameTip()
@@ -236,8 +244,6 @@ Item {
         running: delegateRoot.isLaunching
         onTriggered: {
             delegateRoot.isLaunching = false
-            launchAnim.stop()
-            stopLaunchAnim.start()
         }
     }
 
@@ -328,8 +334,22 @@ Item {
         }
     }
 
+    function triggerSingleJump() {
+        if (dock.liveAnimationProfile === 3 || dock.liveLaunchBounceIntensity <= 0.01) {
+            return
+        }
+        if (launchAnim.running || launchNextHopAnim.running) {
+            return
+        }
+        launchSettleAnim.stop()
+        stopLaunchAnim.stop()
+        attentionBounceAnim.stop()
+        bounceSquash.bounceStretch = 1.035
+        singleJumpAnim.restart()
+    }
+
     function playFocusBounce() {
-        singleJumpAnim.start()
+        triggerSingleJump()
     }
 
     function refreshNameTip() {
@@ -578,7 +598,7 @@ Item {
                 }
             }
 
-            readonly property real macBounceDistance: 20 * dock.liveScaleFactor * dock.liveLaunchBounceIntensity
+            readonly property real macBounceDistance: 24 * dock.liveScaleFactor * dock.liveLaunchBounceIntensity
 
             readonly property real targetBounceX: {
                 if (dock.liveDockEdge === 2) return macBounceDistance
@@ -592,27 +612,49 @@ Item {
                 return -macBounceDistance
             }
 
-            transform: Translate {
-                id: bounceTranslate
-                x: 0
-                y: 0
-            }
+            transform: [
+                Scale {
+                    id: bounceSquash
+                    property real bounceStretch: 1.0
+                    origin.x: dock.dockLayoutVertical
+                        ? (dock.liveDockEdge === 2 ? 0 : appIcon.width)
+                        : (appIcon.width * 0.5)
+                    origin.y: dock.dockLayoutVertical
+                        ? (appIcon.height * 0.5)
+                        : (dock.liveDockEdge === 1 ? 0 : appIcon.height)
+                    xScale: dock.dockLayoutVertical ? bounceStretch : (1.0 / Math.max(0.85, bounceStretch))
+                    yScale: dock.dockLayoutVertical ? (1.0 / Math.max(0.85, bounceStretch)) : bounceStretch
+                },
+                Translate {
+                    id: bounceTranslate
+                    x: 0
+                    y: 0
+                }
+            ]
 
+            // Pulo único balístico (foco/drop): parábola OutQuad/InQuad + compressão e micro-rebote no pouso.
             SequentialAnimation {
                 id: singleJumpAnim
                 ParallelAnimation {
                     NumberAnimation {
                         target: bounceTranslate
                         property: "x"
-                        to: appIcon.targetBounceX * 0.70
-                        duration: dock.animationDuration(160)
-                        easing.type: Easing.OutCubic
+                        to: appIcon.targetBounceX * 0.55
+                        duration: dock.animationDuration(185)
+                        easing.type: Easing.OutQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
-                        to: appIcon.targetBounceY * 0.70
-                        duration: dock.animationDuration(160)
+                        to: appIcon.targetBounceY * 0.55
+                        duration: dock.animationDuration(185)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.0
+                        duration: dock.animationDuration(140)
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -621,58 +663,200 @@ Item {
                         target: bounceTranslate
                         property: "x"
                         to: 0
-                        duration: dock.animationDuration(220)
-                        easing.type: Easing.OutQuad
+                        duration: dock.animationDuration(180)
+                        easing.type: Easing.InQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: 0
-                        duration: dock.animationDuration(220)
+                        duration: dock.animationDuration(180)
+                        easing.type: Easing.InQuad
+                    }
+                }
+                NumberAnimation {
+                    target: bounceSquash
+                    property: "bounceStretch"
+                    to: 0.96
+                    duration: dock.animationDuration(55)
+                    easing.type: Easing.OutQuad
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: appIcon.targetBounceX * 0.10
+                        duration: dock.animationDuration(85)
                         easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: appIcon.targetBounceY * 0.10
+                        duration: dock.animationDuration(85)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.0
+                        duration: dock.animationDuration(85)
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: 0
+                        duration: dock.animationDuration(90)
+                        easing.type: Easing.InQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: 0
+                        duration: dock.animationDuration(90)
+                        easing.type: Easing.InQuad
                     }
                 }
             }
 
+            // Salto de abertura estilo macOS Tahoe: 1 ciclo completo por vez, nunca interrompido no ar.
             SequentialAnimation {
                 id: launchAnim
-                loops: Animation.Infinite
+                loops: 1
 
-                // 1. Subida Elástica, Macia e Fluida (Easing.OutBack com 300ms)
                 ParallelAnimation {
                     NumberAnimation {
                         target: bounceTranslate
                         property: "x"
                         to: appIcon.targetBounceX
-                        duration: dock.animationDuration(300)
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 1.18
+                        duration: dock.animationDuration(270)
+                        easing.type: Easing.OutQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: appIcon.targetBounceY
-                        duration: dock.animationDuration(300)
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 1.18
+                        duration: dock.animationDuration(270)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.0
+                        duration: dock.animationDuration(210)
+                        easing.type: Easing.OutCubic
                     }
                 }
 
-                // 2. Queda Harmônica e Suave (Easing.InSine -> 240ms)
                 ParallelAnimation {
                     NumberAnimation {
                         target: bounceTranslate
                         property: "x"
                         to: 0
-                        duration: dock.animationDuration(240)
-                        easing.type: Easing.InSine
+                        duration: dock.animationDuration(260)
+                        easing.type: Easing.InQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: 0
-                        duration: dock.animationDuration(240)
-                        easing.type: Easing.InSine
+                        duration: dock.animationDuration(260)
+                        easing.type: Easing.InQuad
+                    }
+                }
+
+                NumberAnimation {
+                    target: bounceSquash
+                    property: "bounceStretch"
+                    to: 0.945
+                    duration: dock.animationDuration(65)
+                    easing.type: Easing.OutQuad
+                }
+
+                onFinished: {
+                    if (delegateRoot.isLaunching && !delegateRoot.reorderDragging
+                            && dock.liveAnimationProfile !== 3 && dock.liveLaunchBounceIntensity > 0.01) {
+                        launchNextHopAnim.start()
+                    } else if (!delegateRoot.reorderDragging) {
+                        launchSettleAnim.start()
+                    } else {
+                        stopLaunchAnim.start()
+                    }
+                }
+            }
+
+            SequentialAnimation {
+                id: launchNextHopAnim
+                NumberAnimation {
+                    target: bounceSquash
+                    property: "bounceStretch"
+                    to: 1.045
+                    duration: dock.animationDuration(75)
+                    easing.type: Easing.OutCubic
+                }
+                PauseAnimation { duration: dock.animationDuration(55) }
+                onFinished: {
+                    if (delegateRoot.isLaunching && !delegateRoot.reorderDragging
+                            && dock.liveAnimationProfile !== 3 && dock.liveLaunchBounceIntensity > 0.01) {
+                        launchAnim.start()
+                    } else if (!delegateRoot.reorderDragging) {
+                        launchSettleAnim.start()
+                    } else {
+                        stopLaunchAnim.start()
+                    }
+                }
+            }
+
+            // Acomodação elástica amortecida ao finalizar o lançamento.
+            SequentialAnimation {
+                id: launchSettleAnim
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: appIcon.targetBounceX * 0.18
+                        duration: dock.animationDuration(115)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: appIcon.targetBounceY * 0.18
+                        duration: dock.animationDuration(115)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.015
+                        duration: dock.animationDuration(115)
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: 0
+                        duration: dock.animationDuration(120)
+                        easing.type: Easing.InQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: 0
+                        duration: dock.animationDuration(120)
+                        easing.type: Easing.InQuad
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.0
+                        duration: dock.animationDuration(120)
+                        easing.type: Easing.OutCubic
                     }
                 }
             }
@@ -684,15 +868,46 @@ Item {
                         target: bounceTranslate
                         property: "x"
                         to: 0
-                        duration: dock.animationDuration(140)
+                        duration: dock.animationDuration(180)
                         easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: 0
-                        duration: dock.animationDuration(140)
+                        duration: dock.animationDuration(180)
                         easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: bounceSquash
+                        property: "bounceStretch"
+                        to: 1.0
+                        duration: dock.animationDuration(180)
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+
+            Timer {
+                id: attentionBounceTimer
+                interval: 2100
+                repeat: true
+                running: delegateRoot.isDemandingAttention
+                         && !delegateRoot.isFocused
+                         && !delegateRoot.isLaunching
+                         && !delegateRoot.reorderDragging
+                         && dock.liveAnimationProfile !== 3
+                         && dock.liveLaunchBounceIntensity > 0.01
+                onRunningChanged: {
+                    if (running && !launchAnim.running && !launchNextHopAnim.running
+                            && !launchSettleAnim.running && !singleJumpAnim.running) {
+                        attentionBounceAnim.restart()
+                    }
+                }
+                onTriggered: {
+                    if (!launchAnim.running && !launchNextHopAnim.running
+                            && !launchSettleAnim.running && !singleJumpAnim.running && !attentionBounceAnim.running) {
+                        attentionBounceAnim.restart()
                     }
                 }
             }
@@ -700,30 +915,20 @@ Item {
             // Salto discreto estilo macOS quando o app sinaliza state_demands_attention.
             SequentialAnimation {
                 id: attentionBounceAnim
-                running: delegateRoot.isDemandingAttention
-                         && !delegateRoot.isFocused
-                         && !delegateRoot.isLaunching
-                         && !delegateRoot.reorderDragging
-                         && dock.liveAnimationProfile !== 3
-                loops: Animation.Infinite
-                onRunningChanged: {
-                    if (!running && !delegateRoot.isLaunching) {
-                        stopLaunchAnim.start()
-                    }
-                }
+                loops: 1
                 ParallelAnimation {
                     NumberAnimation {
                         target: bounceTranslate
                         property: "x"
                         to: appIcon.targetBounceX * 0.55
-                        duration: dock.animationDuration(200)
+                        duration: dock.animationDuration(210)
                         easing.type: Easing.OutQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: appIcon.targetBounceY * 0.55
-                        duration: dock.animationDuration(200)
+                        duration: dock.animationDuration(210)
                         easing.type: Easing.OutQuad
                     }
                 }
@@ -732,18 +937,49 @@ Item {
                         target: bounceTranslate
                         property: "x"
                         to: 0
-                        duration: dock.animationDuration(180)
-                        easing.type: Easing.InSine
+                        duration: dock.animationDuration(205)
+                        easing.type: Easing.InQuad
                     }
                     NumberAnimation {
                         target: bounceTranslate
                         property: "y"
                         to: 0
-                        duration: dock.animationDuration(180)
-                        easing.type: Easing.InSine
+                        duration: dock.animationDuration(205)
+                        easing.type: Easing.InQuad
                     }
                 }
-                PauseAnimation { duration: 2200 }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: appIcon.targetBounceX * 0.12
+                        duration: dock.animationDuration(90)
+                        easing.type: Easing.OutQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: appIcon.targetBounceY * 0.12
+                        duration: dock.animationDuration(90)
+                        easing.type: Easing.OutQuad
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "x"
+                        to: 0
+                        duration: dock.animationDuration(95)
+                        easing.type: Easing.InQuad
+                    }
+                    NumberAnimation {
+                        target: bounceTranslate
+                        property: "y"
+                        to: 0
+                        duration: dock.animationDuration(95)
+                        easing.type: Easing.InQuad
+                    }
+                }
             }
 
             // Contador de múltiplas janelas (ancorado dentro do appIcon para acompanhar escala da onda e bounce)
@@ -1053,7 +1289,7 @@ Item {
                     taskBackend.moveToTrash(list)
                 } else if (model.cmd) {
                     ripple.play()
-                    singleJumpAnim.start()
+                    delegateRoot.triggerSingleJump()
                     taskBackend.launchAppWithUrls(model.cmd, list)
                 }
                 drop.accept()
@@ -1359,7 +1595,15 @@ Item {
             if (!delegateRoot.isRunning) {
                 ripple.play()
                 delegateRoot.isLaunching = true
-                launchAnim.start()
+                if (dock.liveAnimationProfile !== 3 && dock.liveLaunchBounceIntensity > 0.01) {
+                    launchNextHopAnim.stop()
+                    launchSettleAnim.stop()
+                    stopLaunchAnim.stop()
+                    singleJumpAnim.stop()
+                    attentionBounceAnim.stop()
+                    bounceSquash.bounceStretch = 1.045
+                    launchAnim.restart()
+                }
             } else {
                 if (dock.liveMinimizedWindowsPosition !== 0) {
                     dock.syncMinimizedZoneGeometry(true)
@@ -1369,7 +1613,7 @@ Item {
                 }
                 if (!(willMinimizeNow && dock.liveMinimizedWindowsPosition !== 0)) {
                     ripple.play()
-                    singleJumpAnim.start()
+                    delegateRoot.triggerSingleJump()
                 }
             }
             if (willMinimizeNow) {
