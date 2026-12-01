@@ -461,29 +461,19 @@
     </message>
 </context>
 <context>
-    <name>DockSettingsWindow</name>
+    <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/DockSettingsWindow.qml" line="+20"/>
-        <source>Configurações — AgildoDock</source>
-        <translation>Settings — AgildoDock</translation>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+176"/>
+        <source>Prévia</source>
+        <translation>Preview</translation>
     </message>
     <message>
-        <location line="+1083"/>
-        <source>Comportamento</source>
-        <translation>Behavior</translation>
+        <location line="+10"/>
+        <source>Presets e Temas</source>
+        <translation>Presets &amp; Themes</translation>
     </message>
     <message>
-        <location line="+146"/>
-        <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
-        <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
-    </message>
-    <message>
-        <location line="-146"/>
-        <source>Aparência</source>
-        <translation>Appearance</translation>
-    </message>
-    <message>
-        <location line="+731"/>
+        <location line="+27"/>
         <source>Tema</source>
         <translation>Theme</translation>
     </message>
@@ -496,6 +486,16 @@
         <location line="+0"/>
         <source>Claro</source>
         <translation>Light</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Noite Azul</source>
+        <translation>Blue Night</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Ametista</source>
+        <translation>Amethyst</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -528,135 +528,7 @@
         <translation>Pink</translation>
     </message>
     <message>
-        <location line="+423"/>
-        <source>Brilho da Borda: %1%</source>
-        <translation>Border Glow: %1%</translation>
-    </message>
-    <message>
-        <location line="+41"/>
-        <source>Perfis Rápidos de Configuração</source>
-        <translation>Quick Configuration Profiles</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Guarda a configuração atual e volta a ela num clique.</source>
-        <translation>Save your current setup and switch back in one click.</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Trabalho</source>
-        <translation>Work</translation>
-    </message>
-    <message>
         <location line="+0"/>
-        <source>Gaming</source>
-        <translation>Gaming</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Streaming</source>
-        <translation>Streaming</translation>
-    </message>
-    <message>
-        <location line="+17"/>
-        <location line="+695"/>
-        <source>Aplicar</source>
-        <translation>Apply</translation>
-    </message>
-    <message>
-        <location line="-691"/>
-        <source>Salvar</source>
-        <translation>Save</translation>
-    </message>
-    <message>
-        <location line="+111"/>
-        <source>Encerrar a doca</source>
-        <translation>Quit the dock</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Fecha a doca por completo. Para a trazer de volta, reinicie o serviço ou volte a executá-la.</source>
-        <translation>Completely exits the dock. To bring it back, restart the service or launch it again.</translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Confirmar encerramento</source>
-        <translation>Confirm quit</translation>
-    </message>
-    <message>
-        <location line="+38"/>
-        <source>Atalhos, Automações e JSON Avançado</source>
-        <translation>Shortcuts, Automations &amp; Advanced JSON</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Atalho alternar dock</source>
-        <translation>Toggle dock shortcut</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Atalho abrir ajustes</source>
-        <translation>Open settings shortcut</translation>
-    </message>
-    <message>
-        <location line="-964"/>
-        <location line="+12"/>
-        <location line="+664"/>
-        <source>Padrão</source>
-        <translation>Default</translation>
-    </message>
-    <message>
-        <location line="-650"/>
-        <source>Scroll no ícone</source>
-        <translation>Scroll on icon</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Alternar janelas</source>
-        <translation>Cycle windows</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Volume</source>
-        <translation>Volume</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Brilho</source>
-        <translation>Brightness</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Progresso de download</source>
-        <translation>Download progress</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>No ícone do navegador</source>
-        <translation>On browser icon</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Na pasta Transferências</source>
-        <translation>On Downloads folder</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Transferências com ícone do arquivo (macOS)</source>
-        <translation>Downloads with file icon (macOS)</translation>
-    </message>
-    <message>
-        <location line="+179"/>
-        <source>Prévia</source>
-        <translation>Preview</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Presets e Temas</source>
-        <translation>Presets &amp; Themes</translation>
-    </message>
-    <message>
-        <location line="+44"/>
         <source>Wallpaper (Dinâmico)</source>
         <translation>Wallpaper (Dynamic)</translation>
     </message>
@@ -681,7 +553,12 @@
         <translation>Absolute</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+18"/>
+        <source>Espaçamento entre ícones</source>
+        <translation>Icon spacing</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Efeitos</source>
         <translation>Effects</translation>
     </message>
@@ -706,12 +583,38 @@
         <translation>Icon size inside the application menu. Above 96 px some legacy icons that only exist in low resolution may appear less sharp.</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+8"/>
+        <source>Escala</source>
+        <translation>Scale</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Escala global</source>
+        <translation>Global scale</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).</source>
+        <translation>Proportionally scales the entire dock (icons, bar height, margins, and corner radius).</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Plano de fundo</source>
         <translation>Background</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+2"/>
+        <location line="+7"/>
+        <source>Modo Vidro (desfoque)</source>
+        <translation>Glass Mode (blur)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Espessura</source>
+        <translation>Thickness</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Contorno</source>
         <translation>Corner radius</translation>
     </message>
@@ -736,7 +639,12 @@
         <translation>Exclusive to Liquid Glass. Refracts the wallpaper along the dock rim like thick glass. Automatically disables when a window is behind the dock.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+1"/>
+        <source>Exclusivo do tema Vidro Líquido com Modo Vidro ativado. Selecione o preset &quot;Vidro Líquido&quot; acima para habilitar a refração de lente.</source>
+        <translation>Exclusive to the Liquid Glass preset with Glass Mode enabled. Select the &quot;Liquid Glass&quot; preset above to enable lens refraction.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Intensidade da lente</source>
         <translation>Lens intensity</translation>
     </message>
@@ -761,7 +669,12 @@
         <translation>Color C</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+8"/>
+        <source>Ative o Modo Vidro acima para personalizar as cores do gradiente (no modo sólido, a cor segue o Tema escolhido).</source>
+        <translation>Enable Glass Mode above to customize gradient colors (in solid mode, the color follows the selected Theme).</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Indicadores de Tarefas</source>
         <translation>Task Indicators</translation>
     </message>
@@ -771,183 +684,7 @@
         <translation>Visual indicator for running applications.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Efeito Magnético e Animações</source>
-        <translation>Magnification &amp; Animations</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Como os ícones reagem ao rato e a que velocidade.</source>
-        <translation>How icons react to the pointer and how fast they animate.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Intensidade da Onda: %1%</source>
-        <translation>Wave Intensity: %1%</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Inércia da Onda (Resposta)</source>
-        <translation>Wave Inertia (Response)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Rápida / Instantânea (Estilo macOS)</source>
-        <translation>Fast / Instant (macOS Style)</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Suave (Padrão)</source>
-        <translation>Smooth (Default)</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Amanteigada / Fluida</source>
-        <translation>Buttery / Fluid</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Perfil de Animação</source>
-        <translation>Animation Profile</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>Ajustes Finos de Aparência e Geometria</source>
-        <translation>Fine Appearance &amp; Geometry Tweaks</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Detalhes de fundo, margem e deslocamento da doca.</source>
-        <translation>Background details, margins, and dock offset.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Estilo Fundo</source>
-        <translation>Background Style</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Vidro</source>
-        <translation>Glass</translation>
-    </message>
-    <message>
-        <location line="+443"/>
-        <source>Barra Superior AgildoDock</source>
-        <translation>AgildoDock Top Bar</translation>
-    </message>
-    <message>
         <location line="+6"/>
-        <source>Substitui o painel superior do KDE por uma barra integrada em Vidro Líquido com Menu Global, Bandeja do Sistema, Centro de Controle e Calendário.</source>
-        <translation>Replaces KDE&apos;s top panel with an integrated Liquid Glass menu bar featuring Global Menu, System Tray, Control Center, and Calendar.</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Formato da barra</source>
-        <translation>Bar style</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Clássica (macOS Full-Width)</source>
-        <translation>Classic (macOS Full-Width)</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Flutuante (Ilha)</source>
-        <translation>Floating (Island)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Posição do relógio</source>
-        <translation>Clock position</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Direita (macOS)</source>
-        <translation>Right (macOS)</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Centro</source>
-        <translation>Center</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Altura da barra</source>
-        <translation>Bar height</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Opacidade do vidro</source>
-        <translation>Glass opacity</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Módulos e Comportamento</source>
-        <translation>Modules &amp; Behavior</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Escolha quais elementos aparecem na barra superior.</source>
-        <translation>Choose which elements appear on the top bar.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Menu Global de aplicativos (Arquivo, Editar, Exibir…)</source>
-        <translation>Global application menu (File, Edit, View…)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Bandeja do sistema (ícones de apps em segundo plano)</source>
-        <translation>System tray (background app icons)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Mostrar indicador de mídia em reprodução (MPRIS2)</source>
-        <translation>Show now-playing media pill (MPRIS2)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Mostrar áreas de trabalho virtuais (quando houver 2+)</source>
-        <translation>Show virtual desktops (when 2 or more exist)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Mostrar segundos no relógio</source>
-        <translation>Show seconds in clock</translation>
-    </message>
-    <message>
-        <location line="-1431"/>
-        <location line="+1512"/>
-        <source>Ocultar automaticamente em janelas em tela cheia</source>
-        <translation>Automatically hide for fullscreen windows</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Ocultar também ao maximizar janelas (revela ao encostar no topo)</source>
-        <translation>Also hide when windows are maximized (reveals at top edge)</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Auto-ocultar barra superior (revela ao encostar no topo)</source>
-        <translation>Auto-hide top bar (reveals when pointer reaches top edge)</translation>
-    </message>
-    <message>
-        <location line="+38"/>
-        <source>Dica: removendo o painel superior antigo do KDE</source>
-        <translation>Tip: removing KDE&apos;s old top panel</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.</source>
-        <translation>To avoid two overlapping top bars, right-click KDE&apos;s old panel → Show Panel Configuration → Delete Panel. You can recreate it anytime from the desktop menu.</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Aplicar &amp; Fechar</source>
-        <translation>Apply &amp; Close</translation>
-    </message>
-    <message>
-        <location line="-902"/>
         <source>Ponto</source>
         <translation>Dot</translation>
     </message>
@@ -971,120 +708,11 @@
         <source>Pulso</source>
         <translation>Pulse</translation>
     </message>
+</context>
+<context>
+    <name>DockSettingsBehaviorTab</name>
     <message>
-        <location line="+115"/>
-        <source>Ícones monocromáticos</source>
-        <translation>Monochrome icons</translation>
-    </message>
-    <message>
-        <location line="-720"/>
-        <source>Não roubar foco do teclado</source>
-        <translation>Do not steal keyboard focus</translation>
-    </message>
-    <message>
-        <location line="+667"/>
-        <source>Suave</source>
-        <translation>Smooth</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Rápido</source>
-        <translation>Fast</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Elástico</source>
-        <translation>Elastic</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Sem animação</source>
-        <translation>No animation</translation>
-    </message>
-    <message>
-        <location line="-633"/>
-        <source>Ação clique esquerdo</source>
-        <translation>Left-click action</translation>
-    </message>
-    <message>
-        <location line="-1003"/>
-        <source>Margem superior</source>
-        <translation>Top margin</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Margem esquerda</source>
-        <translation>Left margin</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Margem direita</source>
-        <translation>Right margin</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Margem inferior</source>
-        <translation>Bottom margin</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Monitor Principal (Automático)</source>
-        <translation>Primary Monitor (Automatic)</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Seguir Monitor Ativo</source>
-        <translation>Follow Active Monitor</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Principal</source>
-        <translation>Primary</translation>
-    </message>
-    <message>
-        <location line="-415"/>
-        <location line="+833"/>
-        <location line="+4"/>
-        <source>Avançado</source>
-        <translation>Advanced</translation>
-    </message>
-    <message>
-        <location line="-530"/>
-        <source>Diminuir</source>
-        <translation>Decrease</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>Aumentar</source>
-        <translation>Increase</translation>
-    </message>
-    <message>
-        <location line="+575"/>
-        <source>Procurar…</source>
-        <translation>Search…</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Procurar nas definições</source>
-        <translation>Search settings</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Limpar busca</source>
-        <translation>Clear search</translation>
-    </message>
-    <message>
-        <location line="+19"/>
-        <source>Ajustes &amp; Efeitos</source>
-        <translation>Tweaks &amp; Effects</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Barra Superior</source>
-        <translation>Top Bar</translation>
-    </message>
-    <message>
-        <location line="+178"/>
+        <location filename="../qml/popups/settings/DockSettingsBehaviorTab.qml" line="+32"/>
         <source>Posição da Doca</source>
         <translation>Dock Position</translation>
     </message>
@@ -1170,7 +798,12 @@
         <translation>Always visible. Reserves screen space so maximized windows stop above the dock.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+5"/>
+        <source>Ocultar automaticamente em janelas em tela cheia</source>
+        <translation>Automatically hide for fullscreen windows</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Exibição de Tarefas</source>
         <translation>Task Display</translation>
     </message>
@@ -1230,7 +863,12 @@
         <translation>Auto-hide delay:</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+10"/>
+        <source>Não roubar foco do teclado</source>
+        <translation>Do not steal keyboard focus</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Visão geral de janelas ao refocar no ícone (2+ janelas)</source>
         <translation>Show window overview on refocus (2+ windows)</translation>
     </message>
@@ -1240,7 +878,18 @@
         <translation>Remember apps from previous session on startup</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+17"/>
+        <source>Ação clique esquerdo</source>
+        <translation>Left-click action</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+12"/>
+        <source>Padrão</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <location line="-12"/>
         <source>Abrir menu</source>
         <translation>Open menu</translation>
     </message>
@@ -1270,58 +919,308 @@
         <translation>Minimize/Restore</translation>
     </message>
     <message>
-        <location line="+253"/>
-        <source>Noite Azul</source>
-        <translation>Blue Night</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Ametista</source>
-        <translation>Amethyst</translation>
-    </message>
-    <message>
-        <location line="+59"/>
-        <source>Espaçamento entre ícones</source>
-        <translation>Icon spacing</translation>
-    </message>
-    <message>
-        <location line="+61"/>
-        <source>Escala</source>
-        <translation>Scale</translation>
+        <location line="+14"/>
+        <source>Scroll no ícone</source>
+        <translation>Scroll on icon</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>Escala global</source>
-        <translation>Global scale</translation>
+        <source>Alternar janelas</source>
+        <translation>Cycle windows</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).</source>
-        <translation>Proportionally scales the entire dock (icons, bar height, margins, and corner radius).</translation>
+        <location line="+0"/>
+        <source>Volume</source>
+        <translation>Volume</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+7"/>
-        <source>Modo Vidro (desfoque)</source>
-        <translation>Glass Mode (blur)</translation>
+        <location line="+0"/>
+        <source>Brilho</source>
+        <translation>Brightness</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Progresso de download</source>
+        <translation>Download progress</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No ícone do navegador</source>
+        <translation>On browser icon</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Na pasta Transferências</source>
+        <translation>On Downloads folder</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Transferências com ícone do arquivo (macOS)</source>
+        <translation>Downloads with file icon (macOS)</translation>
+    </message>
+</context>
+<context>
+    <name>DockSettingsTopBarTab</name>
+    <message>
+        <location filename="../qml/popups/settings/DockSettingsTopBarTab.qml" line="+42"/>
+        <source>Barra Superior AgildoDock</source>
+        <translation>AgildoDock Top Bar</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Substitui o painel superior do KDE por uma barra integrada em Vidro Líquido com Menu Global, Bandeja do Sistema, Centro de Controle e Calendário.</source>
+        <translation>Replaces KDE&apos;s top panel with an integrated Liquid Glass menu bar featuring Global Menu, System Tray, Control Center, and Calendar.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Formato da barra</source>
+        <translation>Bar style</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Clássica (macOS Full-Width)</source>
+        <translation>Classic (macOS Full-Width)</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Espessura</source>
-        <translation>Thickness</translation>
+        <source>Flutuante (Ilha)</source>
+        <translation>Floating (Island)</translation>
     </message>
     <message>
-        <location line="+66"/>
-        <source>Exclusivo do tema Vidro Líquido com Modo Vidro ativado. Selecione o preset &quot;Vidro Líquido&quot; acima para habilitar a refração de lente.</source>
-        <translation>Exclusive to the Liquid Glass preset with Glass Mode enabled. Select the &quot;Liquid Glass&quot; preset above to enable lens refraction.</translation>
+        <location line="+7"/>
+        <source>Posição do relógio</source>
+        <translation>Clock position</translation>
     </message>
     <message>
-        <location line="+56"/>
-        <source>Ative o Modo Vidro acima para personalizar as cores do gradiente (no modo sólido, a cor segue o Tema escolhido).</source>
-        <translation>Enable Glass Mode above to customize gradient colors (in solid mode, the color follows the selected Theme).</translation>
+        <location line="+11"/>
+        <source>Direita (macOS)</source>
+        <translation>Right (macOS)</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+5"/>
+        <source>Centro</source>
+        <translation>Center</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Altura da barra</source>
+        <translation>Bar height</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Opacidade do vidro</source>
+        <translation>Glass opacity</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Módulos e Comportamento</source>
+        <translation>Modules &amp; Behavior</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Escolha quais elementos aparecem na barra superior.</source>
+        <translation>Choose which elements appear on the top bar.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Menu Global de aplicativos (Arquivo, Editar, Exibir…)</source>
+        <translation>Global application menu (File, Edit, View…)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Bandeja do sistema (ícones de apps em segundo plano)</source>
+        <translation>System tray (background app icons)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mostrar indicador de mídia em reprodução (MPRIS2)</source>
+        <translation>Show now-playing media pill (MPRIS2)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mostrar áreas de trabalho virtuais (quando houver 2+)</source>
+        <translation>Show virtual desktops (when 2 or more exist)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mostrar segundos no relógio</source>
+        <translation>Show seconds in clock</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Botão de busca rápida (Spotlight / KRunner)</source>
+        <translation>Quick search button (Spotlight / KRunner)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Sino e Central de Notificações</source>
+        <translation>Notification bell and center</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Contraste adaptativo pelo papel de parede</source>
+        <translation>Adaptive contrast from wallpaper</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Monitor de Hardware integrado (CPU, GPU, RAM e Rede)</source>
+        <translation>Integrated Hardware Monitor (CPU, GPU, RAM &amp; Network)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>OSD flutuante em Vidro Líquido (Volume, Brilho e Modo Foco)</source>
+        <translation>Floating Liquid Glass OSD (Volume, Brightness &amp; Focus Mode)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Cartão de previsão do tempo no Calendário (Open-Meteo)</source>
+        <translation>Weather forecast card in Calendar (Open-Meteo)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Cidade (opcional):</source>
+        <translation>City (optional):</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Automático por IP (ex.: São Paulo, Lisboa)</source>
+        <translation>Automatic via IP (e.g., New York, London)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Ocultar automaticamente em janelas em tela cheia</source>
+        <translation>Automatically hide for fullscreen windows</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Ocultar também ao maximizar janelas (revela ao encostar no topo)</source>
+        <translation>Also hide when windows are maximized (reveals at top edge)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Auto-ocultar barra superior (revela ao encostar no topo)</source>
+        <translation>Auto-hide top bar (reveals when pointer reaches top edge)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Atraso ao encostar no topo</source>
+        <translation>Top-edge reveal delay</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Dica: removendo o painel superior antigo do KDE</source>
+        <translation>Tip: removing KDE&apos;s old top panel</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.</source>
+        <translation>To avoid two overlapping top bars, right-click KDE&apos;s old panel → Show Panel Configuration → Delete Panel. You can recreate it anytime from the desktop menu.</translation>
+    </message>
+</context>
+<context>
+    <name>DockSettingsTweaksTab</name>
+    <message>
+        <location filename="../qml/popups/settings/DockSettingsTweaksTab.qml" line="+33"/>
+        <source>Efeito Magnético e Animações</source>
+        <translation>Magnification &amp; Animations</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Como os ícones reagem ao rato e a que velocidade.</source>
+        <translation>How icons react to the pointer and how fast they animate.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Intensidade da Onda: %1%</source>
+        <translation>Wave Intensity: %1%</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Inércia da Onda (Resposta)</source>
+        <translation>Wave Inertia (Response)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Rápida / Instantânea (Estilo macOS)</source>
+        <translation>Fast / Instant (macOS Style)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Suave (Padrão)</source>
+        <translation>Smooth (Default)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Amanteigada / Fluida</source>
+        <translation>Buttery / Fluid</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Perfil de Animação</source>
+        <translation>Animation Profile</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Suave</source>
+        <translation>Smooth</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Rápido</source>
+        <translation>Fast</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Elástico</source>
+        <translation>Elastic</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Sem animação</source>
+        <translation>No animation</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Ajustes Finos de Aparência e Geometria</source>
+        <translation>Fine Appearance &amp; Geometry Tweaks</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Detalhes de fundo, margem e deslocamento da doca.</source>
+        <translation>Background details, margins, and dock offset.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Estilo Fundo</source>
+        <translation>Background Style</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Padrão</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Vidro</source>
+        <translation>Glass</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Ícones monocromáticos</source>
+        <translation>Monochrome icons</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Brilho da Borda: %1%</source>
+        <translation>Border Glow: %1%</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Offset X: %1 px</source>
         <translation>Offset X: %1 px</translation>
     </message>
@@ -1331,7 +1230,42 @@
         <translation>Offset Y: %1 px</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+23"/>
+        <source>Perfis Rápidos de Configuração</source>
+        <translation>Quick Configuration Profiles</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Guarda a configuração atual e volta a ela num clique.</source>
+        <translation>Save your current setup and switch back in one click.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Trabalho</source>
+        <translation>Work</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Gaming</source>
+        <translation>Gaming</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Streaming</source>
+        <translation>Streaming</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Aplicar</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Salvar</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Exportar Backup Completo da AgildoDock</source>
         <translation>Export Full AgildoDock Backup</translation>
     </message>
@@ -1403,7 +1337,42 @@
         <translation>Import Backup…</translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+34"/>
+        <source>Encerrar a doca</source>
+        <translation>Quit the dock</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Fecha a doca por completo. Para a trazer de volta, reinicie o serviço ou volte a executá-la.</source>
+        <translation>Completely exits the dock. To bring it back, restart the service or launch it again.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Confirmar encerramento</source>
+        <translation>Confirm quit</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Encerrar doca</source>
+        <translation>Quit dock</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>Atalhos, Automações e JSON Avançado</source>
+        <translation>Shortcuts, Automations &amp; Advanced JSON</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Atalho alternar dock</source>
+        <translation>Toggle dock shortcut</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Atalho abrir ajustes</source>
+        <translation>Open settings shortcut</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Tema dinâmico por app em foco</source>
         <translation>Dynamic theme by focused app</translation>
     </message>
@@ -1423,22 +1392,7 @@
         <translation>Night start: %1h</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <source>Regras por app (JSON)</source>
-        <translation>Per-app rules (JSON)</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Comandos custom por app (JSON)</source>
-        <translation>Custom commands per app (JSON)</translation>
-    </message>
-    <message>
-        <location line="-47"/>
-        <source>Widgets/Plugins leves (JSON array)</source>
-        <translation>Lightweight widgets/plugins (JSON array)</translation>
-    </message>
-    <message>
-        <location line="-12"/>
+        <location line="+11"/>
         <source>Exportar perfis</source>
         <translation>Export profiles</translation>
     </message>
@@ -1458,12 +1412,12 @@
         <translation>Redo</translation>
     </message>
     <message>
-        <location line="-124"/>
-        <source>Encerrar doca</source>
-        <translation>Quit dock</translation>
+        <location line="+3"/>
+        <source>Widgets/Plugins leves (JSON array)</source>
+        <translation>Lightweight widgets/plugins (JSON array)</translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+6"/>
         <source>+ Monitor</source>
         <translation>+ Monitor</translation>
     </message>
@@ -1493,57 +1447,116 @@
         <translation>Clock</translation>
     </message>
     <message>
-        <location line="+223"/>
-        <source>Botão de busca rápida (Spotlight / KRunner)</source>
-        <translation>Quick search button (Spotlight / KRunner)</translation>
+        <location line="+14"/>
+        <source>Regras por app (JSON)</source>
+        <translation>Per-app rules (JSON)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Comandos custom por app (JSON)</source>
+        <translation>Custom commands per app (JSON)</translation>
+    </message>
+</context>
+<context>
+    <name>DockSettingsWindow</name>
+    <message>
+        <location filename="../qml/popups/DockSettingsWindow.qml" line="+19"/>
+        <source>Configurações — AgildoDock</source>
+        <translation>Settings — AgildoDock</translation>
+    </message>
+    <message>
+        <location line="+654"/>
+        <source>Comportamento</source>
+        <translation>Behavior</translation>
+    </message>
+    <message>
+        <location line="+146"/>
+        <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
+        <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
+    </message>
+    <message>
+        <location line="-146"/>
+        <source>Aparência</source>
+        <translation>Appearance</translation>
+    </message>
+    <message>
+        <location line="+203"/>
+        <source>Aplicar</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Aplicar &amp; Fechar</source>
+        <translation>Apply &amp; Close</translation>
+    </message>
+    <message>
+        <location line="-743"/>
+        <source>Margem superior</source>
+        <translation>Top margin</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Margem esquerda</source>
+        <translation>Left margin</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Margem direita</source>
+        <translation>Right margin</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Margem inferior</source>
+        <translation>Bottom margin</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Monitor Principal (Automático)</source>
+        <translation>Primary Monitor (Automatic)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Seguir Monitor Ativo</source>
+        <translation>Follow Active Monitor</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>Sino e Central de Notificações</source>
-        <translation>Notification bell and center</translation>
+        <source>Principal</source>
+        <translation>Primary</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Contraste adaptativo pelo papel de parede</source>
-        <translation>Adaptive contrast from wallpaper</translation>
+        <location line="+418"/>
+        <location line="+4"/>
+        <source>Avançado</source>
+        <translation>Advanced</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Monitor de Hardware integrado (CPU, GPU, RAM e Rede)</source>
-        <translation>Integrated Hardware Monitor (CPU, GPU, RAM &amp; Network)</translation>
+        <location line="+57"/>
+        <source>Procurar…</source>
+        <translation>Search…</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>OSD flutuante em Vidro Líquido (Volume, Brilho e Modo Foco)</source>
-        <translation>Floating Liquid Glass OSD (Volume, Brightness &amp; Focus Mode)</translation>
+        <location line="+6"/>
+        <source>Procurar nas definições</source>
+        <translation>Search settings</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Cartão de previsão do tempo no Calendário (Open-Meteo)</source>
-        <translation>Weather forecast card in Calendar (Open-Meteo)</translation>
+        <location line="+14"/>
+        <source>Limpar busca</source>
+        <translation>Clear search</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Cidade (opcional):</source>
-        <translation>City (optional):</translation>
+        <location line="+19"/>
+        <source>Ajustes &amp; Efeitos</source>
+        <translation>Tweaks &amp; Effects</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Automático por IP (ex.: São Paulo, Lisboa)</source>
-        <translation>Automatic via IP (e.g., New York, London)</translation>
+        <location line="+0"/>
+        <source>Barra Superior</source>
+        <translation>Top Bar</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <location line="+33"/>
-        <source>Atraso ao encostar no topo</source>
-        <translation>Top-edge reveal delay</translation>
-    </message>
-    <message>
-        <location line="+72"/>
+        <location line="+188"/>
         <source>Restaurar Padrões</source>
         <translation>Restore Defaults</translation>
     </message>
@@ -2331,6 +2344,27 @@
         <location line="+22"/>
         <source>Minimizada</source>
         <translation>Minimized</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsAdvancedBadge</name>
+    <message>
+        <location filename="../qml/popups/settings/SettingsAdvancedBadge.qml" line="+17"/>
+        <source>Avançado</source>
+        <translation>Advanced</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsDelayControl</name>
+    <message>
+        <location filename="../qml/popups/settings/SettingsDelayControl.qml" line="+63"/>
+        <source>Diminuir</source>
+        <translation>Decrease</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Aumentar</source>
+        <translation>Increase</translation>
     </message>
 </context>
 <context>

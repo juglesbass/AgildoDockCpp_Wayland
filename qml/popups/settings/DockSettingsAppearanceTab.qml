@@ -1,0 +1,524 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
+import QtQuick.Window
+
+ColumnLayout {
+    id: appearanceTab
+
+    required property var settingsWin
+    required property var dock
+    // Durante a busca a aba so' aparece se algo nela bater;
+    // caso contrario ficava um bloco vazio a ocupar o ecra.
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia presets temas vidro escuro claro liquido neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+                                   : settingsWin.activeTab === 1
+    Layout.fillWidth: true
+    spacing: settingsWin.spaceLg
+
+    readonly property bool glassLensAvailable: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+
+    // ---- Prévia ao vivo -------------------------------------
+    // Reflete fielmente espessura, escala, gradiente vertical (ou sólido),
+    // opacidade, borda, lente Liquid Glass, monocromático e estilo de indicador.
+    Rectangle {
+        id: previewCard
+        Layout.fillWidth: true
+        implicitHeight: 140
+        radius: settingsWin.uiCardRadius
+        color: settingsWin.uiHeaderBg
+        border.width: 1
+        border.color: settingsWin.uiCardBorder
+        clip: true
+
+        readonly property real rawPeakIcon: Math.min(dock.liveMaxIconSize,
+            dock.liveMinIconSize * (1 + dock.liveMaxIconZoomPercent / 100)) * dock.liveScaleFactor
+        readonly property real rawBarH: dock.liveDockThickness * dock.liveScaleFactor
+        readonly property real previewFitScale: Math.min(1.0,
+            92.0 / Math.max(40.0, rawPeakIcon + 14.0, rawBarH + 8.0))
+
+        // Xadrez discreto por tras: sem ele, uma doca muito
+        // transparente ficaria indistinguivel do fundo do card
+        // e a opacidade nao se perceberia.
+        Canvas {
+            anchors.fill: parent
+            opacity: 0.5
+            onPaint: {
+                const ctx = getContext("2d")
+                const t = 10
+                ctx.clearRect(0, 0, width, height)
+                for (let y = 0; y < height; y += t)
+                    for (let x = 0; x < width; x += t) {
+                        ctx.fillStyle = ((x / t + y / t) % 2 === 0)
+                            ? "#20242C" : "#191C22"
+                        ctx.fillRect(x, y, t, t)
+                    }
+            }
+        }
+
+        // A barra da doca (espelhando DockBlurBackground)
+        Rectangle {
+            id: previewBar
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
+            width: Math.min(parent.width - 32, previewRow.width + 26)
+            height: Math.max(12, Math.min(96, previewCard.rawBarH * previewCard.previewFitScale))
+            radius: Math.min(height / 2, dock.liveDockRadius * dock.liveScaleFactor * previewCard.previewFitScale)
+            color: "transparent"
+            border.width: Math.max(1, Math.round(dock.liveBorderWidth))
+            border.color: Qt.rgba(1, 1, 1, dock.liveBorderGlow)
+            clip: true
+
+            // Fundo sólido (Modo Padrão)
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, previewBar.radius - 1)
+                visible: dock.liveBg3dStyle === 0
+                color: Qt.rgba(dock.themeColors.dockR, dock.themeColors.dockG, dock.themeColors.dockB, dock.liveBgOpacity)
+            }
+
+            // Fundo gradiente vertical (Modo Vidro)
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, previewBar.radius - 1)
+                visible: dock.liveBg3dStyle !== 0
+                opacity: dock.liveBgOpacity
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: dock.liveGradientColorA }
+                    GradientStop { position: 0.5; color: dock.liveGradientColorB }
+                    GradientStop { position: 1.0; color: dock.liveGradientColorC }
+                }
+            }
+
+            // Realce superior característico do Vidro Líquido
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 1
+                height: Math.max(4, Math.round(parent.height * 0.28))
+                radius: Math.max(0, previewBar.radius - 1)
+                visible: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, dock.liveGlassLens ? (0.14 + 0.14 * dock.liveGlassLensIntensity) : 0.10) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            Behavior on radius { NumberAnimation { duration: 120 } }
+            Behavior on height { NumberAnimation { duration: 120 } }
+        }
+
+        // Os icones + indicadores reais. O do meio aparece focado e ampliado.
+        Row {
+            id: previewRow
+            anchors.horizontalCenter: previewBar.horizontalCenter
+            anchors.bottom: previewBar.bottom
+            anchors.bottomMargin: Math.max(4, Math.round(8 * dock.liveScaleFactor * previewCard.previewFitScale))
+            spacing: Math.max(2, dock.liveIconSpacing * dock.liveScaleFactor * previewCard.previewFitScale)
+
+            Repeater {
+                model: 7
+                Item {
+                    required property int index
+                    readonly property bool destaque: index === 3
+                    readonly property bool emExecucao: index === 1 || index === 3 || index === 5
+                    readonly property real baseSz: dock.liveMinIconSize * dock.liveScaleFactor * previewCard.previewFitScale
+                    readonly property real iconSz: destaque
+                        ? Math.min(dock.liveMaxIconSize * dock.liveScaleFactor * previewCard.previewFitScale,
+                                   baseSz * (1 + dock.liveMaxIconZoomPercent / 100))
+                        : baseSz
+                    width: iconSz
+                    height: iconSz
+                    anchors.bottom: parent.bottom
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width * 0.28
+                        color: dock.liveMonochromeIcons
+                               ? (destaque ? settingsWin.uiAccent : settingsWin.uiTextPrimary)
+                               : (destaque ? settingsWin.uiAccent : settingsWin.uiAccentSoft)
+                        opacity: destaque ? 1.0 : (dock.liveMonochromeIcons ? 0.65 : 0.55)
+                    }
+
+                    // Prévia do indicador selecionado (0 Ponto, 1 Linha, 2 Barra, 3 Sublinhado, 4 Pulso)
+                    Rectangle {
+                        visible: emExecucao
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.bottom
+                        anchors.topMargin: 2
+                        width: dock.liveIndicatorStyle === 1 ? 16
+                               : dock.liveIndicatorStyle === 2 ? 18
+                               : dock.liveIndicatorStyle === 3 ? 22
+                               : (destaque ? 14 : 5)
+                        height: dock.liveIndicatorStyle === 1 ? 2
+                                : dock.liveIndicatorStyle === 2 ? 4
+                                : dock.liveIndicatorStyle === 3 ? 1.5
+                                : (destaque ? 3.5 : 5)
+                        radius: height / 2
+                        color: destaque ? dock.accentFocus : dock.accentIdle
+                    }
+
+                    Behavior on width { NumberAnimation { duration: 120 } }
+                    Behavior on height { NumberAnimation { duration: 120 } }
+                }
+            }
+        }
+
+        Label {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: 10
+            text: qsTr("Prévia")
+            font.pixelSize: settingsWin.fsHint
+            color: settingsWin.uiTextSecondary
+        }
+    }
+
+    // SEÇÃO 0: ESTILOS PREDEFINIDOS (PRESETS)
+    SettingsCard {
+        searchTerms: "presets temas vidro escuro claro liquido neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite noite azul ametista tema destaque cor wallpaper sistema"
+
+        SettingsSectionTitle { text: qsTr("Presets e Temas") }
+
+        // Flow em vez de RowLayout: com treze temas uma unica linha nao cabe,
+        // e o Flow quebra sozinho conforme a largura da janela.
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: DockTheme.appearancePresets()
+
+                SettingsSegmentedButton {
+                    required property var modelData
+                    labelText: modelData.nome
+                    selected: dock.livePresetName === modelData.id
+                    onClicked: dock.applyAppearancePreset(modelData.id)
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label { text: qsTr("Tema"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
+                ComboBox {
+                    Layout.fillWidth: true
+                    enabled: !dock.liveFollowSystemTheme
+                    opacity: enabled ? 1.0 : 0.55
+                    model: [qsTr("Escuro"), qsTr("Claro"), qsTr("Noite Azul"), qsTr("Ametista")]
+                    currentIndex: dock.liveThemeMode
+                    onActivated: dock.liveThemeMode = currentIndex
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label { text: qsTr("Destaque"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: [qsTr("Ciano"), qsTr("Roxo"), qsTr("Verde"), qsTr("Laranja"), qsTr("Rosa"), qsTr("Wallpaper (Dinâmico)")]
+                    currentIndex: dock.liveAccentMode
+                    onActivated: dock.liveAccentMode = currentIndex
+                }
+            }
+        }
+
+        CheckBox {
+            text: qsTr("Seguir tema do sistema (Claro/Escuro automaticamente)")
+            checked: dock.liveFollowSystemTheme
+            onToggled: dock.liveFollowSystemTheme = checked
+            palette.text: settingsWin.uiTextPrimary
+        }
+    }
+
+    // SEÇÃO 1: ITENS (ESTILO IMAGEM REFERÊNCIA)
+    SettingsCard {
+        searchTerms: "itens tamanho absoluto espacamento espaco distancia icones zoom passar mouse efeitos menu aplicativos apps grade lancador gaveta"
+
+        SettingsSectionTitle { text: qsTr("Itens") }
+
+        Label {
+            text: qsTr("Tamanho")
+            font.pixelSize: settingsWin.fsHint
+            color: settingsWin.uiTextSecondary
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Absoluto")
+            valueText: Math.round(dock.liveMinIconSize) + " px."
+            fromValue: 30
+            toValue: 80
+            stepValue: 1
+            currentValue: dock.liveMinIconSize
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            // Preserva a porcentagem de zoom escolhida ao redimensionar o tamanho base.
+            onMoved: (val) => {
+                const prevZoom = dock.liveMaxIconZoomPercent
+                dock.liveMinIconSize = val
+                dock.setLiveMaxIconZoomPercent(prevZoom)
+            }
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Espaçamento entre ícones")
+            valueText: Math.round(dock.liveIconSpacing) + " px."
+            fromValue: 0
+            toValue: 28
+            stepValue: 1
+            currentValue: dock.liveIconSpacing
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveIconSpacing = val
+        }
+
+        Label {
+            text: qsTr("Efeitos")
+            font.pixelSize: settingsWin.fsHint
+            color: settingsWin.uiTextSecondary
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Zoom ao passar o mouse")
+            valueText: Math.round(dock.liveMaxIconZoomPercent) + " %"
+            fromValue: 0
+            toValue: 100
+            stepValue: 5
+            currentValue: dock.liveMaxIconZoomPercent
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.setLiveMaxIconZoomPercent(val)
+        }
+
+        Label {
+            text: qsTr("Menu de aplicativos")
+            font.pixelSize: settingsWin.fsHint
+            color: settingsWin.uiTextSecondary
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Tamanho dos ícones")
+            valueText: Math.round(dock.liveAppMenuIconSize) + " px."
+            fromValue: 48
+            toValue: 128
+            stepValue: 4
+            currentValue: dock.liveAppMenuIconSize
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveAppMenuIconSize = Math.round(val)
+        }
+
+        SettingsSectionHint {
+            text: qsTr("Tamanho dos ícones dentro do menu de aplicativos. Acima de 96 px alguns ícones antigos, que só existem em imagem pequena, podem ficar menos nítidos.")
+        }
+    }
+
+    // SEÇÃO 2: ESCALA GLOBAL DA DOCK
+    SettingsCard {
+        searchTerms: "escala global comprimento maximo tamanho proporcao dock"
+
+        SettingsSectionTitle { text: qsTr("Escala") }
+
+        LatteSliderRow {
+            labelText: qsTr("Escala global")
+            valueText: Math.round(dock.liveScaleFactor * 100) + " %"
+            fromValue: 0.5
+            toValue: 1.8
+            stepValue: 0.05
+            currentValue: dock.liveScaleFactor
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveScaleFactor = val
+        }
+
+        SettingsSectionHint {
+            text: qsTr("Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).")
+        }
+    }
+
+    // SEÇÃO 3: PLANO DE FUNDO (MODO VIDRO, ESPESSURA, RAIO, OPACIDADE, LENTE E GRADIENTE)
+    SettingsCard {
+        searchTerms: "plano fundo vidro desfoque solido tamanho espessura contorno raio opacidade transparencia lente refractar gradiente cor"
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: settingsWin.spaceSm
+            SettingsSectionTitle { text: qsTr("Plano de fundo"); Layout.fillWidth: true }
+            Label {
+                text: qsTr("Modo Vidro (desfoque)")
+                font.pixelSize: settingsWin.fsHint
+                color: settingsWin.uiTextSecondary
+            }
+            Switch {
+                checked: dock.liveBg3dStyle !== 0
+                onToggled: dock.liveBg3dStyle = checked ? 3 : 0
+                Accessible.name: qsTr("Modo Vidro (desfoque)")
+            }
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Espessura")
+            valueText: Math.round(dock.liveDockThickness) + " px."
+            fromValue: 4
+            toValue: 120
+            stepValue: 1
+            currentValue: dock.liveDockThickness
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveDockThickness = val
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Contorno")
+            valueText: Math.round(dock.liveDockRadius) + " px."
+            fromValue: 8
+            toValue: 40
+            stepValue: 1
+            currentValue: dock.liveDockRadius
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveDockRadius = val
+        }
+
+        LatteSliderRow {
+            labelText: qsTr("Opacidade")
+            valueText: Math.round(dock.liveBgOpacity * 100) + " %"
+            fromValue: 0.0
+            toValue: 1.0
+            stepValue: 0.02
+            currentValue: dock.liveBgOpacity
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveBgOpacity = val
+        }
+
+        Label {
+            text: qsTr("Lente de Vidro")
+            font.pixelSize: settingsWin.fsBody
+            font.weight: Font.DemiBold
+            color: settingsWin.uiTextPrimary
+            Layout.topMargin: 4
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            enabled: appearanceTab.glassLensAvailable
+            opacity: enabled ? 1.0 : 0.45
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Refractar o papel de parede no rebordo")
+                color: settingsWin.uiTextPrimary
+                font.pixelSize: settingsWin.fsBody
+            }
+            Switch {
+                checked: dock.liveGlassLens
+                onToggled: dock.liveGlassLens = checked
+            }
+        }
+
+        SettingsSectionHint {
+            text: appearanceTab.glassLensAvailable
+                  ? qsTr("Exclusivo do tema Vidro Líquido. O vidro deixa ver o papel de parede atravessando a barra, dobrando-o na aresta como uma lente grossa. Só funciona sobre a área de trabalho: com uma janela atrás, o efeito se apaga sozinho.")
+                  : qsTr("Exclusivo do tema Vidro Líquido com Modo Vidro ativado. Selecione o preset \"Vidro Líquido\" acima para habilitar a refração de lente.")
+        }
+
+        LatteSliderRow {
+            enabled: appearanceTab.glassLensAvailable && dock.liveGlassLens
+            opacity: enabled ? 1.0 : 0.45
+            labelText: qsTr("Intensidade da lente")
+            valueText: Math.round(dock.liveGlassLensIntensity * 100) + " %"
+            fromValue: 0.1
+            toValue: 1.0
+            stepValue: 0.05
+            currentValue: dock.liveGlassLensIntensity
+            uiTextPrimary: settingsWin.uiTextPrimary
+            uiAccent: settingsWin.uiAccent
+            settingsDark: settingsWin.settingsDark
+            onMoved: (val) => dock.liveGlassLensIntensity = val
+        }
+
+        Label {
+            text: qsTr("Cores do Gradiente (Estilo Vidro)")
+            font.pixelSize: settingsWin.fsBody
+            font.weight: Font.DemiBold
+            color: settingsWin.uiTextPrimary
+            Layout.topMargin: 4
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            enabled: dock.liveBg3dStyle !== 0
+            opacity: enabled ? 1.0 : 0.45
+
+            SettingsColorField {
+                Layout.fillWidth: true
+                label: qsTr("Cor A")
+                value: dock.liveGradientColorA
+                onEdited: (c) => dock.liveGradientColorA = c
+            }
+
+            SettingsColorField {
+                Layout.fillWidth: true
+                label: qsTr("Cor B")
+                value: dock.liveGradientColorB
+                onEdited: (c) => dock.liveGradientColorB = c
+            }
+
+            SettingsColorField {
+                Layout.fillWidth: true
+                label: qsTr("Cor C")
+                value: dock.liveGradientColorC
+                onEdited: (c) => dock.liveGradientColorC = c
+            }
+        }
+
+        SettingsSectionHint {
+            visible: dock.liveBg3dStyle === 0
+            text: qsTr("Ative o Modo Vidro acima para personalizar as cores do gradiente (no modo sólido, a cor segue o Tema escolhido).")
+        }
+    }
+
+    // INDICADORES (BÁSICO)
+    SettingsCard {
+        // Filtro da busca: o card some quando o texto procurado nao bate.
+        searchTerms: "indicadores ponto linha barra sublinhado pulso luz tarefas abertas estilo"
+
+        SettingsSectionTitle { text: qsTr("Indicadores de Tarefas") }
+        SettingsSectionHint { text: qsTr("A marca que assinala uma aplicação aberta.") }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: settingsWin.spaceSm
+
+            SettingsSegmentedButton { labelText: qsTr("Ponto"); selected: dock.liveIndicatorStyle === 0; onClicked: dock.liveIndicatorStyle = 0 }
+            SettingsSegmentedButton { labelText: qsTr("Linha"); selected: dock.liveIndicatorStyle === 1; onClicked: dock.liveIndicatorStyle = 1 }
+            SettingsSegmentedButton { labelText: qsTr("Barra"); selected: dock.liveIndicatorStyle === 2; onClicked: dock.liveIndicatorStyle = 2 }
+            SettingsSegmentedButton { labelText: qsTr("Sublinhado"); selected: dock.liveIndicatorStyle === 3; onClicked: dock.liveIndicatorStyle = 3 }
+            SettingsSegmentedButton { labelText: qsTr("Pulso"); selected: dock.liveIndicatorStyle === 4; onClicked: dock.liveIndicatorStyle = 4 }
+        }
+    }
+}

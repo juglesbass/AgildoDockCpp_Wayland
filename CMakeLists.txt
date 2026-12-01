@@ -152,6 +152,20 @@ set(AGILDO_DOCK_QML_FILES
     qml/dock/DockIconDelegate.qml
     qml/dock/DockMinimizedItemDelegate.qml
     qml/popups/DockSettingsWindow.qml
+    qml/popups/settings/SettingsSectionTitle.qml
+    qml/popups/settings/SettingsSectionHint.qml
+    qml/popups/settings/SettingsAdvancedBadge.qml
+    qml/popups/settings/SettingsDivider.qml
+    qml/popups/settings/SettingsCard.qml
+    qml/popups/settings/SettingsColorField.qml
+    qml/popups/settings/SettingsActionBtn.qml
+    qml/popups/settings/SettingsSegmentedButton.qml
+    qml/popups/settings/SettingsDelayControl.qml
+    qml/popups/settings/SettingsJsonEditor.qml
+    qml/popups/settings/DockSettingsBehaviorTab.qml
+    qml/popups/settings/DockSettingsAppearanceTab.qml
+    qml/popups/settings/DockSettingsTweaksTab.qml
+    qml/popups/settings/DockSettingsTopBarTab.qml
     qml/popups/LatteSliderRow.qml
     qml/popups/DockAppMenuWindow.qml
     qml/popups/DockIconContextMenu.qml
@@ -222,6 +236,20 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockFolderStackWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockIconContextMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockSettingsWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsSectionTitle.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsSectionHint.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsAdvancedBadge.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsDivider.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsCard.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsColorField.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsActionBtn.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsSegmentedButton.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsDelayControl.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/SettingsJsonEditor.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/DockSettingsBehaviorTab.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/DockSettingsAppearanceTab.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/DockSettingsTweaksTab.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/settings/DockSettingsTopBarTab.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWidgetPickerWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWindowPreviewTooltip.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockWindowPreviewWindow.qml"
