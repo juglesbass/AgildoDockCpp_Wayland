@@ -188,7 +188,7 @@ ColumnLayout {
     // 2. BARRA COMPACTA DAS 7 CATEGORIAS DO MACOS TAHOE
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.round(38 * dock.liveScaleFactor)
+        Layout.preferredHeight: Math.round(44 * dock.liveScaleFactor)
 
         Flickable {
             id: categoriesFlick
@@ -219,7 +219,7 @@ ColumnLayout {
                 id: catRow
                 anchors.verticalCenter: parent.verticalCenter
                 x: Math.max(0, (categoriesFlick.width - implicitWidth) * 0.5)
-                spacing: Math.round(7 * dock.liveScaleFactor)
+                spacing: Math.round(6 * dock.liveScaleFactor)
 
                 Repeater {
                     model: appMenuWin.tahoeCategories
@@ -230,7 +230,7 @@ ColumnLayout {
                         readonly property bool active: appMenuWin.selectedCategory === modelData.id
 
                         implicitWidth: catLbl.implicitWidth + Math.round(20 * dock.liveScaleFactor)
-                        height: Math.round(23 * dock.liveScaleFactor)
+                        height: Math.round(28 * dock.liveScaleFactor)
                         radius: height / 2
                         color: active
                                ? appMenuWin.menuPillActiveBg
@@ -244,7 +244,7 @@ ColumnLayout {
                             anchors.centerIn: parent
                             text: catPill.modelData.label
                             color: catPill.active ? appMenuWin.menuPillActiveText : appMenuWin.menuTextPrimary
-                            font.pixelSize: Math.round(11 * dock.liveScaleFactor)
+                            font.pixelSize: Math.round(14 * dock.liveScaleFactor)
                             font.weight: catPill.active ? Font.DemiBold : Font.Medium
                         }
 
