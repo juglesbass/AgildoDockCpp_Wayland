@@ -61,6 +61,11 @@ set(WAYLAND_PROTOCOLS
 
 add_library(agildodock_core STATIC
     src/core/taskbackend.cpp
+    src/core/taskbackend_layershell.cpp
+    src/core/taskbackend_windows.cpp
+    src/core/taskbackend_thumbnails.cpp
+    src/core/taskbackend_apps.cpp
+    src/core/taskbackend_badges_trash.cpp
     src/core/taskbackend_launcher_progress.cpp
     src/core/dock_config_manager.cpp
     src/core/dock_app_launcher.cpp
