@@ -74,7 +74,9 @@ add_library(agildodock_core STATIC
     src/core/dock_ipc_server.cpp
     src/core/dock_icon_provider.cpp
     src/wayland/plasma_wayland_manager.cpp
+    src/wayland/plasma_wayland_protocols.cpp
     src/wayland/dock_hyprland_helper.cpp
+    src/wayland/dock_hyprland_ipc.cpp
     src/wayland/dock_window_management.cpp
     src/topbar/dock_topbar_backend.cpp
     src/topbar/dock_topbar_sni.cpp
