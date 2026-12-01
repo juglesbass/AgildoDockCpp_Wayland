@@ -172,6 +172,10 @@ set(AGILDO_DOCK_QML_FILES
     qml/popups/settings/DockSettingsTopBarTab.qml
     qml/popups/LatteSliderRow.qml
     qml/popups/DockAppMenuWindow.qml
+    qml/popups/appmenu/DockAppMenuHeader.qml
+    qml/popups/appmenu/DockAppMenuGridView.qml
+    qml/popups/appmenu/DockAppMenuListView.qml
+    qml/popups/appmenu/DockAppMenuOverlays.qml
     qml/popups/DockIconContextMenu.qml
     qml/popups/DockFolderStackWindow.qml
     qml/popups/DockWindowPreviewWindow.qml
@@ -241,6 +245,10 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPhysicsState.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockTheme.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockAppMenuWindow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/appmenu/DockAppMenuHeader.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/appmenu/DockAppMenuGridView.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/appmenu/DockAppMenuListView.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/appmenu/DockAppMenuOverlays.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockFolderStackWindow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockIconContextMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/popups/DockSettingsWindow.qml"

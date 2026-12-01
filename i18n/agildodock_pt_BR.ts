@@ -2,9 +2,85 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pt_BR">
 <context>
+    <name>DockAppMenuHeader</name>
+    <message>
+        <location filename="../qml/popups/appmenu/DockAppMenuHeader.qml" line="+106"/>
+        <source>Aplicativos</source>
+        <translation>Aplicativos</translation>
+    </message>
+    <message>
+        <location line="+180"/>
+        <source>Aplicativos ocultos (%1)</source>
+        <translation>Aplicativos ocultos (%1)</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Restaurar Todos</source>
+        <translation>Restaurar Todos</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Voltar</source>
+        <translation>Voltar</translation>
+    </message>
+</context>
+<context>
+    <name>DockAppMenuOverlays</name>
+    <message>
+        <location filename="../qml/popups/appmenu/DockAppMenuOverlays.qml" line="+90"/>
+        <source>Grade</source>
+        <translation>Grade</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Lista</source>
+        <translation>Lista</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Ocultos (%1)</source>
+        <translation>Ocultos (%1)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Aplicativos Ocultos</source>
+        <translation>Aplicativos Ocultos</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Tamanho padrão</source>
+        <translation>Tamanho padrão</translation>
+    </message>
+    <message>
+        <location line="+109"/>
+        <source>Abrir aplicativo</source>
+        <translation>Abrir aplicativo</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Desafixar da dock</source>
+        <translation>Desafixar da dock</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Fixar na dock</source>
+        <translation>Fixar na dock</translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <source>Restaurar para a tela inicial</source>
+        <translation>Restaurar para a tela inicial</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Ocultar da tela inicial</source>
+        <translation>Ocultar da tela inicial</translation>
+    </message>
+</context>
+<context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+527"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+530"/>
         <source>Utilitários</source>
         <translation>Utilitários</translation>
     </message>
@@ -14,37 +90,12 @@
         <translation>Outros</translation>
     </message>
     <message>
-        <location line="+1180"/>
-        <source>Ocultos (%1)</source>
-        <translation>Ocultos (%1)</translation>
-    </message>
-    <message>
-        <location line="-922"/>
-        <source>Aplicativos</source>
-        <translation>Aplicativos</translation>
-    </message>
-    <message>
-        <location line="+197"/>
-        <source>Restaurar Todos</source>
-        <translation>Restaurar Todos</translation>
-    </message>
-    <message>
-        <location line="+952"/>
-        <source>Restaurar para a tela inicial</source>
-        <translation>Restaurar para a tela inicial</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Ocultar da tela inicial</source>
-        <translation>Ocultar da tela inicial</translation>
-    </message>
-    <message>
-        <location line="-379"/>
+        <location line="+210"/>
         <source>Nenhum aplicativo oculto</source>
         <translation>Nenhum aplicativo oculto</translation>
     </message>
     <message>
-        <location line="-1034"/>
+        <location line="-216"/>
         <source>Produtividade e Finanças</source>
         <translation>Produtividade e Finanças</translation>
     </message>
@@ -69,54 +120,9 @@
         <translation>Redes Sociais</translation>
     </message>
     <message>
-        <location line="+439"/>
-        <source>Aplicativos ocultos (%1)</source>
-        <translation>Aplicativos ocultos (%1)</translation>
-    </message>
-    <message>
-        <location line="+40"/>
-        <source>Voltar</source>
-        <translation>Voltar</translation>
-    </message>
-    <message>
-        <location line="+551"/>
+        <location line="+212"/>
         <source>Nenhum aplicativo encontrado</source>
         <translation>Nenhum aplicativo encontrado</translation>
-    </message>
-    <message>
-        <location line="+70"/>
-        <source>Grade</source>
-        <translation>Grade</translation>
-    </message>
-    <message>
-        <location line="+36"/>
-        <source>Lista</source>
-        <translation>Lista</translation>
-    </message>
-    <message>
-        <location line="+46"/>
-        <source>Aplicativos Ocultos</source>
-        <translation>Aplicativos Ocultos</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>Tamanho padrão</source>
-        <translation>Tamanho padrão</translation>
-    </message>
-    <message>
-        <location line="+109"/>
-        <source>Abrir aplicativo</source>
-        <translation>Abrir aplicativo</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>Desafixar da dock</source>
-        <translation>Desafixar da dock</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Fixar na dock</source>
-        <translation>Fixar na dock</translation>
     </message>
 </context>
 <context>
@@ -2428,7 +2434,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+835"/>
+        <location filename="../qml/main.qml" line="+807"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
     </message>
