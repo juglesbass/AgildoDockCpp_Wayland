@@ -30,6 +30,9 @@ Window {
     property var pinnedCmdMap: ({})
     property bool menuOpen: false
     property int keyboardIndex: -1
+    property double lastClosedAtMs: 0
+    property bool _suppressFilterUpdate: false
+    property bool _suggestedDirty: true
 
     function rebuildPinnedCmdMap() {
         var map = {}
@@ -180,10 +183,13 @@ Window {
     Connections {
         target: taskBackend
         function onInstalledAppsChanged() {
+            appMenuWin._suggestedDirty = true
             if (appMenuWin.visible || appMenuWin.menuOpen) {
                 appMenuWin.allAppsList = taskBackend.getAllInstalledApps()
             } else {
                 appMenuWin.allAppsList = []
+                filteredAppsModel.clear()
+                appMenuWin.suggestedApps = []
             }
         }
     }
@@ -378,6 +384,7 @@ Window {
         var idx = (keyboardIndex >= 0 && keyboardIndex < total) ? keyboardIndex : 0
         var item = filteredAppsModel.get(idx)
         if (item && item.cmd) {
+            _suggestedDirty = true
             taskBackend.launchApp(item.cmd)
             appMenuWin.closeMenu()
         }
@@ -403,63 +410,91 @@ Window {
         onTriggered: appMenuWin.applyWindowBlur()
     }
 
+    Timer {
+        id: blurFadeOutTimer
+        interval: 110
+        repeat: false
+        onTriggered: {
+            if (!appMenuWin.menuOpen) {
+                taskBackend.enableWindowBlur(appMenuWin, false)
+            }
+        }
+    }
+
     function openMenu(anchor, xG, yG) {
         closeAnimTimer.stop()
-        menuOpen = true
+        blurFadeOutTimer.stop()
         optionsMenuOpen = false
         anchorItem = anchor
         anchorGlobalX = xG
         anchorGlobalY = yG
-        loadHiddenApps()
-        if (!allAppsList || allAppsList.length === 0) {
+
+        const wasAlreadyVisible = appMenuWin.visible
+        const needLoadApps = (!allAppsList || allAppsList.length === 0)
+        const needResetFilter = (searchText !== "" || selectedCategory !== "all" || filteredAppsModel.count === 0)
+
+        _suppressFilterUpdate = true
+        if (needLoadApps) {
             allAppsList = taskBackend.getAllInstalledApps()
         }
         rebuildPinnedCmdMap()
-        rebuildSuggestedApps()
+        if (_suggestedDirty || !suggestedApps || suggestedApps.length === 0) {
+            rebuildSuggestedApps()
+            _suggestedDirty = false
+        }
         macAppsGrid.cancelSmoothScroll()
         tahoeAppsList.contentY = 0
         searchText = ""
         selectedCategory = "all"
         keyboardIndex = -1
-        if (filteredAppsModel.count === 0 && allAppsList && allAppsList.length > 0) {
+        _suppressFilterUpdate = false
+
+        if (needLoadApps || needResetFilter) {
             updateFilteredModel()
         }
         macAppsGrid.positionViewAtBeginning()
         repositionCenteredTahoe()
-        appMenuWin.show()
-        appMenuWin.requestActivate()
-        applyWindowBlur()
-        appMenuBlurSettleTimer.restart()
-        Qt.callLater(function() {
-            macAppsGrid.positionViewAtBeginning()
+
+        if (!wasAlreadyVisible) {
+            menuOpen = false
+            appMenuWin.show()
+            Qt.callLater(function() {
+                menuOpen = true
+                appMenuWin.requestActivate()
+                macAppsGrid.positionViewAtBeginning()
+                applyWindowBlur()
+                appMenuBlurSettleTimer.restart()
+                menuHeader.focusSearch()
+            })
+        } else {
+            menuOpen = true
+            appMenuWin.requestActivate()
             applyWindowBlur()
+            appMenuBlurSettleTimer.restart()
             menuHeader.focusSearch()
-        })
+        }
     }
 
     function closeMenu() {
+        if (menuOpen || appMenuWin.visible) {
+            lastClosedAtMs = Date.now()
+        }
         menuOpen = false
         optionsMenuOpen = false
         keyboardIndex = -1
         appMenuBlurSettleTimer.stop()
         menuOverlays.closeAppContextMenu()
-        taskBackend.enableWindowBlur(appMenuWin, false)
+        blurFadeOutTimer.restart()
         closeAnimTimer.restart()
     }
 
     Timer {
         id: closeAnimTimer
-        interval: 200
+        interval: 220
         repeat: false
         onTriggered: {
             appMenuWin.visible = false
             taskBackend.enableWindowBlur(appMenuWin, false)
-            // Libera os delegates e texturas de ícones enquanto o lançador estiver fechado.
-            filteredAppsModel.clear()
-            appMenuWin.suggestedApps = []
-            if (typeof taskBackend !== "undefined" && taskBackend) {
-                taskBackend.trimMemory()
-            }
         }
     }
 
@@ -503,7 +538,9 @@ Window {
 
         appMenuWin.x = Math.round(screenVirtualX + panelX - menuShadowPad)
         appMenuWin.y = Math.round(screenVirtualY + panelY - menuShadowPad)
-        applyWindowBlur()
+        if (appMenuWin.visible && appMenuWin.menuOpen) {
+            applyWindowBlur()
+        }
     }
 
     function repositionAboveIcon() {
@@ -634,9 +671,9 @@ Window {
         onTriggered: appMenuWin.updateFilteredModel()
     }
 
-    onSearchTextChanged: filterDebounceTimer.restart()
-    onSelectedCategoryChanged: updateFilteredModel()
-    onAllAppsListChanged: updateFilteredModel()
+    onSearchTextChanged: { if (!_suppressFilterUpdate) filterDebounceTimer.restart() }
+    onSelectedCategoryChanged: { if (!_suppressFilterUpdate) updateFilteredModel() }
+    onAllAppsListChanged: { if (!_suppressFilterUpdate) updateFilteredModel() }
 
     readonly property bool showSuggestedHeaderRow: searchText.trim().length === 0
                                                    && selectedCategory === "all"
@@ -665,12 +702,27 @@ Window {
             transformOrigin: Item.Center
 
             transform: Translate {
-                y: appMenuWin.menuOpen ? 0 : Math.round(8 * dock.liveScaleFactor)
-                Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                y: appMenuWin.menuOpen ? 0 : Math.round(10 * dock.liveScaleFactor)
+                Behavior on y {
+                    NumberAnimation {
+                        duration: appMenuWin.menuOpen ? 210 : 200
+                        easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
+                    }
+                }
             }
 
-            Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+            Behavior on scale {
+                NumberAnimation {
+                    duration: appMenuWin.menuOpen ? 210 : 200
+                    easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: appMenuWin.menuOpen ? 180 : 190
+                    easing.type: appMenuWin.menuOpen ? Easing.OutCubic : Easing.InOutCubic
+                }
+            }
 
             // Brilho especular sutil no topo do vidro
             Rectangle {

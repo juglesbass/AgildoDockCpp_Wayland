@@ -126,7 +126,7 @@ GridView {
     }
 
     // Física de rolagem inercial estilo trackpad macOS (60fps VSync, 0% CPU parada)
-    cacheBuffer: Math.round(cellHeight * 5)
+    cacheBuffer: Math.round(cellHeight * 1.5)
     reuseItems: true
     flickDeceleration: 1500
     maximumFlickVelocity: 16000

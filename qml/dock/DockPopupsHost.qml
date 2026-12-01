@@ -151,13 +151,16 @@ Item {
         if (appMenuLoader.active && appMenuLoader.item) {
             if (appMenuLoader.item.visible && appMenuLoader.item.menuOpen) {
                 appMenuLoader.item.closeMenu()
-            } else {
-                dockRoot.dockAutoHideLatched = false
-                dockRoot.autoHideDockTimer.stop()
-                dockRoot.dockRetracted = false
-                dockRoot.updateZone()
-                appMenuLoader.item.openMenu(anchorItem, globalX, globalY)
+                return
             }
+            if ((Date.now() - appMenuLoader.item.lastClosedAtMs) < 350) {
+                return
+            }
+            dockRoot.dockAutoHideLatched = false
+            dockRoot.autoHideDockTimer.stop()
+            dockRoot.dockRetracted = false
+            dockRoot.updateZone()
+            appMenuLoader.item.openMenu(anchorItem, globalX, globalY)
             return
         }
         dockRoot.dockAutoHideLatched = false
@@ -228,7 +231,7 @@ Item {
 
     Timer {
         id: appMenuUnloadTimer
-        interval: 6000
+        interval: 60000
         repeat: false
         onTriggered: {
             if (appMenuLoader.active && (!appMenuLoader.item || (!appMenuLoader.item.visible && !appMenuLoader.item.menuOpen))) {
