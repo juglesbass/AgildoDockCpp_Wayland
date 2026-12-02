@@ -12,11 +12,11 @@ Window {
     readonly property real dockRevealBandPx: 36
 
     property real liveScaleFactor: 1.0
-    property real liveIconSpacing: 10.0
+    property real liveIconSpacing: 6.0
     property real liveDockMargin: 5.0
     property real liveBgOpacity: 0.66
     property real liveMinIconSize: 45.0
-    property real liveMaxIconSize: 75.0
+    property real liveMaxIconSize: 67.5
     // Zoom máximo em % acima do ícone base (teto 100% = no máximo o dobro do mínimo)
     readonly property real maxIconZoomPercentCap: 100.0
     readonly property real liveMaxIconZoomPercent: liveMinIconSize > 0
@@ -62,7 +62,7 @@ Window {
     // Lente de vidro: refracta o wallpaper no rebordo. Ver DockGlassLens.qml.
     property bool liveGlassLens: true
     property real liveGlassLensIntensity: 0.55
-    property int liveAppMenuIconSize: 84
+    property int liveAppMenuIconSize: 64
     property int liveAnimationProfile: 0 // 0 suave, 1 rapido, 2 elastico, 3 sem animacao
     property real liveWaveRadiusFactor: 3.15
     property real liveWaveFalloff: 1.0

@@ -401,17 +401,17 @@ Window {
         dock.liveFollowSystemTheme = false
         dock.applyAppearancePreset("Dark Glass")
         dock.liveScaleFactor = 1.0
-        dock.liveIconSpacing = 10.0
+        dock.liveIconSpacing = 6.0
         dock.liveDockMargin = 5.0
         dock.liveMinIconSize = 45.0
-        dock.liveMaxIconSize = 75.0
+        dock.liveMaxIconSize = 67.5
         dock.liveDockRadius = 22.0
         dock.liveDockThickness = 68.0
         dock.liveBorderWidth = 1.0
         dock.liveIndicatorScale = 1.0
         dock.liveGlassLens = true
         dock.liveGlassLensIntensity = 0.55
-        dock.liveAppMenuIconSize = 84
+        dock.liveAppMenuIconSize = 64
         dock.liveWaveIntensity = 1.0
         dock.liveWaveRadiusFactor = 3.15
         dock.liveWaveFalloff = 1.0

@@ -17,11 +17,11 @@ Item {
         id: dockSettings
         category: "General"
         property real scaleFactor: 1.0
-        property real iconSpacing: 10.0
+        property real iconSpacing: 6.0
         property real bgOpacity: 0.66
         property real dockMargin: 5.0
         property real minIconSize: 45.0
-        property real maxIconSize: 75.0
+        property real maxIconSize: 67.5
         property int themeMode: 0
         property int accentMode: 0
         property real waveIntensity: 1.0
@@ -40,7 +40,7 @@ Item {
         property real shadowStrength: 0.30
         property bool glassLens: true
         property real glassLensIntensity: 0.55
-        property int appMenuIconSize: 84
+        property int appMenuIconSize: 64
         property int animationProfile: 0
         property real waveRadiusFactor: 3.15
         property real waveFalloff: 1.0
