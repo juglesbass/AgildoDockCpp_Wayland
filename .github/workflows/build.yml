@@ -7,14 +7,20 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+permissions: {}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     container: archlinux:latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Update system packages
         run: pacman -Syu --noconfirm
@@ -73,10 +79,14 @@ jobs:
   sanitizers:
     runs-on: ubuntu-latest
     container: archlinux:latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Update system packages
         run: pacman -Syu --noconfirm
@@ -132,6 +142,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Download artifacts
         uses: actions/download-artifact@v4

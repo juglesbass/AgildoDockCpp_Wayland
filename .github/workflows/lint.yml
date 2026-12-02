@@ -6,14 +6,20 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+permissions: {}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     container: archlinux:latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install clang-format
         run: pacman -Syu --noconfirm clang python
@@ -49,6 +55,9 @@ jobs:
               sys.exit(1)
           print("CMakeLists.txt hygiene OK")
           PY
+
+      - name: Check version sync across docs & packaging
+        run: python3 scripts/check_version_sync.py
 
       - name: Check for unresolved FIXME/XXX markers
         run: |

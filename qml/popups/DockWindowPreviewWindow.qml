@@ -15,9 +15,54 @@ Window {
     property string appCmd: ""
     property string appName: ""
     property string appIcon: ""
-    property var openWindows: []
     property Item _anchorItem: null
     readonly property bool popupHovered: rootHover.hovered
+
+    ListModel {
+        id: openWindowsModel
+    }
+
+    function syncOpenWindowsModel(wins) {
+        var sliced = (wins || []).slice(0, 5)
+        var keepSet = {}
+        for (var i = 0; i < sliced.length; ++i) {
+            var u = String(sliced[i].uuid || "")
+            if (u.length > 0) keepSet[u] = true
+        }
+        for (var r = openWindowsModel.count - 1; r >= 0; --r) {
+            if (!keepSet[openWindowsModel.get(r).uuid]) {
+                openWindowsModel.remove(r)
+            }
+        }
+        for (var k = 0; k < sliced.length; ++k) {
+            var item = sliced[k]
+            var wUuid = String(item.uuid || "")
+            if (wUuid.length === 0) continue
+            var wTitle = String(item.title || previewWin.appName || "")
+            var wActive = item.isActive === true
+            var wMin = item.isMinimized === true
+            var foundIdx = -1
+            for (var m = 0; m < openWindowsModel.count; ++m) {
+                if (openWindowsModel.get(m).uuid === wUuid) {
+                    foundIdx = m
+                    break
+                }
+            }
+            if (foundIdx >= 0) {
+                var row = openWindowsModel.get(foundIdx)
+                if (row.title !== wTitle) openWindowsModel.setProperty(foundIdx, "title", wTitle)
+                if (row.isActive !== wActive) openWindowsModel.setProperty(foundIdx, "isActive", wActive)
+                if (row.isMinimized !== wMin) openWindowsModel.setProperty(foundIdx, "isMinimized", wMin)
+            } else {
+                openWindowsModel.append({
+                    uuid: wUuid,
+                    title: wTitle,
+                    isActive: wActive,
+                    isMinimized: wMin
+                })
+            }
+        }
+    }
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
     readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
@@ -41,7 +86,7 @@ Window {
     readonly property real shadowPad: Math.round(14 * scf)
     readonly property real floatGap: Math.round(10 * scf)
 
-    readonly property int visibleCount: Math.max(1, Math.min(5, openWindows.length))
+    readonly property int visibleCount: Math.max(1, Math.min(5, openWindowsModel.count))
     readonly property real contentW: (visibleCount * cardW) + (Math.max(0, visibleCount - 1) * cardSpacing)
     readonly property real contentH: cardH
 
@@ -103,7 +148,7 @@ Window {
             return
         }
         if (previewWin.visible && previewWin.appCmd === cmd && previewWin._anchorItem === anchorItem
-                && previewWin.openWindows.length > 0) {
+                && openWindowsModel.count > 0) {
             return
         }
         const wins = taskBackend.openWindowsForCommand(cmd) || []
@@ -111,11 +156,15 @@ Window {
             closePreview()
             return
         }
+        const cmdChanged = previewWin.appCmd !== cmd
+        if (cmdChanged) {
+            openWindowsModel.clear()
+        }
         _anchorItem = anchorItem
         appCmd = cmd
         appName = name || ""
         appIcon = icon || "preferences-system-windows"
-        openWindows = wins.slice(0, 5)
+        syncOpenWindowsModel(wins)
         repositionAboveIcon()
         if (!previewWin.visible) {
             previewWin.show()
@@ -133,16 +182,19 @@ Window {
             closePreview()
             return
         }
-        openWindows = wins.slice(0, 5)
-        Qt.callLater(function() {
-            repositionAboveIcon()
-            applyPreviewBlur()
-        })
+        const prevCount = openWindowsModel.count
+        syncOpenWindowsModel(wins)
+        if (openWindowsModel.count !== prevCount) {
+            Qt.callLater(function() {
+                repositionAboveIcon()
+                applyPreviewBlur()
+            })
+        }
     }
 
     function closePreview() {
         blurSettleTimer.stop()
-        openWindows = []
+        openWindowsModel.clear()
         appCmd = ""
         _anchorItem = null
         previewWin.visible = false
@@ -268,14 +320,17 @@ Window {
                 spacing: previewWin.cardSpacing
 
                 Repeater {
-                    model: previewWin.openWindows
+                    model: openWindowsModel
 
                     delegate: Rectangle {
                         id: winCard
-                        required property var modelData
-                        readonly property string winUuid: String(modelData.uuid || "")
-                        readonly property bool winActive: modelData.isActive === true
-                        readonly property bool winMinimized: modelData.isMinimized === true
+                        required property string uuid
+                        required property string title
+                        required property bool isActive
+                        required property bool isMinimized
+                        readonly property string winUuid: uuid
+                        readonly property bool winActive: isActive
+                        readonly property bool winMinimized: isMinimized
 
                         property int pwNodeId: 0
                         property real pwObjectSerial: 0
@@ -348,7 +403,7 @@ Window {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: String(modelData.title || previewWin.appName)
+                                    text: winCard.title.length > 0 ? winCard.title : previewWin.appName
                                     color: dock.themeTextPrimary
                                     font.pixelSize: 11 * previewWin.scf
                                     font.weight: winCard.winActive ? Font.DemiBold : Font.Medium
