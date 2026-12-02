@@ -546,9 +546,11 @@ Item {
             readonly property string monoHex: dock.liveMonochromeIcons
                 ? String(delegateRoot.isFocused ? dock.accentFocus : dock.themeTextPrimary)
                 : ""
+            readonly property real iconDpr: Math.round(Math.max(1.0, Screen.devicePixelRatio) * 100) / 100
             source: rawIconSource.length > 0
                 ? ("image://dockicon/" + encodeURIComponent(rawIconSource)
                    + "?v=" + taskBackend.iconThemeRevision
+                   + "&dpr=" + iconDpr
                    + (monoHex.length > 0 ? ("&mono=" + encodeURIComponent(monoHex)) : ""))
                 : ""
             // Teto inteiro garante scale <= 1.0 no pico (evita upscale borrado) sem re-rasterizar na onda.
@@ -577,25 +579,58 @@ Item {
                ? ((parent.height - maxVisualSize) * 0.5)
                : (dock.liveDockEdge === 1 ? Math.round(10 * dock.liveScaleFactor) : Math.round(parent.height - maxVisualSize - 10 * dock.liveScaleFactor))
 
-            // Sombra suave ao arrastar (efeito “levitar”).
-            Rectangle {
-                visible: delegateRoot.reorderDragging
+            // Sombra de contato macOS (sutil em repouso sobre o vidro, aprofunda ao arrastar e suaviza no pulo).
+            Item {
+                id: iconContactShadow
                 z: -1
+                readonly property real bounceLiftRatio: Math.min(
+                    1.0,
+                    Math.hypot(bounceTranslate.x, bounceTranslate.y) / Math.max(1.0, appIcon.macBounceDistance)
+                )
+                readonly property real restOpacity: Math.max(0.0, Math.min(0.28, 0.24 * dock.liveShadowStrength))
+                                                    * Math.max(0.18, 1.0 - bounceLiftRatio * 0.78)
+                readonly property real targetOpacity: delegateRoot.isGhost
+                    ? 0.0
+                    : (delegateRoot.reorderDragging ? 0.44 : restOpacity)
+
+                visible: opacity > 0.005
+                opacity: targetOpacity
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.bottom
-                anchors.topMargin: Math.round(2 * dock.liveScaleFactor)
-                width: Math.round(parent.width * 0.72)
-                height: Math.max(5, Math.round(7 * dock.liveScaleFactor))
-                radius: height / 2
-                color: "#000000"
-                opacity: 0.42
-                scale: 1.0 + Math.min(0.25, Math.max(Math.abs(visualItem.x), Math.abs(visualItem.y)) / Math.max(1, dock.baseStride))
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: delegateRoot.reorderDragging
+                    ? -Math.round(8 * dock.liveScaleFactor)
+                    : -Math.round(3 * dock.liveScaleFactor)
+                width: Math.round(parent.width * (delegateRoot.reorderDragging ? 0.76 : 0.68))
+                height: Math.max(5, Math.round(parent.height * (delegateRoot.reorderDragging ? 0.14 : 0.10)))
+                scale: delegateRoot.reorderDragging
+                    ? (1.0 + Math.min(0.25, Math.max(Math.abs(visualItem.x), Math.abs(visualItem.y)) / Math.max(1, dock.baseStride)))
+                    : (1.0 - bounceLiftRatio * 0.14)
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
                 Behavior on scale {
-                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+                Behavior on anchors.bottomMargin {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+
+                // Halo externo difuso
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 1.18
+                    height: parent.height * 1.35
+                    radius: height / 2
+                    color: "#000000"
+                    opacity: 0.32
+                }
+                // Núcleo da sombra de contato
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: "#000000"
+                    opacity: 0.68
                 }
             }
 

@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QFile>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QImageReader>
 #include <QPainter>
@@ -83,13 +84,20 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
 
     QString rawSource = id;
     QString monoColor;
+    qreal effectiveDpr = qGuiApp ? qGuiApp->devicePixelRatio() : 1.0;
     const qsizetype qIdx = id.indexOf(QLatin1Char('?'));
     if (qIdx >= 0) {
         rawSource = id.left(qIdx);
         const QUrlQuery query(id.mid(qIdx + 1));
         monoColor = QUrl::fromPercentEncoding(query.queryItemValue(QStringLiteral("mono"), QUrl::FullyEncoded).toUtf8())
                         .trimmed();
+        bool dprOk = false;
+        const qreal parsedDpr = query.queryItemValue(QStringLiteral("dpr")).toDouble(&dprOk);
+        if (dprOk && parsedDpr > 0.0) {
+            effectiveDpr = parsedDpr;
+        }
     }
+    effectiveDpr = qBound<qreal>(1.0, effectiveDpr, 4.0);
 
     QString source = QUrl::fromPercentEncoding(rawSource.toUtf8()).trimmed();
     QImage result;
@@ -120,7 +128,11 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
             themeIcon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
         }
         if (result.isNull() && !themeIcon.isNull()) {
-            const QPixmap pm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
+            const int logicalPx = qMax(16, qRound(targetPx / effectiveDpr));
+            QPixmap pm = themeIcon.pixmap(QSize(logicalPx, logicalPx), effectiveDpr);
+            if (pm.isNull()) {
+                pm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
+            }
             if (!pm.isNull()) {
                 result = fitCenteredSquare(pm.toImage(), targetPx);
             }
