@@ -91,6 +91,35 @@ Window {
     property real pendingTrayPopupX: 0
     property bool _awaitingTrayMenu: false
     property bool layerReady: false
+    property Item hoveredTipOwner: null
+    property string hoveredTipText: ""
+    property real hoveredTipCenterX: 0
+    property bool hoveredTipShown: false
+
+    function requestTrayTip(owner, label) {
+        if (!owner || !label || label.length === 0 || topBarWin.anyPopupOpen || !topBarWin.visible) {
+            hideTrayTip(owner)
+            return
+        }
+        const pt = owner.mapToItem(null, owner.width * 0.5, 0)
+        topBarWin.hoveredTipCenterX = pt.x + (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0)
+        if (topBarWin.hoveredTipShown && topBarWin.hoveredTipOwner === owner) {
+            topBarWin.hoveredTipText = label
+            return
+        }
+        topBarWin.hoveredTipOwner = owner
+        topBarWin.hoveredTipText = label
+        topBarWin.hoveredTipShown = false
+        topBarTipTimer.restart()
+    }
+
+    function hideTrayTip(owner) {
+        if (!owner || topBarWin.hoveredTipOwner === owner) {
+            topBarTipTimer.stop()
+            topBarWin.hoveredTipOwner = null
+            topBarWin.hoveredTipShown = false
+        }
+    }
 
     // Modelo persistente para a bandeja SNI: atualiza pixmapRev no lugar sem destruir/recriar delegates (zero flicker no AgildoThermo!).
     ListModel {
@@ -426,6 +455,20 @@ Window {
         onTriggered: topBarWin._awaitingTrayMenu = false
     }
 
+    Timer {
+        id: topBarTipTimer
+        interval: 320
+        repeat: false
+        onTriggered: {
+            if (topBarWin.hoveredTipOwner && topBarWin.hoveredTipText.length > 0
+                    && !topBarWin.anyPopupOpen && topBarWin.visible) {
+                const pt = topBarWin.hoveredTipOwner.mapToItem(null, topBarWin.hoveredTipOwner.width * 0.5, 0)
+                topBarWin.hoveredTipCenterX = pt.x + (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0)
+                topBarWin.hoveredTipShown = true
+            }
+        }
+    }
+
     Connections {
         target: topBarBackend
         function onTrayItemsChanged() {
@@ -473,6 +516,9 @@ Window {
     }
 
     onAnyPopupOpenChanged: {
+        if (anyPopupOpen) {
+            hideTrayTip(null)
+        }
         if (!anyPopupOpen && autoRevealMode && !barHoverHandler.hovered) {
             autoHideLeaveTimer.restart()
         }
@@ -1080,21 +1126,29 @@ Window {
                         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                         horizontalPadding: 3
                         implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
+                        readonly property string tipTitle: model.title
 
-                        ToolTip.visible: trayBtn.hovered && model.title.length > 0
-                        ToolTip.text: model.title
-                        ToolTip.delay: 350
+                        onHoveredChanged: {
+                            if (hovered) topBarWin.requestTrayTip(trayBtn, tipTitle)
+                            else topBarWin.hideTrayTip(trayBtn)
+                        }
+                        onTipTitleChanged: {
+                            if (trayBtn.hovered) topBarWin.requestTrayTip(trayBtn, tipTitle)
+                        }
 
                         onClicked: {
+                            topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
                             topBarWin.pendingTrayPopupX = pt.x
                             topBarBackend.activateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
                         }
                         onMiddleClicked: {
+                            topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
                             topBarBackend.secondaryActivateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
                         }
                         onRightClicked: {
+                            topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
                             topBarWin.pendingTrayPopupX = pt.x
                             topBarWin._awaitingTrayMenu = true
@@ -1412,6 +1466,69 @@ Window {
         sourceComponent: DockTopBarOsdWindow {
             dock: topBarWin.dock
             backend: topBarBackend
+        }
+    }
+
+    // Tooltip click-through sob demanda para ícones da bandeja na Barra Superior (posicionado abaixo da barra)
+    Loader {
+        id: trayTipLoader
+        active: dock.liveTopBarEnabled && topBarWin.hoveredTipShown
+                && topBarWin.hoveredTipText.length > 0 && !topBarWin.anyPopupOpen
+        sourceComponent: Component {
+            Window {
+                id: tipWin
+                readonly property int tipW: Math.min(260, Math.max(48, Math.round(tipTxt.implicitWidth + 20)))
+                readonly property int tipH: Math.max(24, Math.round(tipTxt.implicitHeight + 10))
+                width: tipW
+                height: tipH
+                minimumWidth: width
+                minimumHeight: height
+                visible: false
+                color: "transparent"
+                flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint
+                transientParent: null
+
+                function syncTipPos() {
+                    if (typeof topBarBackend === "undefined" || !topBarBackend) {
+                        return
+                    }
+                    const screenW = (dock && dock.screen) ? dock.screen.width : 1920
+                    const leftM = Math.max(8, Math.min(screenW - tipW - 8, Math.round(topBarWin.hoveredTipCenterX - (tipW * 0.5))))
+                    topBarBackend.positionTopBarPopup(tipWin, leftM, topBarWin.popupTopOffset(), false, 0, tipW, tipH, false)
+                }
+
+                Component.onCompleted: {
+                    if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                        topBarBackend.initTopBarPopup(tipWin, "agildodock-topbar-tip", true)
+                        syncTipPos()
+                    }
+                    tipWin.show()
+                }
+                onWidthChanged: syncTipPos()
+                Connections {
+                    target: topBarWin
+                    function onHoveredTipCenterXChanged() { tipWin.syncTipPos() }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 8
+                    color: dock.themeMenuBg
+                    border.color: topBarWin.barBorderColor
+                    border.width: 1
+
+                    Text {
+                        id: tipTxt
+                        anchors.centerIn: parent
+                        width: Math.min(240, implicitWidth)
+                        text: topBarWin.hoveredTipText
+                        color: topBarWin.barTextPrimary
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+                }
+            }
         }
     }
 

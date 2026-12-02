@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
@@ -31,6 +30,29 @@ Item {
     property real pendingTrayPopupX: 0
     property bool _awaitingTrayMenu: false
     property var _pendingHostRequest: null
+    property Item _tipOwner: null
+
+    function showZoneTip(owner, text) {
+        if (!owner || !text || text.length === 0 || rightZoneRoot.anyPopupOpen) {
+            hideZoneTip(owner)
+            return
+        }
+        _tipOwner = owner
+        dock.showDockIconTip(owner, text, "", dock.accentFocus, "", null)
+    }
+
+    function hideZoneTip(owner) {
+        if (!owner || _tipOwner === owner) {
+            _tipOwner = null
+            dock.hideDockIconTip()
+        }
+    }
+
+    onAnyPopupOpenChanged: {
+        if (anyPopupOpen) {
+            hideZoneTip(null)
+        }
+    }
 
     width: rightRow.implicitWidth
     implicitWidth: rightRow.implicitWidth
@@ -385,11 +407,14 @@ Item {
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                 horizontalPadding: 4
                 active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "trayOverflow")
-                onClicked: rightZoneRoot.toggleTrayOverflow(trayOverflowBtn)
-
-                ToolTip.visible: trayOverflowBtn.hovered
-                ToolTip.text: qsTr("Ícones ocultos")
-                ToolTip.delay: 350
+                onHoveredChanged: {
+                    if (hovered) rightZoneRoot.showZoneTip(trayOverflowBtn, qsTr("Ícones ocultos"))
+                    else rightZoneRoot.hideZoneTip(trayOverflowBtn)
+                }
+                onClicked: {
+                    rightZoneRoot.hideZoneTip(null)
+                    rightZoneRoot.toggleTrayOverflow(trayOverflowBtn)
+                }
 
                 Kirigami.Icon {
                     source: trayOverflowBtn.active ? "arrow-down-symbolic" : "arrow-up-symbolic"
@@ -407,21 +432,29 @@ Item {
                     visible: index < rightZoneRoot.maxInlineTrayIcons
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     horizontalPadding: 4
+                    readonly property string tipTitle: model.title
 
-                    ToolTip.visible: trayBtn.hovered && model.title.length > 0
-                    ToolTip.text: model.title
-                    ToolTip.delay: 350
+                    onHoveredChanged: {
+                        if (hovered) rightZoneRoot.showZoneTip(trayBtn, tipTitle)
+                        else rightZoneRoot.hideZoneTip(trayBtn)
+                    }
+                    onTipTitleChanged: {
+                        if (trayBtn.hovered) rightZoneRoot.showZoneTip(trayBtn, tipTitle)
+                    }
 
                     onClicked: {
+                        rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
                         rightZoneRoot.pendingTrayPopupX = pt.x
                         topBarBackend.activateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
                     }
                     onMiddleClicked: {
+                        rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
                         topBarBackend.secondaryActivateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
                     }
                     onRightClicked: {
+                        rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
                         rightZoneRoot.pendingTrayPopupX = pt.x
                         rightZoneRoot._awaitingTrayMenu = true
@@ -664,12 +697,15 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: topBarBackend.toggleShowDesktop()
+                onContainsMouseChanged: {
+                    if (containsMouse) rightZoneRoot.showZoneTip(showDesktopStrip, qsTr("Mostrar área de trabalho"))
+                    else rightZoneRoot.hideZoneTip(showDesktopStrip)
+                }
+                onClicked: {
+                    rightZoneRoot.hideZoneTip(null)
+                    topBarBackend.toggleShowDesktop()
+                }
             }
-
-            ToolTip.visible: showDesktopMa.containsMouse
-            ToolTip.text: qsTr("Mostrar área de trabalho")
-            ToolTip.delay: 350
         }
     }
 

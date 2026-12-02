@@ -10,6 +10,7 @@
 #include <QDBusVariant>
 #include <QFileInfo>
 #include <QMutexLocker>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <utility>
@@ -73,6 +74,44 @@ static QImage loadIconFromThemePath(const QString &themePath, const QString &ico
         }
     }
     return {};
+}
+
+static QString cleanSniTitle(QString raw)
+{
+    static const QRegularExpression kStatusIconSuffixRe(QStringLiteral("[_-]status[_-]icon([_-]\\d+)?$"),
+                                                        QRegularExpression::CaseInsensitiveOption);
+    raw = raw.trimmed();
+    raw.remove(kStatusIconSuffixRe);
+    return raw.trimmed();
+}
+
+static QString extractSniToolTipTitle(const QVariant &v)
+{
+    if (!v.isValid() || !v.canConvert<QDBusArgument>()) {
+        return {};
+    }
+    const QDBusArgument arg = v.value<QDBusArgument>();
+    if (arg.currentType() != QDBusArgument::StructureType) {
+        return {};
+    }
+    QString iconName;
+    QString tipTitle;
+    QString tipSubTitle;
+    arg.beginStructure();
+    arg >> iconName;
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        int w = 0;
+        int h = 0;
+        QByteArray pixBytes;
+        arg.beginStructure();
+        arg >> w >> h >> pixBytes;
+        arg.endStructure();
+    }
+    arg.endArray();
+    arg >> tipTitle >> tipSubTitle;
+    arg.endStructure();
+    return tipTitle.trimmed();
 }
 
 } // namespace
@@ -202,10 +241,17 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
         entry.service = service;
         entry.path = path;
         entry.id = id;
-        entry.title = props.value(QStringLiteral("Title")).toString();
-        if (entry.title.isEmpty()) {
-            entry.title = id.isEmpty() ? service : id;
+        QString resolvedTitle = cleanSniTitle(props.value(QStringLiteral("Title")).toString());
+        if (resolvedTitle.isEmpty()) {
+            resolvedTitle = cleanSniTitle(extractSniToolTipTitle(props.value(QStringLiteral("ToolTip"))));
         }
+        if (resolvedTitle.isEmpty()) {
+            resolvedTitle = cleanSniTitle(id);
+        }
+        if (resolvedTitle.isEmpty()) {
+            resolvedTitle = service;
+        }
+        entry.title = resolvedTitle;
         entry.status = props.value(QStringLiteral("Status")).toString();
         entry.iconName = props.value(QStringLiteral("IconName")).toString();
         entry.itemIsMenu = props.value(QStringLiteral("ItemIsMenu")).toBool();

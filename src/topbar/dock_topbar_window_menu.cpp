@@ -285,7 +285,7 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
                                                 : LayerShellQt::Window::KeyboardInteractivityOnDemand);
     lw->setActivateOnShow(!nonInteractive);
-    lw->setCloseOnDismissed(true);
+    lw->setCloseOnDismissed(!nonInteractive);
     lw->setExclusiveZone(-1);
     lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
     if (QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend)) {

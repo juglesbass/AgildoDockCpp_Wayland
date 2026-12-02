@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
@@ -15,10 +14,11 @@ Item {
     required property var backend
 
     readonly property int startIndex: 2
-    readonly property real popupWidth: Math.max(140, mainCol.implicitWidth + 24)
+    readonly property real popupWidth: Math.max(156, trayGrid.implicitWidth + 24)
     readonly property real popupHeight: Math.max(72, mainCol.implicitHeight + 24)
 
     property bool _awaitingMenu: false
+    property string hoveredTitle: ""
 
     ListModel {
         id: hiddenTrayModel
@@ -90,6 +90,7 @@ Item {
 
     function onReopened() {
         trayPopup._awaitingMenu = false
+        trayPopup.hoveredTitle = ""
         trayPopup.syncHiddenTrayModel()
     }
 
@@ -131,9 +132,11 @@ Item {
         spacing: 8
 
         Text {
-            Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Ícones ocultos")
-            color: trayPopup.dock.themeTextSecondary
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: trayPopup.hoveredTitle.length > 0 ? trayPopup.hoveredTitle : qsTr("Ícones ocultos")
+            color: trayPopup.hoveredTitle.length > 0 ? trayPopup.dock.themeTextPrimary : trayPopup.dock.themeTextSecondary
             font.pixelSize: 11
             font.weight: Font.DemiBold
         }
@@ -208,6 +211,13 @@ Item {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: {
+                            if (containsMouse) {
+                                trayPopup.hoveredTitle = tile.title
+                            } else if (trayPopup.hoveredTitle === tile.title) {
+                                trayPopup.hoveredTitle = ""
+                            }
+                        }
                         onClicked: (mouse) => {
                             if (mouse.button === Qt.RightButton) {
                                 trayPopup._awaitingMenu = true
@@ -222,10 +232,6 @@ Item {
                             }
                         }
                     }
-
-                    ToolTip.visible: tileMa.containsMouse && tile.title.length > 0
-                    ToolTip.text: tile.title
-                    ToolTip.delay: 350
                 }
             }
         }
