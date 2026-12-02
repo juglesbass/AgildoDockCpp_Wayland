@@ -1106,16 +1106,13 @@ Item {
 
         Rectangle {
             id: activeIndicator
-            anchors.bottom: dock.liveDockEdge === 0 ? parent.bottom : undefined
-            anchors.top: dock.liveDockEdge === 1 ? parent.top : undefined
-            anchors.left: dock.liveDockEdge === 2 ? parent.left : undefined
-            anchors.right: dock.liveDockEdge === 3 ? parent.right : undefined
-            anchors.bottomMargin: dock.liveDockEdge === 0 ? Math.round(2 * dock.liveScaleFactor) : 0
-            anchors.topMargin: dock.liveDockEdge === 1 ? Math.round(2 * dock.liveScaleFactor) : 0
-            anchors.leftMargin: dock.liveDockEdge === 2 ? Math.round(2 * dock.liveScaleFactor) : 0
-            anchors.rightMargin: dock.liveDockEdge === 3 ? Math.round(2 * dock.liveScaleFactor) : 0
-            anchors.horizontalCenter: !dock.dockLayoutVertical ? parent.horizontalCenter : undefined
-            anchors.verticalCenter: dock.dockLayoutVertical ? parent.verticalCenter : undefined
+            readonly property real edgePad: Math.round(2 * dock.liveScaleFactor)
+            x: dock.liveDockEdge === 2 ? edgePad
+               : dock.liveDockEdge === 3 ? (parent.width - width - edgePad)
+               : ((parent.width - width) * 0.5)
+            y: dock.liveDockEdge === 1 ? edgePad
+               : dock.liveDockEdge === 0 ? (parent.height - height - edgePad)
+               : ((parent.height - height) * 0.5)
             width: {
                 const scale = dock.liveIndicatorScale
                 if (dock.dockLayoutVertical) {
