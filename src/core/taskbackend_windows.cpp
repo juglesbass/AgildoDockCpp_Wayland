@@ -796,3 +796,12 @@ void TaskBackend::reportMinimizedZoneFallbackGeometry(int x, int y, int w, int h
     Q_UNUSED(h);
 #endif
 }
+
+void TaskBackend::clearMinimizedZoneFallbackGeometry()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    if (m_waylandManager) {
+        m_waylandManager->clearDefaultMinimizedGeometry();
+    }
+#endif
+}

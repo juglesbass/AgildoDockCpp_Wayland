@@ -34,7 +34,10 @@ Window {
         liveMaxIconSize = liveMinIconSize * (1.0 + p / 100.0)
     }
 
-    onLiveMinIconSizeChanged: clampMaxIconSizeForZoomCap()
+    onLiveMinIconSizeChanged: {
+        clampMaxIconSizeForZoomCap()
+        scheduleIconGeometrySync()
+    }
     property int liveThemeMode: 0 // 0 Escuro, 1 Claro, 2 Noite Azul, 3 Ametista
     property int liveAccentMode: 0 // 0 Ciano, 1 Roxo, 2 Verde, 3 Laranja, 4 Rosa
     property real liveWaveIntensity: 1.0 // 0.6..1.0 (máx. 100%)
@@ -415,6 +418,7 @@ Window {
             root.applyPointerInputMaskNow()
             dockBg.syncBlurAfterStyleChange()
             edgeSwitchSettleTimer.restart()
+            root.scheduleIconGeometrySync()
         })
     }
     onLiveTopBarShowHardwareMonitorChanged: {
@@ -516,14 +520,17 @@ Window {
         }
         updateZone()
         dockBg.invalidateBlurGeometry()
+        scheduleIconGeometrySync()
     }
     onLiveDockMarginChanged: {
         updateZone()
         dockBg.invalidateBlurGeometry()
+        scheduleIconGeometrySync()
     }
     onLiveDockThicknessChanged: {
         updateZone()
         dockBg.invalidateBlurGeometry()
+        scheduleIconGeometrySync()
     }
 
     onLiveMaxIconSizeChanged: {
@@ -534,6 +541,7 @@ Window {
         updateZone()
         dockBg.invalidateBlurGeometry()
         pointerMaskDebouncer.restart()
+        scheduleIconGeometrySync()
     }
     onLiveWaveIntensityChanged: dockBg.invalidateBlurGeometry()
     onLiveWaveRadiusFactorChanged: dockBg.invalidateBlurGeometry()
@@ -663,6 +671,7 @@ Window {
                     dockBg.syncBlurAfterStyleChange()
                     pointerMaskDebouncer.restart()
                     Qt.callLater(function() { root.syncMinimizedZoneGeometry(true) })
+                    root.scheduleIconGeometrySync()
                     root.scheduleWinSpanShrinkIfNeeded()
                 }
             }
@@ -803,9 +812,11 @@ Window {
 
     onHeightChanged: {
         pointerMaskDebouncer.restart()
+        scheduleIconGeometrySync()
     }
     onWidthChanged: {
         pointerMaskDebouncer.restart()
+        scheduleIconGeometrySync()
     }
 
     // A altura da superficie e o deslize do conteudo animam AO MESMO TEMPO e
@@ -862,7 +873,12 @@ Window {
         updateMinimizedWindows()
         updateZone()
         dockBg.invalidateBlurGeometry()
-        Qt.callLater(syncMinimizedZoneGeometry)
+        if (liveMinimizedWindowsPosition === 0 && typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.clearMinimizedZoneFallbackGeometry()
+            scheduleIconGeometrySync()
+        } else {
+            Qt.callLater(syncMinimizedZoneGeometry)
+        }
     }
 
     onLiveShowWindowPreviewsChanged: {
@@ -904,6 +920,7 @@ Window {
             root.applyPointerInputMaskNow()
             dockBg.syncBlurAfterStyleChange()
             root.syncMinimizedZoneGeometry(true)
+            root.scheduleIconGeometrySync()
             edgeSwitchFinalSettleTimer.restart()
         }
     }
@@ -916,6 +933,7 @@ Window {
             root.applyPointerInputMaskNow()
             dockBg.syncBlurAfterStyleChange()
             root.syncMinimizedZoneGeometry(true)
+            root.scheduleIconGeometrySync()
         }
     }
 
@@ -973,6 +991,25 @@ Window {
         return dockContainer.minimizedZoneAnchorItem()
     }
 
+    property int iconGeometrySyncRevision: 0
+
+    function scheduleIconGeometrySync() {
+        if (root.liveMinimizedWindowsPosition === 0) {
+            iconGeomSyncTimer.restart()
+        }
+    }
+
+    Timer {
+        id: iconGeomSyncTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (!root.waveBlurAnimating && !root.rowSpanAnimating && root.liveMinimizedWindowsPosition === 0) {
+                root.iconGeometrySyncRevision += 1
+            }
+        }
+    }
+
     function syncMinimizedZoneGeometry(force) {
         dockContainer.syncMinimizedZoneGeometry(force === true)
     }
@@ -985,6 +1022,7 @@ Window {
         onTriggered: {
             updateZone()
             syncMinimizedZoneGeometry(true)
+            scheduleIconGeometrySync()
         }
     }
 

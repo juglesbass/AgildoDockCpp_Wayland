@@ -222,6 +222,9 @@ Item {
             }
             if (!dock.waveBlurAnimating && delegateRoot.isRunning) {
                 delegateRoot.refreshWindowCount()
+                if (dock.liveMinimizedWindowsPosition === 0) {
+                    Qt.callLater(delegateRoot.syncWaylandGeometry)
+                }
             }
         }
         function onLauncherProgressForCommandChanged(cmd) {
@@ -235,6 +238,11 @@ Item {
         function onWaveBlurAnimatingChanged() {
             if (!dock.waveBlurAnimating)
                 delegateRoot.syncDownloadProgress()
+        }
+        function onIconGeometrySyncRevisionChanged() {
+            if (delegateRoot.isRunning && dock.liveMinimizedWindowsPosition === 0) {
+                Qt.callLater(delegateRoot.syncWaylandGeometry)
+            }
         }
     }
 
@@ -322,7 +330,8 @@ Item {
     }
 
     function syncWaylandGeometry() {
-        if (delegateRoot.isRunning && delegateRoot.isValid && !dock.waveBlurAnimating) {
+        if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && delegateRoot.isValid
+                && !dock.waveBlurAnimating && delegateRoot.width > 4 && delegateRoot.height > 4) {
             if (dock.liveMinimizedWindowsPosition !== 0) {
                 dock.syncMinimizedZoneGeometry()
                 return

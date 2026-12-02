@@ -137,6 +137,7 @@ class TaskBackend : public QObject
     Q_INVOKABLE void reportIconGeometry(const QString &command, int x, int y, int w, int h);
     Q_INVOKABLE void reportWindowGeometryById(const QString &uuid, int x, int y, int w, int h);
     Q_INVOKABLE void reportMinimizedZoneFallbackGeometry(int x, int y, int w, int h);
+    Q_INVOKABLE void clearMinimizedZoneFallbackGeometry();
 
     bool windowOverviewOnRefocus() const { return m_windowOverviewOnRefocus; }
     void setWindowOverviewOnRefocus(bool enabled);

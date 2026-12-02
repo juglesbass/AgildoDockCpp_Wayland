@@ -98,6 +98,7 @@ class PlasmaWaylandManager : public QObject
     Q_INVOKABLE void reportIconGeometry(const QString &uuid, int x, int y, int width, int height,
                                         QQuickWindow *dockWindow);
     void reportDefaultMinimizedGeometry(int x, int y, int width, int height, QQuickWindow *dockWindow);
+    void clearDefaultMinimizedGeometry();
 
   Q_SIGNALS:
     /// Emitido (coalescido) quando janelas são criadas, fechadas, focadas, movidas ou mudam de título.

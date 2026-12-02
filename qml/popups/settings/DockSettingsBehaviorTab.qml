@@ -177,7 +177,7 @@ ColumnLayout {
         implicitHeight: appCol.implicitHeight + 24
         color: settingsWin.uiCardBg
         // Filtro da busca: o card some quando o texto procurado nao bate.
-        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas esquerda direita area trabalho desktop virtual")
+        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas minimizar destino icone app aplicativo janela windows 11 esquerda direita area trabalho desktop virtual")
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
 
@@ -214,7 +214,7 @@ ColumnLayout {
             SettingsDivider {}
 
             Label {
-                text: qsTr("Janelas minimizadas na doca (estilo macOS)")
+                text: qsTr("Destino ao minimizar janelas")
                 font.weight: Font.DemiBold
                 font.pixelSize: settingsWin.fsBody
                 color: settingsWin.uiTextPrimary
@@ -225,24 +225,26 @@ ColumnLayout {
                 spacing: 8
 
                 SettingsSegmentedButton {
-                    labelText: qsTr("Desativado")
+                    labelText: qsTr("Ícone do app")
                     selected: dock.liveMinimizedWindowsPosition === 0
                     onClicked: dock.liveMinimizedWindowsPosition = 0
                 }
                 SettingsSegmentedButton {
-                    labelText: qsTr("◂ Esquerda")
+                    labelText: qsTr("◂ Miniatura à esquerda")
                     selected: dock.liveMinimizedWindowsPosition === 1
                     onClicked: dock.liveMinimizedWindowsPosition = 1
                 }
                 SettingsSegmentedButton {
-                    labelText: qsTr("▸ Direita (macOS)")
+                    labelText: qsTr("▸ Miniatura à direita")
                     selected: dock.liveMinimizedWindowsPosition === 2
                     onClicked: dock.liveMinimizedWindowsPosition = 2
                 }
             }
 
             SettingsSectionHint {
-                text: qsTr("Mostra miniaturas das janelas minimizadas numa divisória dedicada e aponta a animação de minimizar do KWin para essa área.")
+                text: dock.liveMinimizedWindowsPosition === 0
+                      ? qsTr("Minimiza a janela direto para o ícone do aplicativo na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.")
+                      : qsTr("Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS).")
             }
         }
     }

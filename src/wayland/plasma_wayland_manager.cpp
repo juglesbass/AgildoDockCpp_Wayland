@@ -704,6 +704,17 @@ void PlasmaWaylandManager::reportDefaultMinimizedGeometry(int x, int y, int widt
 #endif
 }
 
+void PlasmaWaylandManager::clearDefaultMinimizedGeometry()
+{
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(
+            this, [this]() { clearDefaultMinimizedGeometry(); }, Qt::QueuedConnection);
+        return;
+    }
+    d->defaultMinGeomRect = QRect();
+    d->defaultMinGeomWindow.clear();
+}
+
 void PlasmaWaylandManager::acquireWindowStream(const QString &uuid)
 {
     if (!isScreencastAvailable() || uuid.isEmpty()) {

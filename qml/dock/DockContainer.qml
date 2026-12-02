@@ -82,6 +82,10 @@ Item {
 
     function syncMinimizedZoneGeometry(force) {
         if (containerRoot.dockRoot.liveMinimizedWindowsPosition === 0) {
+            if (typeof taskBackend !== "undefined" && taskBackend) {
+                taskBackend.clearMinimizedZoneFallbackGeometry()
+            }
+            containerRoot.dockRoot.scheduleIconGeometrySync()
             return
         }
         if (!force && (containerRoot.dockRoot.waveBlurAnimating || containerRoot.dockRoot.rowSpanAnimating)) {
