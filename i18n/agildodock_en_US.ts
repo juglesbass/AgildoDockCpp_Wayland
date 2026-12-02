@@ -80,7 +80,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+530"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+558"/>
         <source>Utilitários</source>
         <translation>Utilities</translation>
     </message>
@@ -90,12 +90,12 @@
         <translation>Other</translation>
     </message>
     <message>
-        <location line="+210"/>
+        <location line="+198"/>
         <source>Nenhum aplicativo oculto</source>
         <translation>No hidden applications</translation>
     </message>
     <message>
-        <location line="-216"/>
+        <location line="-204"/>
         <source>Produtividade e Finanças</source>
         <translation>Productivity &amp; Finance</translation>
     </message>
@@ -120,7 +120,7 @@
         <translation>Social</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+200"/>
         <source>Nenhum aplicativo encontrado</source>
         <translation>No applications found</translation>
     </message>
@@ -128,7 +128,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+108"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+121"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -403,7 +403,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+152"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+162"/>
         <source>Lançador na doca</source>
         <translation>Dock launcher</translation>
     </message>
@@ -423,7 +423,7 @@
         <translation>Pinned application on the dock</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+215"/>
         <source>Em foco</source>
         <translation>Focused</translation>
     </message>
@@ -443,7 +443,7 @@
         <translation>Downloading… %1%</translation>
     </message>
     <message>
-        <location line="+630"/>
+        <location line="+879"/>
         <source>Solte para remover</source>
         <translation>Release to unpin</translation>
     </message>
@@ -469,7 +469,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+412"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+449"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuration restored from local safety backup.</translation>
     </message>
@@ -497,7 +497,7 @@
 <context>
     <name>DockPopupsHost</name>
     <message>
-        <location filename="../qml/dock/DockPopupsHost.qml" line="+490"/>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+516"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Choose application to pin to dock</translation>
     </message>
@@ -527,22 +527,22 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+176"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+196"/>
         <source>Prévia</source>
         <translation>Preview</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+175"/>
         <source>Presets e Temas</source>
         <translation>Presets &amp; Themes</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+33"/>
         <source>Tema</source>
         <translation>Theme</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Escuro</source>
         <translation>Dark</translation>
     </message>
@@ -567,7 +567,7 @@
         <translation>Accent</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Ciano</source>
         <translation>Cyan</translation>
     </message>
@@ -612,34 +612,49 @@
         <translation>Size</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Absoluto</source>
-        <translation>Absolute</translation>
-    </message>
-    <message>
-        <location line="+18"/>
+        <location line="+26"/>
         <source>Espaçamento entre ícones</source>
         <translation>Icon spacing</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Efeitos</source>
         <translation>Effects</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Zoom ao passar o mouse</source>
         <translation>Hover magnification</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Menu de aplicativos</source>
         <translation>Application menu</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-56"/>
         <source>Tamanho dos ícones</source>
         <translation>Icon size</translation>
+    </message>
+    <message>
+        <location line="-247"/>
+        <source>Estilos de Layout</source>
+        <translation>Layout Styles</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).</source>
+        <translation>Changes position, thickness, corner radius, wave, and top bar in one click (click Apply to keep).</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
+        <translation>Full Taskbar Mode (centered icons + system tray and clock on the right)</translation>
+    </message>
+    <message>
+        <location line="+162"/>
+        <source>Ícones do menu</source>
+        <translation>Menu icons</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -792,12 +807,11 @@
     </message>
     <message>
         <location line="+5"/>
-        <location line="+185"/>
         <source>◂ Esquerda</source>
         <translation>◂ Left</translation>
     </message>
     <message>
-        <location line="-180"/>
+        <location line="+5"/>
         <source>▴ Superior</source>
         <translation>▴ Top</translation>
     </message>
@@ -812,7 +826,7 @@
         <translation>Monitor:</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Visibilidade</source>
         <translation>Visibility</translation>
     </message>
@@ -893,23 +907,38 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>Janelas minimizadas na doca (estilo macOS)</source>
-        <translation>Minimized windows on the dock (macOS style)</translation>
+        <source>Destino ao minimizar janelas</source>
+        <translation>Minimize destination</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Desativado</source>
-        <translation>Disabled</translation>
+        <location line="+13"/>
+        <source>Ícone do app</source>
+        <translation>App icon</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>▸ Direita (macOS)</source>
-        <translation>▸ Right (macOS)</translation>
+        <location line="+5"/>
+        <source>◂ Miniatura à esquerda</source>
+        <translation>◂ Left thumbnail</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Mostra miniaturas das janelas minimizadas numa divisória dedicada e aponta a animação de minimizar do KWin para essa área.</source>
-        <translation>Displays thumbnails of minimized windows in a dedicated section and targets KWin minimize animations to it.</translation>
+        <location line="+5"/>
+        <source>▸ Miniatura à direita</source>
+        <translation>▸ Right thumbnail</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No modo Barra de Tarefas (Windows 11), as janelas sempre minimizam direto para o ícone do aplicativo.</source>
+        <translation>In Taskbar Mode (Windows 11), windows always minimize directly to the app icon.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Minimiza a janela direto para o ícone do aplicativo na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.</source>
+        <translation>Minimizes windows directly into the app icon on the dock (like Windows 11 and the macOS option). Click the icon to restore.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS).</source>
+        <translation>Shows minimized window thumbnails in a dedicated dock section and points KWin's minimize animation to that area (macOS style).</translation>
     </message>
     <message>
         <location line="+24"/>
@@ -947,13 +976,13 @@
         <translation>Left-click action</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+12"/>
+        <location line="+4"/>
+        <location line="+13"/>
         <source>Padrão</source>
         <translation>Default</translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-13"/>
         <source>Abrir menu</source>
         <translation>Open menu</translation>
     </message>
@@ -968,7 +997,7 @@
         <translation>Middle-click action</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Fechar app</source>
         <translation>Close app</translation>
     </message>
@@ -988,7 +1017,7 @@
         <translation>Scroll on icon</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Alternar janelas</source>
         <translation>Cycle windows</translation>
     </message>
@@ -1008,7 +1037,7 @@
         <translation>Download progress</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>No ícone do navegador</source>
         <translation>On browser icon</translation>
     </message>
@@ -1081,12 +1110,22 @@
         <translation>Modules &amp; Behavior</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>No modo Barra de Tarefas (Windows 11), os módulos compatíveis aparecem no canto direito da barra inferior.</source>
+        <translation>In Taskbar Mode (Windows 11), compatible modules appear on the right side of the bottom bar.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Escolha quais elementos aparecem na barra superior e na faixa direita da barra de tarefas.</source>
+        <translation>Choose which elements appear in the top bar and on the right strip of the taskbar.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Escolha quais elementos aparecem na barra superior.</source>
         <translation>Choose which elements appear on the top bar.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+6"/>
         <source>Menu Global de aplicativos (Arquivo, Editar, Exibir…)</source>
         <translation>Global application menu (File, Edit, View…)</translation>
     </message>
@@ -1096,12 +1135,12 @@
         <translation>System tray (background app icons)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Mostrar indicador de mídia em reprodução (MPRIS2)</source>
         <translation>Show now-playing media pill (MPRIS2)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Mostrar áreas de trabalho virtuais (quando houver 2+)</source>
         <translation>Show virtual desktops (when 2 or more exist)</translation>
     </message>
@@ -1111,7 +1150,7 @@
         <translation>Show seconds in clock</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Botão de busca rápida (Spotlight / KRunner)</source>
         <translation>Quick search button (Spotlight / KRunner)</translation>
     </message>
@@ -1121,7 +1160,7 @@
         <translation>Notification bell and center</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Contraste adaptativo pelo papel de parede</source>
         <translation>Adaptive contrast from wallpaper</translation>
     </message>
@@ -1156,7 +1195,12 @@
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
+        <source>Ocultamento</source>
+        <translation>Auto-Hide</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Automatically hide for fullscreen windows</translation>
     </message>
@@ -1176,7 +1220,7 @@
         <translation>Top-edge reveal delay</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+31"/>
         <source>Dica: removendo o painel superior antigo do KDE</source>
         <translation>Tip: removing KDE&apos;s old top panel</translation>
     </message>
@@ -1199,17 +1243,12 @@
         <translation>How icons react to the pointer and how fast they animate.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Intensidade da Onda: %1%</source>
-        <translation>Wave Intensity: %1%</translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="+22"/>
         <source>Inércia da Onda (Resposta)</source>
         <translation>Wave Inertia (Response)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Rápida / Instantânea (Estilo macOS)</source>
         <translation>Fast / Instant (macOS Style)</translation>
     </message>
@@ -1229,7 +1268,7 @@
         <translation>Animation Profile</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Suave</source>
         <translation>Smooth</translation>
     </message>
@@ -1264,7 +1303,7 @@
         <translation>Background Style</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Padrão</source>
         <translation>Default</translation>
     </message>
@@ -1279,22 +1318,27 @@
         <translation>Monochrome icons</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>Brilho da Borda: %1%</source>
-        <translation>Border Glow: %1%</translation>
+        <location line="-90"/>
+        <source>Intensidade da onda</source>
+        <translation>Wave intensity</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Offset X: %1 px</source>
-        <translation>Offset X: %1 px</translation>
+        <location line="+111"/>
+        <source>Brilho da borda</source>
+        <translation>Border glow</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Offset Y: %1 px</source>
-        <translation>Offset Y: %1 px</translation>
+        <location line="+13"/>
+        <source>Deslocamento X</source>
+        <translation>X offset</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+13"/>
+        <source>Deslocamento Y</source>
+        <translation>Y offset</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Perfis Rápidos de Configuração</source>
         <translation>Quick Configuration Profiles</translation>
     </message>
@@ -1446,17 +1490,17 @@
         <translation>Automatic theme schedule</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>Início do dia: %1h</source>
-        <translation>Day start: %1h</translation>
+        <location line="+15"/>
+        <source>Início do dia</source>
+        <translation>Day starts at</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Início da noite: %1h</source>
-        <translation>Night start: %1h</translation>
+        <location line="+13"/>
+        <source>Início da noite</source>
+        <translation>Night starts at</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Exportar perfis</source>
         <translation>Export profiles</translation>
     </message>
@@ -1524,27 +1568,27 @@
 <context>
     <name>DockSettingsWindow</name>
     <message>
-        <location filename="../qml/popups/DockSettingsWindow.qml" line="+19"/>
+        <location filename="../qml/popups/DockSettingsWindow.qml" line="+20"/>
         <source>Configurações — AgildoDock</source>
         <translation>Settings — AgildoDock</translation>
     </message>
     <message>
-        <location line="+654"/>
+        <location line="+100"/>
         <source>Comportamento</source>
         <translation>Behavior</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+777"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-776"/>
         <source>Aparência</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+833"/>
         <source>Aplicar</source>
         <translation>Apply</translation>
     </message>
@@ -1554,7 +1598,7 @@
         <translation>Apply &amp; Close</translation>
     </message>
     <message>
-        <location line="-743"/>
+        <location line="-814"/>
         <source>Margem superior</source>
         <translation>Top margin</translation>
     </message>
@@ -1589,7 +1633,12 @@
         <translation>Primary</translation>
     </message>
     <message>
-        <location line="+418"/>
+        <location line="+456"/>
+        <source>Resultados da busca</source>
+        <translation>Search results</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <location line="+4"/>
         <source>Avançado</source>
         <translation>Advanced</translation>
@@ -1610,17 +1659,17 @@
         <translation>Clear search</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="-592"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Tweaks &amp; Effects</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>Barra Superior</source>
         <translation>Top Bar</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+816"/>
         <source>Restaurar Padrões</source>
         <translation>Restore Defaults</translation>
     </message>
@@ -1641,6 +1690,11 @@
         <location line="+5"/>
         <source>Vidro Claro</source>
         <translation>Light Glass</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gelo</source>
+        <translation>Frost</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -1696,6 +1750,76 @@
         <location line="+7"/>
         <source>Grafite</source>
         <translation>Graphite</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Everforest</source>
+        <translation>Everforest</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Obsidiana</source>
+        <translation>Obsidian</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>macOS Tahoe</source>
+        <translation>macOS Tahoe</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Flutuante em Vidro Líquido com barra superior e onda</source>
+        <translation>Floating Liquid Glass dock with top bar and wave</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Windows 11</source>
+        <translation>Windows 11</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Barra inferior completa: ícones ao centro, bandeja e relógio à direita</source>
+        <translation>Full bottom taskbar: centered icons, tray, and clock on the right</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Painel KDE</source>
+        <translation>KDE Panel</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Colado embaixo, compacto e sem barra superior</source>
+        <translation>Docked to bottom edge, compact, without top bar</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Ubuntu Lateral</source>
+        <translation>Ubuntu Dock</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vertical à esquerda com barra superior</source>
+        <translation>Vertical on the left edge with top bar</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Compacta</source>
+        <translation>Compact</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fina, discreta e flutuante para telas menores</source>
+        <translation>Slim, discreet, and floating for smaller screens</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Ilha Flutuante</source>
+        <translation>Floating Island</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Barra superior em ilha com relógio ao centro e doca flutuante</source>
+        <translation>Floating island top bar with centered clock and floating dock</translation>
     </message>
 </context>
 <context>
@@ -2162,7 +2286,7 @@
 <context>
     <name>DockTopBarNotificationToast</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+257"/>
+        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+263"/>
         <source>Copiar %1</source>
         <translation>Copy %1</translation>
     </message>
@@ -2395,7 +2519,7 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+454"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+458"/>
         <source>Janela minimizada</source>
         <translation>Minimized window</translation>
     </message>
@@ -2434,7 +2558,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+807"/>
+        <location filename="../qml/main.qml" line="+851"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>

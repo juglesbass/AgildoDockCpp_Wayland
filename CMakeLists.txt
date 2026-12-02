@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(agildodock VERSION 2.1.3 LANGUAGES CXX C)
+project(agildodock VERSION 2.2.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -246,6 +246,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPersistenceController.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPopupsHost.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockDropHandler.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockTaskbarRightZone.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockWindowRegionController.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockOverlayLayer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockPhysicsState.qml"

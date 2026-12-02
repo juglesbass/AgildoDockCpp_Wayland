@@ -80,7 +80,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+530"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+558"/>
         <source>Utilitários</source>
         <translation>Utilitários</translation>
     </message>
@@ -90,12 +90,12 @@
         <translation>Outros</translation>
     </message>
     <message>
-        <location line="+210"/>
+        <location line="+198"/>
         <source>Nenhum aplicativo oculto</source>
         <translation>Nenhuma aplicação oculta</translation>
     </message>
     <message>
-        <location line="-216"/>
+        <location line="-204"/>
         <source>Produtividade e Finanças</source>
         <translation>Produtividade e Finanças</translation>
     </message>
@@ -120,7 +120,7 @@
         <translation>Redes Sociais</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+200"/>
         <source>Nenhum aplicativo encontrado</source>
         <translation>Nenhuma aplicação encontrada</translation>
     </message>
@@ -128,7 +128,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+108"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+121"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -403,7 +403,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+152"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+162"/>
         <source>Lançador na doca</source>
         <translation>Lançador na doca</translation>
     </message>
@@ -423,7 +423,7 @@
         <translation>Aplicação fixada na doca</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+215"/>
         <source>Em foco</source>
         <translation>Em foco</translation>
     </message>
@@ -443,7 +443,7 @@
         <translation>A transferir… %1%</translation>
     </message>
     <message>
-        <location line="+630"/>
+        <location line="+879"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -469,7 +469,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+412"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+449"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração recuperada do cópia de segurança local.</translation>
     </message>
@@ -497,7 +497,7 @@
 <context>
     <name>DockPopupsHost</name>
     <message>
-        <location filename="../qml/dock/DockPopupsHost.qml" line="+490"/>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+516"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Escolher aplicação para fixar na doca</translation>
     </message>
@@ -527,22 +527,22 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+176"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+196"/>
         <source>Prévia</source>
         <translation>Prévia</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+175"/>
         <source>Presets e Temas</source>
         <translation>Presets e Temas</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+33"/>
         <source>Tema</source>
         <translation>Tema</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Escuro</source>
         <translation>Escuro</translation>
     </message>
@@ -567,7 +567,7 @@
         <translation>Destaque</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Ciano</source>
         <translation>Ciano</translation>
     </message>
@@ -612,34 +612,49 @@
         <translation>Tamanho</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Absoluto</source>
-        <translation>Absoluto</translation>
-    </message>
-    <message>
-        <location line="+18"/>
+        <location line="+26"/>
         <source>Espaçamento entre ícones</source>
         <translation>Espaçamento entre ícones</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Efeitos</source>
         <translation>Efeitos</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Zoom ao passar o mouse</source>
         <translation>Ampliação ao passar o rato</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Menu de aplicativos</source>
         <translation>Menu de aplicações</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-56"/>
         <source>Tamanho dos ícones</source>
         <translation>Tamanho dos ícones</translation>
+    </message>
+    <message>
+        <location line="-247"/>
+        <source>Estilos de Layout</source>
+        <translation>Estilos de Layout</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).</source>
+        <translation>Muda posição, altura, contorno, onda e barra superior num clique (clique em Aplicar para manter).</translation>
+    </message>
+    <message>
+        <location line="+148"/>
+        <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
+        <translation>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</translation>
+    </message>
+    <message>
+        <location line="+162"/>
+        <source>Ícones do menu</source>
+        <translation>Ícones do menu</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -792,12 +807,11 @@
     </message>
     <message>
         <location line="+5"/>
-        <location line="+185"/>
         <source>◂ Esquerda</source>
         <translation>◂ Esquerda</translation>
     </message>
     <message>
-        <location line="-180"/>
+        <location line="+5"/>
         <source>▴ Superior</source>
         <translation>▴ Superior</translation>
     </message>
@@ -812,7 +826,7 @@
         <translation>Monitor:</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Visibilidade</source>
         <translation>Visibilidade</translation>
     </message>
@@ -893,23 +907,38 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>Janelas minimizadas na doca (estilo macOS)</source>
-        <translation>Janelas minimizadas na doca (estilo macOS)</translation>
+        <source>Destino ao minimizar janelas</source>
+        <translation>Destino ao minimizar janelas</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Desativado</source>
-        <translation>Desativado</translation>
+        <location line="+13"/>
+        <source>Ícone do app</source>
+        <translation>Ícone da aplicação</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>▸ Direita (macOS)</source>
-        <translation>▸ Direita (macOS)</translation>
+        <location line="+5"/>
+        <source>◂ Miniatura à esquerda</source>
+        <translation>◂ Miniatura à esquerda</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Mostra miniaturas das janelas minimizadas numa divisória dedicada e aponta a animação de minimizar do KWin para essa área.</source>
-        <translation>Mostra miniaturas das janelas minimizadas numa divisória dedicada e aponta a animação de minimizar do KWin para essa área.</translation>
+        <location line="+5"/>
+        <source>▸ Miniatura à direita</source>
+        <translation>▸ Miniatura à direita</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No modo Barra de Tarefas (Windows 11), as janelas sempre minimizam direto para o ícone do aplicativo.</source>
+        <translation>No modo Barra de Tarefas (Windows 11), as janelas minimizam sempre diretamente para o ícone da aplicação.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Minimiza a janela direto para o ícone do aplicativo na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.</source>
+        <translation>Minimiza a janela diretamente para o ícone da aplicação na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS).</source>
+        <translation>Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS).</translation>
     </message>
     <message>
         <location line="+24"/>
@@ -947,13 +976,13 @@
         <translation>Ação clique esquerdo</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+12"/>
+        <location line="+4"/>
+        <location line="+13"/>
         <source>Padrão</source>
         <translation>Padrão</translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-13"/>
         <source>Abrir menu</source>
         <translation>Abrir menu</translation>
     </message>
@@ -968,7 +997,7 @@
         <translation>Ação clique do meio</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Fechar app</source>
         <translation>Fechar app</translation>
     </message>
@@ -988,7 +1017,7 @@
         <translation>Scroll no ícone</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Alternar janelas</source>
         <translation>Alternar janelas</translation>
     </message>
@@ -1008,7 +1037,7 @@
         <translation>Progresso de download</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>No ícone do navegador</source>
         <translation>No ícone do navegador</translation>
     </message>
@@ -1081,12 +1110,22 @@
         <translation>Módulos e Comportamento</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>No modo Barra de Tarefas (Windows 11), os módulos compatíveis aparecem no canto direito da barra inferior.</source>
+        <translation>No modo Barra de Tarefas (Windows 11), os módulos compatíveis aparecem no canto direito da barra inferior.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Escolha quais elementos aparecem na barra superior e na faixa direita da barra de tarefas.</source>
+        <translation>Escolha quais elementos aparecem na barra superior e na faixa direita da barra de tarefas.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Escolha quais elementos aparecem na barra superior.</source>
         <translation>Escolha quais elementos aparecem na barra superior.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+6"/>
         <source>Menu Global de aplicativos (Arquivo, Editar, Exibir…)</source>
         <translation>Menu Global de aplicações (Ficheiro, Editar, Ver…)</translation>
     </message>
@@ -1096,12 +1135,12 @@
         <translation>Área de notificação (ícones de apps em segundo plano)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Mostrar indicador de mídia em reprodução (MPRIS2)</source>
         <translation>Mostrar indicador de multimédia em reprodução (MPRIS2)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Mostrar áreas de trabalho virtuais (quando houver 2+)</source>
         <translation>Mostrar áreas de trabalho virtuais (quando houver 2+)</translation>
     </message>
@@ -1111,7 +1150,7 @@
         <translation>Mostrar segundos no relógio</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Botão de busca rápida (Spotlight / KRunner)</source>
         <translation>Botão de pesquisa rápida (Spotlight / KRunner)</translation>
     </message>
@@ -1121,7 +1160,7 @@
         <translation>Sino e Centro de Notificações</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Contraste adaptativo pelo papel de parede</source>
         <translation>Contraste adaptativo pelo papel de parede</translation>
     </message>
@@ -1156,7 +1195,12 @@
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
+        <source>Ocultamento</source>
+        <translation>Ocultamento</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Ocultar automaticamente em janelas em tela cheia</source>
         <translation>Ocultar automaticamente em janelas em ecrã inteiro</translation>
     </message>
@@ -1176,7 +1220,7 @@
         <translation>Atraso ao encostar no topo</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+31"/>
         <source>Dica: removendo o painel superior antigo do KDE</source>
         <translation>Dica: removendo o painel superior antigo do KDE</translation>
     </message>
@@ -1199,17 +1243,12 @@
         <translation>Como os ícones reagem ao rato e a que velocidade.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Intensidade da Onda: %1%</source>
-        <translation>Intensidade da Onda: %1%</translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="+22"/>
         <source>Inércia da Onda (Resposta)</source>
         <translation>Inércia da Onda (Resposta)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Rápida / Instantânea (Estilo macOS)</source>
         <translation>Rápida / Instantânea (Estilo macOS)</translation>
     </message>
@@ -1229,7 +1268,7 @@
         <translation>Perfil de Animação</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Suave</source>
         <translation>Suave</translation>
     </message>
@@ -1264,7 +1303,7 @@
         <translation>Estilo Fundo</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Padrão</source>
         <translation>Padrão</translation>
     </message>
@@ -1279,22 +1318,27 @@
         <translation>Ícones monocromáticos</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>Brilho da Borda: %1%</source>
-        <translation>Brilho da Borda: %1%</translation>
+        <location line="-90"/>
+        <source>Intensidade da onda</source>
+        <translation>Intensidade da onda</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Offset X: %1 px</source>
-        <translation>Offset X: %1 px</translation>
+        <location line="+111"/>
+        <source>Brilho da borda</source>
+        <translation>Brilho da borda</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Offset Y: %1 px</source>
-        <translation>Offset Y: %1 px</translation>
+        <location line="+13"/>
+        <source>Deslocamento X</source>
+        <translation>Deslocamento X</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+13"/>
+        <source>Deslocamento Y</source>
+        <translation>Deslocamento Y</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Perfis Rápidos de Configuração</source>
         <translation>Perfis Rápidos de Configuração</translation>
     </message>
@@ -1446,17 +1490,17 @@
         <translation>Agenda automática de tema</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>Início do dia: %1h</source>
-        <translation>Início do dia: %1h</translation>
+        <location line="+15"/>
+        <source>Início do dia</source>
+        <translation>Início do dia</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Início da noite: %1h</source>
-        <translation>Início da noite: %1h</translation>
+        <location line="+13"/>
+        <source>Início da noite</source>
+        <translation>Início da noite</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Exportar perfis</source>
         <translation>Exportar perfis</translation>
     </message>
@@ -1524,27 +1568,27 @@
 <context>
     <name>DockSettingsWindow</name>
     <message>
-        <location filename="../qml/popups/DockSettingsWindow.qml" line="+19"/>
+        <location filename="../qml/popups/DockSettingsWindow.qml" line="+20"/>
         <source>Configurações — AgildoDock</source>
         <translation>Configurações — AgildoDock</translation>
     </message>
     <message>
-        <location line="+654"/>
+        <location line="+100"/>
         <source>Comportamento</source>
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+777"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-776"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+833"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1554,7 +1598,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-743"/>
+        <location line="-814"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1589,7 +1633,12 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+418"/>
+        <location line="+456"/>
+        <source>Resultados da busca</source>
+        <translation>Resultados da pesquisa</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <location line="+4"/>
         <source>Avançado</source>
         <translation>Avançado</translation>
@@ -1610,17 +1659,17 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="-592"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>Barra Superior</source>
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+816"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1641,6 +1690,11 @@
         <location line="+5"/>
         <source>Vidro Claro</source>
         <translation>Vidro Claro</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gelo</source>
+        <translation>Gelo</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -1696,6 +1750,76 @@
         <location line="+7"/>
         <source>Grafite</source>
         <translation>Grafite</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Everforest</source>
+        <translation>Everforest</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Obsidiana</source>
+        <translation>Obsidiana</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>macOS Tahoe</source>
+        <translation>macOS Tahoe</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Flutuante em Vidro Líquido com barra superior e onda</source>
+        <translation>Flutuante em Vidro Líquido com barra superior e onda</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Windows 11</source>
+        <translation>Windows 11</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Barra inferior completa: ícones ao centro, bandeja e relógio à direita</source>
+        <translation>Barra inferior completa: ícones ao centro, bandeja e relógio à direita</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Painel KDE</source>
+        <translation>Painel KDE</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Colado embaixo, compacto e sem barra superior</source>
+        <translation>Colado embaixo, compacto e sem barra superior</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Ubuntu Lateral</source>
+        <translation>Ubuntu Lateral</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vertical à esquerda com barra superior</source>
+        <translation>Vertical à esquerda com barra superior</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Compacta</source>
+        <translation>Compacta</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fina, discreta e flutuante para telas menores</source>
+        <translation>Fina, discreta e flutuante para telas menores</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Ilha Flutuante</source>
+        <translation>Ilha Flutuante</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Barra superior em ilha com relógio ao centro e doca flutuante</source>
+        <translation>Barra superior em ilha com relógio ao centro e doca flutuante</translation>
     </message>
 </context>
 <context>
@@ -2162,7 +2286,7 @@
 <context>
     <name>DockTopBarNotificationToast</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+257"/>
+        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+263"/>
         <source>Copiar %1</source>
         <translation>Copiar %1</translation>
     </message>
@@ -2395,7 +2519,7 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+454"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+458"/>
         <source>Janela minimizada</source>
         <translation>Janela minimizada</translation>
     </message>
@@ -2434,7 +2558,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+807"/>
+        <location filename="../qml/main.qml" line="+851"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Doca a fechar; a gravar a lista de aplicações.</translation>
     </message>

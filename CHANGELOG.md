@@ -2,6 +2,23 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.0] — 2026-12-02
+
+### Adicionado
+- **6 Estilos de Layout em 1 clique (*Estilos de Layout*):** *macOS Tahoe*, *Windows 11*, *Painel KDE*, *Ubuntu Lateral*, *Compacta* e *Ilha Flutuante*, com miniaturas esquemáticas na aba *Aparência*.
+- **Modo Windows 11 / Barra de Tarefas completa (`DockTaskbarRightZone`):** barra inferior de largura total em superfície única com ícones centralizados, bandeja do sistema (SNI), Acesso Rápido (Rede/Volume/Bateria), sino de notificações, monitor de hardware compacto e relógio/data em 2 linhas abrindo Calendário, Centro de Controle, Notificações e Toasts para cima.
+- **3 novos presets de tema:** *Gelo (`Frost`)*, *Everforest* e *Obsidiana (`Obsidian`)* completando a grade uniforme 4×4 (16 temas) com amostra visual de cores em cada cartão.
+- **Ícones HiDPI + recarga ao vivo:** preferência por variantes `@2x`/`@3x` conforme `devicePixelRatio` da tela e atualização instantânea dos ícones da doca ao trocar o tema de ícones do sistema no KDE/Qt6.
+- **Física balística macOS Tahoe no lançamento:** salto inicial e pouso amortecido sem corte no ar ao abrir apps rápidos, além de sombra de contato sutil sob cada ícone.
+
+### Corrigido & Melhorado
+- **Minimizar para o ícone do aplicativo:** sincronização contínua da geometria de todos os ícones em execução com o KWin Wayland (`set_minimized_geometry`), limpeza automática do fallback da zona de miniaturas, rótulos claros em *Comportamento → Destino ao minimizar janelas* e travamento direto no ícone com prévia ao vivo ativada no modo *Windows 11*.
+- **Estabilidade da prévia ao vivo ao passar o mouse:** eliminação de prévias presas ao navegar rapidamente pela dock entre apps abertos, ícones fechados e bandeja.
+- **Animação do Menu de Aplicativos:** abertura imediata e fechamento fluido delegado integralmente ao `ScaleEffect` nativo do compositor (sem corte seco do blur), além de pílulas de categoria maiores (`14 px`) e fechamento por segundo clique no ícone do lançador.
+- **Configurações:** desativado o scroll acidental do mouse em sliders e comboboxes, ícones monocromáticos (`-symbolic`) na barra lateral, liberação dos módulos compartilhados na aba *Barra Superior* quando em modo *Windows 11*, e persistência completa de layout nos *Perfis Rápidos* e *Restaurar Padrões*.
+- **Padrões iniciais na primeira execução:** espaçamento de ícones em `6 px`, zoom em `50%` e ícones do menu de aplicativos em `64 px`; correção do artefato retangular azul nos indicadores ao trocar a doca de borda.
+- **Refatoração modular C++/QML:** decomposição de `taskbackend.cpp`, `plasma_wayland_manager.cpp`, `dock_hyprland_helper.cpp`, `dock_topbar_backend.cpp`, `dock_topbar_controls.cpp`, `dock_wallpaper_source.cpp`, `main.qml`, `DockAppMenuWindow.qml` e `DockSettingsWindow.qml` em módulos menores e coesos.
+
 ## [2.1.3] — 2026-11-30
 
 ### Adicionado
