@@ -23,6 +23,7 @@ QImage fitCenteredSquare(const QImage &src, int targetPx)
     QImage img = (src.format() == QImage::Format_ARGB32_Premultiplied)
                      ? src
                      : src.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    img.setDevicePixelRatio(1.0);
 
     if (img.width() == targetPx && img.height() == targetPx) {
         return img;
@@ -134,7 +135,9 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
                 pm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
             }
             if (!pm.isNull()) {
-                result = fitCenteredSquare(pm.toImage(), targetPx);
+                QImage themeImg = pm.toImage();
+                themeImg.setDevicePixelRatio(1.0);
+                result = fitCenteredSquare(themeImg, targetPx);
             }
         }
     }
@@ -174,6 +177,7 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
         result = argb.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     }
 
+    result.setDevicePixelRatio(1.0);
     if (size) {
         *size = result.size();
     }
