@@ -89,6 +89,7 @@ Window {
 
     property string clockText: ""
     property real pendingTrayPopupX: 0
+    property bool _awaitingTrayMenu: false
     property bool layerReady: false
 
     // Modelo persistente para a bandeja SNI: atualiza pixmapRev no lugar sem destruir/recriar delegates (zero flicker no AgildoThermo!).
@@ -418,12 +419,24 @@ Window {
         }
     }
 
+    Timer {
+        id: trayMenuTimeoutTimer
+        interval: 2000
+        repeat: false
+        onTriggered: topBarWin._awaitingTrayMenu = false
+    }
+
     Connections {
         target: topBarBackend
         function onTrayItemsChanged() {
             topBarWin.syncTrayListModel()
         }
         function onTrayMenuReady(service, menuPath) {
+            if (!topBarWin._awaitingTrayMenu) {
+                return
+            }
+            topBarWin._awaitingTrayMenu = false
+            trayMenuTimeoutTimer.stop()
             const rightEdge = Math.max(8, (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + (topBarWin.width - topBarWin.pendingTrayPopupX) - 120)
             topBarWin.openHostView("menu", { menuMode: "dbusmenu", marginLeft: 0, marginTop: topBarWin.popupTopOffset(), anchorRight: true, marginRight: Math.max(8, rightEdge), menuId: -2 })
         }
@@ -1068,6 +1081,10 @@ Window {
                         horizontalPadding: 3
                         implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
 
+                        ToolTip.visible: trayBtn.hovered && model.title.length > 0
+                        ToolTip.text: model.title
+                        ToolTip.delay: 350
+
                         onClicked: {
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
                             topBarWin.pendingTrayPopupX = pt.x
@@ -1080,6 +1097,8 @@ Window {
                         onRightClicked: {
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
                             topBarWin.pendingTrayPopupX = pt.x
+                            topBarWin._awaitingTrayMenu = true
+                            trayMenuTimeoutTimer.restart()
                             topBarBackend.openTrayContextMenu(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
                         }
 

@@ -486,6 +486,8 @@ Window {
             launchBounceIntensity: dock.liveLaunchBounceIntensity,
             dockEdge: dock.liveDockEdge,
             dockTaskbarMode: dock.liveDockTaskbarMode,
+            behaviorAutoHide: dock.liveBehaviorAutoHide,
+            behaviorDodgeWindows: dock.liveBehaviorDodgeWindows,
             topBarEnabled: dock.liveTopBarEnabled,
             topBarStyle: dock.liveTopBarStyle,
             topBarClockPosition: dock.liveTopBarClockPosition,
@@ -541,10 +543,13 @@ Window {
             if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
             if (p.topBarClockFormat !== undefined) dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(p.topBarClockFormat))))
             if (p.dockTaskbarMode !== undefined) dock.liveDockTaskbarMode = p.dockTaskbarMode === true
+            if (p.behaviorAutoHide !== undefined) dock.liveBehaviorAutoHide = p.behaviorAutoHide === true
+            if (p.behaviorDodgeWindows !== undefined) dock.liveBehaviorDodgeWindows = p.behaviorDodgeWindows === true
             if (p.minimizedWindowsPosition !== undefined) {
                 dock.liveMinimizedWindowsPosition = dock.liveDockTaskbarMode ? 0 : p.minimizedWindowsPosition
             }
             if (p.showWindowPreviews !== undefined) dock.liveShowWindowPreviews = p.showWindowPreviews === true
+            dock.applyDockRetractedState()
             dock.applyLayerShellFromSettings()
             dock.updateZone()
             dock.dockBg.syncBlurAfterStyleChange()

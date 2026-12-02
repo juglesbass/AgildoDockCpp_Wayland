@@ -198,9 +198,6 @@ Window {
         appCmd = ""
         _anchorItem = null
         previewWin.visible = false
-        if (typeof taskBackend !== "undefined" && taskBackend) {
-            taskBackend.releaseAllWindowStreams()
-        }
     }
 
     function repositionAboveIcon() {
@@ -336,6 +333,16 @@ Window {
                         property real pwObjectSerial: 0
                         property int cachedRev: 0
                         property bool snapshotSaved: false
+                        property bool streamAcquired: false
+
+                        function releaseCardStream() {
+                            pwObjectSerial = 0
+                            pwNodeId = 0
+                            if (streamAcquired && winUuid.length > 0 && typeof taskBackend !== "undefined" && taskBackend) {
+                                streamAcquired = false
+                                taskBackend.releaseWindowStream(winUuid)
+                            }
+                        }
 
                         width: previewWin.cardW
                         height: previewWin.cardH
@@ -358,16 +365,13 @@ Window {
                                         pwNodeId = Number(info.nodeId || 0)
                                         pwObjectSerial = Number(info.objectSerial || 0)
                                     }
+                                    streamAcquired = true
                                     taskBackend.acquireWindowStream(winUuid)
                                 }
                             }
                         }
 
-                        Component.onDestruction: {
-                            if (winUuid.length > 0 && typeof taskBackend !== "undefined" && taskBackend) {
-                                taskBackend.releaseWindowStream(winUuid)
-                            }
-                        }
+                        Component.onDestruction: releaseCardStream()
 
                         Connections {
                             target: taskBackend
@@ -489,8 +493,25 @@ Window {
 
                                     onReadyChanged: {
                                         if (ready && !winCard.snapshotSaved && winCard.winUuid.length > 0) {
+                                            grabThumbTimer.restart()
+                                        }
+                                    }
+
+                                    Timer {
+                                        id: grabThumbTimer
+                                        interval: 90
+                                        repeat: false
+                                        onTriggered: {
+                                            if (!livePwItem.ready || winCard.snapshotSaved || winCard.winUuid.length === 0) {
+                                                return
+                                            }
+                                            const targetUuid = winCard.winUuid
                                             winCard.snapshotSaved = true
-                                            taskBackend.captureWindowSnapshot(winCard.winUuid, true)
+                                            livePwItem.grabToImage(function(result) {
+                                                if (result && result.image && typeof taskBackend !== "undefined" && taskBackend) {
+                                                    taskBackend.cacheWindowThumbnail(targetUuid, result.image)
+                                                }
+                                            }, Qt.size(220, 150))
                                         }
                                     }
                                 }

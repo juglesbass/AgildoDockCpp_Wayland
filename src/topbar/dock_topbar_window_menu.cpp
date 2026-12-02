@@ -307,10 +307,8 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, i
         return;
     }
 
-    const auto vertAnchor =
-        anchorBottom ? LayerShellQt::Window::AnchorBottom : LayerShellQt::Window::AnchorTop;
-    const auto horizAnchor =
-        anchorRight ? LayerShellQt::Window::AnchorRight : LayerShellQt::Window::AnchorLeft;
+    const auto vertAnchor = anchorBottom ? LayerShellQt::Window::AnchorBottom : LayerShellQt::Window::AnchorTop;
+    const auto horizAnchor = anchorRight ? LayerShellQt::Window::AnchorRight : LayerShellQt::Window::AnchorLeft;
     const auto targetAnchors = LayerShellQt::Window::Anchors(vertAnchor) | horizAnchor;
     const QMargins targetMargins(anchorRight ? 0 : qMax(0, marginLeft), anchorBottom ? 0 : qMax(0, marginTop),
                                  anchorRight ? qMax(0, marginRight) : 0, anchorBottom ? qMax(0, marginTop) : 0);

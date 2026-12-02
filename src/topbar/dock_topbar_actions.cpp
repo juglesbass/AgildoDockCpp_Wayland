@@ -271,10 +271,9 @@ void DockTopBarBackend::toggleShowDesktop()
         bus.asyncCall(msg);
         return;
     }
-    if (bus.isConnected() && bus.interface() &&
-        bus.interface()->isServiceRegistered(QStringLiteral("org.kde.KWin"))) {
-        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
-                            QStringLiteral("org.kde.KWin"), bus);
+    if (bus.isConnected() && bus.interface() && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.KWin"))) {
+        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
+                            bus);
         if (kwin.isValid()) {
             const bool currentlyShowing = kwin.property("showingDesktop").toBool();
             kwin.asyncCall(QStringLiteral("showDesktop"), !currentlyShowing);

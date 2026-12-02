@@ -436,8 +436,8 @@ Item {
                         Image {
                             id: sniPix
                             anchors.fill: parent
-                            visible: model.hasPixmap === true && status === Image.Ready
-                            source: model.hasPixmap === true
+                            visible: trayBtn.visible && model.hasPixmap === true && status === Image.Ready
+                            source: (trayBtn.visible && model.hasPixmap === true)
                                     ? ("image://sniicon/" + encodeURIComponent(model.key) + "?r=" + model.pixmapRev)
                                     : ""
                             sourceSize: Qt.size(Math.round(16 * Screen.devicePixelRatio),

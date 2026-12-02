@@ -173,9 +173,8 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     if (layerWindow) {
         layerWindow->setScope(scopeName);
         layerWindow->setLayer(LayerShellQt::Window::LayerOverlay);
-        layerWindow->setKeyboardInteractivity(acceptFocus
-                                                  ? LayerShellQt::Window::KeyboardInteractivityOnDemand
-                                                  : LayerShellQt::Window::KeyboardInteractivityNone);
+        layerWindow->setKeyboardInteractivity(acceptFocus ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                                                          : LayerShellQt::Window::KeyboardInteractivityNone);
         layerWindow->setCloseOnDismissed(true);
         layerWindow->setExclusiveZone(-1);
         layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) |
