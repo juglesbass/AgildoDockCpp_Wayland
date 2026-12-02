@@ -102,6 +102,10 @@ Window {
             closePreview()
             return
         }
+        if (previewWin.visible && previewWin.appCmd === cmd && previewWin._anchorItem === anchorItem
+                && previewWin.openWindows.length > 0) {
+            return
+        }
         const wins = taskBackend.openWindowsForCommand(cmd) || []
         if (wins.length === 0) {
             closePreview()

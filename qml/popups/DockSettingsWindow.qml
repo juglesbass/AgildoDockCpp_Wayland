@@ -422,8 +422,16 @@ Window {
         dock.liveLaunchBounceIntensity = 1.0
         dock.liveDockOffsetX = 0
         dock.liveDockOffsetY = 0
+        dock.liveDockEdge = 0
         dock.liveDockTaskbarMode = false
+        dock.liveTopBarEnabled = true
+        dock.liveTopBarStyle = 0
+        dock.liveTopBarClockPosition = 0
+        dock.liveMinimizedWindowsPosition = 2
+        dock.liveShowWindowPreviews = false
+        dock.applyLayerShellFromSettings()
         dock.updateZone()
+        dock.dockBg.syncBlurAfterStyleChange()
     }
 
     function adicionarWidgetPreset(preset) {
@@ -443,6 +451,7 @@ Window {
         try { profiles = JSON.parse(dock.liveProfilesJson || "{}") } catch (e) { profiles = {} }
         profiles[nomePerfil] = {
             savedAt: Date.now(),
+            presetName: dock.livePresetName,
             themeMode: dock.liveThemeMode,
             accentMode: dock.liveAccentMode,
             bg3dStyle: dock.liveBg3dStyle,
@@ -471,7 +480,14 @@ Window {
             waveRadiusFactor: dock.liveWaveRadiusFactor,
             waveFalloff: dock.liveWaveFalloff,
             animationProfile: dock.liveAnimationProfile,
-            launchBounceIntensity: dock.liveLaunchBounceIntensity
+            launchBounceIntensity: dock.liveLaunchBounceIntensity,
+            dockEdge: dock.liveDockEdge,
+            dockTaskbarMode: dock.liveDockTaskbarMode,
+            topBarEnabled: dock.liveTopBarEnabled,
+            topBarStyle: dock.liveTopBarStyle,
+            topBarClockPosition: dock.liveTopBarClockPosition,
+            minimizedWindowsPosition: dock.liveMinimizedWindowsPosition,
+            showWindowPreviews: dock.liveShowWindowPreviews
         }
         dock.liveProfilesJson = JSON.stringify(profiles)
     }
@@ -482,6 +498,7 @@ Window {
             let p = profiles[nomePerfil]
             if (!p) return
             dock.pushCustomizationHistory()
+            if (p.presetName !== undefined) dock.livePresetName = String(p.presetName)
             if (p.themeMode !== undefined) dock.liveThemeMode = p.themeMode
             if (p.accentMode !== undefined) dock.liveAccentMode = p.accentMode
             if (p.bg3dStyle !== undefined) dock.liveBg3dStyle = dock.normalizeBg3dStyle(p.bg3dStyle)
@@ -514,6 +531,18 @@ Window {
             if (p.waveFalloff !== undefined) dock.liveWaveFalloff = p.waveFalloff
             if (p.animationProfile !== undefined) dock.liveAnimationProfile = p.animationProfile
             if (p.launchBounceIntensity !== undefined) dock.liveLaunchBounceIntensity = p.launchBounceIntensity
+            if (p.dockEdge !== undefined) dock.liveDockEdge = p.dockEdge
+            if (p.topBarEnabled !== undefined) dock.liveTopBarEnabled = p.topBarEnabled === true
+            if (p.topBarStyle !== undefined) dock.liveTopBarStyle = p.topBarStyle
+            if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
+            if (p.dockTaskbarMode !== undefined) dock.liveDockTaskbarMode = p.dockTaskbarMode === true
+            if (p.minimizedWindowsPosition !== undefined) {
+                dock.liveMinimizedWindowsPosition = dock.liveDockTaskbarMode ? 0 : p.minimizedWindowsPosition
+            }
+            if (p.showWindowPreviews !== undefined) dock.liveShowWindowPreviews = p.showWindowPreviews === true
+            dock.applyLayerShellFromSettings()
+            dock.updateZone()
+            dock.dockBg.syncBlurAfterStyleChange()
         } catch (e) {}
     }
 

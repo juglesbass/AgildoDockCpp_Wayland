@@ -29,4 +29,49 @@ TestCase {
         var durNormal = theme.animationDuration(300, 0)
         compare(durNormal, 300)
     }
+
+    function test_appearancePresetsCatalog() {
+        var presets = theme.appearancePresets()
+        compare(presets.length, 16)
+        var seen = {}
+        for (var i = 0; i < presets.length; ++i) {
+            var p = presets[i]
+            verify(p.id && p.id.length > 0)
+            verify(p.nome && p.nome.length > 0)
+            verify(!seen[p.id])
+            seen[p.id] = true
+            verify(theme.presetById(p.id) !== null)
+        }
+        verify(seen["Dark Glass"] === true)
+        verify(seen["Liquid Glass"] === true)
+        verify(seen["Frost"] === true)
+        verify(seen["Everforest"] === true)
+        verify(seen["Obsidian"] === true)
+    }
+
+    function test_layoutPresetsCatalog() {
+        var layouts = theme.layoutPresets()
+        compare(layouts.length, 6)
+        var seen = {}
+        for (var i = 0; i < layouts.length; ++i) {
+            var l = layouts[i]
+            verify(l.id && l.id.length > 0)
+            verify(!seen[l.id])
+            seen[l.id] = true
+            verify(theme.presetById(l.preset) !== null)
+            verify(theme.layoutPresetById(l.id) !== null)
+        }
+        var win11 = theme.layoutPresetById("windows-11")
+        compare(win11.taskbarMode, true)
+        compare(win11.minimizedPos, 0)
+        compare(win11.showWindowPreviews, true)
+        compare(win11.thickness, 50)
+        compare(win11.minIconSize, 32)
+        compare(win11.zoomPercent, 0)
+
+        var island = theme.layoutPresetById("floating-island")
+        compare(island.topBarEnabled, true)
+        compare(island.topBarStyle, 1)
+        compare(island.topBarClockPos, 1)
+    }
 }

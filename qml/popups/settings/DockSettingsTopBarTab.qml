@@ -139,11 +139,11 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: tbModCol.implicitHeight + 24
-        visible: settingsWin.cardMatch("modulos comportamento menu global bandeja tray midia workspaces segundos busca spotlight notificacoes contraste adaptativo hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro tela cheia maximizar auto-ocultar atraso")
+        visible: settingsWin.cardMatch("modulos comportamento menu global bandeja tray midia workspaces segundos busca spotlight notificacoes contraste adaptativo hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro tela cheia maximizar auto-ocultar atraso windows 11 taskbar")
         color: settingsWin.uiCardBg
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
-        enabled: dock.liveTopBarEnabled
+        enabled: dock.liveTopBarEnabled || dock.liveDockTaskbarMode
         opacity: enabled ? 1.0 : 0.48
 
         ColumnLayout {
@@ -159,10 +159,16 @@ ColumnLayout {
                 color: settingsWin.uiTextPrimary
             }
             SettingsSectionHint {
-                text: qsTr("Escolha quais elementos aparecem na barra superior.")
+                text: (!dock.liveTopBarEnabled && dock.liveDockTaskbarMode)
+                      ? qsTr("No modo Barra de Tarefas (Windows 11), os módulos compatíveis aparecem no canto direito da barra inferior.")
+                      : ((dock.liveTopBarEnabled && dock.liveDockTaskbarMode)
+                         ? qsTr("Escolha quais elementos aparecem na barra superior e na faixa direita da barra de tarefas.")
+                         : qsTr("Escolha quais elementos aparecem na barra superior."))
             }
 
             CheckBox {
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
                 text: qsTr("Menu Global de aplicativos (Arquivo, Editar, Exibir…)")
                 checked: dock.liveTopBarShowGlobalMenu
                 onToggled: dock.liveTopBarShowGlobalMenu = checked
@@ -177,6 +183,8 @@ ColumnLayout {
             }
 
             CheckBox {
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
                 text: qsTr("Mostrar indicador de mídia em reprodução (MPRIS2)")
                 checked: dock.liveTopBarShowMedia
                 onToggled: dock.liveTopBarShowMedia = checked
@@ -184,6 +192,8 @@ ColumnLayout {
             }
 
             CheckBox {
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
                 text: qsTr("Mostrar áreas de trabalho virtuais (quando houver 2+)")
                 checked: dock.liveTopBarShowWorkspaces
                 onToggled: dock.liveTopBarShowWorkspaces = checked
@@ -198,6 +208,8 @@ ColumnLayout {
             }
 
             CheckBox {
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
                 text: qsTr("Botão de busca rápida (Spotlight / KRunner)")
                 checked: dock.liveTopBarShowSearch
                 onToggled: dock.liveTopBarShowSearch = checked
@@ -212,6 +224,8 @@ ColumnLayout {
             }
 
             CheckBox {
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
                 text: qsTr("Contraste adaptativo pelo papel de parede")
                 checked: dock.liveTopBarAdaptiveContrast
                 onToggled: dock.liveTopBarAdaptiveContrast = checked
@@ -271,47 +285,54 @@ ColumnLayout {
 
             SettingsDivider {}
 
-            Label {
-                text: qsTr("Ocultamento")
-                font.pixelSize: settingsWin.fsHint
-                font.weight: Font.DemiBold
-                color: settingsWin.uiTextSecondary
-                Layout.topMargin: 2
-            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                enabled: dock.liveTopBarEnabled
+                opacity: enabled ? 1.0 : 0.48
 
-            CheckBox {
-                text: qsTr("Ocultar automaticamente em janelas em tela cheia")
-                checked: dock.liveTopBarHideInFullscreen
-                onToggled: dock.liveTopBarHideInFullscreen = checked
-                palette.text: settingsWin.uiTextPrimary
-            }
+                Label {
+                    text: qsTr("Ocultamento")
+                    font.pixelSize: settingsWin.fsHint
+                    font.weight: Font.DemiBold
+                    color: settingsWin.uiTextSecondary
+                    Layout.topMargin: 2
+                }
 
-            CheckBox {
-                text: qsTr("Ocultar também ao maximizar janelas (revela ao encostar no topo)")
-                checked: dock.liveTopBarDodgeMaximized
-                onToggled: dock.liveTopBarDodgeMaximized = checked
-                palette.text: settingsWin.uiTextPrimary
-            }
+                CheckBox {
+                    text: qsTr("Ocultar automaticamente em janelas em tela cheia")
+                    checked: dock.liveTopBarHideInFullscreen
+                    onToggled: dock.liveTopBarHideInFullscreen = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
 
-            CheckBox {
-                text: qsTr("Auto-ocultar barra superior (revela ao encostar no topo)")
-                checked: dock.liveTopBarAutoHide
-                onToggled: dock.liveTopBarAutoHide = checked
-                palette.text: settingsWin.uiTextPrimary
-            }
+                CheckBox {
+                    text: qsTr("Ocultar também ao maximizar janelas (revela ao encostar no topo)")
+                    checked: dock.liveTopBarDodgeMaximized
+                    onToggled: dock.liveTopBarDodgeMaximized = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
 
-            LatteSliderRow {
-                visible: dock.liveTopBarAutoHide || dock.liveTopBarDodgeMaximized
-                labelText: qsTr("Atraso ao encostar no topo")
-                valueText: Math.round(dock.liveTopBarRevealDelayMs) + " ms"
-                fromValue: 0
-                toValue: 400
-                stepValue: 20
-                currentValue: dock.liveTopBarRevealDelayMs
-                uiTextPrimary: settingsWin.uiTextPrimary
-                uiAccent: settingsWin.uiAccent
-                settingsDark: settingsWin.settingsDark
-                onMoved: (val) => dock.liveTopBarRevealDelayMs = Math.round(val)
+                CheckBox {
+                    text: qsTr("Auto-ocultar barra superior (revela ao encostar no topo)")
+                    checked: dock.liveTopBarAutoHide
+                    onToggled: dock.liveTopBarAutoHide = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
+
+                LatteSliderRow {
+                    visible: dock.liveTopBarAutoHide || dock.liveTopBarDodgeMaximized
+                    labelText: qsTr("Atraso ao encostar no topo")
+                    valueText: Math.round(dock.liveTopBarRevealDelayMs) + " ms"
+                    fromValue: 0
+                    toValue: 400
+                    stepValue: 20
+                    currentValue: dock.liveTopBarRevealDelayMs
+                    uiTextPrimary: settingsWin.uiTextPrimary
+                    uiAccent: settingsWin.uiAccent
+                    settingsDark: settingsWin.settingsDark
+                    onMoved: (val) => dock.liveTopBarRevealDelayMs = Math.round(val)
+                }
             }
         }
     }

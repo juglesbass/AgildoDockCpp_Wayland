@@ -117,6 +117,7 @@ Item {
     }
 
     function scheduleWindowPreviewHide() {
+        _pendingPreviewArgs = null
         if (windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible) {
             windowPreviewHideTimer.restart()
         }
@@ -367,6 +368,26 @@ Item {
                 const p = popupsRoot._pendingPreviewArgs
                 popupsRoot._pendingPreviewArgs = null
                 item.openForApp(p.anchor, p.cmd, p.name, p.icon)
+            }
+        }
+    }
+
+    Connections {
+        target: popupsRoot.dockRoot
+        function onDockHoveredChanged() {
+            if (!popupsRoot.dockRoot.dockHovered && popupsRoot.isWindowPreviewOpen
+                    && (!windowPreviewLoader.item || !windowPreviewLoader.item.popupHovered)) {
+                popupsRoot.scheduleWindowPreviewHide()
+            }
+        }
+        function onTaskbarTrayHoveredChanged() {
+            if (popupsRoot.dockRoot.taskbarTrayHovered && popupsRoot.isWindowPreviewOpen) {
+                popupsRoot.hideWindowPreviewImmediate()
+            }
+        }
+        function onIsTaskbarPopupOpenChanged() {
+            if (popupsRoot.dockRoot.isTaskbarPopupOpen && popupsRoot.isWindowPreviewOpen) {
+                popupsRoot.hideWindowPreviewImmediate()
             }
         }
     }

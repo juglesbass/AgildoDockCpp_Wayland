@@ -1509,11 +1509,16 @@ Item {
         onContainsMouseChanged: {
             if (!mouseArea.containsMouse) {
                 dock.hideDockIconTip()
-                if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && dock.liveShowWindowPreviews) {
+                if (dock.liveShowWindowPreviews) {
                     dock.scheduleWindowPreviewHide()
                 }
-            } else {
+            } else if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && dock.liveShowWindowPreviews) {
                 dock.cancelWindowPreviewHide()
+                if (dock.isWindowPreviewOpen && model.cmd) {
+                    dock.showWindowPreview(appIcon, model.cmd, model.name, model.icon)
+                }
+            } else if (dock.liveShowWindowPreviews && dock.isWindowPreviewOpen) {
+                dock.scheduleWindowPreviewHide()
             }
         }
 
