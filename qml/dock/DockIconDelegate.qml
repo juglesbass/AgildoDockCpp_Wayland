@@ -331,7 +331,8 @@ Item {
 
     function syncWaylandGeometry() {
         if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && delegateRoot.isValid
-                && !dock.waveBlurAnimating && delegateRoot.width > 4 && delegateRoot.height > 4) {
+                && !dock.waveBlurAnimating && !dock.dockRetracted && !dock.dockSurfaceRetracted
+                && !dock.dockSlideAnimating && delegateRoot.width > 4 && delegateRoot.height > 4) {
             if (dock.liveMinimizedWindowsPosition !== 0) {
                 dock.syncMinimizedZoneGeometry()
                 return

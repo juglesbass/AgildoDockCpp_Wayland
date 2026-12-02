@@ -88,29 +88,51 @@ Item {
             containerRoot.dockRoot.scheduleIconGeometrySync()
             return
         }
-        if (!force && (containerRoot.dockRoot.waveBlurAnimating || containerRoot.dockRoot.rowSpanAnimating)) {
+        if (!force && (containerRoot.dockRoot.waveBlurAnimating
+                       || containerRoot.dockRoot.rowSpanAnimating
+                       || containerRoot.slideAnimating
+                       || containerRoot.startupAnimating)) {
             return
         }
         if (typeof taskBackend === "undefined" || !taskBackend) {
             return
         }
-        var sz = Math.max(36, Math.round(containerRoot.dockRoot.baseMinSize))
-        var bgPt = dockBg.mapToItem(null, 0, 0)
+        var d = containerRoot.dockRoot
+        var scf = d.liveScaleFactor
+        var sz = Math.max(36, Math.round(d.baseMinSize))
+        var winW = Math.max(1, Math.round(d.width))
+        var winH = Math.max(1, Math.round(d.height))
+        var bgX = dockBg.x
+        var bgY = dockBg.y - (d.liveDockEdge === 0
+            ? containerRoot.startupOffsetY
+            : (d.liveDockEdge === 1 ? -containerRoot.startupOffsetY : 0))
         // Na posição direita (padrão macOS), as miniaturas ficam imediatamente à esquerda da Lixeira.
-        var trashSpan = containerRoot.dockRoot.systemTrashCount * containerRoot.dockRoot.baseStride
+        var trashSpan = d.systemTrashCount * d.baseStride
 
-        if (containerRoot.dockRoot.dockLayoutVertical) {
-            var vX = Math.round(bgPt.x + (dockBg.width - sz) * 0.5)
-            var vY = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
-                ? Math.round(bgPt.y + 12 * containerRoot.dockRoot.liveScaleFactor)
-                : Math.round(bgPt.y + dockBg.height - trashSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
-            taskBackend.reportMinimizedZoneFallbackGeometry(vX, Math.max(0, vY), sz, sz)
+        if (d.dockLayoutVertical) {
+            var vY = d.liveMinimizedWindowsPosition === 1
+                ? Math.round(bgY + 12 * scf)
+                : Math.round(bgY + dockBg.height - trashSpan - sz - 8 * scf)
+            var clampedVY = Math.max(0, Math.min(Math.max(0, winH - sz), vY))
+            if (d.dockSurfaceRetracted) {
+                taskBackend.reportMinimizedZoneFallbackGeometry(0, clampedVY, Math.max(1, winW), Math.min(sz, winH))
+            } else {
+                var vX = Math.round(bgX + (dockBg.width - sz) * 0.5)
+                var clampedVX = Math.max(0, Math.min(Math.max(0, winW - sz), vX))
+                taskBackend.reportMinimizedZoneFallbackGeometry(clampedVX, clampedVY, Math.min(sz, winW), Math.min(sz, winH))
+            }
         } else {
-            var hY = Math.round(bgPt.y + (dockBg.height - sz) * 0.5)
-            var hX = containerRoot.dockRoot.liveMinimizedWindowsPosition === 1
-                ? Math.round(bgPt.x + 12 * containerRoot.dockRoot.liveScaleFactor)
-                : Math.round(bgPt.x + dockBg.width - trashSpan - sz - 8 * containerRoot.dockRoot.liveScaleFactor)
-            taskBackend.reportMinimizedZoneFallbackGeometry(Math.max(0, hX), Math.max(0, hY), sz, sz)
+            var hX = d.liveMinimizedWindowsPosition === 1
+                ? Math.round(bgX + 12 * scf)
+                : Math.round(bgX + dockBg.width - trashSpan - sz - 8 * scf)
+            var clampedHX = Math.max(0, Math.min(Math.max(0, winW - sz), hX))
+            if (d.dockSurfaceRetracted) {
+                taskBackend.reportMinimizedZoneFallbackGeometry(clampedHX, 0, Math.min(sz, winW), Math.max(1, winH))
+            } else {
+                var hY = Math.round(bgY + (dockBg.height - sz) * 0.5)
+                var clampedHY = Math.max(0, Math.min(Math.max(0, winH - sz), hY))
+                taskBackend.reportMinimizedZoneFallbackGeometry(clampedHX, clampedHY, Math.min(sz, winW), Math.min(sz, winH))
+            }
         }
     }
 
@@ -177,6 +199,8 @@ Item {
                     dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
                     dockBg.resetBlurCache()
                     dockBg.updateBlurNative(false)
+                    containerRoot.syncMinimizedZoneGeometry(true)
+                    containerRoot.dockRoot.scheduleIconGeometrySync()
                 }
             }
         }
@@ -195,6 +219,8 @@ Item {
             dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
             dockBg.resetBlurCache()
             dockBg.updateBlurNative(false)
+            containerRoot.syncMinimizedZoneGeometry(true)
+            containerRoot.dockRoot.scheduleIconGeometrySync()
         }
     }
 

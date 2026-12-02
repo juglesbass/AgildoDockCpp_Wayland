@@ -150,6 +150,7 @@ Item {
     function syncGeometryToCompositor() {
         if (!isValid || scheduledRemove || slotProgress < 0.99 || entryAnim.running || exitAnim.running
                 || dock.waveBlurAnimating || dock.rowSpanAnimating
+                || dock.dockRetracted || dock.dockSurfaceRetracted || dock.dockSlideAnimating
                 || typeof taskBackend === "undefined" || !taskBackend) {
             return
         }

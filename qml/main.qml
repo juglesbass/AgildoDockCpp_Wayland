@@ -194,6 +194,7 @@ Window {
     //   ocultar  -> a doca desliza para fora PRIMEIRO, a superficie encolhe no fim
     // Quem devolve este valor ao fim do deslize e' o Behavior em DockContainer.qml.
     property bool dockSurfaceRetracted: false
+    readonly property bool dockSlideAnimating: dockContainer.slideAnimating
 
     property alias dockAutoHideLatched: physicsState.dockAutoHideLatched
     property alias waveBlurAnimating: physicsState.waveBlurAnimating
@@ -998,9 +999,7 @@ Window {
     property int iconGeometrySyncRevision: 0
 
     function scheduleIconGeometrySync() {
-        if (root.liveMinimizedWindowsPosition === 0) {
-            iconGeomSyncTimer.restart()
-        }
+        iconGeomSyncTimer.restart()
     }
 
     Timer {
@@ -1008,8 +1007,13 @@ Window {
         interval: 120
         repeat: false
         onTriggered: {
-            if (!root.waveBlurAnimating && !root.rowSpanAnimating && root.liveMinimizedWindowsPosition === 0) {
-                root.iconGeometrySyncRevision += 1
+            if (!root.waveBlurAnimating && !root.rowSpanAnimating
+                    && !dockContainer.slideAnimating && !dockContainer.startupAnimating) {
+                if (root.liveMinimizedWindowsPosition === 0) {
+                    root.iconGeometrySyncRevision += 1
+                } else {
+                    root.syncMinimizedZoneGeometry(true)
+                }
             }
         }
     }
