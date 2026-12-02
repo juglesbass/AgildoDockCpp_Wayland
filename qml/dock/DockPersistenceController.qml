@@ -243,6 +243,9 @@ Item {
         }
         dockRoot.liveDockTaskbarMode = l.taskbarMode === true
         dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
+        if (l.showWindowPreviews !== undefined) {
+            dockRoot.liveShowWindowPreviews = l.showWindowPreviews === true
+        }
         dockRoot.liveAppMenuIconSize = l.appMenuIconSize
         dockRoot.liveDockOffsetX = 0
         dockRoot.liveDockOffsetY = 0
@@ -393,7 +396,9 @@ Item {
         dockRoot.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs
         dockRoot.liveScrollWheelAction = dockSettings.scrollWheelAction
         dockRoot.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
-        dockRoot.liveMinimizedWindowsPosition = dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2
+        dockRoot.liveMinimizedWindowsPosition = dockRoot.liveDockTaskbarMode
+            ? 0
+            : (dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2)
         dockRoot.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
         dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0

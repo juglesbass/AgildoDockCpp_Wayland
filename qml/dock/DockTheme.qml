@@ -187,7 +187,7 @@ QtObject {
                 edge: 0, margin: 6, thickness: 68, radius: 22,
                 minIconSize: 45, zoomPercent: 50, iconSpacing: 6,
                 indicator: 0, topBarEnabled: true, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "windows-11",
@@ -197,7 +197,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 50, radius: 0,
                 minIconSize: 32, zoomPercent: 0, iconSpacing: 4,
                 indicator: 1, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: true, minimizedPos: 0, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: true, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
             },
             {
                 id: "kde-plasma",
@@ -207,7 +207,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 52, radius: 6,
                 minIconSize: 38, zoomPercent: 15, iconSpacing: 4,
                 indicator: 1, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 0, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: false, minimizedPos: 0, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "ubuntu-side",
@@ -217,7 +217,7 @@ QtObject {
                 edge: 2, margin: 0, thickness: 58, radius: 10,
                 minIconSize: 42, zoomPercent: 25, iconSpacing: 6,
                 indicator: 0, topBarEnabled: true, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 0, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: false, minimizedPos: 0, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "compact-minimal",
@@ -227,7 +227,7 @@ QtObject {
                 edge: 0, margin: 4, thickness: 50, radius: 16,
                 minIconSize: 36, zoomPercent: 35, iconSpacing: 4,
                 indicator: 3, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, appMenuIconSize: 56
+                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 56
             },
             {
                 id: "floating-island",
@@ -237,7 +237,7 @@ QtObject {
                 edge: 0, margin: 10, thickness: 58, radius: 24,
                 minIconSize: 40, zoomPercent: 35, iconSpacing: 6,
                 indicator: 4, topBarEnabled: true, topBarStyle: 1,
-                topBarClockPos: 1, taskbarMode: false, minimizedPos: 2, appMenuIconSize: 64
+                topBarClockPos: 1, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
             }
         ]
     }

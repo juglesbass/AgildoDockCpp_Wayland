@@ -223,6 +223,8 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                enabled: !dock.liveDockTaskbarMode
+                opacity: enabled ? 1.0 : 0.45
 
                 SettingsSegmentedButton {
                     labelText: qsTr("Ícone do app")
@@ -242,9 +244,11 @@ ColumnLayout {
             }
 
             SettingsSectionHint {
-                text: dock.liveMinimizedWindowsPosition === 0
-                      ? qsTr("Minimiza a janela direto para o ícone do aplicativo na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.")
-                      : qsTr("Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS).")
+                text: dock.liveDockTaskbarMode
+                      ? qsTr("No modo Barra de Tarefas (Windows 11), as janelas sempre minimizam direto para o ícone do aplicativo.")
+                      : (dock.liveMinimizedWindowsPosition === 0
+                         ? qsTr("Minimiza a janela direto para o ícone do aplicativo na doca (como no Windows 11 e na opção do macOS). Clique no ícone para restaurar.")
+                         : qsTr("Mostra miniaturas das janelas minimizadas numa divisória dedicada da doca e aponta a animação de minimizar do KWin para essa área (estilo macOS)."))
             }
         }
     }

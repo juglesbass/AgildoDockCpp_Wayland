@@ -404,6 +404,9 @@ Window {
         }
     }
     onLiveDockTaskbarModeChanged: {
+        if (liveDockTaskbarMode && liveMinimizedWindowsPosition !== 0) {
+            liveMinimizedWindowsPosition = 0
+        }
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
             topBarBackend.enabled = liveTopBarEnabled || liveDockTaskbarMode
             topBarBackend.globalMenuEnabled = liveTopBarEnabled && liveTopBarShowGlobalMenu
