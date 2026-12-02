@@ -236,7 +236,8 @@ class DockTopBarBackend : public QObject
                                      int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
-                                         int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0);
+                                         int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0,
+                                         bool anchorBottom = false);
     Q_INVOKABLE void positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin = 104);
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win, bool enable, int x = 0, int y = 0, int w = 0, int h = 0,
                                    int radius = 0);

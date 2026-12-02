@@ -152,6 +152,7 @@ set(AGILDO_DOCK_QML_FILES
     qml/dock/DockPersistenceController.qml
     qml/dock/DockPopupsHost.qml
     qml/dock/DockDropHandler.qml
+    qml/dock/DockTaskbarRightZone.qml
     qml/dock/DockWindowRegionController.qml
     qml/dock/DockPhysicsState.qml
     qml/dock/DockContainer.qml

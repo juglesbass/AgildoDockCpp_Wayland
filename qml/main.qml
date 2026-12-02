@@ -74,6 +74,12 @@ Window {
     property int liveDockEdge: 0 // 0 baixo, 1 topo, 2 esquerda, 3 direita
     property string liveDockScreenName: "" // "" = Principal, "__active__" = Monitor ativo, ou nome do output
     readonly property bool dockLayoutVertical: liveDockEdge === 2 || liveDockEdge === 3
+    property bool liveDockTaskbarMode: false
+    readonly property bool isTaskbarMode: liveDockTaskbarMode && !dockLayoutVertical
+    readonly property real taskbarRightSpan: dockContainer.taskbarRightSpan
+    readonly property bool isTaskbarPopupOpen: dockContainer.isTaskbarPopupOpen
+    readonly property bool taskbarTrayHovered: dockContainer.taskbarTrayHovered
+    function closeTaskbarPopups() { dockContainer.closeTaskbarPopups() }
     property int draggingPinnedIndex: -1
     property int draggingTargetIndex: -1
     property real liveDockOffsetX: 0
@@ -348,6 +354,7 @@ Window {
         && !(settingsWin && settingsWin.visible)
         && !root.isAppMenuOpen
         && !root.isWidgetPickerOpen
+        && !root.isTaskbarPopupOpen
 
     Timer {
         id: fullscreenRestoreSettleTimer
@@ -384,13 +391,31 @@ Window {
     }
     onLiveTopBarEnabledChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
-            topBarBackend.enabled = liveTopBarEnabled
+            topBarBackend.enabled = liveTopBarEnabled || liveDockTaskbarMode
+            topBarBackend.globalMenuEnabled = liveTopBarEnabled && liveTopBarShowGlobalMenu
         }
     }
     onLiveTopBarShowGlobalMenuChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
-            topBarBackend.globalMenuEnabled = liveTopBarShowGlobalMenu
+            topBarBackend.globalMenuEnabled = liveTopBarEnabled && liveTopBarShowGlobalMenu
         }
+    }
+    onLiveDockTaskbarModeChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.enabled = liveTopBarEnabled || liveDockTaskbarMode
+            topBarBackend.globalMenuEnabled = liveTopBarEnabled && liveTopBarShowGlobalMenu
+        }
+    }
+    onIsTaskbarModeChanged: {
+        dockBg.resetBlurCache()
+        winSpanShrinkTimer.stop()
+        _latchedWinSpan = _initialBucketedWinSpan
+        Qt.callLater(function() {
+            root.updateZone()
+            root.applyPointerInputMaskNow()
+            dockBg.syncBlurAfterStyleChange()
+            edgeSwitchSettleTimer.restart()
+        })
     }
     onLiveTopBarShowHardwareMonitorChanged: {
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
@@ -528,7 +553,8 @@ Window {
     // Autoajuste estilo macOS: só reduz suavemente quando há ícones demais para o comprimento da borda
     // (ex.: 20 ícones na doca vertical em 960 px lógicos), evitando cortar ícones e estourar o blur.
     readonly property real axisFitFactor: {
-        var usable = Math.max(240, (dockLayoutVertical ? maxWinHeight : maxWinWidth) - 28)
+        var sideReserve = isTaskbarMode ? Math.max(0, (taskbarRightSpan + 24) * 2) : 0
+        var usable = Math.max(240, (dockLayoutVertical ? maxWinHeight : maxWinWidth) - 28 - sideReserve)
         if (_rawEstTotalSpan <= usable) return 1.0
         return Math.max(0.45, usable / _rawEstTotalSpan)
     }
@@ -688,6 +714,9 @@ Window {
     }
     property int _latchedWinSpan: 0
     readonly property int effectiveWinSpan: {
+        if (root.isTaskbarMode) {
+            return Math.max(DockConstants.minDockWindowDimensionPx, maxWinWidth)
+        }
         var cap = Math.max(DockConstants.minDockWindowDimensionPx, Math.floor(maxAxisWinSpan / 2) * 2)
         var needed = Math.min(cap, Math.max(DockConstants.minDockWindowDimensionPx, Math.ceil(requiredWinSpan / 2) * 2))
         var cur = _latchedWinSpan > 0 ? Math.min(cap, _latchedWinSpan) : _initialBucketedWinSpan

@@ -82,8 +82,12 @@ Item {
             return
         }
 
-        const hMaskW = Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
-        const hMaskX = Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + dockRoot.liveDockOffsetX)))
+        const hMaskW = dockRoot.isTaskbarMode
+            ? winW
+            : Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
+        const hMaskX = dockRoot.isTaskbarMode
+            ? 0
+            : Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + dockRoot.liveDockOffsetX)))
         let hMaskY = 0
         let hMaskH = winH
         if (ex > 0 && winH >= ex + DockConstants.pointerMaskMinMarginPx) {

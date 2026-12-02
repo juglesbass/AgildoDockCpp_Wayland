@@ -10,6 +10,15 @@ Item {
     readonly property var mainColumnRef: mainColumnLoader.item
     readonly property alias dockBgRef: dockBg
     readonly property alias overlayLayerRef: overlayLayer
+    readonly property real taskbarRightSpan: taskbarRightLoader.item ? taskbarRightLoader.item.width : 0
+    readonly property bool isTaskbarPopupOpen: Boolean(taskbarRightLoader.item && taskbarRightLoader.item.anyPopupOpen)
+    readonly property bool taskbarTrayHovered: Boolean(taskbarRightLoader.item && taskbarRightLoader.item.zoneHovered)
+
+    function closeTaskbarPopups() {
+        if (taskbarRightLoader.item) {
+            taskbarRightLoader.item.closeAllPopups()
+        }
+    }
     readonly property real actualMinimizedSpan: dockRoot.dockLayoutVertical
         ? (mainColumnLoader.item ? mainColumnLoader.item.minimizedZonesSpan : 0)
         : (mainRowLoader.item ? mainRowLoader.item.minimizedZonesSpan : 0)
@@ -244,6 +253,18 @@ Item {
         waveAmpAnim: containerRoot.dockRoot.waveAmpAnim
         onSurfaceContextMenuRequested: (surface, globalX, globalY) =>
             containerRoot.dockRoot.showDockSurfaceContextMenu(surface, globalX, globalY)
+    }
+
+    Loader {
+        id: taskbarRightLoader
+        z: 2
+        active: containerRoot.dockRoot.isTaskbarMode && typeof topBarBackend !== "undefined" && topBarBackend !== null
+        x: dockBg.x + dockBg.width - width - 10
+        y: dockBg.y
+        height: dockBg.height
+        sourceComponent: DockTaskbarRightZone {
+            dock: containerRoot.dockRoot
+        }
     }
 
     Loader {

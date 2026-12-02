@@ -10,7 +10,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                    : settingsWin.activeTab === 1
     Layout.fillWidth: true
     spacing: settingsWin.spaceLg
@@ -60,8 +60,8 @@ ColumnLayout {
             id: previewBar
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
-            width: Math.min(parent.width - 32, previewRow.width + 26)
+            anchors.bottomMargin: dock.isTaskbarMode ? 6 : 14
+            width: dock.isTaskbarMode ? (parent.width - 16) : Math.min(parent.width - 32, previewRow.width + 26)
             height: Math.max(12, Math.min(96, previewCard.rawBarH * previewCard.previewFitScale))
             radius: Math.min(height / 2, dock.liveDockRadius * dock.liveScaleFactor * previewCard.previewFitScale)
             color: "transparent"
@@ -106,6 +106,26 @@ ColumnLayout {
                     orientation: Gradient.Vertical
                     GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, dock.liveGlassLens ? (0.14 + 0.14 * dock.liveGlassLensIntensity) : 0.10) }
                     GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            // Mini prévia da bandeja e relógio à direita quando em Modo Barra de Tarefas
+            Row {
+                visible: dock.isTaskbarMode
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
+                opacity: 0.72
+
+                Rectangle { width: 5; height: 5; radius: 2.5; color: settingsWin.uiTextSecondary; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle { width: 5; height: 5; radius: 2.5; color: settingsWin.uiTextSecondary; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle { width: 1; height: 10; color: settingsWin.uiCardBorder; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    spacing: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { width: 20; height: 3; radius: 1.5; color: settingsWin.uiTextPrimary }
+                    Rectangle { width: 24; height: 2.5; radius: 1.25; color: settingsWin.uiTextSecondary }
                 }
             }
 
@@ -181,7 +201,7 @@ ColumnLayout {
 
     // SEÇÃO 0A: ESTILOS DE LAYOUT (LATTE-STYLE 1 CLIQUE)
     SettingsCard {
-        searchTerms: "layout layouts macos tahoe kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
+        searchTerms: "layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
 
         SettingsSectionTitle { text: qsTr("Estilos de Layout") }
         SettingsSectionHint { text: qsTr("Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).") }
@@ -193,18 +213,22 @@ ColumnLayout {
             rowSpacing: 8
 
             Repeater {
+                id: layoutRepeater
                 model: DockTheme.layoutPresets()
 
                 Rectangle {
                     id: layoutBtn
+                    required property int index
                     required property var modelData
                     readonly property bool isCurrentMatch: dock.liveDockEdge === modelData.edge
                         && Math.round(dock.liveDockMargin) === modelData.margin
                         && Math.round(dock.liveDockThickness) === modelData.thickness
                         && Math.round(dock.liveDockRadius) === modelData.radius
                         && dock.liveTopBarEnabled === modelData.topBarEnabled
+                        && dock.liveDockTaskbarMode === (modelData.taskbarMode === true)
 
                     Layout.fillWidth: true
+                    Layout.columnSpan: (layoutRepeater.count % 2 === 1 && layoutBtn.index === layoutRepeater.count - 1) ? 2 : 1
                     implicitHeight: 54
                     radius: settingsWin.radiusMd
                     color: isCurrentMatch
@@ -253,15 +277,37 @@ ColumnLayout {
                             }
 
                             Rectangle {
+                                id: miniDockBar
                                 readonly property bool isLeft: layoutBtn.modelData.edge === 2
-                                readonly property bool fullFlush: layoutBtn.modelData.margin === 0 && !isLeft
+                                readonly property bool isTaskbar: layoutBtn.modelData.taskbarMode === true
+                                readonly property bool fullFlush: isTaskbar || (layoutBtn.modelData.margin === 0 && !isLeft)
                                 x: isLeft ? 2 : (fullFlush ? 2 : (parent.width - width) * 0.5)
                                 y: isLeft ? (parent.height - height) * 0.5 : (parent.height - height - (layoutBtn.modelData.margin > 0 ? 2 : 1))
                                 width: isLeft ? 4 : (fullFlush ? parent.width - 4 : 24)
                                 height: isLeft ? 15 : 4
                                 radius: isLeft ? 1.5 : (layoutBtn.modelData.radius > 10 ? 2 : 1)
                                 color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextPrimary
-                                opacity: layoutBtn.isCurrentMatch ? 1.0 : 0.78
+                                opacity: isTaskbar ? 0.45 : (layoutBtn.isCurrentMatch ? 1.0 : 0.78)
+
+                                // Pontinhos no centro + relógio à direita para diferenciar visualmente o preset Windows 11
+                                Row {
+                                    visible: miniDockBar.isTaskbar
+                                    anchors.centerIn: parent
+                                    spacing: 1.5
+                                    Rectangle { width: 2; height: 2; radius: 1; color: settingsWin.settingsDark ? "#FFFFFF" : "#111827" }
+                                    Rectangle { width: 2; height: 2; radius: 1; color: settingsWin.settingsDark ? "#FFFFFF" : "#111827" }
+                                    Rectangle { width: 2; height: 2; radius: 1; color: settingsWin.settingsDark ? "#FFFFFF" : "#111827" }
+                                }
+                                Rectangle {
+                                    visible: miniDockBar.isTaskbar
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 5
+                                    height: 2
+                                    radius: 1
+                                    color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : (settingsWin.settingsDark ? "#FFFFFF" : "#111827")
+                                }
                             }
                         }
 
@@ -297,6 +343,20 @@ ColumnLayout {
                     }
                 }
             }
+        }
+
+        SettingsDivider {}
+
+        CheckBox {
+            text: qsTr("Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)")
+            checked: dock.liveDockTaskbarMode
+            onToggled: {
+                dock.liveDockTaskbarMode = checked
+                if (checked && dock.dockLayoutVertical) {
+                    dock.liveDockEdge = 0
+                }
+            }
+            palette.text: settingsWin.uiTextPrimary
         }
     }
 

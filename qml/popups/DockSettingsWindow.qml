@@ -201,6 +201,7 @@ Window {
         dock.liveFollowSystemTheme = dock.appSettings.followSystemTheme === true
         dock.liveDockEditMode = dock.appSettings.dockEditMode
         dock.liveDockEdge = dock.appSettings.dockEdge
+        dock.liveDockTaskbarMode = dock.appSettings.dockTaskbarMode === true
         dock.liveDockScreenName = dock.appSettings.dockScreenName !== undefined ? String(dock.appSettings.dockScreenName) : ""
         dock.liveDockOffsetX = dock.appSettings.dockOffsetX
         dock.liveDockOffsetY = dock.appSettings.dockOffsetY
@@ -302,6 +303,7 @@ Window {
             dock.appSettings.followSystemTheme = dock.liveFollowSystemTheme
             dock.appSettings.dockEditMode = dock.liveDockEditMode
             dock.appSettings.dockEdge = dock.liveDockEdge
+            dock.appSettings.dockTaskbarMode = dock.liveDockTaskbarMode
             dock.appSettings.dockScreenName = dock.liveDockScreenName
             dock.appSettings.dockOffsetX = dock.liveDockOffsetX
             dock.appSettings.dockOffsetY = dock.liveDockOffsetY
@@ -420,6 +422,7 @@ Window {
         dock.liveLaunchBounceIntensity = 1.0
         dock.liveDockOffsetX = 0
         dock.liveDockOffsetY = 0
+        dock.liveDockTaskbarMode = false
         dock.updateZone()
     }
 

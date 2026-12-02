@@ -1,0 +1,673 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Window
+import org.kde.kirigami as Kirigami
+
+// Faixa direita do modo Barra de Tarefas (estilo Windows 11):
+// Monitor de hardware compacto (opcional), Bandeja do Sistema (SNI),
+// Pílula de Acesso Rápido (Rede/Volume/Bateria -> Centro de Controle),
+// Sino de Notificações e Relógio/Data de 2 linhas (-> Calendário).
+// Todas as larguras são independentes de axisFitFactor para evitar ciclos de binding.
+Item {
+    id: rightZoneRoot
+
+    required property var dock
+
+    readonly property var popupHost: popupHostLoader.item
+    readonly property bool anyPopupOpen: Boolean(popupHost && popupHost.visible)
+    readonly property bool zoneHovered: zoneHoverHandler.hovered
+    readonly property bool isLightTheme: dock.liveThemeMode === 1
+    readonly property color textPrimary: dock.themeTextPrimary
+    readonly property color textSecondary: dock.themeTextSecondary
+    readonly property color dividerColor: dock.themeDivider
+    readonly property color pillHoverColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)
+    readonly property color pillActiveColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.20)
+    readonly property int pillHeightPx: Math.max(26, Math.min(40, Math.round(dock.liveDockThickness * 0.74)))
+
+    property string clockTimeText: ""
+    property string clockDateText: ""
+    property real pendingTrayPopupX: 0
+    property bool _awaitingTrayMenu: false
+    property var _pendingHostRequest: null
+
+    implicitWidth: rightRow.implicitWidth
+    implicitHeight: pillHeightPx
+
+    ListModel {
+        id: trayListModel
+    }
+
+    function updateClockText() {
+        var now = new Date()
+        var loc = Qt.locale()
+        clockTimeText = now.toLocaleTimeString(loc, dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        clockDateText = now.toLocaleDateString(loc, "dd/MM/yyyy")
+    }
+
+    function syncTrayListModel() {
+        var raw = (typeof topBarBackend !== "undefined" && topBarBackend && topBarBackend.trayItems) ? topBarBackend.trayItems : []
+        for (var i = trayListModel.count - 1; i >= 0; --i) {
+            var curKey = trayListModel.get(i).key
+            var stillThere = false
+            for (var j = 0; j < raw.length; ++j) {
+                if (raw[j] && String(raw[j].key) === curKey) {
+                    stillThere = true
+                    break
+                }
+            }
+            if (!stillThere) {
+                trayListModel.remove(i)
+            }
+        }
+        for (var k = 0; k < raw.length; ++k) {
+            var r = raw[k]
+            if (!r || !r.key) continue
+            var rKey = String(r.key)
+            var foundIdx = -1
+            for (var m = 0; m < trayListModel.count; ++m) {
+                if (trayListModel.get(m).key === rKey) {
+                    foundIdx = m
+                    break
+                }
+            }
+            var rTitle = String(r.title || "")
+            var rIcon = String(r.iconName || "application-x-executable")
+            var rHasPix = r.hasPixmap === true
+            var rPixRev = Number(r.pixmapRev || 0)
+            var rAtt = r.attention === true
+            if (foundIdx >= 0) {
+                var row = trayListModel.get(foundIdx)
+                if (row.title !== rTitle) trayListModel.setProperty(foundIdx, "title", rTitle)
+                if (row.iconName !== rIcon) trayListModel.setProperty(foundIdx, "iconName", rIcon)
+                if (row.hasPixmap !== rHasPix) trayListModel.setProperty(foundIdx, "hasPixmap", rHasPix)
+                if (row.pixmapRev !== rPixRev) trayListModel.setProperty(foundIdx, "pixmapRev", rPixRev)
+                if (row.attention !== rAtt) trayListModel.setProperty(foundIdx, "attention", rAtt)
+            } else {
+                trayListModel.append({
+                    key: rKey,
+                    service: String(r.service || ""),
+                    path: String(r.path || ""),
+                    title: rTitle,
+                    iconName: rIcon,
+                    hasPixmap: rHasPix,
+                    pixmapRev: rPixRev,
+                    attention: rAtt
+                })
+            }
+        }
+    }
+
+    function popupEdgeOffset() {
+        return Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor) + 8)
+    }
+
+    function openHostView(viewName, opts) {
+        popupHostUnloadTimer.stop()
+        if (popupHostLoader.active && popupHostLoader.item) {
+            popupHostLoader.item.openView(viewName, opts)
+            return
+        }
+        _pendingHostRequest = { viewName: viewName, opts: opts }
+        popupHostLoader.active = true
+    }
+
+    function closeAllPopups() {
+        if (popupHost && popupHost.visible) {
+            popupHost.closeHost()
+        }
+    }
+
+    function toggleControlCenter() {
+        if (popupHost && popupHost.visible && popupHost.activeView === "controlCenter") {
+            popupHost.closeHost()
+            return
+        }
+        openHostView("controlCenter", {
+            marginLeft: 0,
+            marginTop: popupEdgeOffset(),
+            anchorRight: true,
+            anchorBottom: dock.liveDockEdge !== 1,
+            marginRight: 8
+        })
+    }
+
+    function toggleNotifications() {
+        if (popupHost && popupHost.visible && popupHost.activeView === "notifications") {
+            popupHost.closeHost()
+            return
+        }
+        openHostView("notifications", {
+            marginLeft: 0,
+            marginTop: popupEdgeOffset(),
+            anchorRight: true,
+            anchorBottom: dock.liveDockEdge !== 1,
+            marginRight: 8
+        })
+    }
+
+    function toggleCalendar() {
+        if (popupHost && popupHost.visible && popupHost.activeView === "calendar") {
+            popupHost.closeHost()
+            return
+        }
+        openHostView("calendar", {
+            marginLeft: 0,
+            marginTop: popupEdgeOffset(),
+            anchorRight: true,
+            anchorBottom: dock.liveDockEdge !== 1,
+            marginRight: 8
+        })
+    }
+
+    function toggleHardwarePopup(hwBtn) {
+        if (popupHost && popupHost.visible && popupHost.activeView === "hardware") {
+            popupHost.closeHost()
+            return
+        }
+        var rightM = 8
+        if (hwBtn && rightZoneRoot.Window.window) {
+            var pt = hwBtn.mapToItem(null, hwBtn.width / 2, 0)
+            rightM = Math.max(8, Math.round((rightZoneRoot.Window.window.width - pt.x) - 164))
+        }
+        openHostView("hardware", {
+            marginLeft: 0,
+            marginTop: popupEdgeOffset(),
+            anchorRight: true,
+            anchorBottom: dock.liveDockEdge !== 1,
+            marginRight: rightM
+        })
+    }
+
+    HoverHandler {
+        id: zoneHoverHandler
+    }
+
+    Timer {
+        id: clockTimer
+        interval: dock.liveTopBarShowSeconds ? 1000 : 15000
+        running: rightZoneRoot.visible
+        repeat: true
+        onTriggered: rightZoneRoot.updateClockText()
+    }
+
+    Timer {
+        id: trayMenuTimeoutTimer
+        interval: 2000
+        repeat: false
+        onTriggered: rightZoneRoot._awaitingTrayMenu = false
+    }
+
+    Connections {
+        target: topBarBackend
+        function onTrayItemsChanged() {
+            rightZoneRoot.syncTrayListModel()
+        }
+        function onTrayMenuReady(service, menuPath) {
+            if (!rightZoneRoot._awaitingTrayMenu) {
+                return
+            }
+            rightZoneRoot._awaitingTrayMenu = false
+            trayMenuTimeoutTimer.stop()
+            var winW = rightZoneRoot.Window.window ? rightZoneRoot.Window.window.width : dock.width
+            var rightEdge = Math.max(8, Math.round((winW - rightZoneRoot.pendingTrayPopupX) - 120))
+            rightZoneRoot.openHostView("menu", {
+                menuMode: "dbusmenu",
+                marginLeft: 0,
+                marginTop: rightZoneRoot.popupEdgeOffset(),
+                anchorRight: true,
+                anchorBottom: dock.liveDockEdge !== 1,
+                marginRight: Math.max(8, rightEdge),
+                menuId: -2
+            })
+        }
+    }
+
+    Connections {
+        target: dock
+        function onLiveTopBarShowSecondsChanged() {
+            rightZoneRoot.updateClockText()
+        }
+    }
+
+    Component.onCompleted: {
+        updateClockText()
+        syncTrayListModel()
+    }
+
+    RowLayout {
+        id: rightRow
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 2
+
+        // Pílula do Modo Foco / Pomodoro (visível apenas quando rodando)
+        TaskbarPillButton {
+            visible: topBarBackend.focusRunning
+            horizontalPadding: 7
+            active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "calendar")
+            onClicked: rightZoneRoot.toggleCalendar()
+            onMiddleClicked: topBarBackend.togglePauseFocusTimer()
+            onRightClicked: topBarBackend.stopFocusTimer()
+
+            Kirigami.Icon {
+                source: topBarBackend.focusPaused ? "media-playback-pause-symbolic" : "chronometer-symbolic"
+                implicitWidth: 14
+                implicitHeight: 14
+                isMask: true
+                color: dock.accentFocus
+            }
+            Text {
+                text: topBarBackend.focusTimeText
+                color: dock.accentFocus
+                font.pixelSize: 12
+                font.weight: Font.Bold
+                font.features: ({ "tnum": 1 })
+                width: 40
+                horizontalAlignment: Text.AlignHCenter
+            }
+        }
+
+        // Monitor de Hardware compacto (CPU + RAM em 2 linhas, largura fixa)
+        TaskbarPillButton {
+            id: hwMonitorBtn
+            readonly property var hw: topBarBackend.hardware
+            readonly property color tempCoolColor: rightZoneRoot.isLightTheme ? "#0284C7" : "#38BDF8"
+            function colorForTemp(c) {
+                if (c >= 85) return "#FF5C5C"
+                if (c >= 72) return "#F59E0B"
+                return tempCoolColor
+            }
+            visible: dock.liveTopBarShowHardwareMonitor && hw !== null
+            horizontalPadding: 6
+            active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "hardware")
+            onClicked: rightZoneRoot.toggleHardwarePopup(hwMonitorBtn)
+            onMiddleClicked: if (hw) hw.refreshNow()
+
+            Row {
+                spacing: 6
+
+                Column {
+                    width: 28
+                    spacing: -1
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "CPU"
+                        color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
+                               ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
+                               : hwMonitorBtn.tempCoolColor
+                        font.pixelSize: 8
+                        font.weight: Font.Bold
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: hwMonitorBtn.hw
+                              ? (hwMonitorBtn.hw.hasCpuTemp ? (hwMonitorBtn.hw.cpuTempC + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
+                              : "--"
+                        color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
+                               ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
+                               : hwMonitorBtn.tempCoolColor
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        font.features: ({ "tnum": 1 })
+                    }
+                }
+
+                Column {
+                    width: 30
+                    spacing: -1
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "RAM"
+                        color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : rightZoneRoot.textPrimary
+                        font.pixelSize: 8
+                        font.weight: Font.Bold
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: (hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0) + "%"
+                        color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : rightZoneRoot.textPrimary
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        font.features: ({ "tnum": 1 })
+                    }
+                }
+            }
+        }
+
+        // Bandeja do Sistema (SNI)
+        Row {
+            visible: dock.liveTopBarShowTray && trayListModel.count > 0
+            spacing: 2
+            Layout.alignment: Qt.AlignVCenter
+
+            Repeater {
+                model: dock.liveTopBarShowTray ? trayListModel : null
+                delegate: TaskbarPillButton {
+                    id: trayBtn
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    horizontalPadding: 4
+
+                    onClicked: {
+                        var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
+                        rightZoneRoot.pendingTrayPopupX = pt.x
+                        topBarBackend.activateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                    }
+                    onMiddleClicked: {
+                        var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
+                        topBarBackend.secondaryActivateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                    }
+                    onRightClicked: {
+                        var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
+                        rightZoneRoot.pendingTrayPopupX = pt.x
+                        rightZoneRoot._awaitingTrayMenu = true
+                        trayMenuTimeoutTimer.restart()
+                        topBarBackend.openTrayContextMenu(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                    }
+
+                    Item {
+                        implicitWidth: 16
+                        implicitHeight: 16
+
+                        Image {
+                            id: sniPix
+                            anchors.fill: parent
+                            visible: model.hasPixmap === true && status === Image.Ready
+                            source: model.hasPixmap === true
+                                    ? ("image://sniicon/" + encodeURIComponent(model.key) + "?r=" + model.pixmapRev)
+                                    : ""
+                            sourceSize: Qt.size(Math.round(16 * Screen.devicePixelRatio),
+                                                Math.round(16 * Screen.devicePixelRatio))
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: false
+                            smooth: true
+                            cache: false
+                        }
+
+                        Kirigami.Icon {
+                            anchors.fill: parent
+                            visible: !(model.hasPixmap === true && sniPix.status === Image.Ready)
+                            source: model.iconName || "application-x-executable"
+                            smooth: true
+                        }
+
+                        Rectangle {
+                            visible: model.attention === true
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            width: 5
+                            height: 5
+                            radius: 2.5
+                            color: "#FF6B6B"
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: dock.liveTopBarShowTray && trayListModel.count > 0
+            implicitWidth: 1
+            implicitHeight: 16
+            color: rightZoneRoot.dividerColor
+            Layout.leftMargin: 3
+            Layout.rightMargin: 3
+            Layout.alignment: Qt.AlignVCenter
+        }
+
+        // Pílula unificada estilo Windows 11: Configurações Rápidas (Rede, Volume, Bateria -> Centro de Controle)
+        TaskbarPillButton {
+            id: quickSettingsBtn
+            horizontalPadding: 7
+            active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "controlCenter")
+            onClicked: rightZoneRoot.toggleControlCenter()
+            onMiddleClicked: topBarBackend.toggleMute()
+
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (ev) => {
+                    var d = ev.angleDelta.y !== 0 ? ev.angleDelta.y : ev.pixelDelta.y
+                    if (d !== 0) {
+                        topBarBackend.adjustVolumeStep(d > 0 ? 1 : -1)
+                        ev.accepted = true
+                    }
+                }
+            }
+
+            Row {
+                spacing: 7
+
+                Kirigami.Icon {
+                    visible: topBarBackend.screenLockInhibited
+                    source: "object-unlocked-symbolic"
+                    implicitWidth: 15
+                    implicitHeight: 15
+                    isMask: true
+                    color: dock.accentFocus
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Kirigami.Icon {
+                    source: topBarBackend.networkIcon
+                    implicitWidth: 16
+                    implicitHeight: 16
+                    isMask: true
+                    color: topBarBackend.networkConnected ? rightZoneRoot.textPrimary : rightZoneRoot.textSecondary
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Kirigami.Icon {
+                    source: (topBarBackend.volumeMuted || topBarBackend.volumePercent === 0)
+                            ? "audio-volume-muted-symbolic"
+                            : (topBarBackend.volumePercent < 40 ? "audio-volume-low-symbolic" : "audio-volume-high-symbolic")
+                    implicitWidth: 16
+                    implicitHeight: 16
+                    isMask: true
+                    color: topBarBackend.volumeMuted ? rightZoneRoot.textSecondary : rightZoneRoot.textPrimary
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Row {
+                    visible: topBarBackend.hasBattery
+                    spacing: 3
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Kirigami.Icon {
+                        source: topBarBackend.batteryCharging ? "battery-charging-symbolic" : "battery-good-symbolic"
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        isMask: true
+                        color: topBarBackend.batteryPercent <= 15 && !topBarBackend.batteryCharging ? "#FF6B6B" : rightZoneRoot.textPrimary
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: topBarBackend.batteryPercent + "%"
+                        color: rightZoneRoot.textPrimary
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+        }
+
+        // Sino de Notificações (clique abre Central de Notificações; clique direito/meio alterna Não Perturbe)
+        TaskbarPillButton {
+            visible: dock.liveTopBarShowNotifications
+            horizontalPadding: 6
+            active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "notifications")
+            onClicked: rightZoneRoot.toggleNotifications()
+            onMiddleClicked: {
+                topBarBackend.toggleDoNotDisturb()
+                dock.liveTopBarDoNotDisturb = topBarBackend.doNotDisturb
+                dock.appSettings.topBarDoNotDisturb = dock.liveTopBarDoNotDisturb
+                if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+            }
+            onRightClicked: {
+                topBarBackend.toggleDoNotDisturb()
+                dock.liveTopBarDoNotDisturb = topBarBackend.doNotDisturb
+                dock.appSettings.topBarDoNotDisturb = dock.liveTopBarDoNotDisturb
+                if (typeof dock.appSettings.sync === "function") dock.appSettings.sync()
+            }
+
+            Item {
+                implicitWidth: 16
+                implicitHeight: 16
+
+                Kirigami.Icon {
+                    anchors.centerIn: parent
+                    source: topBarBackend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
+                    implicitWidth: 15
+                    implicitHeight: 15
+                    isMask: true
+                    color: topBarBackend.doNotDisturb
+                           ? rightZoneRoot.textSecondary
+                           : (topBarBackend.unreadNotificationCount > 0 ? dock.accentFocus : rightZoneRoot.textPrimary)
+                }
+
+                Rectangle {
+                    visible: !topBarBackend.doNotDisturb && topBarBackend.unreadNotificationCount > 0
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: dock.accentFocus
+                }
+            }
+        }
+
+        // Relógio e Data empilhados em 2 linhas (estilo Windows 11, abre Calendário para cima)
+        TaskbarPillButton {
+            id: clockDateBtn
+            horizontalPadding: 8
+            active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "calendar")
+            onClicked: rightZoneRoot.toggleCalendar()
+
+            Column {
+                spacing: 0
+
+                Text {
+                    id: clockTimeTxt
+                    anchors.right: parent.right
+                    text: rightZoneRoot.clockTimeText
+                    color: rightZoneRoot.textPrimary
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                }
+
+                Text {
+                    id: clockDateTxt
+                    anchors.right: parent.right
+                    text: rightZoneRoot.clockDateText
+                    color: rightZoneRoot.textSecondary
+                    font.pixelSize: 10
+                    font.weight: Font.Normal
+                    font.features: ({ "tnum": 1 })
+                }
+            }
+        }
+    }
+
+    // Host único compartilhado de popups quando a Barra Superior não está em uso
+    Timer {
+        id: popupHostUnloadTimer
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (popupHostLoader.active && (!popupHostLoader.item || !popupHostLoader.item.visible)) {
+                popupHostLoader.active = false
+                gc()
+                taskBackend.trimMemory()
+            }
+        }
+    }
+
+    Loader {
+        id: popupHostLoader
+        active: false
+        sourceComponent: DockTopBarPopupHost {
+            dock: rightZoneRoot.dock
+            topBar: null
+            backend: topBarBackend
+            task: taskBackend
+            onVisibleChanged: {
+                if (visible) popupHostUnloadTimer.stop()
+                else popupHostUnloadTimer.restart()
+            }
+        }
+        onLoaded: {
+            if (item && rightZoneRoot._pendingHostRequest) {
+                var req = rightZoneRoot._pendingHostRequest
+                rightZoneRoot._pendingHostRequest = null
+                item.openView(req.viewName, req.opts)
+            }
+        }
+    }
+
+    // Toast de notificações e OSD apenas quando a Barra Superior separada estiver desligada
+    Loader {
+        id: toastLoader
+        active: !dock.liveTopBarEnabled && dock.isTaskbarMode
+                && typeof topBarBackend !== "undefined" && topBarBackend !== null
+                && Number(topBarBackend.activeToast.id || 0) > 0
+        sourceComponent: DockTopBarNotificationToast {
+            dock: rightZoneRoot.dock
+            topBar: null
+        }
+    }
+
+    Loader {
+        id: osdLoader
+        active: !dock.liveTopBarEnabled && dock.isTaskbarMode && dock.liveTopBarShowOsd
+                && typeof topBarBackend !== "undefined" && topBarBackend !== null
+                && topBarBackend.osdState && topBarBackend.osdState.active === true
+        sourceComponent: DockTopBarOsdWindow {
+            dock: rightZoneRoot.dock
+            backend: topBarBackend
+        }
+    }
+
+    component TaskbarPillButton: Rectangle {
+        id: pill
+        default property alias innerContent: innerBox.data
+        property bool active: false
+        property int horizontalPadding: 6
+        readonly property bool hovered: pillMa.containsMouse
+        signal clicked()
+        signal middleClicked()
+        signal rightClicked()
+
+        implicitWidth: innerBox.implicitWidth + horizontalPadding * 2
+        implicitHeight: rightZoneRoot.pillHeightPx
+        radius: 6
+        color: active ? rightZoneRoot.pillActiveColor : (pillMa.containsMouse ? rightZoneRoot.pillHoverColor : "transparent")
+        Layout.alignment: Qt.AlignVCenter
+
+        Behavior on color { ColorAnimation { duration: 90 } }
+
+        Row {
+            id: innerBox
+            anchors.centerIn: parent
+            spacing: 4
+        }
+
+        MouseArea {
+            id: pillMa
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: (mouse) => {
+                if (mouse.button === Qt.RightButton) pill.rightClicked()
+                else if (mouse.button === Qt.MiddleButton) pill.middleClicked()
+                else pill.clicked()
+            }
+        }
+    }
+}

@@ -23,6 +23,7 @@ Window {
     property real anchorMarginLeft: 8
     property real anchorMarginTop: 30
     property bool anchorToRight: false
+    property bool anchorToBottom: false
     property real anchorMarginRight: 8
 
     readonly property bool isLightTheme: hostWin.dock.liveThemeMode === 1
@@ -88,7 +89,8 @@ Window {
             hostWin.anchorToRight,
             hostWin.anchorMarginRight,
             targetW,
-            targetH
+            targetH,
+            hostWin.anchorToBottom
         )
     }
 
@@ -126,6 +128,7 @@ Window {
         hostWin.anchorMarginLeft = Math.max(0, Math.round((o.marginLeft || 0) - hostWin.shadowPad))
         hostWin.anchorMarginTop = Math.max(0, Math.round((o.marginTop || 30) - hostWin.shadowPad))
         hostWin.anchorToRight = o.anchorRight === true
+        hostWin.anchorToBottom = o.anchorBottom === true
         hostWin.anchorMarginRight = Math.max(0, Math.round((o.marginRight || 0) - hostWin.shadowPad))
 
         const targetComp = hostWin.componentForView(viewName)
@@ -258,7 +261,9 @@ Window {
 
             scale: hostWin.visible ? 1.0 : 0.95
             opacity: hostWin.visible ? 1.0 : 0.0
-            transformOrigin: hostWin.anchorToRight ? Item.TopRight : Item.TopLeft
+            transformOrigin: hostWin.anchorToBottom
+                             ? (hostWin.anchorToRight ? Item.BottomRight : Item.BottomLeft)
+                             : (hostWin.anchorToRight ? Item.TopRight : Item.TopLeft)
 
             Behavior on scale { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 105; easing.type: Easing.OutCubic } }

@@ -49,6 +49,7 @@ class TaskBackend : public QObject
     explicit TaskBackend(QObject *parent = nullptr);
 
     void setMainWindow(QWindow *win);
+    QWindow *mainWindow() const { return m_mainWindow; }
 
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
     bool activeWindowMaximized() const { return m_activeWindowMaximized; }

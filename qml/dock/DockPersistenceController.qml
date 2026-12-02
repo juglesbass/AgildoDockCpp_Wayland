@@ -50,6 +50,7 @@ Item {
         property bool followSystemTheme: false
         property bool dockEditMode: false
         property int dockEdge: 0
+        property bool dockTaskbarMode: false
         property string dockScreenName: ""
         property real dockOffsetX: 0
         property real dockOffsetY: 0
@@ -130,6 +131,7 @@ Item {
             indStyle: dockRoot.liveIndicatorStyle,
             mono: dockRoot.liveMonochromeIcons,
             edge: dockRoot.liveDockEdge,
+            taskbarMode: dockRoot.liveDockTaskbarMode,
             offX: dockRoot.liveDockOffsetX,
             offY: dockRoot.liveDockOffsetY
         })
@@ -173,6 +175,7 @@ Item {
             dockRoot.liveIndicatorStyle = s.indStyle
             dockRoot.liveMonochromeIcons = s.mono
             dockRoot.liveDockEdge = s.edge
+            dockRoot.liveDockTaskbarMode = s.taskbarMode === true
             dockRoot.liveDockOffsetX = s.offX
             dockRoot.liveDockOffsetY = s.offY
             dockRoot.updateZone()
@@ -235,6 +238,7 @@ Item {
         dockRoot.liveIndicatorStyle = l.indicator
         dockRoot.liveTopBarEnabled = l.topBarEnabled
         dockRoot.liveTopBarStyle = l.topBarStyle
+        dockRoot.liveDockTaskbarMode = l.taskbarMode === true
         dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
         dockRoot.liveAppMenuIconSize = l.appMenuIconSize
         dockRoot.liveDockOffsetX = 0
@@ -333,6 +337,7 @@ Item {
         dockRoot.liveFollowSystemTheme = dockSettings.followSystemTheme === true
         dockRoot.liveDockEditMode = dockSettings.dockEditMode
         dockRoot.liveDockEdge = Math.max(0, Math.min(3, dockSettings.dockEdge !== undefined ? dockSettings.dockEdge : 0))
+        dockRoot.liveDockTaskbarMode = dockSettings.dockTaskbarMode === true
         dockRoot.liveDockScreenName = dockSettings.dockScreenName !== undefined ? String(dockSettings.dockScreenName) : ""
         dockRoot.liveDockOffsetX = dockSettings.dockOffsetX
         dockRoot.liveDockOffsetY = dockSettings.dockOffsetY
@@ -410,13 +415,13 @@ Item {
         dockRoot.liveTopBarShowWeather = dockSettings.topBarShowWeather === true
         dockRoot.liveTopBarWeatherCity = dockSettings.topBarWeatherCity !== undefined ? String(dockSettings.topBarWeatherCity) : ""
         if (typeof topBarBackend !== "undefined" && topBarBackend) {
-            topBarBackend.globalMenuEnabled = dockRoot.liveTopBarShowGlobalMenu
+            topBarBackend.globalMenuEnabled = dockRoot.liveTopBarEnabled && dockRoot.liveTopBarShowGlobalMenu
             topBarBackend.hardwareMonitorEnabled = dockRoot.liveTopBarShowHardwareMonitor
             topBarBackend.osdEnabled = dockRoot.liveTopBarShowOsd
             topBarBackend.weatherManualCity = dockRoot.liveTopBarWeatherCity
             topBarBackend.weatherEnabled = dockRoot.liveTopBarShowWeather
             topBarBackend.doNotDisturb = dockRoot.liveTopBarDoNotDisturb
-            topBarBackend.enabled = dockRoot.liveTopBarEnabled
+            topBarBackend.enabled = dockRoot.liveTopBarEnabled || dockRoot.liveDockTaskbarMode
         }
         taskBackend.windowOverviewOnRefocus = dockRoot.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dockRoot.liveBehaviorFilterCurrentDesktop

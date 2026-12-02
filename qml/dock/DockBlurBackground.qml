@@ -14,11 +14,13 @@ Rectangle {
     // Posicionamento explícito em x/y sem âncoras ternárias conflitantes: evita que o dockBg
     // fique esticado ou fora de lugar ao alternar liveDockEdge (inferior ↔ topo ↔ esquerda ↔ direita).
     readonly property real edgeMarginPx: Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
-    x: dockRoot.liveDockEdge === 2
-       ? (edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
-       : (dockRoot.liveDockEdge === 3
-          ? (parent.width - width - edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
-          : (((parent.width - width) * 0.5) + Math.round(dockRoot.liveDockOffsetX)))
+    x: dockRoot.isTaskbarMode
+       ? 0
+       : (dockRoot.liveDockEdge === 2
+          ? (edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+          : (dockRoot.liveDockEdge === 3
+             ? (parent.width - width - edgeMarginPx + Math.round(dockRoot.liveDockOffsetX))
+             : (((parent.width - width) * 0.5) + Math.round(dockRoot.liveDockOffsetX))))
     y: dockRoot.liveDockEdge === 0
        ? (parent.height - height - edgeMarginPx + dockContainer.startupOffsetY - Math.round(dockRoot.liveDockOffsetY))
        : (dockRoot.liveDockEdge === 1
@@ -45,13 +47,15 @@ Rectangle {
     readonly property real nonMinWaveExtraSpan: actualNonMinSpan > 0
         ? Math.max(0, actualNonMinSpan - dockRoot.nonMinBaseRowWidth)
         : 0
-    readonly property real rawBgSpan: Math.min(
-        dockRoot.dockLayoutVertical ? Math.max(40, dockRoot.maxWinHeight - 8) : Math.max(40, dockRoot.maxWinWidth - 8),
-        dockRoot.animatedNonMinBaseRowWidth
-        + effectiveMinimizedSpan
-        + nonMinWaveExtraSpan
-        + sidePad
-    )
+    readonly property real rawBgSpan: dockRoot.isTaskbarMode
+        ? dockRoot.width
+        : Math.min(
+              dockRoot.dockLayoutVertical ? Math.max(40, dockRoot.maxWinHeight - 8) : Math.max(40, dockRoot.maxWinWidth - 8),
+              dockRoot.animatedNonMinBaseRowWidth
+              + effectiveMinimizedSpan
+              + nonMinWaveExtraSpan
+              + sidePad
+          )
     readonly property real barThickness: dockRoot.effectiveBarThickness
 
     readonly property bool waveBlurAnimating: dockRoot.waveBlurAnimating
@@ -177,6 +181,9 @@ Rectangle {
                                            ? Math.max(0.0, Math.min(1.0, (adaptiveWallLum - 0.48) / 0.38))
                                            : 0.0
 
+    readonly property bool flushTaskbarEdge: dockRoot.isTaskbarMode && dockRoot.liveDockMargin === 0 && dockRoot.liveDockRadius === 0
+    readonly property int innerMargin: flushTaskbarEdge ? 0 : 1
+
     // Largura/altura contínua subpixel na barra visual; arredondamento inteiro ocorre só na região de blur do KWin.
     width: dockRoot.dockLayoutVertical ? barThickness : rawBgSpan
     height: dockRoot.dockLayoutVertical ? rawBgSpan : barThickness
@@ -189,7 +196,7 @@ Rectangle {
                             1.0 - (0.70 * brightBgFactor),
                             Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
                   : Qt.rgba(1, 1, 1, dockRoot.liveBorderGlow)
-    border.width: Math.max(1, Math.round(dockRoot.liveBorderWidth))
+    border.width: flushTaskbarEdge ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
     antialiasing: true
     clip: true
 
@@ -257,8 +264,8 @@ Rectangle {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, dockBg.radius - 1)
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: dockBg.bgIsFlat
         color: Qt.rgba(dockRoot.themeColors.dockR, dockRoot.themeColors.dockG, dockRoot.themeColors.dockB,
                         dockRoot.liveBgOpacity)
@@ -281,8 +288,8 @@ Rectangle {
     // superficie inteira como pintada.
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, dockBg.radius - 1)
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: dockBg.bgIsGlass || (dockBg.bgIsFlat && dockRoot.liveBgOpacity < 0.05)
         antialiasing: true
         color: dockBg.brightBgFactor > 0.02
@@ -292,8 +299,8 @@ Rectangle {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, dockBg.radius - 1)
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: dockBg.bgIsGlass
         antialiasing: true
         gradient: Gradient {
@@ -322,6 +329,18 @@ Rectangle {
         opacity: dockRoot.liveBgOpacity
     }
 
+    // Linha divisória sutil no topo da barra quando em modo Windows 11 encostado na borda (margin/radius = 0)
+    Rectangle {
+        visible: dockBg.flushTaskbarEdge
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: dockRoot.liveDockEdge === 1 ? undefined : parent.top
+        anchors.bottom: dockRoot.liveDockEdge === 1 ? parent.bottom : undefined
+        height: 1
+        color: dockBg.border.color
+        z: 5
+    }
+
     // Vidro refractado: o wallpaper visto atraves da doca.
     //
     // So' no Liquid Glass, como as outras camadas deste preset. Ficou um tempo
@@ -330,7 +349,7 @@ Rectangle {
     // fundo desaparecer atras do desfoque, nao atravessar a barra.
     DockGlassLens {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: dockBg.innerMargin
         visible: dockBg.bgIsGlass && dockRoot.liveGlassLens
                  && dockRoot.livePresetName === "Liquid Glass"
         dockRoot: dockBg.dockRoot
@@ -350,8 +369,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height: Math.max(1, Math.round(parent.height * 0.24))
-        anchors.margins: 1
-        radius: Math.max(0, dockBg.radius - 1)
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
         antialiasing: true
         gradient: Gradient {
@@ -376,8 +395,8 @@ Rectangle {
     Rectangle {
         id: specular
         anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, dockBg.radius - 1)
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
         antialiasing: true
 
@@ -421,9 +440,9 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 1
+        anchors.margins: dockBg.innerMargin
         height: Math.max(1, Math.round(parent.height * 0.30))
-        radius: Math.max(0, dockBg.radius - 1)
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
         visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
         antialiasing: true
         gradient: Gradient {

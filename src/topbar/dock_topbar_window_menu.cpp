@@ -127,6 +127,17 @@ static QScreen *resolveScreenByName(const QString &screenName)
     return QGuiApplication::primaryScreen();
 }
 
+static QScreen *resolvePopupTargetScreen(QQuickWindow *topBarWindow, TaskBackend *taskBackend)
+{
+    if (topBarWindow && topBarWindow->screen()) {
+        return topBarWindow->screen();
+    }
+    if (taskBackend && taskBackend->mainWindow() && taskBackend->mainWindow()->screen()) {
+        return taskBackend->mainWindow()->screen();
+    }
+    return QGuiApplication::primaryScreen();
+}
+
 static void commitTopBarWaylandSurface(QQuickWindow *win)
 {
     if (!win) {
@@ -277,16 +288,16 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     lw->setCloseOnDismissed(true);
     lw->setExclusiveZone(-1);
     lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
-    if (m_topBarWindow && m_topBarWindow->screen()) {
-        lw->setScreen(m_topBarWindow->screen());
-        if (win->screen() != m_topBarWindow->screen()) {
-            win->setScreen(m_topBarWindow->screen());
+    if (QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend)) {
+        lw->setScreen(targetScreen);
+        if (win->screen() != targetScreen) {
+            win->setScreen(targetScreen);
         }
     }
 }
 
 void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight,
-                                            int marginRight, int desiredWidth, int desiredHeight)
+                                            int marginRight, int desiredWidth, int desiredHeight, bool anchorBottom)
 {
     if (!win) {
         return;
@@ -296,20 +307,21 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, i
         return;
     }
 
-    const auto targetAnchors =
-        anchorRight
-            ? (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorRight)
-            : (LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
-    const QMargins targetMargins = anchorRight ? QMargins(0, qMax(0, marginTop), qMax(0, marginRight), 0)
-                                               : QMargins(qMax(0, marginLeft), qMax(0, marginTop), 0, 0);
+    const auto vertAnchor =
+        anchorBottom ? LayerShellQt::Window::AnchorBottom : LayerShellQt::Window::AnchorTop;
+    const auto horizAnchor =
+        anchorRight ? LayerShellQt::Window::AnchorRight : LayerShellQt::Window::AnchorLeft;
+    const auto targetAnchors = LayerShellQt::Window::Anchors(vertAnchor) | horizAnchor;
+    const QMargins targetMargins(anchorRight ? 0 : qMax(0, marginLeft), anchorBottom ? 0 : qMax(0, marginTop),
+                                 anchorRight ? qMax(0, marginRight) : 0, anchorBottom ? qMax(0, marginTop) : 0);
 
     // Blindagem Wayland LayerShell: superfícies ancoradas em apenas um eixo não podem mapear com largura/altura 0.
     const int safeW = qMax(1, desiredWidth > 0 ? desiredWidth : win->width());
     const int safeH = qMax(1, desiredHeight > 0 ? desiredHeight : win->height());
 
     const bool wasVisible = win->isVisible();
-    const bool screenMismatch = m_topBarWindow && m_topBarWindow->screen() &&
-                                (lw->screen() != m_topBarWindow->screen() || win->screen() != m_topBarWindow->screen());
+    QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend);
+    const bool screenMismatch = targetScreen && (lw->screen() != targetScreen || win->screen() != targetScreen);
     const bool anchorChanged = (lw->anchors() != targetAnchors);
 
     // Ao alternar âncora (ex.: Menu à esquerda → Centro de Controle à direita) ou monitor em uma janela
@@ -321,10 +333,10 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, i
         win->hide();
     }
 
-    if (m_topBarWindow && m_topBarWindow->screen() && (!win->isVisible() || screenMismatch)) {
-        lw->setScreen(m_topBarWindow->screen());
-        if (win->screen() != m_topBarWindow->screen()) {
-            win->setScreen(m_topBarWindow->screen());
+    if (targetScreen && (!win->isVisible() || screenMismatch)) {
+        lw->setScreen(targetScreen);
+        if (win->screen() != targetScreen) {
+            win->setScreen(targetScreen);
         }
     }
 
@@ -365,10 +377,10 @@ void DockTopBarBackend::positionOsdWindow(QQuickWindow *win, int desiredWidth, i
     lw->setExclusiveZone(-1);
     lw->setAnchors(LayerShellQt::Window::AnchorBottom);
     lw->setMargins(QMargins(0, 0, 0, qMax(16, bottomMargin)));
-    if (m_topBarWindow && m_topBarWindow->screen()) {
-        lw->setScreen(m_topBarWindow->screen());
-        if (win->screen() != m_topBarWindow->screen()) {
-            win->setScreen(m_topBarWindow->screen());
+    if (QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend)) {
+        lw->setScreen(targetScreen);
+        if (win->screen() != targetScreen) {
+            win->setScreen(targetScreen);
         }
     }
     if (win->width() != safeW || win->height() != safeH) {

@@ -26,6 +26,7 @@ Item {
 
     onIsAppMenuOpenChanged: {
         if (isAppMenuOpen) {
+            dockRoot.closeTaskbarPopups()
             dockRoot.dockAutoHideLatched = false
             dockRoot.autoHideDockTimer.stop()
             dockRoot.dockRetracted = false
@@ -173,6 +174,7 @@ Item {
 
     function closePopupsForFullscreen() {
         hideWindowPreviewImmediate()
+        dockRoot.closeTaskbarPopups()
         if (iconContextMenu && iconContextMenu.visible) {
             iconContextMenu.closeMenu()
         }

@@ -70,16 +70,22 @@ Window {
             toastWin.visible = false
             return
         }
-        var topOff = topBar ? topBar.popupTopOffset() : 30
+        var anchorBottom = (!topBar && dock && dock.isTaskbarMode && dock.liveDockEdge === 0)
+        var edgeOff = anchorBottom
+            ? (dock.effectiveBarThickness + Math.round(dock.liveDockMargin * dock.liveScaleFactor) + 8)
+            : (topBar ? topBar.popupTopOffset() : 30)
         var rightOff = (topBar && topBar.isFloating) ? topBar.floatingSideMargin : 10
         if (toastWin.width < 100) toastWin.width = 340
         if (toastWin.height < 60) toastWin.height = 82
         topBarBackend.positionTopBarPopup(
             toastWin,
             0,
-            Math.max(4, Math.round(topOff - shadowPad + 4)),
+            Math.max(4, Math.round(edgeOff - shadowPad + 4)),
             true,
-            Math.max(4, Math.round(rightOff - shadowPad))
+            Math.max(4, Math.round(rightOff - shadowPad)),
+            toastWin.width,
+            toastWin.height,
+            anchorBottom
         )
         if (!toastWin.visible) {
             toastWin.show()
