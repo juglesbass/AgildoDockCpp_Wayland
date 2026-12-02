@@ -89,6 +89,11 @@ QtObject {
               opacity: 0.36, mix: 0.30, glow: 0.28, shadow: 0.18,
               a: "#EEF1F6", b: "#E4E9F0", c: "#F8FAFC" },
 
+            { id: "Frost",        nome: qsTr("Gelo"),
+              themeMode: 1, accent: 0, bg3d: 3, indicator: 0, mono: false,
+              opacity: 0.28, mix: 0.22, glow: 0.36, shadow: 0.16,
+              a: "#E6F1FC", b: "#D8E8F8", c: "#F2F8FF" },
+
             // Os canais alfa no hex sao propositais: e' o unico preset em que o
             // proprio gradiente e' translucido, e nao so' a opacidade global.
             // Opacidade baixa e brilho de borda alto: no Tahoe o material quase
@@ -151,6 +156,16 @@ QtObject {
               themeMode: 0, accent: 0, bg3d: 0, indicator: 3, mono: false,
               opacity: 0.55, mix: 0.50, glow: 0.10, shadow: 0.22,
               a: "#202020", b: "#242424", c: "#181818" },
+
+            { id: "Everforest",   nome: qsTr("Everforest"),
+              themeMode: 0, accent: 2, bg3d: 3, indicator: 1, mono: false,
+              opacity: 0.48, mix: 0.38, glow: 0.22, shadow: 0.34,
+              a: "#2D353B", b: "#343F44", c: "#232A2E" },
+
+            { id: "Obsidian",     nome: qsTr("Obsidiana"),
+              themeMode: 0, accent: 0, bg3d: 3, indicator: 0, mono: false,
+              opacity: 0.72, mix: 0.18, glow: 0.16, shadow: 0.42,
+              a: "#07080B", b: "#050608", c: "#020204" },
         ]
     }
 

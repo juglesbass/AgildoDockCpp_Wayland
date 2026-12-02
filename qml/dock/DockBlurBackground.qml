@@ -283,7 +283,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 1
         radius: Math.max(0, dockBg.radius - 1)
-        visible: dockBg.bgIsGlass
+        visible: dockBg.bgIsGlass || (dockBg.bgIsFlat && dockRoot.liveBgOpacity < 0.05)
         antialiasing: true
         color: dockBg.brightBgFactor > 0.02
                ? Qt.rgba(0.04, 0.05, 0.08, 0.03 + (0.14 * dockBg.brightBgFactor))
