@@ -10,7 +10,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                    : settingsWin.activeTab === 1
     Layout.fillWidth: true
     spacing: settingsWin.spaceLg
@@ -176,6 +176,127 @@ ColumnLayout {
             text: qsTr("Prévia")
             font.pixelSize: settingsWin.fsHint
             color: settingsWin.uiTextSecondary
+        }
+    }
+
+    // SEÇÃO 0A: ESTILOS DE LAYOUT (LATTE-STYLE 1 CLIQUE)
+    SettingsCard {
+        searchTerms: "layout layouts macos tahoe kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
+
+        SettingsSectionTitle { text: qsTr("Estilos de Layout") }
+        SettingsSectionHint { text: qsTr("Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).") }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 8
+
+            Repeater {
+                model: DockTheme.layoutPresets()
+
+                Rectangle {
+                    id: layoutBtn
+                    required property var modelData
+                    readonly property bool isCurrentMatch: dock.liveDockEdge === modelData.edge
+                        && Math.round(dock.liveDockMargin) === modelData.margin
+                        && Math.round(dock.liveDockThickness) === modelData.thickness
+                        && Math.round(dock.liveDockRadius) === modelData.radius
+                        && dock.liveTopBarEnabled === modelData.topBarEnabled
+
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    radius: settingsWin.radiusMd
+                    color: isCurrentMatch
+                           ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.16)
+                           : (layoutMa.containsMouse
+                              ? (settingsWin.settingsDark ? "#252B37" : "#E5E7EB")
+                              : (settingsWin.settingsDark ? "#181C24" : "#F3F4F6"))
+                    border.width: isCurrentMatch ? 1.5 : 1
+                    border.color: isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiCardBorder
+                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: dock.applyLayoutPreset(layoutBtn.modelData.id)
+                    Keys.onReturnPressed: dock.applyLayoutPreset(layoutBtn.modelData.id)
+                    Keys.onEnterPressed: dock.applyLayoutPreset(layoutBtn.modelData.id)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: layoutBtn.modelData.nome
+                    Accessible.checked: layoutBtn.isCurrentMatch
+                    Accessible.onPressAction: dock.applyLayoutPreset(layoutBtn.modelData.id)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+
+                        // Miniatura esquemática do ecrã mostrando posição da doca e barra superior
+                        Rectangle {
+                            implicitWidth: 38
+                            implicitHeight: 24
+                            radius: 4
+                            color: settingsWin.settingsDark ? "#0F1218" : "#DCE2EC"
+                            border.width: 1
+                            border.color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiCardBorder
+
+                            Rectangle {
+                                visible: layoutBtn.modelData.topBarEnabled
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.margins: 2
+                                height: 2.5
+                                radius: 1
+                                color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
+                                opacity: 0.75
+                            }
+
+                            Rectangle {
+                                readonly property bool isLeft: layoutBtn.modelData.edge === 2
+                                readonly property bool fullFlush: layoutBtn.modelData.margin === 0 && !isLeft
+                                x: isLeft ? 2 : (fullFlush ? 2 : (parent.width - width) * 0.5)
+                                y: isLeft ? (parent.height - height) * 0.5 : (parent.height - height - (layoutBtn.modelData.margin > 0 ? 2 : 1))
+                                width: isLeft ? 4 : (fullFlush ? parent.width - 4 : 24)
+                                height: isLeft ? 15 : 4
+                                radius: isLeft ? 1.5 : (layoutBtn.modelData.radius > 10 ? 2 : 1)
+                                color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                opacity: layoutBtn.isCurrentMatch ? 1.0 : 0.78
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: layoutBtn.modelData.nome
+                                font.pixelSize: settingsWin.fsBody
+                                font.weight: Font.DemiBold
+                                color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                elide: Text.ElideRight
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: layoutBtn.modelData.desc
+                                font.pixelSize: settingsWin.fsHint - 1
+                                color: settingsWin.uiTextSecondary
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: layoutMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dock.applyLayoutPreset(layoutBtn.modelData.id)
+                    }
+                }
+            }
         }
     }
 
@@ -406,7 +527,7 @@ ColumnLayout {
         LatteSliderRow {
             labelText: qsTr("Contorno")
             valueText: Math.round(dock.liveDockRadius) + " px"
-            fromValue: 8
+            fromValue: 0
             toValue: 40
             stepValue: 1
             currentValue: dock.liveDockRadius

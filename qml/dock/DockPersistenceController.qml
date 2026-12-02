@@ -220,6 +220,30 @@ Item {
         dockRoot.dockBg.syncBlurAfterStyleChange()
     }
 
+    function applyLayoutPreset(layoutId) {
+        const l = DockTheme.layoutPresetById(layoutId)
+        if (!l) return
+
+        applyAppearancePreset(l.preset)
+        dockRoot.liveDockEdge = l.edge
+        dockRoot.liveDockMargin = l.margin
+        dockRoot.liveDockThickness = l.thickness
+        dockRoot.liveDockRadius = l.radius
+        dockRoot.liveMinIconSize = l.minIconSize
+        dockRoot.setLiveMaxIconZoomPercent(l.zoomPercent)
+        dockRoot.liveIconSpacing = l.iconSpacing
+        dockRoot.liveIndicatorStyle = l.indicator
+        dockRoot.liveTopBarEnabled = l.topBarEnabled
+        dockRoot.liveTopBarStyle = l.topBarStyle
+        dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
+        dockRoot.liveAppMenuIconSize = l.appMenuIconSize
+        dockRoot.liveDockOffsetX = 0
+        dockRoot.liveDockOffsetY = 0
+        dockRoot.applyLayerShellFromSettings()
+        dockRoot.updateZone()
+        dockRoot.dockBg.syncBlurAfterStyleChange()
+    }
+
     function applyScheduledThemeByClock() {
         if (dockRoot.liveFollowSystemTheme) {
             syncThemeWithSystem()

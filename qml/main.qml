@@ -267,6 +267,7 @@ Window {
     function undoCustomization() { persistence.undoCustomization() }
     function redoCustomization() { persistence.redoCustomization() }
     function applyAppearancePreset(presetName) { persistence.applyAppearancePreset(presetName) }
+    function applyLayoutPreset(layoutId) { persistence.applyLayoutPreset(layoutId) }
     function applyScheduledThemeByClock() { persistence.applyScheduledThemeByClock() }
     function syncThemeWithSystem() { persistence.syncThemeWithSystem() }
     function applyImportedBackup(importRes) { return persistence.applyImportedBackup(importRes) }

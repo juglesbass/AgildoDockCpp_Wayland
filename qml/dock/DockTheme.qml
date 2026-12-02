@@ -177,6 +177,59 @@ QtObject {
         return null
     }
 
+    function layoutPresets() {
+        return [
+            {
+                id: "macos-tahoe",
+                nome: qsTr("macOS Tahoe"),
+                desc: qsTr("Flutuante em Vidro Líquido com barra superior e onda"),
+                preset: "Liquid Glass",
+                edge: 0, margin: 6, thickness: 68, radius: 22,
+                minIconSize: 45, zoomPercent: 50, iconSpacing: 6,
+                indicator: 0, topBarEnabled: true, topBarStyle: 0,
+                minimizedPos: 2, appMenuIconSize: 64
+            },
+            {
+                id: "kde-plasma",
+                nome: qsTr("Painel KDE"),
+                desc: qsTr("Colado embaixo, compacto e sem barra superior"),
+                preset: "Dark Glass",
+                edge: 0, margin: 0, thickness: 52, radius: 6,
+                minIconSize: 38, zoomPercent: 15, iconSpacing: 4,
+                indicator: 1, topBarEnabled: false, topBarStyle: 0,
+                minimizedPos: 0, appMenuIconSize: 64
+            },
+            {
+                id: "ubuntu-side",
+                nome: qsTr("Ubuntu Lateral"),
+                desc: qsTr("Vertical à esquerda com barra superior"),
+                preset: "Obsidian",
+                edge: 2, margin: 0, thickness: 58, radius: 10,
+                minIconSize: 42, zoomPercent: 25, iconSpacing: 6,
+                indicator: 0, topBarEnabled: true, topBarStyle: 0,
+                minimizedPos: 0, appMenuIconSize: 64
+            },
+            {
+                id: "compact-minimal",
+                nome: qsTr("Compacta"),
+                desc: qsTr("Fina, discreta e flutuante para telas menores"),
+                preset: "Minimal",
+                edge: 0, margin: 4, thickness: 50, radius: 16,
+                minIconSize: 36, zoomPercent: 35, iconSpacing: 4,
+                indicator: 3, topBarEnabled: false, topBarStyle: 0,
+                minimizedPos: 2, appMenuIconSize: 56
+            }
+        ]
+    }
+
+    function layoutPresetById(id) {
+        const lista = layoutPresets()
+        for (let i = 0; i < lista.length; i++)
+            if (lista[i].id === id)
+                return lista[i]
+        return null
+    }
+
     function accentPalette(mode) {
         if (mode === 1) return { idle: "#B77BFF", focus: "#D4ACFF" } // Roxo
         if (mode === 2) return { idle: "#39D98A", focus: "#7CF0B5" } // Verde
