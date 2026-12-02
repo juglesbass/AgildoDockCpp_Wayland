@@ -271,6 +271,14 @@ ColumnLayout {
 
             SettingsDivider {}
 
+            Label {
+                text: qsTr("Ocultamento")
+                font.pixelSize: settingsWin.fsHint
+                font.weight: Font.DemiBold
+                color: settingsWin.uiTextSecondary
+                Layout.topMargin: 2
+            }
+
             CheckBox {
                 text: qsTr("Ocultar automaticamente em janelas em tela cheia")
                 checked: dock.liveTopBarHideInFullscreen

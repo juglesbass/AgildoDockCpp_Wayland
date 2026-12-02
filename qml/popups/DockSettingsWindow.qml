@@ -117,10 +117,10 @@ Window {
     // 0: Comportamento, 1: Aparência, 2: Ajustes & Efeitos, 3: Barra Superior
     property int activeTab: 0
     readonly property var sidebarCategories: [
-        { label: qsTr("Comportamento"), icon: "preferences-system-windows" },
-        { label: qsTr("Aparência"), icon: "preferences-desktop-theme" },
-        { label: qsTr("Ajustes & Efeitos"), icon: "preferences-desktop-effects" },
-        { label: qsTr("Barra Superior"), icon: "preferences-desktop-display" }
+        { label: qsTr("Comportamento"), icon: "settings-configure-symbolic" },
+        { label: qsTr("Aparência"), icon: "draw-brush-symbolic" },
+        { label: qsTr("Ajustes & Efeitos"), icon: "speedometer-symbolic" },
+        { label: qsTr("Barra Superior"), icon: "video-display-symbolic" }
     ]
 
     // ---- Busca -------------------------------------------------------------

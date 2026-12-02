@@ -33,11 +33,17 @@ ColumnLayout {
             SettingsSectionTitle { text: qsTr("Efeito Magnético e Animações") }
             SettingsSectionHint { text: qsTr("Como os ícones reagem ao rato e a que velocidade.") }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                Label { text: qsTr("Intensidade da Onda: %1%").arg(Math.round(dock.liveWaveIntensity * 100)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0.6; to: 1.0; stepSize: 0.02; value: dock.liveWaveIntensity; wheelEnabled: false; onMoved: dock.liveWaveIntensity = value }
+            LatteSliderRow {
+                labelText: qsTr("Intensidade da onda")
+                valueText: Math.round(dock.liveWaveIntensity * 100) + "%"
+                fromValue: 0.6
+                toValue: 1.0
+                stepValue: 0.02
+                currentValue: dock.liveWaveIntensity
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                onMoved: (val) => dock.liveWaveIntensity = val
             }
 
             RowLayout {
@@ -125,37 +131,56 @@ ColumnLayout {
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                Label { text: dockMarginLabelText() + ": " + Math.round(dock.liveDockMargin) + " px"; color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0; to: 50; stepSize: 1; value: dock.liveDockMargin; wheelEnabled: false; onMoved: dock.liveDockMargin = value }
+            LatteSliderRow {
+                labelText: dockMarginLabelText()
+                valueText: Math.round(dock.liveDockMargin) + " px"
+                fromValue: 0
+                toValue: 50
+                stepValue: 1
+                currentValue: dock.liveDockMargin
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                onMoved: (val) => dock.liveDockMargin = val
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                Label { text: qsTr("Brilho da Borda: %1%").arg(Math.round(dock.liveBorderGlow * 100)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0.05; to: 0.60; stepSize: 0.01; value: dock.liveBorderGlow; wheelEnabled: false; onMoved: dock.liveBorderGlow = value }
+            LatteSliderRow {
+                labelText: qsTr("Brilho da borda")
+                valueText: Math.round(dock.liveBorderGlow * 100) + "%"
+                fromValue: 0.05
+                toValue: 0.60
+                stepValue: 0.01
+                currentValue: dock.liveBorderGlow
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                onMoved: (val) => dock.liveBorderGlow = val
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
+            LatteSliderRow {
+                labelText: qsTr("Deslocamento X")
+                valueText: Math.round(dock.liveDockOffsetX) + " px"
+                fromValue: -300
+                toValue: 300
+                stepValue: 1
+                currentValue: dock.liveDockOffsetX
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                onMoved: (val) => dock.liveDockOffsetX = val
+            }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Label { text: qsTr("Offset X: %1 px").arg(Math.round(dock.liveDockOffsetX)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetX; wheelEnabled: false; onMoved: dock.liveDockOffsetX = value }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Label { text: qsTr("Offset Y: %1 px").arg(Math.round(dock.liveDockOffsetY)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetY; wheelEnabled: false; onMoved: dock.liveDockOffsetY = value }
-                }
+            LatteSliderRow {
+                labelText: qsTr("Deslocamento Y")
+                valueText: Math.round(dock.liveDockOffsetY) + " px"
+                fromValue: -300
+                toValue: 300
+                stepValue: 1
+                currentValue: dock.liveDockOffsetY
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                onMoved: (val) => dock.liveDockOffsetY = val
             }
         }
     }
@@ -425,29 +450,35 @@ ColumnLayout {
                 palette.text: settingsWin.uiTextPrimary
             }
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 visible: dock.liveScheduleThemeEnabled
-                spacing: 10
+                spacing: 8
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Label { text: qsTr("Início do dia: %1h").arg(dock.liveDayStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider {
-                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveDayStartHour; wheelEnabled: false
-                        onMoved: { dock.liveDayStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
-                    }
+                LatteSliderRow {
+                    labelText: qsTr("Início do dia")
+                    valueText: dock.liveDayStartHour + "h"
+                    fromValue: 0
+                    toValue: 23
+                    stepValue: 1
+                    currentValue: dock.liveDayStartHour
+                    uiTextPrimary: settingsWin.uiTextPrimary
+                    uiAccent: settingsWin.uiAccent
+                    settingsDark: settingsWin.settingsDark
+                    onMoved: (val) => { dock.liveDayStartHour = Math.round(val); dock.applyScheduledThemeByClock() }
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Label { text: qsTr("Início da noite: %1h").arg(dock.liveNightStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider {
-                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveNightStartHour; wheelEnabled: false
-                        onMoved: { dock.liveNightStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
-                    }
+                LatteSliderRow {
+                    labelText: qsTr("Início da noite")
+                    valueText: dock.liveNightStartHour + "h"
+                    fromValue: 0
+                    toValue: 23
+                    stepValue: 1
+                    currentValue: dock.liveNightStartHour
+                    uiTextPrimary: settingsWin.uiTextPrimary
+                    uiAccent: settingsWin.uiAccent
+                    settingsDark: settingsWin.settingsDark
+                    onMoved: (val) => { dock.liveNightStartHour = Math.round(val); dock.applyScheduledThemeByClock() }
                 }
             }
 
