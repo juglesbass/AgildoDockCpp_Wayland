@@ -194,8 +194,8 @@ QtObject {
                 nome: qsTr("Windows 11"),
                 desc: qsTr("Barra inferior completa: ícones ao centro, bandeja e relógio à direita"),
                 preset: "Dark Glass",
-                edge: 0, margin: 0, thickness: 48, radius: 0,
-                minIconSize: 36, zoomPercent: 20, iconSpacing: 4,
+                edge: 0, margin: 0, thickness: 50, radius: 0,
+                minIconSize: 32, zoomPercent: 0, iconSpacing: 4,
                 indicator: 1, topBarEnabled: false, topBarStyle: 0,
                 taskbarMode: true, minimizedPos: 0, appMenuIconSize: 64
             },

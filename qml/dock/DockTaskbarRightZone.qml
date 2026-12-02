@@ -30,6 +30,7 @@ Item {
     property bool _awaitingTrayMenu: false
     property var _pendingHostRequest: null
 
+    width: rightRow.implicitWidth
     implicitWidth: rightRow.implicitWidth
     implicitHeight: pillHeightPx
 
@@ -549,11 +550,14 @@ Item {
             onClicked: rightZoneRoot.toggleCalendar()
 
             Column {
+                id: clockCol
+                width: Math.max(clockTimeTxt.implicitWidth, clockDateTxt.implicitWidth)
                 spacing: 0
 
                 Text {
                     id: clockTimeTxt
-                    anchors.right: parent.right
+                    width: clockCol.width
+                    horizontalAlignment: Text.AlignRight
                     text: rightZoneRoot.clockTimeText
                     color: rightZoneRoot.textPrimary
                     font.pixelSize: 12
@@ -563,7 +567,8 @@ Item {
 
                 Text {
                     id: clockDateTxt
-                    anchors.right: parent.right
+                    width: clockCol.width
+                    horizontalAlignment: Text.AlignRight
                     text: rightZoneRoot.clockDateText
                     color: rightZoneRoot.textSecondary
                     font.pixelSize: 10

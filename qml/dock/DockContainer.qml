@@ -259,7 +259,7 @@ Item {
         id: taskbarRightLoader
         z: 2
         active: containerRoot.dockRoot.isTaskbarMode && typeof topBarBackend !== "undefined" && topBarBackend !== null
-        x: dockBg.x + dockBg.width - width - 10
+        x: dockBg.x + dockBg.width - width - 12
         y: dockBg.y
         height: dockBg.height
         sourceComponent: DockTaskbarRightZone {
