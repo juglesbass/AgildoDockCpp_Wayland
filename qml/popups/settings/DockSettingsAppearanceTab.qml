@@ -219,6 +219,7 @@ ColumnLayout {
                 Label { text: qsTr("Tema"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                 ComboBox {
                     Layout.fillWidth: true
+                    wheelEnabled: false
                     enabled: !dock.liveFollowSystemTheme
                     opacity: enabled ? 1.0 : 0.55
                     model: [qsTr("Escuro"), qsTr("Claro"), qsTr("Noite Azul"), qsTr("Ametista")]
@@ -233,6 +234,7 @@ ColumnLayout {
                 Label { text: qsTr("Destaque"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                 ComboBox {
                     Layout.fillWidth: true
+                    wheelEnabled: false
                     model: [qsTr("Ciano"), qsTr("Roxo"), qsTr("Verde"), qsTr("Laranja"), qsTr("Rosa"), qsTr("Wallpaper (Dinâmico)")]
                     currentIndex: dock.liveAccentMode
                     onActivated: dock.liveAccentMode = currentIndex

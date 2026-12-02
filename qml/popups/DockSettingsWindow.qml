@@ -120,7 +120,7 @@ Window {
         { label: qsTr("Comportamento"), icon: "preferences-system-windows" },
         { label: qsTr("Aparência"), icon: "preferences-desktop-theme" },
         { label: qsTr("Ajustes & Efeitos"), icon: "preferences-desktop-effects" },
-        { label: qsTr("Barra Superior"), icon: "configure-toolbars" }
+        { label: qsTr("Barra Superior"), icon: "preferences-desktop-display" }
     ]
 
     // ---- Busca -------------------------------------------------------------
@@ -554,23 +554,31 @@ Window {
                 anchors.rightMargin: 16
                 spacing: 16
 
-                RowLayout {
+                Item {
                     Layout.preferredWidth: 192
-                    spacing: 8
-                    Rectangle {
-                        width: 26; height: 26; radius: 13
-                        color: "#C59B27"
-                        border.color: "#E2B845"; border.width: 1
-                        Text { anchors.centerIn: parent; text: "A"; font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: "#FFFFFF" }
+                    Layout.maximumWidth: 192
+                    Layout.fillWidth: false
+                    implicitHeight: brandRow.implicitHeight
+
+                    RowLayout {
+                        id: brandRow
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Rectangle {
+                            width: 26; height: 26; radius: 13
+                            color: "#C59B27"
+                            border.color: "#E2B845"; border.width: 1
+                            Text { anchors.centerIn: parent; text: "A"; font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: "#FFFFFF" }
+                        }
+                        Text {
+                            text: "AgildoDock"
+                            font.pixelSize: 15
+                            font.italic: true
+                            font.weight: Font.DemiBold
+                            color: settingsWin.uiTextPrimary
+                        }
                     }
-                    Text {
-                        text: "AgildoDock"
-                        font.pixelSize: 15
-                        font.italic: true
-                        font.weight: Font.DemiBold
-                        color: settingsWin.uiTextPrimary
-                    }
-                    Item { Layout.fillWidth: true }
                 }
 
                 Label {

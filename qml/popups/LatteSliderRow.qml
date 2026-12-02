@@ -39,6 +39,7 @@ RowLayout {
         to: sliderRow.toValue
         stepSize: sliderRow.stepValue
         value: sliderRow.currentValue
+        wheelEnabled: false
         onMoved: sliderRow.moved(value)
 
         background: Rectangle {

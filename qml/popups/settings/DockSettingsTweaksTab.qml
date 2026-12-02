@@ -37,7 +37,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
                 Label { text: qsTr("Intensidade da Onda: %1%").arg(Math.round(dock.liveWaveIntensity * 100)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0.6; to: 1.0; stepSize: 0.02; value: dock.liveWaveIntensity; onMoved: dock.liveWaveIntensity = value }
+                Slider { Layout.fillWidth: true; from: 0.6; to: 1.0; stepSize: 0.02; value: dock.liveWaveIntensity; wheelEnabled: false; onMoved: dock.liveWaveIntensity = value }
             }
 
             RowLayout {
@@ -50,6 +50,7 @@ ColumnLayout {
                     Label { text: qsTr("Inércia da Onda (Resposta)"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Rápida / Instantânea (Estilo macOS)"), qsTr("Suave (Padrão)"), qsTr("Amanteigada / Fluida")]
                         currentIndex: dock.liveWaveInertia
                         onActivated: dock.liveWaveInertia = currentIndex
@@ -62,6 +63,7 @@ ColumnLayout {
                     Label { text: qsTr("Perfil de Animação"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Suave"), qsTr("Rápido"), qsTr("Elástico"), qsTr("Sem animação")]
                         currentIndex: dock.liveAnimationProfile
                         onActivated: dock.liveAnimationProfile = currentIndex
@@ -108,6 +110,7 @@ ColumnLayout {
                     Label { text: qsTr("Estilo Fundo"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Padrão"), qsTr("Vidro")]
                         currentIndex: dock.liveBg3dStyle === 0 ? 0 : 1
                         onActivated: dock.liveBg3dStyle = currentIndex === 0 ? 0 : 3
@@ -126,14 +129,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
                 Label { text: dockMarginLabelText() + ": " + Math.round(dock.liveDockMargin) + " px"; color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0; to: 50; stepSize: 1; value: dock.liveDockMargin; onMoved: dock.liveDockMargin = value }
+                Slider { Layout.fillWidth: true; from: 0; to: 50; stepSize: 1; value: dock.liveDockMargin; wheelEnabled: false; onMoved: dock.liveDockMargin = value }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
                 Label { text: qsTr("Brilho da Borda: %1%").arg(Math.round(dock.liveBorderGlow * 100)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                Slider { Layout.fillWidth: true; from: 0.05; to: 0.60; stepSize: 0.01; value: dock.liveBorderGlow; onMoved: dock.liveBorderGlow = value }
+                Slider { Layout.fillWidth: true; from: 0.05; to: 0.60; stepSize: 0.01; value: dock.liveBorderGlow; wheelEnabled: false; onMoved: dock.liveBorderGlow = value }
             }
 
             RowLayout {
@@ -144,14 +147,14 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
                     Label { text: qsTr("Offset X: %1 px").arg(Math.round(dock.liveDockOffsetX)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetX; onMoved: dock.liveDockOffsetX = value }
+                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetX; wheelEnabled: false; onMoved: dock.liveDockOffsetX = value }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
                     Label { text: qsTr("Offset Y: %1 px").arg(Math.round(dock.liveDockOffsetY)); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
-                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetY; onMoved: dock.liveDockOffsetY = value }
+                    Slider { Layout.fillWidth: true; from: -300; to: 300; stepSize: 1; value: dock.liveDockOffsetY; wheelEnabled: false; onMoved: dock.liveDockOffsetY = value }
                 }
             }
         }
@@ -432,7 +435,7 @@ ColumnLayout {
                     spacing: 4
                     Label { text: qsTr("Início do dia: %1h").arg(dock.liveDayStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     Slider {
-                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveDayStartHour
+                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveDayStartHour; wheelEnabled: false
                         onMoved: { dock.liveDayStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
                     }
                 }
@@ -442,7 +445,7 @@ ColumnLayout {
                     spacing: 4
                     Label { text: qsTr("Início da noite: %1h").arg(dock.liveNightStartHour); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     Slider {
-                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveNightStartHour
+                        Layout.fillWidth: true; from: 0; to: 23; stepSize: 1; value: dock.liveNightStartHour; wheelEnabled: false
                         onMoved: { dock.liveNightStartHour = Math.round(value); dock.applyScheduledThemeByClock() }
                     }
                 }

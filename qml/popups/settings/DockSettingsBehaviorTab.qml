@@ -72,6 +72,7 @@ ColumnLayout {
 
                 ComboBox {
                     Layout.fillWidth: true
+                    wheelEnabled: false
                     model: settingsWin.screenOptionsModel
                     textRole: "label"
                     currentIndex: {
@@ -322,6 +323,7 @@ ColumnLayout {
                     Label { text: qsTr("Ação clique esquerdo"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Padrão"), qsTr("Abrir menu"), qsTr("Sempre nova janela")]
                         currentIndex: dock.liveLeftClickAction
                         onActivated: dock.liveLeftClickAction = currentIndex
@@ -334,6 +336,7 @@ ColumnLayout {
                     Label { text: qsTr("Ação clique do meio"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Padrão"), qsTr("Fechar app"), qsTr("Nova janela"), qsTr("Minimizar/Restaurar")]
                         currentIndex: dock.liveMiddleClickAction
                         onActivated: dock.liveMiddleClickAction = currentIndex
@@ -351,6 +354,7 @@ ColumnLayout {
                     Label { text: qsTr("Scroll no ícone"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [qsTr("Alternar janelas"), qsTr("Volume"), qsTr("Brilho")]
                         currentIndex: dock.liveScrollWheelAction
                         onActivated: dock.liveScrollWheelAction = currentIndex
@@ -363,6 +367,7 @@ ColumnLayout {
                     Label { text: qsTr("Progresso de download"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
+                        wheelEnabled: false
                         model: [
                             qsTr("No ícone do navegador"),
                             qsTr("Na pasta Transferências"),
