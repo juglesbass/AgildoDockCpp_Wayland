@@ -10,7 +10,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                    : settingsWin.activeTab === 1
     Layout.fillWidth: true
     spacing: settingsWin.spaceLg
@@ -201,7 +201,7 @@ ColumnLayout {
 
     // SEÇÃO 0A: ESTILOS DE LAYOUT (LATTE-STYLE 1 CLIQUE)
     SettingsCard {
-        searchTerms: "layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
+        searchTerms: "layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
 
         SettingsSectionTitle { text: qsTr("Estilos de Layout") }
         SettingsSectionHint { text: qsTr("Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).") }
@@ -225,6 +225,7 @@ ColumnLayout {
                         && Math.round(dock.liveDockThickness) === modelData.thickness
                         && Math.round(dock.liveDockRadius) === modelData.radius
                         && dock.liveTopBarEnabled === modelData.topBarEnabled
+                        && (!modelData.topBarEnabled || dock.liveTopBarStyle === modelData.topBarStyle)
                         && dock.liveDockTaskbarMode === (modelData.taskbarMode === true)
 
                     Layout.fillWidth: true
@@ -265,13 +266,16 @@ ColumnLayout {
                             border.color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiCardBorder
 
                             Rectangle {
+                                readonly property bool isIslandBar: layoutBtn.modelData.topBarStyle === 1
                                 visible: layoutBtn.modelData.topBarEnabled
                                 anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                anchors.margins: 2
+                                anchors.topMargin: isIslandBar ? 2.5 : 2
+                                anchors.leftMargin: isIslandBar ? 5 : 2
+                                anchors.rightMargin: isIslandBar ? 5 : 2
                                 height: 2.5
-                                radius: 1
+                                radius: isIslandBar ? 1.5 : 1
                                 color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
                                 opacity: 0.75
                             }

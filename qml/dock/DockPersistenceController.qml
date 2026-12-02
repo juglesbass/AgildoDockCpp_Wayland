@@ -238,6 +238,9 @@ Item {
         dockRoot.liveIndicatorStyle = l.indicator
         dockRoot.liveTopBarEnabled = l.topBarEnabled
         dockRoot.liveTopBarStyle = l.topBarStyle
+        if (l.topBarClockPos !== undefined) {
+            dockRoot.liveTopBarClockPosition = l.topBarClockPos
+        }
         dockRoot.liveDockTaskbarMode = l.taskbarMode === true
         dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
         dockRoot.liveAppMenuIconSize = l.appMenuIconSize
