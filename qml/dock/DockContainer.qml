@@ -146,6 +146,7 @@ Item {
     }
 
     property real dockSlidePixels: dockRoot.dockRetracted ? dockRoot.dockRetractSlidePixels : 0
+    readonly property bool slideAnimating: dockSlideAnim.running
     Behavior on dockSlidePixels {
         id: dockSlideBehavior
         enabled: typeof settingsWin !== "undefined" && settingsWin ? !settingsWin.visible : true
@@ -174,7 +175,8 @@ Item {
                     // A doca terminou de deslizar: so' agora a superficie pode
                     // encolher para a faixa de espreita, sem cortar a animacao.
                     dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
-                    dockBg.syncBlurAfterStyleChange()
+                    dockBg.resetBlurCache()
+                    dockBg.updateBlurNative(false)
                 }
             }
         }
@@ -185,11 +187,14 @@ Item {
     }
 
     onDockSlidePixelsChanged: {
-        if (!dockSlideAnim.running) {
+        if (dockSlideAnim.running) {
+            dockBg.updateBlurNative(true)
+        } else {
             // Sem animacao (perfil "sem animacao", ou mudanca instantanea): o
             // onRunningChanged acima nunca dispara, entao sincronizamos aqui.
             dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
-            dockBg.syncBlurAfterStyleChange()
+            dockBg.resetBlurCache()
+            dockBg.updateBlurNative(false)
         }
     }
 

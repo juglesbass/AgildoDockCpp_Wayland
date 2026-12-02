@@ -164,7 +164,7 @@ void TaskBackend::applyLayerShellScreen(const QString &screenName)
     }
 }
 
-void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeName)
+void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeName, bool acceptFocus)
 {
     if (!win) {
         return;
@@ -173,7 +173,9 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     if (layerWindow) {
         layerWindow->setScope(scopeName);
         layerWindow->setLayer(LayerShellQt::Window::LayerOverlay);
-        layerWindow->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+        layerWindow->setKeyboardInteractivity(acceptFocus
+                                                  ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                                                  : LayerShellQt::Window::KeyboardInteractivityNone);
         layerWindow->setCloseOnDismissed(true);
         layerWindow->setExclusiveZone(-1);
         layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) |
@@ -503,7 +505,7 @@ void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
     int safeW = qBound(0, adjW, m_mainWindow->width() - safeX);
     int safeH = qBound(0, adjH, m_mainWindow->height() - safeY);
 
-    if (safeW < 10 || safeH < 10) {
+    if (safeW < 4 || safeH < 4) {
         clearBlurRegion();
         return;
     }

@@ -92,7 +92,7 @@ Window {
 
     width: Math.round(contentW + (pad * 2) + (shadowPad * 2))
     height: Math.round(contentH + (pad * 2) + (shadowPad * 2))
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     transientParent: null
 
@@ -120,7 +120,7 @@ Window {
     }
 
     Component.onCompleted: {
-        taskBackend.initLayerShellPopup(previewWin, "agildodock-preview")
+        taskBackend.initLayerShellPopup(previewWin, "agildodock-preview", false)
     }
 
     Component.onDestruction: {

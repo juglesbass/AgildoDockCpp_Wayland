@@ -197,7 +197,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 50, radius: 0,
                 minIconSize: 32, zoomPercent: 0, iconSpacing: 4,
                 indicator: 1, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: true, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: true, autoHide: false, dodgeWindows: false, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
             },
             {
                 id: "kde-plasma",

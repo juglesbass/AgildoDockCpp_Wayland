@@ -243,6 +243,12 @@ Item {
             dockRoot.liveTopBarClockPosition = l.topBarClockPos
         }
         dockRoot.liveDockTaskbarMode = l.taskbarMode === true
+        if (l.autoHide !== undefined) {
+            dockRoot.liveBehaviorAutoHide = l.autoHide === true
+        }
+        if (l.dodgeWindows !== undefined) {
+            dockRoot.liveBehaviorDodgeWindows = l.dodgeWindows === true
+        }
         dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
         if (l.showWindowPreviews !== undefined) {
             dockRoot.liveShowWindowPreviews = l.showWindowPreviews === true
@@ -250,6 +256,7 @@ Item {
         dockRoot.liveAppMenuIconSize = l.appMenuIconSize
         dockRoot.liveDockOffsetX = 0
         dockRoot.liveDockOffsetY = 0
+        dockRoot.applyDockRetractedState()
         dockRoot.applyLayerShellFromSettings()
         dockRoot.updateZone()
         dockRoot.dockBg.syncBlurAfterStyleChange()

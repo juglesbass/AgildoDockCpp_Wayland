@@ -361,8 +361,15 @@ ColumnLayout {
             checked: dock.liveDockTaskbarMode
             onToggled: {
                 dock.liveDockTaskbarMode = checked
-                if (checked && dock.dockLayoutVertical) {
-                    dock.liveDockEdge = 0
+                if (checked) {
+                    if (dock.dockLayoutVertical) {
+                        dock.liveDockEdge = 0
+                    }
+                    // No modo Windows 11, deixa "Sempre Visível" como padrão quando vinha de "Desviar de Maximizadas".
+                    if (dock.liveBehaviorAutoHide && dock.liveBehaviorDodgeWindows) {
+                        dock.liveBehaviorAutoHide = false
+                        dock.liveBehaviorDodgeWindows = false
+                    }
                 }
             }
             palette.text: settingsWin.uiTextPrimary

@@ -84,7 +84,8 @@ class TaskBackend : public QObject
     /// Define o monitor alvo ("" = Principal, "__active__" = Monitor ativo, ou nome do output ex.: "DP-1").
     Q_INVOKABLE void applyLayerShellScreen(const QString &screenName);
     Q_INVOKABLE void initLayerShellPopup(QQuickWindow *win,
-                                         const QString &scopeName = QStringLiteral("agildodock-appmenu"));
+                                         const QString &scopeName = QStringLiteral("agildodock-appmenu"),
+                                         bool acceptFocus = true);
     Q_INVOKABLE void repositionLayerShellPopup(QQuickWindow *win, int edge, int marginX, int marginY);
     Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false);
 

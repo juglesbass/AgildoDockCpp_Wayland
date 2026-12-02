@@ -10,14 +10,8 @@ Item {
     readonly property alias pointerMaskDebouncer: pointerMaskDebouncer
 
     function computeDesiredExclusiveZonePx() {
-        const pureAutoHide = dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
-        const dodgingMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-            && typeof taskBackend !== "undefined" && taskBackend !== null
-            && taskBackend.activeWindowMaximized
-        const dodgingActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-            && typeof taskBackend !== "undefined" && taskBackend !== null
-            && taskBackend.activeWindowCoversWorkArea
-        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
+        if (dockRoot.liveBehaviorAutoHide || dockRoot.liveBehaviorDodgeWindows
+                || dockRoot.dockRetracted || dockRoot.dockHiddenForFullscreen) {
             return 0
         }
         return Math.round(dockRoot.effectiveBarThickness + dockRoot.liveDockMargin * dockRoot.liveScaleFactor)

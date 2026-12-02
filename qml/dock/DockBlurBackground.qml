@@ -117,9 +117,16 @@ Rectangle {
     Connections {
         target: dockRoot
         function onDockRetractedChanged() {
-            if (dockRoot.dockRetracted) {
+            if (!dockRoot.dockRetracted) {
+                scheduleBlurSync()
+            }
+        }
+        function onDockSurfaceRetractedChanged() {
+            if (dockRoot.dockSurfaceRetracted) {
                 resetBlurCache()
                 taskBackend.clearBlurRegion()
+            } else {
+                syncBlurAfterStyleChange()
             }
         }
         function onWaveBlurAnimatingChanged() {
@@ -224,7 +231,7 @@ Rectangle {
         if (immediate)
             _blurSyncPending = false
 
-        if (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen
+        if (dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen
                 || dockRoot.liveBgOpacity >= 0.99) {
             resetBlurCache()
             taskBackend.clearBlurRegion()
@@ -251,7 +258,7 @@ Rectangle {
         blurLastSentY = by
         blurLastSentRadius = radius
         taskBackend.setBlurRegion(bx, by, bw, bh, radius,
-                                  immediate || waveActiveMotion || dockRoot.rowSpanAnimating || dockContainer.startupAnimating)
+                                  immediate || waveActiveMotion || dockRoot.rowSpanAnimating || dockContainer.startupAnimating || dockContainer.slideAnimating)
     }
 
     onXChanged: scheduleBlurSync()
