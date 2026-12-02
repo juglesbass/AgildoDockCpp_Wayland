@@ -244,6 +244,7 @@ Window {
         dock.liveTopBarShowMedia = dock.appSettings.topBarShowMedia !== undefined ? dock.appSettings.topBarShowMedia : true
         dock.liveTopBarShowWorkspaces = dock.appSettings.topBarShowWorkspaces !== undefined ? dock.appSettings.topBarShowWorkspaces : true
         dock.liveTopBarShowSeconds = dock.appSettings.topBarShowSeconds === true
+        dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dock.appSettings.topBarClockFormat || 0))))
         dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
         dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized === true
         dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
@@ -346,6 +347,7 @@ Window {
             dock.appSettings.topBarShowMedia = dock.liveTopBarShowMedia
             dock.appSettings.topBarShowWorkspaces = dock.liveTopBarShowWorkspaces
             dock.appSettings.topBarShowSeconds = dock.liveTopBarShowSeconds
+            dock.appSettings.topBarClockFormat = dock.liveTopBarClockFormat
             dock.appSettings.topBarHideInFullscreen = dock.liveTopBarHideInFullscreen
             dock.appSettings.topBarDodgeMaximized = dock.liveTopBarDodgeMaximized
             dock.appSettings.topBarAutoHide = dock.liveTopBarAutoHide
@@ -427,6 +429,7 @@ Window {
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0
         dock.liveTopBarClockPosition = 0
+        dock.liveTopBarClockFormat = 0
         dock.liveMinimizedWindowsPosition = 2
         dock.liveShowWindowPreviews = false
         dock.applyLayerShellFromSettings()
@@ -486,6 +489,7 @@ Window {
             topBarEnabled: dock.liveTopBarEnabled,
             topBarStyle: dock.liveTopBarStyle,
             topBarClockPosition: dock.liveTopBarClockPosition,
+            topBarClockFormat: dock.liveTopBarClockFormat,
             minimizedWindowsPosition: dock.liveMinimizedWindowsPosition,
             showWindowPreviews: dock.liveShowWindowPreviews
         }
@@ -535,6 +539,7 @@ Window {
             if (p.topBarEnabled !== undefined) dock.liveTopBarEnabled = p.topBarEnabled === true
             if (p.topBarStyle !== undefined) dock.liveTopBarStyle = p.topBarStyle
             if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
+            if (p.topBarClockFormat !== undefined) dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(p.topBarClockFormat))))
             if (p.dockTaskbarMode !== undefined) dock.liveDockTaskbarMode = p.dockTaskbarMode === true
             if (p.minimizedWindowsPosition !== undefined) {
                 dock.liveMinimizedWindowsPosition = dock.liveDockTaskbarMode ? 0 : p.minimizedWindowsPosition

@@ -16,7 +16,7 @@ Window {
     required property var backend
     required property var task
 
-    property string activeView: "" // "menu" | "controlCenter" | "calendar" | "notifications" | "media" | "hardware"
+    property string activeView: "" // "menu" | "controlCenter" | "calendar" | "notifications" | "media" | "hardware" | "trayOverflow"
     property string menuMode: "system"
     property int openTopMenuId: -1
 
@@ -158,6 +158,7 @@ Window {
         if (name === "notifications") return notificationsViewComp
         if (name === "media") return mediaViewComp
         if (name === "hardware") return hardwareViewComp
+        if (name === "trayOverflow") return trayOverflowViewComp
         return null
     }
 
@@ -354,6 +355,15 @@ Window {
     Component {
         id: hardwareViewComp
         DockTopBarHardwarePopup {
+            dock: hostWin.dock
+            host: hostWin
+            backend: hostWin.backend
+        }
+    }
+
+    Component {
+        id: trayOverflowViewComp
+        DockTopBarTrayPopup {
             dock: hostWin.dock
             host: hostWin
             backend: hostWin.backend

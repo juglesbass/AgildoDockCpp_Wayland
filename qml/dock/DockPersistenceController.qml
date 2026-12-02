@@ -93,6 +93,7 @@ Item {
         property bool topBarShowMedia: true
         property bool topBarShowWorkspaces: true
         property bool topBarShowSeconds: false
+        property int topBarClockFormat: 0
         property bool topBarHideInFullscreen: true
         property bool topBarDodgeMaximized: false
         property bool topBarAutoHide: false
@@ -410,6 +411,7 @@ Item {
         dockRoot.liveTopBarShowMedia = dockSettings.topBarShowMedia !== undefined ? dockSettings.topBarShowMedia : true
         dockRoot.liveTopBarShowWorkspaces = dockSettings.topBarShowWorkspaces !== undefined ? dockSettings.topBarShowWorkspaces : true
         dockRoot.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
+        dockRoot.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dockSettings.topBarClockFormat || 0))))
         dockRoot.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
         dockRoot.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
         dockRoot.liveTopBarAutoHide = dockSettings.topBarAutoHide === true

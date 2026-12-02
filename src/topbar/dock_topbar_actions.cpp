@@ -259,6 +259,33 @@ void DockTopBarBackend::triggerWindowOverview()
     }
 }
 
+void DockTopBarBackend::toggleShowDesktop()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface() &&
+        bus.interface()->isServiceRegistered(QStringLiteral("org.kde.kglobalaccel"))) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.kglobalaccel"), QStringLiteral("/component/kwin"),
+            QStringLiteral("org.kde.kglobalaccel.Component"), QStringLiteral("invokeShortcut"));
+        msg << QStringLiteral("Show Desktop");
+        bus.asyncCall(msg);
+        return;
+    }
+    if (bus.isConnected() && bus.interface() &&
+        bus.interface()->isServiceRegistered(QStringLiteral("org.kde.KWin"))) {
+        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                            QStringLiteral("org.kde.KWin"), bus);
+        if (kwin.isValid()) {
+            const bool currentlyShowing = kwin.property("showingDesktop").toBool();
+            kwin.asyncCall(QStringLiteral("showDesktop"), !currentlyShowing);
+            return;
+        }
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        DockHyprlandHelper::dispatch(QStringLiteral("togglespecialworkspace desktop"));
+    }
+}
+
 void DockTopBarBackend::switchVirtualDesktopDelta(int delta)
 {
     if (delta == 0 || m_virtualDesktops.size() < 2) {

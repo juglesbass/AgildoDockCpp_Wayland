@@ -196,6 +196,7 @@ set(AGILDO_DOCK_QML_FILES
     qml/topbar/DockTopBarNotificationsPopup.qml
     qml/topbar/DockTopBarNotificationToast.qml
     qml/topbar/DockTopBarHardwarePopup.qml
+    qml/topbar/DockTopBarTrayPopup.qml
     qml/topbar/DockTopBarOsdWindow.qml
 )
 
@@ -286,6 +287,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarNotificationToast.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarMediaPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarHardwarePopup.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarTrayPopup.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/topbar/DockTopBarOsdWindow.qml"
 )
 

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
@@ -23,6 +24,7 @@ Item {
     readonly property color pillHoverColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)
     readonly property color pillActiveColor: isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.20)
     readonly property int pillHeightPx: Math.max(26, Math.min(40, Math.round(dock.liveDockThickness * 0.74)))
+    readonly property int maxInlineTrayIcons: 2
 
     property string clockTimeText: ""
     property string clockDateText: ""
@@ -41,8 +43,13 @@ Item {
     function updateClockText() {
         var now = new Date()
         var loc = Qt.locale()
-        clockTimeText = now.toLocaleTimeString(loc, dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
-        clockDateText = now.toLocaleDateString(loc, "dd/MM/yyyy")
+        var fmtMode = dock.liveTopBarClockFormat
+        var use12h = (fmtMode === 2) || (fmtMode === 0 && /[aA]/.test(loc.timeFormat(Locale.ShortFormat)))
+        var timePattern = use12h
+            ? (dock.liveTopBarShowSeconds ? "h:mm:ss AP" : "h:mm AP")
+            : (dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        clockTimeText = now.toLocaleTimeString(loc, timePattern)
+        clockDateText = now.toLocaleDateString(loc, Locale.ShortFormat)
     }
 
     function syncTrayListModel() {
@@ -95,6 +102,10 @@ Item {
                     attention: rAtt
                 })
             }
+        }
+        if (trayListModel.count <= rightZoneRoot.maxInlineTrayIcons
+                && popupHost && popupHost.visible && popupHost.activeView === "trayOverflow") {
+            popupHost.closeHost()
         }
     }
 
@@ -179,6 +190,25 @@ Item {
         })
     }
 
+    function toggleTrayOverflow(btn) {
+        if (popupHost && popupHost.visible && popupHost.activeView === "trayOverflow") {
+            popupHost.closeHost()
+            return
+        }
+        var rightM = 8
+        if (btn && rightZoneRoot.Window.window) {
+            var pt = btn.mapToItem(null, btn.width / 2, 0)
+            rightM = Math.max(8, Math.round((rightZoneRoot.Window.window.width - pt.x) - 82))
+        }
+        openHostView("trayOverflow", {
+            marginLeft: 0,
+            marginTop: popupEdgeOffset(),
+            anchorRight: true,
+            anchorBottom: dock.liveDockEdge !== 1,
+            marginRight: rightM
+        })
+    }
+
     HoverHandler {
         id: zoneHoverHandler
     }
@@ -226,6 +256,9 @@ Item {
     Connections {
         target: dock
         function onLiveTopBarShowSecondsChanged() {
+            rightZoneRoot.updateClockText()
+        }
+        function onLiveTopBarClockFormatChanged() {
             rightZoneRoot.updateClockText()
         }
     }
@@ -346,12 +379,38 @@ Item {
             spacing: 2
             Layout.alignment: Qt.AlignVCenter
 
+            TaskbarPillButton {
+                id: trayOverflowBtn
+                visible: trayListModel.count > rightZoneRoot.maxInlineTrayIcons
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                horizontalPadding: 4
+                active: Boolean(rightZoneRoot.popupHost && rightZoneRoot.popupHost.visible && rightZoneRoot.popupHost.activeView === "trayOverflow")
+                onClicked: rightZoneRoot.toggleTrayOverflow(trayOverflowBtn)
+
+                ToolTip.visible: trayOverflowBtn.hovered
+                ToolTip.text: qsTr("Ícones ocultos")
+                ToolTip.delay: 350
+
+                Kirigami.Icon {
+                    source: trayOverflowBtn.active ? "arrow-down-symbolic" : "arrow-up-symbolic"
+                    implicitWidth: 12
+                    implicitHeight: 12
+                    isMask: true
+                    color: rightZoneRoot.textPrimary
+                }
+            }
+
             Repeater {
                 model: dock.liveTopBarShowTray ? trayListModel : null
                 delegate: TaskbarPillButton {
                     id: trayBtn
+                    visible: index < rightZoneRoot.maxInlineTrayIcons
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     horizontalPadding: 4
+
+                    ToolTip.visible: trayBtn.hovered && model.title.length > 0
+                    ToolTip.text: model.title
+                    ToolTip.delay: 350
 
                     onClicked: {
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
@@ -577,12 +636,47 @@ Item {
                 }
             }
         }
+
+        // Faixa fina "Mostrar área de trabalho" no canto direito (estilo Windows 11)
+        Rectangle {
+            id: showDesktopStrip
+            implicitWidth: 10
+            implicitHeight: rightZoneRoot.pillHeightPx
+            radius: 3
+            color: showDesktopMa.containsMouse ? rightZoneRoot.pillHoverColor : "transparent"
+            Layout.leftMargin: 2
+            Layout.alignment: Qt.AlignVCenter
+
+            Behavior on color { ColorAnimation { duration: 90 } }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                width: 1
+                color: rightZoneRoot.dividerColor
+            }
+
+            MouseArea {
+                id: showDesktopMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: topBarBackend.toggleShowDesktop()
+            }
+
+            ToolTip.visible: showDesktopMa.containsMouse
+            ToolTip.text: qsTr("Mostrar área de trabalho")
+            ToolTip.delay: 350
+        }
     }
 
     // Host único compartilhado de popups quando a Barra Superior não está em uso
     Timer {
         id: popupHostUnloadTimer
-        interval: 6000
+        interval: 25000
         repeat: false
         onTriggered: {
             if (popupHostLoader.active && (!popupHostLoader.item || !popupHostLoader.item.visible)) {

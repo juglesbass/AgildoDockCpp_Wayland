@@ -469,7 +469,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+449"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+451"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração recuperada do cópia de segurança local.</translation>
     </message>
@@ -532,17 +532,12 @@
         <translation>Prévia</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+180"/>
         <source>Presets e Temas</source>
         <translation>Presets e Temas</translation>
     </message>
     <message>
-        <location line="+33"/>
-        <source>Tema</source>
-        <translation>Tema</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+39"/>
         <source>Escuro</source>
         <translation>Escuro</translation>
     </message>
@@ -637,7 +632,7 @@
         <translation>Tamanho dos ícones</translation>
     </message>
     <message>
-        <location line="-247"/>
+        <location line="-252"/>
         <source>Estilos de Layout</source>
         <translation>Estilos de Layout</translation>
     </message>
@@ -647,12 +642,17 @@
         <translation>Muda posição, altura, contorno, onda e barra superior num clique (clique em Aplicar para manter).</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+153"/>
         <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
         <translation>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+49"/>
+        <source>Modo (Claro/Escuro)</source>
+        <translation>Modo (Claro/Escuro)</translation>
+    </message>
+    <message>
+        <location line="+113"/>
         <source>Ícones do menu</source>
         <translation>Ícones do menu</translation>
     </message>
@@ -673,11 +673,11 @@
     </message>
     <message>
         <location line="+13"/>
-        <source>Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).</source>
-        <translation>Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).</translation>
+        <source>Amplia ou reduz proporcionalmente toda a doca. Tamanho efetivo dos ícones: %1 px × %2% = %3 px.</source>
+        <translation>Amplia ou reduz proporcionalmente toda a doca. Tamanho efetivo dos ícones: %1 px × %2% = %3 px.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+14"/>
         <source>Plano de fundo</source>
         <translation>Plano de fundo</translation>
     </message>
@@ -892,8 +892,8 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>Mostrar apps em execução não fixados (estilo macOS)</source>
-        <translation>Mostrar apps em execução não fixados (estilo macOS)</translation>
+        <source>Mostrar apps em execução não fixados</source>
+        <translation>Mostrar apps em execução não fixadas</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -1130,7 +1130,7 @@
         <translation>Menu Global de aplicações (Ficheiro, Editar, Ver…)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Bandeja do sistema (ícones de apps em segundo plano)</source>
         <translation>Área de notificação (ícones de apps em segundo plano)</translation>
     </message>
@@ -1140,14 +1140,34 @@
         <translation>Mostrar indicador de multimédia em reprodução (MPRIS2)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Mostrar áreas de trabalho virtuais (quando houver 2+)</source>
         <translation>Mostrar áreas de trabalho virtuais (quando houver 2+)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Mostrar segundos no relógio</source>
         <translation>Mostrar segundos no relógio</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Formato da hora</source>
+        <translation>Formato da hora</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Automático</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>24 horas</source>
+        <translation>24 horas</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>12 horas (AM/PM)</source>
+        <translation>12 horas (AM/PM)</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -1155,7 +1175,7 @@
         <translation>Botão de pesquisa rápida (Spotlight / KRunner)</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Sino e Central de Notificações</source>
         <translation>Sino e Centro de Notificações</translation>
     </message>
@@ -1165,7 +1185,7 @@
         <translation>Contraste adaptativo pelo papel de parede</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Monitor de Hardware integrado (CPU, GPU, RAM e Rede)</source>
         <translation>Monitor de Hardware integrado (CPU, GPU, RAM e Rede)</translation>
     </message>
@@ -1195,7 +1215,12 @@
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+11"/>
+        <source>Sem cidade informada, consulta sua localização aproximada pelo IP via serviço externo (Open-Meteo).</source>
+        <translation>Sem cidade indicada, consulta a sua localização aproximada pelo IP através de um serviço externo (Open-Meteo).</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Ocultamento</source>
         <translation>Ocultamento</translation>
     </message>
@@ -1229,11 +1254,16 @@
         <source>Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.</source>
         <translation>Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.</translation>
     </message>
+    <message>
+        <location line="+11"/>
+        <source>Disponível quando a Barra Superior estiver ativada</source>
+        <translation>Disponível quando a Barra Superior estiver ativada</translation>
+    </message>
 </context>
 <context>
     <name>DockSettingsTweaksTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsTweaksTab.qml" line="+33"/>
+        <location filename="../qml/popups/settings/DockSettingsTweaksTab.qml" line="+46"/>
         <source>Efeito Magnético e Animações</source>
         <translation>Efeito Magnético e Animações</translation>
     </message>
@@ -1243,7 +1273,7 @@
         <translation>Como os ícones reagem ao rato e a que velocidade.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Inércia da Onda (Resposta)</source>
         <translation>Inércia da Onda (Resposta)</translation>
     </message>
@@ -1288,7 +1318,7 @@
         <translation>Sem animação</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+36"/>
         <source>Ajustes Finos de Aparência e Geometria</source>
         <translation>Ajustes Finos de Aparência e Geometria</translation>
     </message>
@@ -1318,12 +1348,17 @@
         <translation>Ícones monocromáticos</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-97"/>
         <source>Intensidade da onda</source>
         <translation>Intensidade da onda</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+47"/>
+        <source>Os controles da onda estão inativos porque o Zoom ao passar o mouse está em 0% (Aparência → Itens).</source>
+        <translation>Os controlos da onda estão inativos porque a Ampliação ao passar o rato está em 0% (Aparência → Itens).</translation>
+    </message>
+    <message>
+        <location line="+71"/>
         <source>Brilho da borda</source>
         <translation>Brilho da borda</translation>
     </message>
@@ -1363,17 +1398,27 @@
         <translation>Streaming</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+37"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Salvar</source>
         <translation>Guardar</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+0"/>
+        <source>Sobrescrever?</source>
+        <translation>Substituir?</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Salvo!</source>
+        <translation>Guardado!</translation>
+    </message>
+    <message>
+        <location line="+33"/>
         <source>Exportar Backup Completo da AgildoDock</source>
         <translation>Exportar Backup Completo da AgildoDock</translation>
     </message>
@@ -1578,17 +1623,17 @@
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+777"/>
+        <location line="+782"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-781"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+833"/>
+        <location line="+838"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1598,7 +1643,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-814"/>
+        <location line="-819"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1633,7 +1678,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+456"/>
+        <location line="+461"/>
         <source>Resultados da busca</source>
         <translation>Resultados da pesquisa</translation>
     </message>
@@ -1659,7 +1704,7 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="-592"/>
+        <location line="-597"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
@@ -1669,7 +1714,7 @@
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+816"/>
+        <location line="+821"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1677,6 +1722,19 @@
         <location line="+7"/>
         <source>Cancelar</source>
         <translation>Cancelar</translation>
+    </message>
+</context>
+<context>
+    <name>DockTaskbarRightZone</name>
+    <message>
+        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+391"/>
+        <source>Ícones ocultos</source>
+        <translation>Ícones ocultos</translation>
+    </message>
+    <message>
+        <location line="+280"/>
+        <source>Mostrar área de trabalho</source>
+        <translation>Mostrar área de trabalho</translation>
     </message>
 </context>
 <context>
@@ -2355,6 +2413,14 @@
     </message>
 </context>
 <context>
+    <name>DockTopBarTrayPopup</name>
+    <message>
+        <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+135"/>
+        <source>Ícones ocultos</source>
+        <translation>Ícones ocultos</translation>
+    </message>
+</context>
+<context>
     <name>DockWidgetPickerWindow</name>
     <message>
         <location filename="../qml/popups/DockWidgetPickerWindow.qml" line="+22"/>
@@ -2519,7 +2585,7 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+458"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+513"/>
         <source>Janela minimizada</source>
         <translation>Janela minimizada</translation>
     </message>
@@ -2558,7 +2624,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+851"/>
+        <location filename="../qml/main.qml" line="+852"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Doca a fechar; a gravar a lista de aplicações.</translation>
     </message>

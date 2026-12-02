@@ -139,7 +139,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: tbModCol.implicitHeight + 24
-        visible: settingsWin.cardMatch("modulos comportamento menu global bandeja tray midia workspaces segundos busca spotlight notificacoes contraste adaptativo hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro tela cheia maximizar auto-ocultar atraso windows 11 taskbar")
+        visible: settingsWin.cardMatch("modulos comportamento menu global bandeja tray midia workspaces segundos formato hora 12h 24h am pm busca spotlight notificacoes contraste adaptativo hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro tela cheia maximizar auto-ocultar atraso windows 11 taskbar")
         color: settingsWin.uiCardBg
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
@@ -166,13 +166,12 @@ ColumnLayout {
                          : qsTr("Escolha quais elementos aparecem na barra superior."))
             }
 
-            CheckBox {
-                enabled: dock.liveTopBarEnabled
-                opacity: enabled ? 1.0 : 0.48
+            TopBarOnlyCheckBox {
+                barEnabled: dock.liveTopBarEnabled
+                textColor: settingsWin.uiTextPrimary
                 text: qsTr("Menu Global de aplicativos (Arquivo, Editar, Exibir…)")
                 checked: dock.liveTopBarShowGlobalMenu
-                onToggled: dock.liveTopBarShowGlobalMenu = checked
-                palette.text: settingsWin.uiTextPrimary
+                onToggled: (v) => dock.liveTopBarShowGlobalMenu = v
             }
 
             CheckBox {
@@ -182,22 +181,20 @@ ColumnLayout {
                 palette.text: settingsWin.uiTextPrimary
             }
 
-            CheckBox {
-                enabled: dock.liveTopBarEnabled
-                opacity: enabled ? 1.0 : 0.48
+            TopBarOnlyCheckBox {
+                barEnabled: dock.liveTopBarEnabled
+                textColor: settingsWin.uiTextPrimary
                 text: qsTr("Mostrar indicador de mídia em reprodução (MPRIS2)")
                 checked: dock.liveTopBarShowMedia
-                onToggled: dock.liveTopBarShowMedia = checked
-                palette.text: settingsWin.uiTextPrimary
+                onToggled: (v) => dock.liveTopBarShowMedia = v
             }
 
-            CheckBox {
-                enabled: dock.liveTopBarEnabled
-                opacity: enabled ? 1.0 : 0.48
+            TopBarOnlyCheckBox {
+                barEnabled: dock.liveTopBarEnabled
+                textColor: settingsWin.uiTextPrimary
                 text: qsTr("Mostrar áreas de trabalho virtuais (quando houver 2+)")
                 checked: dock.liveTopBarShowWorkspaces
-                onToggled: dock.liveTopBarShowWorkspaces = checked
-                palette.text: settingsWin.uiTextPrimary
+                onToggled: (v) => dock.liveTopBarShowWorkspaces = v
             }
 
             CheckBox {
@@ -207,13 +204,41 @@ ColumnLayout {
                 palette.text: settingsWin.uiTextPrimary
             }
 
-            CheckBox {
-                enabled: dock.liveTopBarEnabled
-                opacity: enabled ? 1.0 : 0.48
+            Label {
+                text: qsTr("Formato da hora")
+                font.pixelSize: settingsWin.fsHint
+                font.weight: Font.DemiBold
+                color: settingsWin.uiTextSecondary
+                Layout.topMargin: 2
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                SettingsSegmentedButton {
+                    labelText: qsTr("Automático")
+                    selected: dock.liveTopBarClockFormat === 0
+                    onClicked: dock.liveTopBarClockFormat = 0
+                }
+                SettingsSegmentedButton {
+                    labelText: qsTr("24 horas")
+                    selected: dock.liveTopBarClockFormat === 1
+                    onClicked: dock.liveTopBarClockFormat = 1
+                }
+                SettingsSegmentedButton {
+                    labelText: qsTr("12 horas (AM/PM)")
+                    selected: dock.liveTopBarClockFormat === 2
+                    onClicked: dock.liveTopBarClockFormat = 2
+                }
+            }
+
+            TopBarOnlyCheckBox {
+                barEnabled: dock.liveTopBarEnabled
+                textColor: settingsWin.uiTextPrimary
                 text: qsTr("Botão de busca rápida (Spotlight / KRunner)")
                 checked: dock.liveTopBarShowSearch
-                onToggled: dock.liveTopBarShowSearch = checked
-                palette.text: settingsWin.uiTextPrimary
+                onToggled: (v) => dock.liveTopBarShowSearch = v
             }
 
             CheckBox {
@@ -223,13 +248,12 @@ ColumnLayout {
                 palette.text: settingsWin.uiTextPrimary
             }
 
-            CheckBox {
-                enabled: dock.liveTopBarEnabled
-                opacity: enabled ? 1.0 : 0.48
+            TopBarOnlyCheckBox {
+                barEnabled: dock.liveTopBarEnabled
+                textColor: settingsWin.uiTextPrimary
                 text: qsTr("Contraste adaptativo pelo papel de parede")
                 checked: dock.liveTopBarAdaptiveContrast
-                onToggled: dock.liveTopBarAdaptiveContrast = checked
-                palette.text: settingsWin.uiTextPrimary
+                onToggled: (v) => dock.liveTopBarAdaptiveContrast = v
             }
 
             CheckBox {
@@ -281,6 +305,12 @@ ColumnLayout {
                         dock.liveTopBarWeatherCity = ""
                     }
                 }
+            }
+
+            SettingsSectionHint {
+                visible: dock.liveTopBarShowWeather
+                Layout.leftMargin: 24
+                text: qsTr("Sem cidade informada, consulta sua localização aproximada pelo IP via serviço externo (Open-Meteo).")
             }
 
             SettingsDivider {}
@@ -361,6 +391,41 @@ ColumnLayout {
             SettingsSectionHint {
                 text: qsTr("Para evitar duas barras no topo, clique com o botão direito no painel antigo do KDE → Mostrar Configuração do Painel → Excluir Painel. Você pode recriá-lo a qualquer momento pelo menu da área de trabalho.")
             }
+        }
+    }
+
+    component TopBarOnlyCheckBox: Item {
+        id: tbCbRoot
+        property string text: ""
+        property bool checked: false
+        property bool barEnabled: false
+        property color textColor: "#F3F4F6"
+        property string disabledHint: qsTr("Disponível quando a Barra Superior estiver ativada")
+        signal toggled(bool newState)
+
+        Layout.fillWidth: true
+        implicitWidth: cb.implicitWidth
+        implicitHeight: cb.implicitHeight
+
+        CheckBox {
+            id: cb
+            anchors.fill: parent
+            enabled: tbCbRoot.barEnabled
+            opacity: enabled ? 1.0 : 0.48
+            text: tbCbRoot.text
+            checked: tbCbRoot.checked
+            onToggled: tbCbRoot.toggled(checked)
+            palette.text: tbCbRoot.textColor
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: !tbCbRoot.barEnabled
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+            ToolTip.visible: containsMouse
+            ToolTip.text: tbCbRoot.disabledHint
+            ToolTip.delay: 250
         }
     }
 }

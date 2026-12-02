@@ -4,9 +4,20 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 
 ColumnLayout {
+    id: tweaksTab
 
     required property var settingsWin
     required property var dock
+
+    function hasSavedProfile(name, profilesJson) {
+        try {
+            const profiles = JSON.parse(profilesJson || "{}")
+            return Boolean(profiles && profiles[name])
+        } catch (e) {
+            return false
+        }
+    }
+
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
     visible: settingsWin.searching ? settingsWin.cardMatch("ajustes efeitos magnetico onda animacao inercia perfil suave perfis rapidos trabalho gaming streaming salvar aplicar backup exportar importar restaurar atalhos automacoes json encerrar doca")
@@ -16,6 +27,8 @@ ColumnLayout {
 
     // ONDA E ANIMAÇÃO (BÁSICO)
     Rectangle {
+        id: waveCard
+        readonly property bool waveControlsActive: dock.liveMaxIconZoomPercent > 0.5
         Layout.fillWidth: true
         implicitHeight: waveCol.implicitHeight + 24
         color: settingsWin.uiCardBg
@@ -34,6 +47,8 @@ ColumnLayout {
             SettingsSectionHint { text: qsTr("Como os ícones reagem ao rato e a que velocidade.") }
 
             LatteSliderRow {
+                enabled: waveCard.waveControlsActive
+                opacity: enabled ? 1.0 : 0.48
                 labelText: qsTr("Intensidade da onda")
                 valueText: Math.round(dock.liveWaveIntensity * 100) + "%"
                 fromValue: 0.6
@@ -53,6 +68,8 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
+                    enabled: waveCard.waveControlsActive
+                    opacity: enabled ? 1.0 : 0.48
                     Label { text: qsTr("Inércia da Onda (Resposta)"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                     ComboBox {
                         Layout.fillWidth: true
@@ -75,6 +92,11 @@ ColumnLayout {
                         onActivated: dock.liveAnimationProfile = currentIndex
                     }
                 }
+            }
+
+            SettingsSectionHint {
+                visible: !waveCard.waveControlsActive
+                text: qsTr("Os controles da onda estão inativos porque o Zoom ao passar o mouse está em 0% (Aparência → Itens).")
             }
         }
     }
@@ -212,12 +234,30 @@ ColumnLayout {
                 model: [qsTr("Trabalho"), qsTr("Gaming"), qsTr("Streaming")]
 
                 RowLayout {
+                    id: profRow
                     required property string modelData
+                    readonly property bool hasSaved: tweaksTab.hasSavedProfile(profRow.modelData, dock.liveProfilesJson)
+                    property bool confirmOverwrite: false
+                    property bool justSaved: false
                     Layout.fillWidth: true
                     spacing: 8
 
+                    Timer {
+                        id: confirmTimer
+                        interval: 3500
+                        repeat: false
+                        onTriggered: profRow.confirmOverwrite = false
+                    }
+
+                    Timer {
+                        id: savedTimer
+                        interval: 1800
+                        repeat: false
+                        onTriggered: profRow.justSaved = false
+                    }
+
                     Label {
-                        text: parent.modelData
+                        text: profRow.modelData
                         color: settingsWin.uiTextPrimary
                         font.pixelSize: settingsWin.fsBody
                         Layout.preferredWidth: 110
@@ -226,12 +266,26 @@ ColumnLayout {
                     Item { Layout.fillWidth: true }
 
                     SettingsActionBtn {
+                        enabled: profRow.hasSaved
+                        opacity: enabled ? 1.0 : 0.48
                         text: qsTr("Aplicar")
-                        onClicked: aplicarPerfil(parent.modelData)
+                        onClicked: aplicarPerfil(profRow.modelData)
                     }
                     SettingsActionBtn {
-                        text: qsTr("Salvar")
-                        onClicked: salvarPerfil(parent.modelData)
+                        highlighted: profRow.confirmOverwrite
+                        text: profRow.confirmOverwrite ? qsTr("Sobrescrever?") : (profRow.justSaved ? qsTr("Salvo!") : qsTr("Salvar"))
+                        onClicked: {
+                            if (profRow.hasSaved && !profRow.confirmOverwrite) {
+                                profRow.confirmOverwrite = true
+                                confirmTimer.restart()
+                            } else {
+                                confirmTimer.stop()
+                                profRow.confirmOverwrite = false
+                                salvarPerfil(profRow.modelData)
+                                profRow.justSaved = true
+                                savedTimer.restart()
+                            }
+                        }
                     }
                 }
             }

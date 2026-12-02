@@ -257,6 +257,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void activateVirtualDesktop(const QString &desktopId);
     Q_INVOKABLE void switchVirtualDesktopDelta(int delta);
     Q_INVOKABLE void triggerWindowOverview();
+    Q_INVOKABLE void toggleShowDesktop();
     Q_INVOKABLE void openSearch();
     Q_INVOKABLE void takeScreenshot(const QString &mode = QStringLiteral("region"));
 

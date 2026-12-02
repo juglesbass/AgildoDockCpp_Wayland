@@ -230,7 +230,7 @@ ColumnLayout {
 
                     Layout.fillWidth: true
                     Layout.columnSpan: (layoutRepeater.count % 2 === 1 && layoutBtn.index === layoutRepeater.count - 1) ? 2 : 1
-                    implicitHeight: 54
+                    implicitHeight: 62
                     radius: settingsWin.radiusMd
                     color: isCurrentMatch
                            ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.16)
@@ -254,6 +254,8 @@ ColumnLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
+                        anchors.topMargin: 6
+                        anchors.bottomMargin: 6
                         spacing: 10
 
                         // Miniatura esquemática do ecrã mostrando posição da doca e barra superior
@@ -333,7 +335,10 @@ ColumnLayout {
                                 text: layoutBtn.modelData.desc
                                 font.pixelSize: settingsWin.fsHint - 1
                                 color: settingsWin.uiTextSecondary
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
                                 elide: Text.ElideRight
+                                lineHeight: 1.12
                             }
                         }
                     }
@@ -401,7 +406,7 @@ ColumnLayout {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
-                Label { text: qsTr("Tema"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
+                Label { text: qsTr("Modo (Claro/Escuro)"); color: settingsWin.uiTextSecondary; font.pixelSize: settingsWin.fsHint }
                 ComboBox {
                     Layout.fillWidth: true
                     wheelEnabled: false
@@ -551,7 +556,10 @@ ColumnLayout {
         }
 
         SettingsSectionHint {
-            text: qsTr("Amplia ou reduz proporcionalmente toda a doca (ícones, altura da barra, margens e raio).")
+            text: qsTr("Amplia ou reduz proporcionalmente toda a doca. Tamanho efetivo dos ícones: %1 px × %2% = %3 px.")
+                  .arg(Math.round(dock.liveMinIconSize))
+                  .arg(Math.round(dock.liveScaleFactor * 100))
+                  .arg(Math.round(dock.liveMinIconSize * dock.liveScaleFactor))
         }
     }
 

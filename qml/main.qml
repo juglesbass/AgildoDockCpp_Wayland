@@ -338,6 +338,7 @@ Window {
     property bool liveTopBarShowMedia: true
     property bool liveTopBarShowWorkspaces: true
     property bool liveTopBarShowSeconds: false
+    property int liveTopBarClockFormat: 0 // 0 = Automático (Sistema), 1 = 24 horas, 2 = 12 horas
     property bool liveTopBarHideInFullscreen: true
     property bool liveTopBarDodgeMaximized: false
     property bool liveTopBarAutoHide: false

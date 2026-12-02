@@ -164,7 +164,12 @@ Window {
         var now = new Date()
         var loc = Qt.locale()
         var datePart = now.toLocaleDateString(loc, "ddd, d MMM")
-        var timePart = now.toLocaleTimeString(loc, dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        var fmtMode = dock.liveTopBarClockFormat
+        var use12h = (fmtMode === 2) || (fmtMode === 0 && /[aA]/.test(loc.timeFormat(Locale.ShortFormat)))
+        var timePattern = use12h
+            ? (dock.liveTopBarShowSeconds ? "h:mm:ss AP" : "h:mm AP")
+            : (dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        var timePart = now.toLocaleTimeString(loc, timePattern)
         clockText = datePart + "   " + timePart
     }
 
@@ -433,6 +438,7 @@ Window {
         function onLiveTopBarDodgeMaximizedChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHideInFullscreenChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarShowSecondsChanged() { updateClockText() }
+        function onLiveTopBarClockFormatChanged() { updateClockText() }
         function onLiveDockScreenNameChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveBg3dStyleChanged() { blurSettleTimer.restart() }
         function onLivePresetNameChanged() { blurSettleTimer.restart() }
@@ -1332,11 +1338,11 @@ Window {
     }
 
     // ────────────────────────── HOST ÚNICO DE POPUPS DA BARRA SUPERIOR ──────────────────────────
-    // Compartilha 1 única QQuickWindow + 1 único contexto OpenGL/Mesa entre todos os 5 popups;
-    // após 6s fechado, descarrega o host inteiro devolvendo memória ao sistema.
+    // Compartilha 1 única QQuickWindow + 1 único contexto OpenGL/Mesa entre todos os popups;
+    // após 25s fechado, descarrega o host inteiro devolvendo memória ao sistema.
     Timer {
         id: popupHostUnloadTimer
-        interval: 6000
+        interval: 25000
         repeat: false
         onTriggered: {
             if (popupHostLoader.active && (!popupHostLoader.item || !popupHostLoader.item.visible)) {

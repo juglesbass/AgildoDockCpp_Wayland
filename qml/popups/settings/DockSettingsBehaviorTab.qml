@@ -191,7 +191,7 @@ ColumnLayout {
             SettingsSectionHint { text: qsTr("O que mostrar além dos ícones que fixaste.") }
 
             CheckBox {
-                text: qsTr("Mostrar apps em execução não fixados (estilo macOS)")
+                text: qsTr("Mostrar apps em execução não fixados")
                 checked: dock.liveBehaviorShowUnpinnedApps
                 onToggled: dock.liveBehaviorShowUnpinnedApps = checked
                 palette.text: settingsWin.uiTextPrimary
