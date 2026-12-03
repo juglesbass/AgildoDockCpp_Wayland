@@ -16,6 +16,22 @@
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
 
+static bool commitWaylandWindowInputRegion(QWindow *window);
+
+static LayerShellQt::Window::Anchor singleAnchorEdge(LayerShellQt::Window::Anchors anchors)
+{
+    if (anchors.testFlag(LayerShellQt::Window::AnchorTop) && !anchors.testFlag(LayerShellQt::Window::AnchorBottom)) {
+        return LayerShellQt::Window::AnchorTop;
+    }
+    if (anchors.testFlag(LayerShellQt::Window::AnchorLeft) && !anchors.testFlag(LayerShellQt::Window::AnchorRight)) {
+        return LayerShellQt::Window::AnchorLeft;
+    }
+    if (anchors.testFlag(LayerShellQt::Window::AnchorRight) && !anchors.testFlag(LayerShellQt::Window::AnchorLeft)) {
+        return LayerShellQt::Window::AnchorRight;
+    }
+    return LayerShellQt::Window::AnchorBottom;
+}
+
 void TaskBackend::applyLayerShellKeyboardMode(int keyboardMode)
 {
     if (!m_mainWindow) {
@@ -86,6 +102,7 @@ void TaskBackend::applyLayerShellEdge(int edge)
         m_mainWindow->hide();
     }
     layerWindow->setAnchors(anchors);
+    layerWindow->setExclusiveEdge(singleAnchorEdge(anchors));
     m_hasLastBlur = false;
     if (wasVisible) {
         m_mainWindow->show();
@@ -235,15 +252,24 @@ void TaskBackend::updateExclusiveZone(int size)
         return;
     }
 
-    const int effectiveSize = m_dockFullscreenHidden ? 0 : size;
+    const int effectiveSize = m_dockFullscreenHidden ? 0 : qMax(0, size);
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
     if (layerWindow) {
-        if (layerWindow->exclusionZone() == effectiveSize) {
+        const LayerShellQt::Window::Anchor edge = singleAnchorEdge(layerWindow->anchors());
+        const bool edgeChanged = (effectiveSize > 0 && layerWindow->exclusiveEdge() != edge);
+        if (layerWindow->exclusionZone() == effectiveSize && !edgeChanged) {
             return;
+        }
+        if (effectiveSize > 0) {
+            layerWindow->setExclusiveEdge(edge);
         }
         layerWindow->setExclusiveZone(effectiveSize);
         if (m_mainWindow->isVisible()) {
-            m_mainWindow->requestUpdate();
+            // zwlr_layer_surface_v1.set_exclusive_zone é double-buffered: em cena QML parada,
+            // requestUpdate() não força wl_surface.commit() e o KWin só aplica o recorte depois.
+            if (!commitWaylandWindowInputRegion(m_mainWindow)) {
+                m_mainWindow->requestUpdate();
+            }
         }
     }
 }
@@ -273,6 +299,9 @@ void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
             layerWindow->setLayer(LayerShellQt::Window::LayerTop);
             layerWindow->setCloseOnDismissed(false);
             if (restoreExclusiveZone >= 0) {
+                if (restoreExclusiveZone > 0) {
+                    layerWindow->setExclusiveEdge(singleAnchorEdge(layerWindow->anchors()));
+                }
                 layerWindow->setExclusiveZone(restoreExclusiveZone);
             }
         }

@@ -278,6 +278,7 @@ int main(int argc, char *argv[])
         // Âncora default segura: o protocolo Layer Shell exige âncora antes de mapear a superfície.
         // applyLayerShellFromSettings (abaixo) sobrescreve com a borda correta salva pelo utilizador.
         layerWindow->setAnchors(LayerShellQt::Window::AnchorBottom);
+        layerWindow->setExclusiveEdge(LayerShellQt::Window::AnchorBottom);
     }
 
     // Blur sob Hyprland. Ao contrário do KWin, que aplica blur às superfícies
@@ -309,12 +310,13 @@ int main(int argc, char *argv[])
     hyprEvents->start();
 
     QMetaObject::invokeMethod(rootObject, "applyLayerShellFromSettings", Qt::DirectConnection);
-    QMetaObject::invokeMethod(rootObject, "updateZone", Qt::DirectConnection);
     QMetaObject::invokeMethod(rootObject, "applyDockRetractedState", Qt::DirectConnection);
+    QMetaObject::invokeMethod(rootObject, "applyExclusiveZoneNow", Qt::DirectConnection);
 
     // MOSTRAMOS NOVAMENTE: Aplica o blur e a animação nativa (exceto se uma janela já estiver em tela cheia).
     if (!taskBackend->isDockFullscreenHidden()) {
         window->show();
+        QMetaObject::invokeMethod(rootObject, "applyExclusiveZoneNow", Qt::QueuedConnection);
         QMetaObject::invokeMethod(rootObject, "refreshPointerInputMask", Qt::QueuedConnection);
         QMetaObject::invokeMethod(rootObject, "refreshDockBlur", Qt::QueuedConnection);
     }

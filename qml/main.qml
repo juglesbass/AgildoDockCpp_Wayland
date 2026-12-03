@@ -283,6 +283,7 @@ Window {
     function applyImportedBackup(importRes) { return persistence.applyImportedBackup(importRes) }
 
     function computeDesiredExclusiveZonePx() { return regionCtrl.computeDesiredExclusiveZonePx() }
+    function applyExclusiveZoneNow() { regionCtrl.applyExclusiveZoneNow() }
     function applyPointerInputMaskNow() { regionCtrl.applyPointerInputMaskNow() }
     function updateZone() { regionCtrl.updateZone() }
     function refreshPointerInputMask() { regionCtrl.refreshPointerInputMask() }
@@ -514,8 +515,8 @@ Window {
         }
     }
 
-    onLiveDockOffsetXChanged: pointerMaskDebouncer.restart()
-    onLiveDockOffsetYChanged: pointerMaskDebouncer.restart()
+    onLiveDockOffsetXChanged: updateZone()
+    onLiveDockOffsetYChanged: updateZone()
 
     onLiveScaleFactorChanged: {
         if ((settingsWin && settingsWin.visible) || root.isAppMenuOpen) {
@@ -1059,7 +1060,7 @@ Window {
         }
         function onActiveWindowMaximizedChanged() {
             applyDockRetractedState()
-            taskBackend.updateExclusiveZone(root.computeDesiredExclusiveZonePx())
+            root.applyExclusiveZoneNow()
         }
         function onActiveWindowFullscreenChanged() {
             applyDockRetractedState()

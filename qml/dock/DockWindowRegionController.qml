@@ -9,12 +9,45 @@ Item {
 
     readonly property alias pointerMaskDebouncer: pointerMaskDebouncer
 
+    function visibleRestDepthPx() {
+        return Math.max(
+            dockRoot.effectiveBarThickness,
+            Math.ceil(dockRoot.liveMinIconSize * dockRoot.liveScaleFactor * dockRoot.axisFitFactor)
+                + Math.round(4 * dockRoot.liveScaleFactor)
+        )
+    }
+
     function computeDesiredExclusiveZonePx() {
-        if (dockRoot.liveBehaviorAutoHide || dockRoot.liveBehaviorDodgeWindows
-                || dockRoot.dockRetracted || dockRoot.dockHiddenForFullscreen) {
+        if (dockRoot.dockHiddenForFullscreen) {
             return 0
         }
-        return Math.round(dockRoot.effectiveBarThickness + dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+        const isDodgeMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+        const isPureAutoHide = dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
+        const isDodgeActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+        if (isPureAutoHide || isDodgeActive) {
+            return 0
+        }
+        if (isDodgeMaximized) {
+            // Igual à Barra Superior: reserva espaço para janelas normais e libera (0) quando há maximizada
+            // (inclusive enquanto a doca é espiada temporariamente sobre a janela maximizada).
+            const hasMax = Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowMaximized)
+            if (hasMax || dockRoot.dockRetracted) {
+                return 0
+            }
+        } else if (dockRoot.dockRetracted) {
+            return 0
+        }
+        const inwardOffset = dockRoot.dockLayoutVertical
+            ? (dockRoot.liveDockEdge === 3 ? Math.max(0, -dockRoot.liveDockOffsetX) : Math.max(0, dockRoot.liveDockOffsetX))
+            : Math.max(0, dockRoot.liveDockOffsetY)
+        return Math.max(0, Math.round(visibleRestDepthPx() + (dockRoot.liveDockMargin * dockRoot.liveScaleFactor) + inwardOffset))
+    }
+
+    function applyExclusiveZoneNow() {
+        zoneDebouncer.stop()
+        if (typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.updateExclusiveZone(regionRoot.computeDesiredExclusiveZonePx())
+        }
     }
 
     Timer {
@@ -57,10 +90,7 @@ Item {
             ? Math.ceil(dockRoot.baseRowWidth + sidePad + Math.max(88 * dockRoot.liveScaleFactor, dockRoot.maxIconsExpansion * 0.72))
             : Math.ceil(dockRoot.baseRowWidth + sidePad + (8 * dockRoot.liveScaleFactor))
         const axisOffsetDepth = dockRoot.dockLayoutVertical ? Math.abs(dockRoot.liveDockOffsetX) : Math.abs(dockRoot.liveDockOffsetY)
-        const visibleRestDepth = Math.max(
-            dockRoot.effectiveBarThickness,
-            Math.ceil(dockRoot.liveMinIconSize * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + Math.round(4 * dockRoot.liveScaleFactor)
-        )
+        const visibleRestDepth = visibleRestDepthPx()
         const restReach = Math.max(
             16,
             Math.ceil(visibleRestDepth + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor) + axisOffsetDepth)

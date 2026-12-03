@@ -379,6 +379,7 @@ Window {
             dock.updateZone()
             dock.applyLayerShellFromSettings()
             dock.applyDockRetractedState()
+            dock.applyExclusiveZoneNow()
         } catch (e) {
             taskBackend.debugLog("settings", "Aviso em aplicarValores: " + e)
         }
