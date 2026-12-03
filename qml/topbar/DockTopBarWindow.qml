@@ -708,6 +708,10 @@ Window {
                     implicitWidth: 16
                     implicitHeight: 16
                     smooth: true
+                    isMask: true
+                    color: topBarWin.barTextPrimary
+
+                    Behavior on color { ColorAnimation { duration: 180 } }
                 }
             }
 

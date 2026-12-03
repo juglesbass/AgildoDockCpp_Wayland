@@ -354,7 +354,6 @@ Rectangle {
         active: dockBg.bgIsShelf3d
         sourceComponent: DockShelf3dBackground {
             dockRoot: dockBg.dockRoot
-            dockBg: dockBg
             slantPx: dockBg.shelfSlantPx
         }
     }

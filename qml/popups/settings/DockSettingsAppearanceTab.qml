@@ -101,7 +101,6 @@ ColumnLayout {
                 active: previewBar.isShelfPreview
                 sourceComponent: DockShelf3dBackground {
                     dockRoot: dock
-                    dockBg: previewBar
                     slantPx: Math.max(10, Math.round(previewBar.height * 0.48))
                 }
             }
