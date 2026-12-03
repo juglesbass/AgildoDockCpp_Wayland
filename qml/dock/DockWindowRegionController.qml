@@ -18,29 +18,17 @@ Item {
     }
 
     function computeDesiredExclusiveZonePx() {
-        if (dockRoot.dockHiddenForFullscreen) {
+        var pureAutoHide = dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
+        var dodgingMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowMaximized
+        var dodgingActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+            && typeof taskBackend !== "undefined" && taskBackend !== null
+            && taskBackend.activeWindowCoversWorkArea
+        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
             return 0
         }
-        const isDodgeMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-        const isPureAutoHide = dockRoot.liveBehaviorAutoHide && !dockRoot.liveBehaviorDodgeWindows
-        const isDodgeActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-        if (isPureAutoHide || isDodgeActive) {
-            return 0
-        }
-        if (isDodgeMaximized) {
-            // Igual à Barra Superior: reserva espaço para janelas normais e libera (0) quando há maximizada
-            // (inclusive enquanto a doca é espiada temporariamente sobre a janela maximizada).
-            const hasMax = Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowMaximized)
-            if (hasMax || dockRoot.dockRetracted) {
-                return 0
-            }
-        } else if (dockRoot.dockRetracted) {
-            return 0
-        }
-        const inwardOffset = dockRoot.dockLayoutVertical
-            ? (dockRoot.liveDockEdge === 3 ? Math.max(0, -dockRoot.liveDockOffsetX) : Math.max(0, dockRoot.liveDockOffsetX))
-            : Math.max(0, dockRoot.liveDockOffsetY)
-        return Math.max(0, Math.round(visibleRestDepthPx() + (dockRoot.liveDockMargin * dockRoot.liveScaleFactor) + inwardOffset))
+        return Math.max(0, Math.round(dockRoot.effectiveBarThickness + (dockRoot.liveDockMargin * dockRoot.liveScaleFactor)))
     }
 
     function applyExclusiveZoneNow() {
