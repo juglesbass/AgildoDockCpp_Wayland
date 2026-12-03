@@ -21,8 +21,8 @@ Item {
     readonly property real creaseY: isTopEdge ? lipH : (height - lipH)
     readonly property real backY: isTopEdge ? (height - 0.5) : 0.5
 
-    readonly property color outerRimColor: Qt.rgba(1, 1, 1, Math.min(0.85, 0.42 + rimGlow * 0.36))
-    readonly property color specularCreaseColor: Qt.rgba(1, 1, 1, Math.min(0.95, 0.56 + rimGlow * 0.38))
+    readonly property color outerRimColor: Qt.rgba(1, 1, 1, Math.min(0.55, 0.18 + rimGlow * 0.28))
+    readonly property color specularCreaseColor: Qt.rgba(1, 1, 1, Math.min(0.68, 0.26 + rimGlow * 0.34))
 
     // Modo Horizontal (borda inferior ou superior): trapézio limpo de 4 lados em vidro cristalino
     Shape {
