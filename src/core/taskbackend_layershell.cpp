@@ -532,15 +532,13 @@ void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
         const int s = qBound(0, qAbs(m_pendingBlurSlant), qMax(0, (safeW / 2) - 4));
         const int lipH = qMax(4, qMin(10, qRound(safeH * 0.22)));
         if (m_pendingBlurSlant > 0) {
-            // Borda inferior (prateleira 3D em perspectiva com frente vertical)
+            // Borda inferior (trapézio de 4 lados alinhado com o contorno QML)
             poly << QPoint(safeX + s, safeY) << QPoint(safeX + safeW - s, safeY)
-                 << QPoint(safeX + safeW, safeY + safeH - lipH) << QPoint(safeX + safeW, safeY + safeH)
-                 << QPoint(safeX, safeY + safeH) << QPoint(safeX, safeY + safeH - lipH);
+                 << QPoint(safeX + safeW, safeY + safeH - lipH) << QPoint(safeX, safeY + safeH - lipH);
         } else {
-            // Borda superior (prateleira 3D invertida com frente vertical no topo)
-            poly << QPoint(safeX, safeY) << QPoint(safeX + safeW, safeY) << QPoint(safeX + safeW, safeY + lipH)
-                 << QPoint(safeX + safeW - s, safeY + safeH) << QPoint(safeX + s, safeY + safeH)
-                 << QPoint(safeX, safeY + lipH);
+            // Borda superior (trapézio invertido de 4 lados alinhado com o contorno QML)
+            poly << QPoint(safeX, safeY + lipH) << QPoint(safeX + safeW, safeY + lipH)
+                 << QPoint(safeX + safeW - s, safeY + safeH) << QPoint(safeX + s, safeY + safeH);
         }
     } else {
         // Polígono arredondado; dimensões inteiras evitam cantos “partidos” no KWin

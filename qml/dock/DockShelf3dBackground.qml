@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Fundo 3D estilo Mac OS X ("Prateleira 3D" em vidro cristalino com perspectiva e blur do KWin).
+// Fundo 3D estilo Mac OS X ("Prateleira 3D" em trapézio de vidro cristalino com blur do KWin).
 Item {
     id: shelfRoot
 
@@ -20,13 +20,11 @@ Item {
 
     readonly property real creaseY: isTopEdge ? lipH : (height - lipH)
     readonly property real backY: isTopEdge ? (height - 0.5) : 0.5
-    readonly property real outerLipY: isTopEdge ? 0.5 : (height - 0.5)
 
-    readonly property color outerShadowColor: Qt.rgba(0, 0, 0, Math.min(0.45, 0.22 + rimGlow * 0.20))
-    readonly property color outerRimColor: Qt.rgba(1, 1, 1, Math.min(0.75, 0.34 + rimGlow * 0.30))
-    readonly property color specularCreaseColor: Qt.rgba(1, 1, 1, Math.min(0.88, 0.48 + rimGlow * 0.34))
+    readonly property color outerRimColor: Qt.rgba(1, 1, 1, Math.min(0.85, 0.42 + rimGlow * 0.36))
+    readonly property color specularCreaseColor: Qt.rgba(1, 1, 1, Math.min(0.95, 0.56 + rimGlow * 0.38))
 
-    // Modo Horizontal (borda inferior ou superior): Prateleira 3D cristalina com chanfro frontal
+    // Modo Horizontal (borda inferior ou superior): trapézio limpo de 4 lados em vidro cristalino
     Shape {
         id: shelfShape
         anchors.fill: parent
@@ -34,24 +32,7 @@ Item {
         antialiasing: true
         smooth: true
 
-        // 1. Sombra sutil externa em torno de todo o trapézio + chanfro frontal
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: shelfRoot.outerShadowColor
-            strokeWidth: 1.5
-            joinStyle: ShapePath.BevelJoin
-
-            startX: 0.5
-            startY: shelfRoot.outerLipY
-            PathLine { x: 0.5; y: shelfRoot.creaseY }
-            PathLine { x: shelfRoot.s; y: shelfRoot.backY }
-            PathLine { x: shelfShape.width - shelfRoot.s; y: shelfRoot.backY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.creaseY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.outerLipY }
-            PathLine { x: 0.5; y: shelfRoot.outerLipY }
-        }
-
-        // 2. Superfície de vidro cristalino com reflexo dividido estilo OS X (mantém >= 0.03 para blur contínuo)
+        // 1. Interior em vidro cristalino com reflexo dividido (mantém >= 0.03 para blur contínuo)
         ShapePath {
             strokeColor: "transparent"
             strokeWidth: 0
@@ -61,54 +42,32 @@ Item {
                 GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.03) }
                 GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.09) }
                 GradientStop { position: 0.50; color: Qt.rgba(1, 1, 1, 0.03) }
-                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.11) }
+                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.10) }
             }
 
-            startX: shelfRoot.s
+            startX: shelfRoot.s + 1
             startY: shelfRoot.backY
-            PathLine { x: shelfShape.width - shelfRoot.s; y: shelfRoot.backY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.creaseY }
-            PathLine { x: 0.5; y: shelfRoot.creaseY }
-            PathLine { x: shelfRoot.s; y: shelfRoot.backY }
+            PathLine { x: shelfShape.width - shelfRoot.s - 1; y: shelfRoot.backY }
+            PathLine { x: shelfShape.width - 1.5; y: shelfRoot.creaseY }
+            PathLine { x: 1.5; y: shelfRoot.creaseY }
+            PathLine { x: shelfRoot.s + 1; y: shelfRoot.backY }
         }
 
-        // 3. Chanfro frontal 3D em vidro translúcido
-        ShapePath {
-            strokeColor: "transparent"
-            strokeWidth: 0
-            fillGradient: LinearGradient {
-                x1: 0; y1: shelfRoot.creaseY
-                x2: 0; y2: shelfRoot.outerLipY
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.07) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.14) }
-            }
-
-            startX: 0.5
-            startY: shelfRoot.creaseY
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.creaseY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.outerLipY }
-            PathLine { x: 0.5; y: shelfRoot.outerLipY }
-            PathLine { x: 0.5; y: shelfRoot.creaseY }
-        }
-
-        // 4. Contorno luminoso externo em volta de todo o perímetro
+        // 2. Borda traseira superior e laterais inclinadas do trapézio
         ShapePath {
             fillColor: "transparent"
             strokeColor: shelfRoot.outerRimColor
             strokeWidth: 1.0
             joinStyle: ShapePath.BevelJoin
 
-            startX: 0.5
-            startY: shelfRoot.outerLipY
-            PathLine { x: 0.5; y: shelfRoot.creaseY }
+            startX: 1.0
+            startY: shelfRoot.creaseY
             PathLine { x: shelfRoot.s; y: shelfRoot.backY }
             PathLine { x: shelfShape.width - shelfRoot.s; y: shelfRoot.backY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.creaseY }
-            PathLine { x: shelfShape.width - 0.5; y: shelfRoot.outerLipY }
-            PathLine { x: 0.5; y: shelfRoot.outerLipY }
+            PathLine { x: shelfShape.width - 1.0; y: shelfRoot.creaseY }
         }
 
-        // 5. Vincagem especular branca na quina frontal
+        // 3. Linha frontal nítida fechando os 4 lados do trapézio
         ShapePath {
             fillColor: "transparent"
             strokeColor: shelfRoot.specularCreaseColor
