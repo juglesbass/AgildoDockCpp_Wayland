@@ -73,5 +73,13 @@ TestCase {
         compare(island.topBarEnabled, true)
         compare(island.topBarStyle, 1)
         compare(island.topBarClockPos, 1)
+
+        var classic3d = theme.layoutPresetById("macos-classic-3d")
+        verify(classic3d !== null)
+        compare(classic3d.bg3dStyle, 4)
+        compare(classic3d.preset, "Frost")
+        compare(classic3d.thickness, 36)
+        compare(classic3d.edge, 0)
+        compare(classic3d.margin, 0)
     }
 }

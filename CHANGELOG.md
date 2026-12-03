@@ -2,6 +2,19 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.1] — 2026-12-03
+
+### Adicionado
+- **Estilo de layout *macOS Clássico 3D* (*Prateleira 3D*):** novo modo de fundo em trapézio 3D de vidro cristalino (`DockShelf3dBackground.qml`, `bg3dStyle = 4`) com polígono de blur do KWin alinhado aos 4 lados, substituindo *Painel KDE* nos 6 *Estilos de Layout* com prévia dedicada na aba *Aparência*.
+- **Modo Windows 11 aprimorado:** bandeja do sistema colapsável (`^`) com popup de ícones ocultos (`DockTopBarTrayPopup.qml`), faixa lateral **Mostrar área de trabalho** (`toggleShowDesktop()`), formato de relógio configurável por locale (`topBarClockFormat`) e modo *Sempre Visível* mantido como padrão.
+- **Ícone da distro adaptativo na Barra Superior:** logo do menu do sistema renderizado como máscara (`isMask: true`) acompanhando automaticamente `barTextPrimary` e o contraste adaptativo da barra.
+
+### Corrigido & Otimizado
+- **Máscara de entrada Wayland (`LayerTop`) em docas finas:** corrigido o fallback que desativava o recorte de ponteiro quando `restReach < pointerMaskMinMarginPx` (ex.: `dockThickness = 36` em escala `0.8`), garantindo que cliques nos botões *Aplicar*, *Aplicar & Fechar* e *Cancelar* das Configurações nunca sejam interceptados.
+- **Bandeja do sistema (SNI):** tooltips substituídos por janela click-through não bloqueante (liberando clique esquerdo/direito imediato nos ícones), remoção automática de sufixos técnicos (`_status_icon_N`) nos títulos e guarda de abertura do menu de contexto na Barra Superior.
+- **Prévia ao vivo, blur e animação de minimizar:** janela de preview sem ativação/roubo de foco, captura GPU única via `grabToImage` (evitando stream PipeWire 4K duplicado) com diff incremental via `ListModel`, sincronização contínua do blur durante o deslize da doca e geometria de minimização estabilizada ao desmaximizar janelas.
+- **CI, documentação e higiene:** verificação automática de sincronia de versão (`scripts/check_version_sync.py`), validação de higiene do `CMakeLists.txt` no workflow de lint, `clang-format` e documentação interna (`AGENTS.md`, `docs/lessons-learned.md`).
+
 ## [2.2.0] — 2026-12-02
 
 ### Adicionado

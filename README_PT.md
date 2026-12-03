@@ -3,13 +3,13 @@
 [![Build & Test](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/build.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![Code Quality](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/lint.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.2.0-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.2.1-green.svg)](#)
 
 Doca Liquid Glass e Barra Superior integrada para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda magnética, Monitor de Hardware nativo e integração completa com janelas.
 
 ## 📋 Características Principais
 
-- 🧩 **6 Estilos de Layout em 1 Clique** — *macOS Tahoe*, *Windows 11* (barra inferior completa com ícones ao centro, bandeja e relógio/calendário à direita), *Painel KDE*, *Ubuntu Lateral*, *Compacta* e *Ilha Flutuante*
+- 🧩 **6 Estilos de Layout em 1 Clique** — *macOS Tahoe*, *Windows 11* (barra inferior completa com ícones ao centro, bandeja colapsável e relógio/calendário à direita), *macOS Clássico 3D* (prateleira trapezoidal em vidro cristalino), *Ubuntu Lateral*, *Compacta* e *Ilha Flutuante*
 - 🖥️ **Barra Superior Integrada** — Monitor de Hardware (CPU/GPU/RAM/Rede), Centro de Controle (Wi-Fi/VPN, Bluetooth, Áudio, Brilho, Luz Noturna), Clima & Pomodoro, Mídia MPRIS2, Notificações com cópia de 2FA/OTP, Spotlight, Menu Global e Liquid Glass OSD
 - 🎨 **Quatro Bordas & Liquid Glass** — Inferior, superior, esquerda ou direita via Layer Shell, lente de refração real do wallpaper e 16 presets de tema em grade 4×4
 - ✨ **Animações estilo macOS** — Onda magnética na GPU, miniaturas de janelas minimizadas (PipeWire) com abertura/fechamento sedosos, Launchpad com rolagem inercial e Folder Stacks em grade
@@ -175,7 +175,7 @@ kpackagetool6 -t Plasma/Applet -r org.agildosoft.agildodock.preview
 
 ### Versão Atual
 
-**2.2.0** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
+**2.2.1** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
 
 ### Atualizar do GitHub
 
@@ -189,7 +189,7 @@ sudo cmake --install build
 ### Restaurar Versão Anterior
 
 ```bash
-git checkout v2.2.0    # ou qualquer tag: git tag -l
+git checkout v2.2.1    # ou qualquer tag: git tag -l
 ```
 
 ## 🐛 Troubleshooting
@@ -222,7 +222,7 @@ AGILDO_DOCK_DEBUG=1 agildodock
 
 1. Conta registada em https://aur.archlinux.org
 2. Chave SSH configurada ([guia](packaging/aur/README.txt))
-3. Tag Git criada: `git tag v2.2.0`
+3. Tag Git criada: `git tag v2.2.1`
 
 ### Publicar
 

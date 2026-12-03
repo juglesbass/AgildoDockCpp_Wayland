@@ -2,7 +2,7 @@
 
 Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
-Versão actual: **2.2.0** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
+Versão actual: **2.2.1** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
 
 ## Requisitos
 
@@ -12,10 +12,10 @@ Versão actual: **2.2.0** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**
 
 ## Funcionalidades principais
 
-- **6 Estilos de Layout em 1 clique** (*macOS Tahoe*, *Windows 11* com bandeja/relógio integrados, *Painel KDE*, *Ubuntu Lateral*, *Compacta* e *Ilha Flutuante*)  
+- **6 Estilos de Layout em 1 clique** (*macOS Tahoe*, *Windows 11* com bandeja colapsável/relógio integrados, *macOS Clássico 3D*, *Ubuntu Lateral*, *Compacta* e *Ilha Flutuante*)  
 - **Barra Superior Liquid Glass integrada** (Clássica ou Flutuante) com Monitor de Hardware nativo (CPU/GPU/RAM/Rede + sparklines + Top Processos), Centro de Controle (Wi-Fi/VPN, Bluetooth, Áudio, Brilho, Luz Noturna, Perfis de Energia), Calendário com Clima e Timer Pomodoro, Mídia MPRIS2, Central de Notificações com cópia de **2FA/OTP**, Busca Spotlight, Menu Global e OSD translúcido  
 - Dock em **quatro bordas** (inferior, superior, esquerda, direita) e **multi-monitor** com recuperação automática de hotplug via Layer Shell  
-- Estilos **Padrão** (fill opaco + blur) e **Vidro Líquido** (lente de refração do wallpaper + destaque dinâmico + 16 presets de tema em grade 4×4 + blur KWin)  
+- Estilos **Padrão** (fill opaco + blur), **Vidro Líquido** (lente de refração do wallpaper + destaque dinâmico + 16 presets de tema em grade 4×4 + blur KWin) e **Prateleira 3D** (trapézio cristalino em perspectiva com blur KWin)  
 - Sincronização automática com o **tema Claro/Escuro do sistema** (`QStyleHints::colorScheme`), tema agendado dia/noite e backup/restauração completa em 1 clique  
 - Onda magnética fluida na GPU, reordenação com abertura de espaço em tempo real, auto-ocultar, desviar janelas maximizadas e Launchpad com rolagem inercial estilo touch do macOS  
 - **Janelas minimizadas estilo macOS** (miniaturas reais via PipeWire sob demanda com abertura/fechamento suaves), previews opcionais ao passar o mouse e **filtro opcional por área de trabalho virtual**  
@@ -106,7 +106,7 @@ cmake --build build                                # gera .qm
 Para reverter a uma release anterior:
 
 ```bash
-git checkout v2.2.0    # ou qualquer tag: git tag -l
+git checkout v2.2.1    # ou qualquer tag: git tag -l
 ```
 
 ## Acessibilidade

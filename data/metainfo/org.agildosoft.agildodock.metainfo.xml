@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.2.1" date="2026-12-03">
+      <description>
+        <p>Novo estilo macOS Clássico 3D (Prateleira 3D cristalina com polígono de blur do KWin), ícone da distro adaptativo na Barra Superior, bandeja colapsável e faixa Mostrar Área de Trabalho no modo Windows 11, tooltips click-through na bandeja (SNI), prévia ao vivo otimizada via GPU sem roubar foco, geometria de minimização corrigida após desmaximizar e máscara de ponteiro LayerTop corrigida para docas finas.</p>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-02">
       <description>
         <p>Novos Estilos de Layout em 1 clique (incluindo modo Windows 11 com bandeja/relógio integrados e Ilha Flutuante), 16 temas em grade 4×4 com amostras de cor, recarga ao vivo do tema de ícones com suporte HiDPI, minimização direta para o ícone corrigida no KWin Wayland, prévia ao vivo estável ao navegar na doca e arquitetura C++/QML modularizada.</p>
