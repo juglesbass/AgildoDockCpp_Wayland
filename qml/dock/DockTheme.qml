@@ -227,10 +227,10 @@ QtObject {
                 nome: qsTr("Compacta"),
                 desc: qsTr("Fina, discreta e flutuante para telas menores"),
                 preset: "Minimal",
-                edge: 0, margin: 4, thickness: 50, radius: 16,
+                edge: 0, margin: 4, thickness: 52, radius: 16,
                 minIconSize: 36, zoomPercent: 35, iconSpacing: 4,
-                indicator: 3, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 56
+                indicator: 3, topBarEnabled: true, topBarStyle: 0,
+                topBarClockPos: 0, taskbarMode: false, autoHide: true, dodgeWindows: true, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 56
             },
             {
                 id: "floating-island",

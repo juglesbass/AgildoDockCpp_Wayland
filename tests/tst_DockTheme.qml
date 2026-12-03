@@ -81,5 +81,12 @@ TestCase {
         compare(classic3d.thickness, 36)
         compare(classic3d.edge, 0)
         compare(classic3d.margin, 0)
+
+        var compact = theme.layoutPresetById("compact-minimal")
+        verify(compact !== null)
+        compare(compact.thickness, 52)
+        compare(compact.topBarEnabled, true)
+        compare(compact.autoHide, true)
+        compare(compact.dodgeWindows, true)
     }
 }
