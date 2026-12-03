@@ -57,17 +57,26 @@ Item {
             ? Math.ceil(dockRoot.baseRowWidth + sidePad + Math.max(88 * dockRoot.liveScaleFactor, dockRoot.maxIconsExpansion * 0.72))
             : Math.ceil(dockRoot.baseRowWidth + sidePad + (8 * dockRoot.liveScaleFactor))
         const axisOffsetDepth = dockRoot.dockLayoutVertical ? Math.abs(dockRoot.liveDockOffsetX) : Math.abs(dockRoot.liveDockOffsetY)
-        const restReach = Math.ceil(dockRoot.effectiveBarThickness + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor) + axisOffsetDepth)
+        const visibleRestDepth = Math.max(
+            dockRoot.effectiveBarThickness,
+            Math.ceil(dockRoot.liveMinIconSize * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + Math.round(4 * dockRoot.liveScaleFactor)
+        )
+        const restReach = Math.max(
+            16,
+            Math.ceil(visibleRestDepth + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor) + axisOffsetDepth)
+        )
         const baseEx = Math.round(dockRoot.dockVerticalMotionSlopPx)
         const axisDepth = dockRoot.dockLayoutVertical ? winW : winH
-        const ex = expanded ? baseEx : Math.max(baseEx, axisDepth - restReach)
+        const minMaskBand = Math.min(axisDepth, Math.max(12, Math.min(DockConstants.pointerMaskMinMarginPx, restReach)))
+        const maxEx = Math.max(0, axisDepth - minMaskBand)
+        const ex = Math.min(maxEx, expanded ? baseEx : Math.max(baseEx, axisDepth - restReach))
 
         if (dockRoot.dockLayoutVertical) {
             const maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
             const maskY = Math.max(0, Math.min(winH - maskH, Math.round((winH - maskH) * 0.5 + dockRoot.liveDockOffsetY)))
             let maskX = 0
             let maskW = winW
-            if (ex > 0 && winW >= ex + DockConstants.pointerMaskMinMarginPx) {
+            if (ex > 0) {
                 if (dockRoot.liveDockEdge === 2) {
                     maskW = Math.max(10, winW - ex)
                 } else if (dockRoot.liveDockEdge === 3) {
@@ -87,7 +96,7 @@ Item {
             : Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + dockRoot.liveDockOffsetX)))
         let hMaskY = 0
         let hMaskH = winH
-        if (ex > 0 && winH >= ex + DockConstants.pointerMaskMinMarginPx) {
+        if (ex > 0) {
             if (dockRoot.liveDockEdge === 1) {
                 hMaskH = Math.max(10, winH - ex)
             } else {

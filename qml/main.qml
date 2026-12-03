@@ -550,7 +550,10 @@ Window {
     }
     onLiveWaveIntensityChanged: dockBg.invalidateBlurGeometry()
     onLiveWaveRadiusFactorChanged: dockBg.invalidateBlurGeometry()
-    onLiveBg3dStyleChanged: Qt.callLater(function() { dockBg.syncBlurAfterStyleChange() })
+    onLiveBg3dStyleChanged: Qt.callLater(function() {
+        dockBg.syncBlurAfterStyleChange()
+        refreshPointerInputMask()
+    })
 
     // --- MAPA MATEMÁTICO BÁSICO ---
     readonly property real _rawBaseMinSize: root.liveMinIconSize * root.liveScaleFactor
