@@ -457,13 +457,14 @@ bool TaskBackend::areaHasWindowBehind(int x, int y, int w, int h) const
     return true;
 }
 
-void TaskBackend::setBlurRegion(int x, int y, int w, int h, int radius, bool immediate)
+void TaskBackend::setBlurRegion(int x, int y, int w, int h, int radius, bool immediate, int trapezoidSlant)
 {
     m_pendingBlurX = x;
     m_pendingBlurY = y;
     m_pendingBlurW = w;
     m_pendingBlurH = h;
     m_pendingBlurRadius = radius;
+    m_pendingBlurSlant = trapezoidSlant;
 
     if (immediate) {
         m_blurFlushPending = false;
@@ -514,7 +515,7 @@ void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
     const int radius = qBound(0, m_pendingBlurRadius + 1, qMin(safeW, safeH) / 2);
 
     if (m_hasLastBlur && m_lastBlurX == safeX && m_lastBlurY == safeY && m_lastBlurW == safeW && m_lastBlurH == safeH &&
-        m_lastBlurRadius == radius) {
+        m_lastBlurRadius == radius && m_lastBlurSlant == m_pendingBlurSlant) {
         return;
     }
 
@@ -524,11 +525,29 @@ void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
     m_lastBlurW = safeW;
     m_lastBlurH = safeH;
     m_lastBlurRadius = radius;
+    m_lastBlurSlant = m_pendingBlurSlant;
 
-    // Polígono arredondado; dimensões inteiras evitam cantos “partidos” no KWin
-    QPainterPath path;
-    path.addRoundedRect(QRectF(safeX, safeY, safeW, safeH), radius, radius);
-    QPolygon poly = path.toFillPolygon().toPolygon();
+    QPolygon poly;
+    if (m_pendingBlurSlant != 0) {
+        const int s = qBound(0, qAbs(m_pendingBlurSlant), qMax(0, (safeW / 2) - 4));
+        const int lipH = qMax(4, qMin(10, qRound(safeH * 0.22)));
+        if (m_pendingBlurSlant > 0) {
+            // Borda inferior (prateleira 3D em perspectiva com frente vertical)
+            poly << QPoint(safeX + s, safeY) << QPoint(safeX + safeW - s, safeY)
+                 << QPoint(safeX + safeW, safeY + safeH - lipH) << QPoint(safeX + safeW, safeY + safeH)
+                 << QPoint(safeX, safeY + safeH) << QPoint(safeX, safeY + safeH - lipH);
+        } else {
+            // Borda superior (prateleira 3D invertida com frente vertical no topo)
+            poly << QPoint(safeX, safeY) << QPoint(safeX + safeW, safeY) << QPoint(safeX + safeW, safeY + lipH)
+                 << QPoint(safeX + safeW - s, safeY + safeH) << QPoint(safeX + s, safeY + safeH)
+                 << QPoint(safeX, safeY + lipH);
+        }
+    } else {
+        // Polígono arredondado; dimensões inteiras evitam cantos “partidos” no KWin
+        QPainterPath path;
+        path.addRoundedRect(QRectF(safeX, safeY, safeW, safeH), radius, radius);
+        poly = path.toFillPolygon().toPolygon();
+    }
     if (poly.isEmpty()) {
         return;
     }
@@ -547,11 +566,13 @@ void TaskBackend::clearBlurRegion()
     m_pendingBlurX = 0;
     m_pendingBlurY = 0;
     m_pendingBlurRadius = 0;
+    m_pendingBlurSlant = 0;
     m_lastBlurX = -1;
     m_lastBlurY = -1;
     m_lastBlurW = -1;
     m_lastBlurH = -1;
     m_lastBlurRadius = -1;
+    m_lastBlurSlant = -1;
     if (!m_mainWindow) {
         return;
     }

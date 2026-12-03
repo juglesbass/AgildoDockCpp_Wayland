@@ -27,7 +27,7 @@ Rectangle {
           ? (edgeMarginPx - dockContainer.startupOffsetY + Math.round(dockRoot.liveDockOffsetY))
           : (((parent.height - height) * 0.5) + Math.round(dockRoot.liveDockOffsetY)))
 
-    readonly property real sidePad: 24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
+    readonly property real sidePad: (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + (shelfSlantPx * 2)
     readonly property bool contentLoaded: dockRoot.dockLayoutVertical
         ? Boolean(dockContainer.mainColumnRef)
         : Boolean(dockContainer.mainRowRef)
@@ -66,6 +66,7 @@ Rectangle {
     property int blurLastSentX: -1
     property int blurLastSentY: -1
     property int blurLastSentRadius: -1
+    property int blurLastSentSlant: -9999
     property bool _blurSyncPending: false
 
     layer.enabled: false
@@ -76,6 +77,7 @@ Rectangle {
         blurLastSentX = -1
         blurLastSentY = -1
         blurLastSentRadius = -1
+        blurLastSentSlant = -9999
     }
 
     function syncBlurAfterStyleChange() {
@@ -174,8 +176,12 @@ Rectangle {
     }
 
     readonly property bool bgIsFlat: dockRoot.liveBg3dStyle === 0
-    readonly property bool bgIsGlass: dockRoot.liveBg3dStyle !== 0
+    readonly property bool bgIsShelf3d: dockRoot.liveBg3dStyle === 4 && !dockRoot.isTaskbarMode
+    readonly property bool bgIsGlass: dockRoot.liveBg3dStyle !== 0 && !bgIsShelf3d
     readonly property bool isLiquidGlass: bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+    readonly property real shelfSlantPx: (bgIsShelf3d && !dockRoot.dockLayoutVertical)
+        ? Math.max(12, Math.min(Math.round(barThickness * 0.65), Math.round(22 * dockRoot.liveScaleFactor)))
+        : 0
 
     // Contraste adaptativo estilo macOS Tahoe baseado na luminosidade real da faixa do wallpaper.
     property real adaptiveWallLum: (isLiquidGlass && typeof wallpaperSource !== "undefined" && wallpaperSource)
@@ -203,7 +209,7 @@ Rectangle {
                             1.0 - (0.70 * brightBgFactor),
                             Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
                   : Qt.rgba(1, 1, 1, dockRoot.liveBorderGlow)
-    border.width: flushTaskbarEdge ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
+    border.width: (flushTaskbarEdge || bgIsShelf3d) ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
     antialiasing: true
     clip: true
 
@@ -246,10 +252,13 @@ Rectangle {
         var bx = rect.x
         var by = rect.y
         var radius = rect.radius
+        var blurSlant = (bgIsShelf3d && !dockRoot.dockLayoutVertical)
+            ? (dockRoot.liveDockEdge === 1 ? -Math.round(dockBg.shelfSlantPx) : Math.round(dockBg.shelfSlantPx))
+            : 0
 
         if (bw === blurLastSentW && bh === blurLastSentH
                 && bx === blurLastSentX && by === blurLastSentY
-                && radius === blurLastSentRadius)
+                && radius === blurLastSentRadius && blurSlant === blurLastSentSlant)
             return
 
         blurLastSentW = bw
@@ -257,8 +266,10 @@ Rectangle {
         blurLastSentX = bx
         blurLastSentY = by
         blurLastSentRadius = radius
+        blurLastSentSlant = blurSlant
         taskBackend.setBlurRegion(bx, by, bw, bh, radius,
-                                  immediate || waveActiveMotion || dockRoot.rowSpanAnimating || dockContainer.startupAnimating || dockContainer.slideAnimating)
+                                  immediate || waveActiveMotion || dockRoot.rowSpanAnimating || dockContainer.startupAnimating || dockContainer.slideAnimating,
+                                  blurSlant)
     }
 
     onXChanged: scheduleBlurSync()
@@ -266,6 +277,8 @@ Rectangle {
     onWidthChanged: scheduleBlurSync()
     onHeightChanged: scheduleBlurSync()
     onRadiusChanged: scheduleBlurSync()
+    onBgIsShelf3dChanged: syncBlurAfterStyleChange()
+    onShelfSlantPxChanged: scheduleBlurSync()
 
     Component.onCompleted: syncBlurAfterStyleChange()
 
@@ -334,6 +347,16 @@ Rectangle {
             }
         }
         opacity: dockRoot.liveBgOpacity
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: dockBg.bgIsShelf3d
+        sourceComponent: DockShelf3dBackground {
+            dockRoot: dockBg.dockRoot
+            dockBg: dockBg
+            slantPx: dockBg.shelfSlantPx
+        }
     }
 
     // Linha divisória sutil no topo da barra quando em modo Windows 11 encostado na borda (margin/radius = 0)

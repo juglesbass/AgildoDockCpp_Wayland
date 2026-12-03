@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Window
+import QtQuick.Shapes
 
 ColumnLayout {
     id: appearanceTab
@@ -10,12 +11,12 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro kde plasma painel ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe classico 3d prateleira leopard mountain lion osx perspectiva windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                    : settingsWin.activeTab === 1
     Layout.fillWidth: true
     spacing: settingsWin.spaceLg
 
-    readonly property bool glassLensAvailable: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+    readonly property bool glassLensAvailable: dock.liveBg3dStyle === 3 && dock.livePresetName === "Liquid Glass"
 
     // ---- Prévia ao vivo -------------------------------------
     // Reflete fielmente espessura, escala, gradiente vertical (ou sólido),
@@ -58,16 +59,17 @@ ColumnLayout {
         // A barra da doca (espelhando DockBlurBackground)
         Rectangle {
             id: previewBar
+            readonly property bool isShelfPreview: dock.liveBg3dStyle === 4 && !dock.isTaskbarMode
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: dock.isTaskbarMode ? 6 : 14
-            width: dock.isTaskbarMode ? (parent.width - 16) : Math.min(parent.width - 32, previewRow.width + 26)
+            anchors.bottomMargin: dock.isTaskbarMode ? 6 : (isShelfPreview ? 4 : 14)
+            width: dock.isTaskbarMode ? (parent.width - 16) : Math.min(parent.width - 32, previewRow.width + (isShelfPreview ? 44 : 26))
             height: Math.max(12, Math.min(96, previewCard.rawBarH * previewCard.previewFitScale))
-            radius: Math.min(height / 2, dock.liveDockRadius * dock.liveScaleFactor * previewCard.previewFitScale)
+            radius: isShelfPreview ? 0 : Math.min(height / 2, dock.liveDockRadius * dock.liveScaleFactor * previewCard.previewFitScale)
             color: "transparent"
-            border.width: Math.max(1, Math.round(dock.liveBorderWidth))
+            border.width: isShelfPreview ? 0 : Math.max(1, Math.round(dock.liveBorderWidth))
             border.color: Qt.rgba(1, 1, 1, dock.liveBorderGlow)
-            clip: true
+            clip: !isShelfPreview
 
             // Fundo sólido (Modo Padrão)
             Rectangle {
@@ -83,13 +85,24 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 1
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle !== 0
+                visible: dock.liveBg3dStyle !== 0 && !previewBar.isShelfPreview
                 opacity: dock.liveBgOpacity
                 gradient: Gradient {
                     orientation: Gradient.Vertical
                     GradientStop { position: 0.0; color: dock.liveGradientColorA }
                     GradientStop { position: 0.5; color: dock.liveGradientColorB }
                     GradientStop { position: 1.0; color: dock.liveGradientColorC }
+                }
+            }
+
+            // Prateleira 3D em vidro fosco (estilo OS X)
+            Loader {
+                anchors.fill: parent
+                active: previewBar.isShelfPreview
+                sourceComponent: DockShelf3dBackground {
+                    dockRoot: dock
+                    dockBg: previewBar
+                    slantPx: Math.max(10, Math.round(previewBar.height * 0.48))
                 }
             }
 
@@ -101,7 +114,7 @@ ColumnLayout {
                 anchors.margins: 1
                 height: Math.max(4, Math.round(parent.height * 0.28))
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+                visible: dock.liveBg3dStyle === 3 && dock.livePresetName === "Liquid Glass"
                 gradient: Gradient {
                     orientation: Gradient.Vertical
                     GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, dock.liveGlassLens ? (0.14 + 0.14 * dock.liveGlassLensIntensity) : 0.10) }
@@ -201,7 +214,7 @@ ColumnLayout {
 
     // SEÇÃO 0A: ESTILOS DE LAYOUT (LATTE-STYLE 1 CLIQUE)
     SettingsCard {
-        searchTerms: "layout layouts macos tahoe windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro kde plasma painel ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
+        searchTerms: "layout layouts macos tahoe classico 3d prateleira leopard mountain lion osx perspectiva windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro ubuntu lateral compacta estilo estrutura formato altura margem barra superior"
 
         SettingsSectionTitle { text: qsTr("Estilos de Layout") }
         SettingsSectionHint { text: qsTr("Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).") }
@@ -227,6 +240,7 @@ ColumnLayout {
                         && dock.liveTopBarEnabled === modelData.topBarEnabled
                         && (!modelData.topBarEnabled || dock.liveTopBarStyle === modelData.topBarStyle)
                         && dock.liveDockTaskbarMode === (modelData.taskbarMode === true)
+                        && ((modelData.bg3dStyle === 4) === (dock.liveBg3dStyle === 4))
 
                     Layout.fillWidth: true
                     Layout.columnSpan: (layoutRepeater.count % 2 === 1 && layoutBtn.index === layoutRepeater.count - 1) ? 2 : 1
@@ -282,11 +296,35 @@ ColumnLayout {
                                 opacity: 0.75
                             }
 
+                            Shape {
+                                visible: layoutBtn.modelData.bg3dStyle === 4
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottomMargin: 1
+                                width: 26
+                                height: 5
+                                antialiasing: true
+
+                                ShapePath {
+                                    strokeColor: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                    strokeWidth: 0.9
+                                    fillColor: layoutBtn.isCurrentMatch
+                                        ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.45)
+                                        : Qt.rgba(1, 1, 1, 0.35)
+                                    startX: 3; startY: 0.5
+                                    PathLine { x: 23; y: 0.5 }
+                                    PathLine { x: 25.5; y: 4 }
+                                    PathLine { x: 0.5; y: 4 }
+                                    PathLine { x: 3; y: 0.5 }
+                                }
+                            }
+
                             Rectangle {
                                 id: miniDockBar
                                 readonly property bool isLeft: layoutBtn.modelData.edge === 2
                                 readonly property bool isTaskbar: layoutBtn.modelData.taskbarMode === true
                                 readonly property bool fullFlush: isTaskbar || (layoutBtn.modelData.margin === 0 && !isLeft)
+                                visible: layoutBtn.modelData.bg3dStyle !== 4
                                 x: isLeft ? 2 : (fullFlush ? 2 : (parent.width - width) * 0.5)
                                 y: isLeft ? (parent.height - height) * 0.5 : (parent.height - height - (layoutBtn.modelData.margin > 0 ? 2 : 1))
                                 width: isLeft ? 4 : (fullFlush ? parent.width - 4 : 24)
@@ -570,23 +608,32 @@ ColumnLayout {
         }
     }
 
-    // SEÇÃO 3: PLANO DE FUNDO (MODO VIDRO, ESPESSURA, RAIO, OPACIDADE, LENTE E GRADIENTE)
+    // SEÇÃO 3: PLANO DE FUNDO (MODO VIDRO, PRATELEIRA 3D, ESPESSURA, RAIO, OPACIDADE, LENTE E GRADIENTE)
     SettingsCard {
-        searchTerms: "plano fundo vidro desfoque solido tamanho espessura contorno raio opacidade transparencia lente refractar gradiente cor"
+        searchTerms: "plano fundo vidro prateleira 3d desfoque solido tamanho espessura contorno raio opacidade transparencia lente refractar gradiente cor"
+
+        SettingsSectionTitle { text: qsTr("Plano de fundo") }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: settingsWin.spaceSm
-            SettingsSectionTitle { text: qsTr("Plano de fundo"); Layout.fillWidth: true }
-            Label {
-                text: qsTr("Modo Vidro (desfoque)")
-                font.pixelSize: settingsWin.fsHint
-                color: settingsWin.uiTextSecondary
+
+            SettingsSegmentedButton {
+                labelText: qsTr("Padrão")
+                selected: dock.liveBg3dStyle === 0
+                onClicked: dock.liveBg3dStyle = 0
             }
-            Switch {
-                checked: dock.liveBg3dStyle !== 0
-                onToggled: dock.liveBg3dStyle = checked ? 3 : 0
-                Accessible.name: qsTr("Modo Vidro (desfoque)")
+            SettingsSegmentedButton {
+                labelText: qsTr("Vidro")
+                selected: dock.liveBg3dStyle === 3 || (dock.liveBg3dStyle === 4 && dock.isTaskbarMode)
+                onClicked: dock.liveBg3dStyle = 3
+            }
+            SettingsSegmentedButton {
+                labelText: qsTr("Prateleira 3D")
+                enabled: !dock.isTaskbarMode
+                opacity: enabled ? 1.0 : 0.45
+                selected: dock.liveBg3dStyle === 4 && !dock.isTaskbarMode
+                onClicked: dock.liveBg3dStyle = 4
             }
         }
 

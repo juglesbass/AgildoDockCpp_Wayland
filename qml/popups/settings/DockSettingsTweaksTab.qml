@@ -139,9 +139,9 @@ ColumnLayout {
                     ComboBox {
                         Layout.fillWidth: true
                         wheelEnabled: false
-                        model: [qsTr("Padrão"), qsTr("Vidro")]
-                        currentIndex: dock.liveBg3dStyle === 0 ? 0 : 1
-                        onActivated: dock.liveBg3dStyle = currentIndex === 0 ? 0 : 3
+                        model: [qsTr("Padrão"), qsTr("Vidro"), qsTr("Prateleira 3D")]
+                        currentIndex: dock.liveBg3dStyle === 0 ? 0 : (dock.liveBg3dStyle === 4 ? 2 : 1)
+                        onActivated: dock.liveBg3dStyle = (currentIndex === 0 ? 0 : (currentIndex === 2 ? 4 : 3))
                     }
                 }
 

@@ -46,12 +46,12 @@ Window {
     property bool liveMonochromeIcons: false
     property int liveIndicatorStyle: 0 // 0 ponto, 1 linha, 2 barra, 3 sublinhado, 4 pulso
     property real liveIndicatorScale: 1.0
-    property int liveBg3dStyle: 3 // 0 padrão, 3 vidro (1/2 legado migrado para 3)
+    property int liveBg3dStyle: 3 // 0 padrão, 3 vidro, 4 prateleira 3D (1/2 legado migrado para 3)
 
     function normalizeBg3dStyle(style) {
-        if (style === 1 || style === 2)
-            return 3
-            return style === 0 ? 0 : 3
+        if (style === 4)
+            return 4
+        return style === 0 ? 0 : 3
     }
     property string liveGradientColorA: "#111111"
     property string liveGradientColorB: "#191D22"

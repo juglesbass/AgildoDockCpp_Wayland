@@ -403,6 +403,7 @@ Window {
     function restaurarPadroes() {
         dock.pushCustomizationHistory()
         dock.liveFollowSystemTheme = false
+        dock.liveBg3dStyle = 3
         dock.applyAppearancePreset("Dark Glass")
         dock.liveScaleFactor = 1.0
         dock.liveIconSpacing = 6.0

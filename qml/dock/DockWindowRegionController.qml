@@ -48,7 +48,10 @@ Item {
         // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
         // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
         // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
-        const sidePad = 24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
+        const shelfSlop = (dockRoot.liveBg3dStyle === 4 && !dockRoot.dockLayoutVertical && !dockRoot.isTaskbarMode)
+            ? Math.round(44 * dockRoot.liveScaleFactor)
+            : 0
+        const sidePad = (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + shelfSlop
         const expanded = pointerMaskWaveExpanded
         const activeAxisSpan = expanded
             ? Math.ceil(dockRoot.baseRowWidth + sidePad + Math.max(88 * dockRoot.liveScaleFactor, dockRoot.maxIconsExpansion * 0.72))

@@ -128,7 +128,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+121"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+143"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -423,7 +423,7 @@
         <translation>Pinned application on the dock</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+216"/>
         <source>Em foco</source>
         <translation>Focused</translation>
     </message>
@@ -469,7 +469,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+451"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+468"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuration restored from local safety backup.</translation>
     </message>
@@ -527,12 +527,12 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+196"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+209"/>
         <source>Prévia</source>
         <translation>Preview</translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+212"/>
         <source>Presets e Temas</source>
         <translation>Presets &amp; Themes</translation>
     </message>
@@ -627,12 +627,27 @@
         <translation>Application menu</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="+63"/>
+        <source>Padrão</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Vidro</source>
+        <translation>Glass</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Prateleira 3D</source>
+        <translation>3D Shelf</translation>
+    </message>
+    <message>
+        <location line="-129"/>
         <source>Tamanho dos ícones</source>
         <translation>Icon size</translation>
     </message>
     <message>
-        <location line="-252"/>
+        <location line="-284"/>
         <source>Estilos de Layout</source>
         <translation>Layout Styles</translation>
     </message>
@@ -642,12 +657,12 @@
         <translation>Changes position, thickness, corner radius, wave, and top bar in one click (click Apply to keep).</translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+178"/>
         <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
         <translation>Full Taskbar Mode (centered icons + system tray and clock on the right)</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+56"/>
         <source>Modo (Claro/Escuro)</source>
         <translation>Mode (Light/Dark)</translation>
     </message>
@@ -677,18 +692,12 @@
         <translation>Proportionally scales the entire dock. Effective icon size: %1 px × %2% = %3 px.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+11"/>
         <source>Plano de fundo</source>
         <translation>Background</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+7"/>
-        <source>Modo Vidro (desfoque)</source>
-        <translation>Glass Mode (blur)</translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+26"/>
         <source>Espessura</source>
         <translation>Thickness</translation>
     </message>
@@ -1358,7 +1367,12 @@
         <translation>Wave controls are inactive because Hover Zoom is set to 0% (Appearance → Items).</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+43"/>
+        <source>Prateleira 3D</source>
+        <translation>3D Shelf</translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <source>Brilho da borda</source>
         <translation>Border glow</translation>
     </message>
@@ -1623,17 +1637,17 @@
         <translation>Behavior</translation>
     </message>
     <message>
-        <location line="+782"/>
+        <location line="+788"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Window management is unavailable in this session (requires Plasma Wayland, Hyprland, or X11).</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-787"/>
         <source>Aparência</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location line="+838"/>
+        <location line="+844"/>
         <source>Aplicar</source>
         <translation>Apply</translation>
     </message>
@@ -1643,7 +1657,7 @@
         <translation>Apply &amp; Close</translation>
     </message>
     <message>
-        <location line="-819"/>
+        <location line="-825"/>
         <source>Margem superior</source>
         <translation>Top margin</translation>
     </message>
@@ -1678,7 +1692,7 @@
         <translation>Primary</translation>
     </message>
     <message>
-        <location line="+461"/>
+        <location line="+467"/>
         <source>Resultados da busca</source>
         <translation>Search results</translation>
     </message>
@@ -1704,7 +1718,7 @@
         <translation>Clear search</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-603"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Tweaks &amp; Effects</translation>
     </message>
@@ -1714,7 +1728,7 @@
         <translation>Top Bar</translation>
     </message>
     <message>
-        <location line="+821"/>
+        <location line="+827"/>
         <source>Restaurar Padrões</source>
         <translation>Restore Defaults</translation>
     </message>
@@ -1727,12 +1741,12 @@
 <context>
     <name>DockTaskbarRightZone</name>
     <message>
-        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+391"/>
+        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+411"/>
         <source>Ícones ocultos</source>
         <translation>Hidden icons</translation>
     </message>
     <message>
-        <location line="+280"/>
+        <location line="+290"/>
         <source>Mostrar área de trabalho</source>
         <translation>Show desktop</translation>
     </message>
@@ -1841,16 +1855,16 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>Painel KDE</source>
-        <translation>KDE Panel</translation>
+        <source>macOS Clássico 3D</source>
+        <translation>macOS Classic 3D</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Colado embaixo, compacto e sem barra superior</source>
-        <translation>Docked to bottom edge, compact, without top bar</translation>
+        <source>Prateleira 3D em vidro fosco com perspectiva (estilo OS X)</source>
+        <translation>Perspective frosted-glass 3D shelf (OS X style)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Ubuntu Lateral</source>
         <translation>Ubuntu Dock</translation>
     </message>
@@ -2415,7 +2429,7 @@
 <context>
     <name>DockTopBarTrayPopup</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+135"/>
+        <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+138"/>
         <source>Ícones ocultos</source>
         <translation>Hidden icons</translation>
     </message>
@@ -2585,7 +2599,7 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+513"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+534"/>
         <source>Janela minimizada</source>
         <translation>Minimized window</translation>
     </message>
@@ -2624,7 +2638,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+852"/>
+        <location filename="../qml/main.qml" line="+853"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Dock closing; saving the application list.</translation>
     </message>

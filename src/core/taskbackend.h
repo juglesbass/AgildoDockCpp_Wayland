@@ -87,7 +87,8 @@ class TaskBackend : public QObject
                                          const QString &scopeName = QStringLiteral("agildodock-appmenu"),
                                          bool acceptFocus = true);
     Q_INVOKABLE void repositionLayerShellPopup(QQuickWindow *win, int edge, int marginX, int marginY);
-    Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false);
+    Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false,
+                                   int trapezoidSlant = 0);
 
     // Ha' janela por tras deste rectangulo (coordenadas logicas do ecra')?
     // A lente de vidro usa isto para se apagar: so' consegue refractar o
@@ -298,6 +299,7 @@ class TaskBackend : public QObject
     int m_lastBlurW = 0;
     int m_lastBlurH = 0;
     int m_lastBlurRadius = 0;
+    int m_lastBlurSlant = 0;
     /// Coalesce várias chamadas QML no mesmo ciclo de eventos antes de falar com o KWin.
     bool m_blurFlushPending = false;
     int m_pendingBlurX = 0;
@@ -305,6 +307,7 @@ class TaskBackend : public QObject
     int m_pendingBlurW = 0;
     int m_pendingBlurH = 0;
     int m_pendingBlurRadius = 0;
+    int m_pendingBlurSlant = 0;
     /// Descarta conclusões antigas quando há vários cliques rápidos no mesmo comando.
     QHash<QString, quint64> m_launchSeq;
     QHash<QString, quint64> m_closeSeq;

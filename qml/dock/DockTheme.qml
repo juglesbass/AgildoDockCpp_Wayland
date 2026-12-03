@@ -200,14 +200,17 @@ QtObject {
                 topBarClockPos: 0, taskbarMode: true, autoHide: false, dodgeWindows: false, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
             },
             {
-                id: "kde-plasma",
-                nome: qsTr("Painel KDE"),
-                desc: qsTr("Colado embaixo, compacto e sem barra superior"),
-                preset: "Dark Glass",
-                edge: 0, margin: 0, thickness: 52, radius: 6,
-                minIconSize: 38, zoomPercent: 15, iconSpacing: 4,
-                indicator: 1, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 0, showWindowPreviews: false, appMenuIconSize: 64
+                id: "macos-classic-3d",
+                nome: qsTr("macOS Clássico 3D"),
+                desc: qsTr("Prateleira 3D em vidro fosco com perspectiva (estilo OS X)"),
+                preset: "Frost",
+                bg3dStyle: 4,
+                bgOpacity: 0.62,
+                borderGlow: 0.50,
+                edge: 0, margin: 0, thickness: 36, radius: 0,
+                minIconSize: 48, zoomPercent: 45, iconSpacing: 5,
+                indicator: 0, topBarEnabled: true, topBarStyle: 0,
+                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "ubuntu-side",

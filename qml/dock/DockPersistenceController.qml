@@ -210,7 +210,7 @@ Item {
             syncThemeWithSystem()
         }
         dockRoot.liveAccentMode = t.accent
-        dockRoot.liveBg3dStyle = t.bg3d
+        dockRoot.liveBg3dStyle = (dockRoot.liveBg3dStyle === 4 && t.bg3d !== 0) ? 4 : t.bg3d
         dockRoot.liveIndicatorStyle = t.indicator
         dockRoot.liveMonochromeIcons = t.mono
         dockRoot.liveBgOpacity = t.opacity
@@ -228,7 +228,17 @@ Item {
         const l = DockTheme.layoutPresetById(layoutId)
         if (!l) return
 
+        dockRoot.liveBg3dStyle = (l.bg3dStyle !== undefined) ? dockRoot.normalizeBg3dStyle(l.bg3dStyle) : 3
         applyAppearancePreset(l.preset)
+        if (l.bg3dStyle !== undefined) {
+            dockRoot.liveBg3dStyle = dockRoot.normalizeBg3dStyle(l.bg3dStyle)
+        }
+        if (l.bgOpacity !== undefined) {
+            dockRoot.liveBgOpacity = l.bgOpacity
+        }
+        if (l.borderGlow !== undefined) {
+            dockRoot.liveBorderGlow = l.borderGlow
+        }
         dockRoot.liveDockEdge = l.edge
         dockRoot.liveDockMargin = l.margin
         dockRoot.liveDockThickness = l.thickness
