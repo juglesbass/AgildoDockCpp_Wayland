@@ -3,7 +3,7 @@
 [![Build & Test](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/build.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![Code Quality](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions/workflows/lint.yml/badge.svg)](https://github.com/juglesbass/AgildoDockCpp_Wayland/actions)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.2.1-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.2.2-green.svg)](#)
 
 Doca Liquid Glass e Barra Superior integrada para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda magnética, Monitor de Hardware nativo e integração completa com janelas.
 
@@ -175,7 +175,7 @@ kpackagetool6 -t Plasma/Applet -r org.agildosoft.agildodock.preview
 
 ### Versão Atual
 
-**2.2.1** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
+**2.2.2** — Ver [CHANGELOG.md](CHANGELOG.md) para detalhes completos.
 
 ### Atualizar do GitHub
 
@@ -189,7 +189,7 @@ sudo cmake --install build
 ### Restaurar Versão Anterior
 
 ```bash
-git checkout v2.2.1    # ou qualquer tag: git tag -l
+git checkout v2.2.2    # ou qualquer tag: git tag -l
 ```
 
 ## 🐛 Troubleshooting
@@ -222,7 +222,7 @@ AGILDO_DOCK_DEBUG=1 agildodock
 
 1. Conta registada em https://aur.archlinux.org
 2. Chave SSH configurada ([guia](packaging/aur/README.txt))
-3. Tag Git criada: `git tag v2.2.1`
+3. Tag Git criada: `git tag v2.2.2`
 
 ### Publicar
 

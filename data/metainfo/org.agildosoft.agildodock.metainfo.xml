@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.2.2" date="2026-12-03">
+      <description>
+        <p>Restaurada a zona exclusiva (colisão) justa à barra no Wayland em Desviar de Maximizadas e Desviar da Janela Ativa com commit imediato de superfície na inicialização e alternância, e atualizados os padrões do layout Compacta (espessura 52, Barra Superior e Desviar de Maximizadas ativados).</p>
+      </description>
+    </release>
     <release version="2.2.1" date="2026-12-03">
       <description>
         <p>Novo estilo macOS Clássico 3D (Prateleira 3D cristalina com polígono de blur do KWin), ícone da distro adaptativo na Barra Superior, bandeja colapsável e faixa Mostrar Área de Trabalho no modo Windows 11, tooltips click-through na bandeja (SNI), prévia ao vivo otimizada via GPU sem roubar foco, geometria de minimização corrigida após desmaximizar e máscara de ponteiro LayerTop corrigida para docas finas.</p>

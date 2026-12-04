@@ -2,6 +2,12 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.2] — 2026-12-03
+
+### Corrigido & Melhorado
+- **Zona exclusiva / colisão Wayland restaurada (estilo `v2.0.0`):** corrigida a regressão da refatoração que zerava `exclusiveZone` em *Desviar de Maximizadas* e *Desviar da Janela Ativa* mesmo sem janela maximizada ou cobrindo a tela; cálculo mantido justo à barra (`effectiveBarThickness + margem`), com `setExclusiveEdge()`, `wl_surface_commit()` imediato e aplicação síncrona antes de `window->show()` na inicialização.
+- **Preset *Compacta* (`compact-minimal`):** novos padrões com espessura `52`, Barra Superior ativada e modo *Desviar de Maximizadas* ativado (coberto em `tests/tst_DockTheme.qml`).
+
 ## [2.2.1] — 2026-12-03
 
 ### Adicionado
