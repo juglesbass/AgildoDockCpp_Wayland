@@ -63,10 +63,55 @@ static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString
 }
 } // namespace
 
+QVariantMap TaskBackend::defaultFileManagerApp() const
+{
+    static const QStringList candidates = {
+        QStringLiteral("org.kde.dolphin"), QStringLiteral("dolphin"), QStringLiteral("org.gnome.nautilus"),
+        QStringLiteral("nautilus"),        QStringLiteral("thunar"),  QStringLiteral("pcmanfm-qt"),
+        QStringLiteral("pcmanfm"),         QStringLiteral("nemo"),    QStringLiteral("caja"),
+    };
+
+    for (const QString &rawKey : candidates) {
+        const QString key = rawKey.toLower();
+        QString cmd = m_desktopEntryToCmd.value(key);
+        if (cmd.isEmpty()) {
+            cmd = m_desktopBasenameToCmd.value(key + QStringLiteral(".desktop"));
+        }
+        if (cmd.isEmpty()) {
+            cmd = m_execBasenameToCmd.value(key);
+        }
+        if (!cmd.isEmpty() && knownApps.contains(cmd)) {
+            const QVariantMap app = knownApps.value(cmd);
+            if (!app.isEmpty()) {
+                QVariantMap item;
+                item.insert(QStringLiteral("name"), app.value(QStringLiteral("name")).toString());
+                item.insert(QStringLiteral("icon"), app.value(QStringLiteral("icon")).toString());
+                item.insert(QStringLiteral("cmd"), cmd);
+                return item;
+            }
+        }
+    }
+
+    QVariantMap fallback;
+    fallback.insert(QStringLiteral("name"), QStringLiteral("Ficheiros"));
+    fallback.insert(QStringLiteral("icon"), QStringLiteral("system-file-manager"));
+    fallback.insert(QStringLiteral("cmd"), QStringLiteral("dolphin"));
+    return fallback;
+}
+
 QVariantList TaskBackend::defaultFirstRunApps() const
 {
     QVariantList result;
     QSet<QString> chosenCmds;
+
+    const QVariantMap fileManager = defaultFileManagerApp();
+    if (!fileManager.isEmpty()) {
+        const QString fmCmd = fileManager.value(QStringLiteral("cmd")).toString();
+        if (!fmCmd.isEmpty()) {
+            chosenCmds.insert(fmCmd);
+            result.append(fileManager);
+        }
+    }
 
     auto findFirstMatch = [this, &chosenCmds](const QStringList &keys) -> QVariantMap {
         for (const QString &rawKey : keys) {
@@ -94,8 +139,6 @@ QVariantList TaskBackend::defaultFirstRunApps() const
     };
 
     const QList<QStringList> categories = {
-        {QStringLiteral("org.kde.dolphin"), QStringLiteral("dolphin"), QStringLiteral("org.gnome.nautilus"),
-         QStringLiteral("thunar"), QStringLiteral("pcmanfm-qt")},
         {QStringLiteral("cachy-browser"), QStringLiteral("zen-browser"), QStringLiteral("zen"),
          QStringLiteral("firefox"), QStringLiteral("org.mozilla.firefox"), QStringLiteral("chromium"),
          QStringLiteral("google-chrome"), QStringLiteral("brave-browser"), QStringLiteral("vivaldi-stable"),
@@ -114,13 +157,7 @@ QVariantList TaskBackend::defaultFirstRunApps() const
         }
     }
 
-    if (result.isEmpty()) {
-        QVariantMap files;
-        files.insert(QStringLiteral("name"), QStringLiteral("Ficheiros"));
-        files.insert(QStringLiteral("icon"), QStringLiteral("system-file-manager"));
-        files.insert(QStringLiteral("cmd"), QStringLiteral("dolphin"));
-        result.append(files);
-
+    if (result.size() <= 1) {
         QVariantMap term;
         term.insert(QStringLiteral("name"), QStringLiteral("Terminal"));
         term.insert(QStringLiteral("icon"), QStringLiteral("utilities-terminal"));

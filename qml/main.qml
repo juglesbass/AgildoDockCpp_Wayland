@@ -210,6 +210,10 @@ Window {
     function restartAutoHideTimer() { physicsState.restartAutoHideTimer() }
     function dockRevealEdgeHovered() { return physicsState.dockRevealEdgeHovered() }
 
+    function isPermanentFileManagerCmd(cmd) { return modelsStore.isPermanentFileManagerCmd(cmd) }
+    function isPermanentPinnedIndex(idx) { return modelsStore.isPermanentPinnedIndex(idx) }
+    function isPermanentPinnedCommand(cmd) { return modelsStore.isPermanentPinnedCommand(cmd) }
+    function ensurePermanentFileManagerPinned(persistIfChanged) { return modelsStore.ensurePermanentFileManagerPinned(persistIfChanged) }
     function unpinApp(indexToRemove) { return modelsStore.unpinApp(indexToRemove) }
     function populatePinnedAppsFromJson(rawJson) { return modelsStore.populatePinnedAppsFromJson(rawJson) }
     function finalizeDynamicRemove(cmd) { return modelsStore.finalizeDynamicRemove(cmd) }

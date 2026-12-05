@@ -17,6 +17,7 @@ Item {
     property bool isSystemItem: model.isSystem === true
     property bool isLauncherItem: model.isLauncher === true
     property bool isPinned: !isDynamicItem && !isSystemItem && !isLauncherItem
+    readonly property bool isPermanentPinned: isPinned && dock.isPermanentPinnedIndex(itemIndex)
     property int itemIndex: index
     property bool isLaunching: false
     property int windowCount: 0
@@ -1446,7 +1447,7 @@ Item {
             if (mouse.button !== Qt.LeftButton) {
                 return
             }
-            if (delegateRoot.isPinned) {
+            if (delegateRoot.isPinned && !delegateRoot.isPermanentPinned) {
                 reorderStartIndex = delegateRoot.itemIndex
                 reorderPressAxis = dock.dockLayoutVertical ? mouse.y : mouse.x
                 reorderPressCross = dock.dockLayoutVertical ? mouse.x : mouse.y
@@ -1456,7 +1457,7 @@ Item {
         }
 
         onPositionChanged: (mouse) => {
-            if ((mouse.buttons & Qt.LeftButton) && delegateRoot.isPinned) {
+            if ((mouse.buttons & Qt.LeftButton) && delegateRoot.isPinned && !delegateRoot.isPermanentPinned) {
                 const curAxis = dock.dockLayoutVertical ? mouse.y : mouse.x
                 const curCross = dock.dockLayoutVertical ? mouse.x : mouse.y
                 const delta = curAxis - reorderPressAxis
@@ -1497,7 +1498,8 @@ Item {
                         } else {
                             mappedTarget = Math.min(dock.appModel.count - 1, liveVisual - launcherSlots)
                         }
-                        dock.draggingTargetIndex = Math.max(0, mappedTarget)
+                        const minTarget = dock.isPermanentPinnedIndex(0) ? 1 : 0
+                        dock.draggingTargetIndex = Math.max(minTarget, Math.min(dock.appModel.count - 1, mappedTarget))
                     }
                 }
             }
@@ -1541,7 +1543,8 @@ Item {
                 } else {
                     target = Math.min(dock.appModel.count - 1, endVisual - launcherSlots)
                 }
-                target = Math.max(0, target)
+                const minTarget = dock.isPermanentPinnedIndex(0) ? 1 : 0
+                target = Math.max(minTarget, Math.min(dock.appModel.count - 1, target))
 
                 visualItem.x = 0
                 visualItem.y = 0
@@ -1550,7 +1553,7 @@ Item {
                 dock.draggingPinnedIndex = -1
                 dock.draggingTargetIndex = -1
 
-                if (shouldUnpin && startIdx >= 0) {
+                if (shouldUnpin && startIdx >= 0 && !dock.isPermanentPinnedIndex(startIdx)) {
                     dock.unpinApp(startIdx)
                 } else if (target !== startIdx) {
                     dock.appModel.move(startIdx, target, 1)

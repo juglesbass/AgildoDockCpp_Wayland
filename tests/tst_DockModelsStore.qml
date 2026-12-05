@@ -32,8 +32,33 @@ TestCase {
         compare(modelsStore.totalItemsCount, 3)
 
         modelsStore.unpinApp(0)
+        compare(modelsStore.appModel.count, 2)
+        compare(modelsStore.totalItemsCount, 3)
+
+        modelsStore.unpinApp(1)
         compare(modelsStore.appModel.count, 1)
         compare(modelsStore.totalItemsCount, 2)
+        compare(modelsStore.appModel.get(0).cmd, "org.kde.dolphin")
+    }
+
+    function test_permanentFileManagerPersistence() {
+        modelsStore.populatePinnedAppsFromJson('[{"cmd":"org.kde.konsole","name":"Konsole"}]')
+        compare(modelsStore.appModel.count, 2)
+        verify(modelsStore.isPermanentPinnedIndex(0))
+        verify(modelsStore.isPermanentFileManagerCmd(modelsStore.appModel.get(0).cmd))
+        compare(modelsStore.appModel.get(1).cmd, "org.kde.konsole")
+
+        modelsStore.populatePinnedAppsFromJson('[{"cmd":"org.kde.konsole","name":"Konsole"},{"cmd":"dolphin","name":"Dolphin"}]')
+        compare(modelsStore.appModel.count, 2)
+        compare(modelsStore.appModel.get(0).cmd, "dolphin")
+        compare(modelsStore.appModel.get(1).cmd, "org.kde.konsole")
+
+        verify(!modelsStore.removeAppOrWidget({ cmd: "dolphin", name: "Dolphin" }))
+        compare(modelsStore.appModel.count, 2)
+        compare(modelsStore.appModel.get(0).cmd, "dolphin")
+
+        verify(!modelsStore.isPermanentFileManagerCmd("dolphin ~/Downloads"))
+        verify(!modelsStore.isPermanentFileManagerCmd("dolphin trash:/"))
     }
 
     function test_isCommandPinned() {

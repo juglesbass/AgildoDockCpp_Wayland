@@ -122,6 +122,11 @@ void TaskBackend::emitWindowsUpdatedCoalesced()
     });
 }
 
+bool TaskBackend::isOwnDockSurfaceActive() const
+{
+    return (m_mainWindow && m_mainWindow->isActive()) || (QGuiApplication::focusWindow() != nullptr);
+}
+
 void TaskBackend::syncFromPlasmaWayland()
 {
     if (!isPlasmaWaylandNativeActive()) {
@@ -146,6 +151,9 @@ void TaskBackend::syncFromPlasmaWayland()
     }
 
     if (!active.uuid.isEmpty()) {
+        if (m_clearLastActiveTimer && m_clearLastActiveTimer->isActive()) {
+            m_clearLastActiveTimer->stop();
+        }
         const QString nextTitleLower = active.title.toLower();
         const bool titleOrFocusChanged =
             (active.uuid != m_lastActiveWindowUuid) || (nextTitleLower != m_activeAppTitle);
@@ -171,6 +179,9 @@ void TaskBackend::syncFromPlasmaWayland()
     } else {
         m_activeAppClass.clear();
         m_activeAppTitle.clear();
+        if (!m_lastActiveWindowUuid.isEmpty() && !isOwnDockSurfaceActive() && m_clearLastActiveTimer) {
+            m_clearLastActiveTimer->start();
+        }
         const bool covers = maximized;
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
@@ -434,11 +445,20 @@ bool TaskBackend::isAppFocused(const QString &command)
     }
     if (isPlasmaWaylandNativeActive()) {
         const PlasmaWindowInfo active = m_waylandManager->activeWindow();
-        if (active.uuid.isEmpty()) {
-            return false;
+        if (!active.uuid.isEmpty()) {
+            const QStringList uuids = m_waylandManager->windowUuidsForCommand(command, knownApps);
+            return uuids.contains(active.uuid);
         }
-        const QStringList uuids = m_waylandManager->windowUuidsForCommand(command, knownApps);
-        return uuids.contains(active.uuid);
+        if (!m_lastActiveWindowUuid.isEmpty() &&
+            (isOwnDockSurfaceActive() || (m_clearLastActiveTimer && m_clearLastActiveTimer->isActive()))) {
+            const QList<PlasmaWindowInfo> wins = m_waylandManager->windowsForCommand(command, knownApps);
+            for (const PlasmaWindowInfo &w : wins) {
+                if (w.uuid == m_lastActiveWindowUuid && !w.isMinimized()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
     if (m_activeAppClass.trimmed().isEmpty() && m_activeAppTitle.trimmed().isEmpty()) {
         return false;

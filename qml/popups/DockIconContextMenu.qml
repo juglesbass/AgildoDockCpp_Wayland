@@ -833,7 +833,7 @@ Window {
                 ContextMenuRow {
                     iconName: menuWin.ctxIsDynamic ? "window-pin-symbolic" : "window-unpin-symbolic"
                     label: menuWin.ctxIsDynamic ? qsTr("Fixar na doca") : qsTr("Desafixar da doca")
-                    rowVisible: menuWin.ctxIsAppItem
+                    rowVisible: menuWin.ctxIsAppItem && (menuWin.ctxIsDynamic || !(menuWin.dock.isPermanentPinnedIndex(menuWin.ctxItemIndex) || menuWin.dock.isPermanentPinnedCommand(menuWin.ctxCmd)))
                     onRowClicked: {
                         if (menuWin.ctxIsDynamic) {
                             menuWin.dock.appModel.append({

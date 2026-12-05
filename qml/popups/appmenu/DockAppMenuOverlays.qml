@@ -333,6 +333,8 @@ Item {
                 implicitHeight: 28 * dock.liveScaleFactor
                 padding: 6 * dock.liveScaleFactor
                 readonly property bool isPinned: Boolean(appContextMenu.targetApp && appContextMenu.targetApp.cmd && dock.isCommandPinned(appContextMenu.targetApp.cmd))
+                readonly property bool isPermanentPinned: Boolean(isPinned && appContextMenu.targetApp && appContextMenu.targetApp.cmd && dock.isPermanentPinnedCommand(appContextMenu.targetApp.cmd))
+                visible: !pinItemDelegate.isPermanentPinned
                 background: Rectangle {
                     radius: 8 * dock.liveScaleFactor
                     color: parent.hovered ? appMenuWin.menuPillHover : "transparent"

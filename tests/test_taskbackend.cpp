@@ -186,8 +186,14 @@ void TestTaskBackend::detectDistroLogoIconNonEmpty()
 void TestTaskBackend::defaultFirstRunAppsHasEntries()
 {
     TaskBackend backend;
+    const QVariantMap fm = backend.defaultFileManagerApp();
+    QVERIFY(!fm.value(QStringLiteral("name")).toString().isEmpty());
+    QVERIFY(!fm.value(QStringLiteral("icon")).toString().isEmpty());
+    QVERIFY(!fm.value(QStringLiteral("cmd")).toString().isEmpty());
+
     const QVariantList apps = backend.defaultFirstRunApps();
     QVERIFY(!apps.isEmpty());
+    QCOMPARE(apps.first().toMap().value(QStringLiteral("cmd")).toString(), fm.value(QStringLiteral("cmd")).toString());
 
     QSet<QString> seenCmds;
     for (const QVariant &v : apps) {

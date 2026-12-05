@@ -66,6 +66,7 @@ class TaskBackend : public QObject
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     Q_INVOKABLE QString detectDistroLogoIcon() const;
+    Q_INVOKABLE QVariantMap defaultFileManagerApp() const;
     Q_INVOKABLE QVariantList defaultFirstRunApps() const;
     Q_INVOKABLE bool isLocalDirectory(const QString &urlOrPath) const;
     Q_INVOKABLE QVariantMap parseFolderDropInfo(const QString &urlOrPath) const;
@@ -266,6 +267,7 @@ class TaskBackend : public QObject
     static QString dockAppsSnapshotBackupPath();
     static QString appDataPathForFile(const QString &relativeName);
     bool debugCategoryEnabled(const QString &category) const;
+    bool isOwnDockSurfaceActive() const;
 
     QHash<QString, QVariantMap> knownApps;
     QMultiHash<QString, QVariantMap> m_appsByExec;
@@ -279,6 +281,7 @@ class TaskBackend : public QObject
 
     QSet<QString> m_runningCmdLines;
     QString m_lastActiveWindowUuid;
+    QTimer *m_clearLastActiveTimer = nullptr;
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;

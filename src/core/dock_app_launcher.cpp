@@ -285,6 +285,7 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
                 if (tryShowAppWindowOverview(command)) {
                     return;
                 }
+                m_backend->m_lastActiveWindowUuid.clear();
                 m_backend->m_waylandManager->minimizeWindow(winToken);
             } else {
                 m_backend->m_waylandManager->activateWindow(winToken);
@@ -325,7 +326,11 @@ void DockAppLauncher::launchApp(const QString &command)
     if (m_backend->isPlasmaWaylandNativeActive()) {
         const QStringList handles = m_backend->m_waylandManager->windowUuidsForCommand(command, m_backend->knownApps);
         if (!handles.isEmpty()) {
-            completeLaunchApp(command, handles.first());
+            const QString target =
+                (!m_backend->m_lastActiveWindowUuid.isEmpty() && handles.contains(m_backend->m_lastActiveWindowUuid))
+                    ? m_backend->m_lastActiveWindowUuid
+                    : handles.first();
+            completeLaunchApp(command, target);
             return;
         }
         forceLaunchApp(command);

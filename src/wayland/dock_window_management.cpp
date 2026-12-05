@@ -3,6 +3,7 @@
 #include "dock_hyprland_helper.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QGuiApplication>
 #include <QtGui/qguiapplication_platform.h>
 #include <QStringList>
@@ -263,15 +264,31 @@ QStringList resolveAllWindowHandlesForLaunch(const QString &command, const QHash
 
 bool activateKWinWindowView(const QStringList &handles)
 {
-    if (handles.isEmpty()) {
+    QStringList cleaned;
+    cleaned.reserve(handles.size());
+    for (const QString &h : handles) {
+        QString normalized = h.trimmed();
+        if (normalized.startsWith(QLatin1String("x11:"))) {
+            normalized = normalized.sliced(QStringLiteral("x11:").length());
+        }
+        if (!normalized.isEmpty()) {
+            cleaned.append(normalized);
+        }
+    }
+    if (cleaned.isEmpty()) {
         return false;
     }
 
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/Effect/WindowView1"),
         QStringLiteral("org.kde.KWin.Effect.WindowView1"), QStringLiteral("activate"));
-    msg.setArguments({handles});
-    return QDBusConnection::sessionBus().send(msg);
+    msg.setArguments({cleaned});
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 250);
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        qWarning() << "AgildoDock: WindowView1.activate falhou:" << reply.errorMessage();
+        return false;
+    }
+    return true;
 }
 
 bool fillActiveHintsFromNativeStacking(QString &outClassLower, QString &outTitleLower, QSize *outInnerSizeOpt,

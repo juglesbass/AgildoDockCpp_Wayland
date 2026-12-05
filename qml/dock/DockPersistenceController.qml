@@ -312,6 +312,9 @@ Item {
         if (snap.length > 0 && dockRoot.populatePinnedAppsFromJson(snap) && dockRoot.appModel.count > 0) {
             dockSettings.dockApps = snap
         }
+        if (dockRoot.appModel.count > 0) {
+            dockRoot.ensurePermanentFileManagerPinned(true)
+        }
         if (typeof dockSettings.sync === "function") {
             dockSettings.sync()
         }
@@ -489,6 +492,7 @@ Item {
         } else {
             taskBackend.saveDockAppsSnapshot(dockSettings.dockApps)
         }
+        dockRoot.ensurePermanentFileManagerPinned(true)
 
         dockRoot.systemModel.clear()
         dockRoot.systemModel.append({name: qsTr("Transferências"), icon: "folder-downloads", cmd: "dolphin ~/Downloads", isSystem: true})

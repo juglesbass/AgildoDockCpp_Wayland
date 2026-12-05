@@ -160,6 +160,26 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
     });
 
     if (isPlasmaWaylandNativeActive()) {
+        m_clearLastActiveTimer = new QTimer(this);
+        m_clearLastActiveTimer->setSingleShot(true);
+        m_clearLastActiveTimer->setInterval(200);
+        connect(m_clearLastActiveTimer, &QTimer::timeout, this, [this]() {
+            if (isPlasmaWaylandNativeActive() && m_waylandManager->activeWindow().uuid.isEmpty() &&
+                !isOwnDockSurfaceActive()) {
+                if (!m_lastActiveWindowUuid.isEmpty()) {
+                    m_lastActiveWindowUuid.clear();
+                    emitWindowsUpdatedCoalesced();
+                }
+            }
+        });
+        if (qGuiApp) {
+            connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focusWindow) {
+                if (!focusWindow && m_waylandManager->activeWindow().uuid.isEmpty() &&
+                    !m_lastActiveWindowUuid.isEmpty() && m_clearLastActiveTimer) {
+                    m_clearLastActiveTimer->start();
+                }
+            });
+        }
         connect(m_waylandManager, &PlasmaWaylandManager::windowsChanged, this, &TaskBackend::syncFromPlasmaWayland);
         auto *unmapProcTimer = new QTimer(this);
         unmapProcTimer->setSingleShot(true);

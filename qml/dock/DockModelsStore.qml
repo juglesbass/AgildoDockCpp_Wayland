@@ -105,7 +105,99 @@ QtObject {
         }
     }
 
+    function isPermanentFileManagerCmd(cmd) {
+        if (!cmd) return false
+        const raw = String(cmd).trim()
+        if (raw.length === 0) return false
+        const lower = raw.toLowerCase()
+        if (lower.indexOf("trash:/") >= 0 || lower.indexOf("~/downloads") >= 0 || lower.indexOf("/downloads") >= 0) {
+            return false
+        }
+        const parts = raw.split(/\s+/).filter(Boolean)
+        if (parts.length === 0) return false
+        for (let i = 1; i < parts.length; i++) {
+            const tok = parts[i]
+            if (!tok.startsWith("-") && !tok.startsWith("%")) {
+                return false
+            }
+        }
+        let base = parts[0]
+        const slashIdx = base.lastIndexOf("/")
+        if (slashIdx >= 0) {
+            base = base.slice(slashIdx + 1)
+        }
+        base = base.toLowerCase()
+        if (base.endsWith(".desktop")) {
+            base = base.slice(0, base.length - 8)
+        }
+        const knownFileManagers = [
+            "dolphin", "org.kde.dolphin", "nautilus", "org.gnome.nautilus",
+            "thunar", "pcmanfm-qt", "pcmanfm", "nemo", "caja"
+        ]
+        if (knownFileManagers.indexOf(base) >= 0) {
+            return true
+        }
+        if (typeof taskBackend !== "undefined" && taskBackend && typeof taskBackend.defaultFileManagerApp === "function") {
+            const fm = taskBackend.defaultFileManagerApp()
+            if (fm && fm.cmd) {
+                const normCmd = dockRoot.normalizeAppCommandKey(raw)
+                const normFm = dockRoot.normalizeAppCommandKey(String(fm.cmd))
+                if (normCmd.length > 0 && normCmd === normFm) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    function isPermanentPinnedIndex(idx) {
+        return idx === 0 && appModel.count > 0 && isPermanentFileManagerCmd(appModel.get(0).cmd)
+    }
+
+    function isPermanentPinnedCommand(cmd) {
+        if (!cmd || !isPermanentPinnedIndex(0)) return false
+        const pinnedCmd = String(appModel.get(0).cmd || "")
+        if (pinnedCmd === String(cmd)) return true
+        const normA = dockRoot.normalizeAppCommandKey(cmd)
+        const normB = dockRoot.normalizeAppCommandKey(pinnedCmd)
+        return normA.length > 0 && normA === normB
+    }
+
+    function ensurePermanentFileManagerPinned(persistIfChanged) {
+        let fmIdx = -1
+        for (let i = 0; i < appModel.count; i++) {
+            const entry = appModel.get(i)
+            if (entry && isPermanentFileManagerCmd(entry.cmd)) {
+                fmIdx = i
+                break
+            }
+        }
+        if (fmIdx === 0) {
+            return false
+        }
+        if (fmIdx > 0) {
+            appModel.move(fmIdx, 0, 1)
+        } else {
+            let fm = null
+            if (typeof taskBackend !== "undefined" && taskBackend && typeof taskBackend.defaultFileManagerApp === "function") {
+                fm = taskBackend.defaultFileManagerApp()
+            }
+            appModel.insert(0, {
+                name: (fm && fm.name) ? fm.name : qsTr("Ficheiros"),
+                icon: (fm && fm.icon) ? fm.icon : "system-file-manager",
+                cmd: (fm && fm.cmd) ? fm.cmd : "dolphin"
+            })
+        }
+        if (persistIfChanged === true) {
+            saveApps()
+        }
+        return true
+    }
+
     function unpinApp(indexToRemove) {
+        if (indexToRemove < 0 || indexToRemove >= appModel.count || isPermanentPinnedIndex(indexToRemove)) {
+            return
+        }
         appModel.remove(indexToRemove)
         saveApps()
     }
@@ -129,6 +221,9 @@ QtObject {
                 if (apps[i] && apps[i].name && apps[i].cmd) {
                     appModel.append(apps[i])
                 }
+            }
+            if (appModel.count > 0) {
+                ensurePermanentFileManagerPinned(false)
             }
             return appModel.count > 0
         } catch (e) {
@@ -641,6 +736,7 @@ QtObject {
         }
 
         for (let i = appModel.count - 1; i >= 0; i--) {
+            if (isPermanentPinnedIndex(i)) continue
             const item = appModel.get(i)
             if (!item) continue
             let match = false
