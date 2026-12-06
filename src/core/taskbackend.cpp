@@ -324,9 +324,10 @@ QString TaskBackend::detectDistroLogoIcon() const
         candidates << osReleaseLogo;
     }
     candidates << QStringLiteral("cachyos") << QStringLiteral("distributor-logo-cachyos")
-               << QStringLiteral("archlinux-logo") << QStringLiteral("distributor-logo-archlinux")
-               << QStringLiteral("start-here-kde") << QStringLiteral("start-here-kde-plasma")
-               << QStringLiteral("distributor-logo") << QStringLiteral("kde");
+               << QStringLiteral("org.cachyos.hello") << QStringLiteral("archlinux-logo")
+               << QStringLiteral("distributor-logo-archlinux") << QStringLiteral("start-here-kde")
+               << QStringLiteral("start-here-kde-plasma") << QStringLiteral("distributor-logo")
+               << QStringLiteral("kde");
 
     for (const QString &cand : std::as_const(candidates)) {
         if (cand.isEmpty()) {
