@@ -460,6 +460,17 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     }
 }
 
+void DockTopBarBackend::setTopBarPopupOpen(bool open)
+{
+    if (m_topBarPopupOpen == open) {
+        return;
+    }
+    m_topBarPopupOpen = open;
+    if (!open && m_enabled) {
+        QTimer::singleShot(40, this, &DockTopBarBackend::refreshActiveWindow);
+    }
+}
+
 void DockTopBarBackend::refreshActiveWindow()
 {
     if (!m_enabled) {
@@ -519,9 +530,11 @@ void DockTopBarBackend::refreshActiveWindow()
             return;
         }
 
-        // Quando um popup da própria barra está aberto, preservamos o último app/menu
-        // para não piscar para "Área de Trabalho" — mas sempre propagamos tela cheia/maximizada!
-        if (m_activePopupMenuId >= 0 && !nextFull) {
+        // Quando um popup da própria barra está aberto ou uma janela da própria dock está em foco,
+        // preservamos o último app/menu para não piscar para "Área de Trabalho" (mas sempre propagamos tela cheia/maximizada!).
+        const bool ownPopupOrSurfaceActive =
+            (m_activePopupMenuId >= 0) || m_topBarPopupOpen || (QGuiApplication::focusWindow() != nullptr);
+        if (ownPopupOrSurfaceActive && !nextFull) {
             if (m_activeWindowMaximized != nextMax) {
                 m_activeWindowMaximized = nextMax;
                 emit activeAppChanged();

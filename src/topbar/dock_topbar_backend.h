@@ -289,6 +289,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void invokeNotificationAction(uint id, const QString &actionKey = QStringLiteral("default"));
     Q_INVOKABLE void setToastHoverPaused(bool paused);
     Q_INVOKABLE void setControlCenterOpen(bool open);
+    Q_INVOKABLE void setTopBarPopupOpen(bool open);
     Q_INVOKABLE void triggerOsd(const QString &icon, const QString &label, int value,
                                 const QString &valueText = QString(), bool muted = false);
     Q_INVOKABLE void dismissOsd();
@@ -526,6 +527,7 @@ class DockTopBarBackend : public QObject
     bool m_osdEnabled = true;
     bool m_osdHydrated = false;
     bool m_controlCenterOpen = false;
+    bool m_topBarPopupOpen = false;
     quint64 m_osdSeq = 0;
     QVariantMap m_osdState;
     QTimer *m_osdHideTimer = nullptr;

@@ -300,6 +300,7 @@ Window {
 
     function openHostView(viewName, opts) {
         popupHostUnloadTimer.stop()
+        topBarBackend.setTopBarPopupOpen(true)
         if (popupHostLoader.active && popupHostLoader.item) {
             popupHostLoader.item.openView(viewName, opts)
             return
@@ -525,6 +526,7 @@ Window {
     }
 
     onAnyPopupOpenChanged: {
+        topBarBackend.setTopBarPopupOpen(anyPopupOpen)
         if (anyPopupOpen) {
             hideTrayTip(null)
         }
