@@ -182,16 +182,23 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
 
     const LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
                                                   LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight;
-    lw->setAnchors(anchors);
-
     const int safeHeight = qBound(22, barHeight, 48);
     // Quando recolhida na faixa sensora (auto-ocultar / maximizada), encosta no topo real (y = 0) mesmo no estilo Flutuante.
     const int safeTop = (floating && !retractedSensorStrip) ? qBound(2, topMargin, 24) : 0;
     const int safeSide = (floating && !retractedSensorStrip) ? qBound(4, sideMargin, 64) : 0;
-    lw->setMargins(QMargins(safeSide, safeTop, safeSide, 0));
+    const QMargins nextMargins(safeSide, safeTop, safeSide, 0);
 
     const int safeExclusiveGap = qBound(0, exclusiveGap, 24);
     const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop + safeExclusiveGap);
+    const bool edgeChanged = (exZone > 0 && lw->exclusiveEdge() != LayerShellQt::Window::AnchorTop);
+    const bool zoneOrMarginsChanged =
+        (lw->anchors() != anchors) || (lw->margins() != nextMargins) || (lw->exclusionZone() != exZone) || edgeChanged;
+
+    lw->setAnchors(anchors);
+    if (exZone > 0) {
+        lw->setExclusiveEdge(LayerShellQt::Window::AnchorTop);
+    }
+    lw->setMargins(nextMargins);
     lw->setExclusiveZone(exZone);
 
     // Sincroniza monitor alvo com o da doca
@@ -235,6 +242,9 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
     }
 
     if (win->isVisible()) {
+        if (zoneOrMarginsChanged) {
+            commitTopBarWaylandSurface(win);
+        }
         win->requestUpdate();
     }
 }

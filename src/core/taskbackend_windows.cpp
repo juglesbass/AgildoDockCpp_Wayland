@@ -206,7 +206,8 @@ void TaskBackend::syncFromPlasmaWayland()
         if (!m_lastActiveWindowUuid.isEmpty() && !isOwnDockSurfaceActive() && m_clearLastActiveTimer) {
             m_clearLastActiveTimer->start();
         }
-        const bool covers = maximized;
+        const bool covers = maximized || (isOwnDockSurfaceActive() && !m_lastActiveWindowUuid.isEmpty() &&
+                                          m_activeWindowCoversWorkArea);
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();

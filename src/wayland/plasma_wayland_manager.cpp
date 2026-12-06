@@ -541,8 +541,16 @@ bool PlasmaWaylandManager::hasMaximizedWindowOnScreen(const QRect &screenGeom) c
     //    - Se a janela em foco é flutuante normal (não maximizada, sem pai) -> NÃO oculta (devolve barra/dock ao focar janela solta).
     bool foundActive = false;
     bool activeIsChildDialog = false;
+    bool desktopShellActive = false;
     for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
-        if (!isManageableWindow(w) || !w.isActive() || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
+        if (!w.initialStateDone || !w.isActive() || w.isMinimized() || w.isShaded()) {
+            continue;
+        }
+        if (isDesktopShellWindow(w)) {
+            desktopShellActive = true;
+            continue;
+        }
+        if (!isManageableWindow(w)) {
             continue;
         }
         foundActive = true;
@@ -559,14 +567,14 @@ bool PlasmaWaylandManager::hasMaximizedWindowOnScreen(const QRect &screenGeom) c
         return w.isMaximized() || w.isFullscreen();
     }
 
-    if (!foundActive) {
-        // Foco na área de trabalho (ou transição rápida de popup): só mantém oculto se houver tela cheia ativa.
+    if (!foundActive && desktopShellActive) {
         return false;
     }
 
-    // Diálogo filho ativo (ex.: "Renomear" / "Excluir" dentro do Dolphin maximizado):
-    // mantém oculto se existir janela maximizada visível neste monitor e desktop.
-    if (activeIsChildDialog) {
+    // Diálogo filho ativo (ex.: "Renomear" / "Excluir" dentro do Dolphin maximizado) ou foco em superfície LayerShell
+    // (Menu de Aplicativos, popups da doca/barra, KRunner): mantém oculto se existir janela maximizada visível
+    // neste monitor e desktop.
+    if (!foundActive || activeIsChildDialog) {
         for (const PlasmaWindowInfo &w : std::as_const(d->windowsSnapshot)) {
             if (!isManageableWindow(w) || w.isMinimized() || w.isShaded() || isDesktopShellWindow(w)) {
                 continue;

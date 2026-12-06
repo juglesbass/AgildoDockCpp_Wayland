@@ -552,7 +552,8 @@ Window {
         } else {
             // Limpa blur imediatamente e libera exclusiveZone antes/durante o deslize para cima
             syncLayerShellAndBlur()
-            if (!visible || hiddenForFullscreen || dock.liveAnimationProfile === 3) {
+            if (!visible || hiddenForFullscreen || dock.liveAnimationProfile === 3
+                    || (!topBarSlideAnim.running && barSurface.slideOffsetY <= -(effectiveBarHeight + 1))) {
                 barSurfaceRetracted = !hiddenForFullscreen
                 syncLayerShellAndBlur()
             }

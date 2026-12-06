@@ -1,4 +1,5 @@
 #include "dock_app_launcher.h"
+#include "dock_topbar_backend.h"
 #include "plasma_wayland_manager.h"
 #include "taskbackend.h"
 
@@ -41,6 +42,7 @@ class TestKWinIntegration : public QObject
     void initTestCase();
     void cleanupTestCase();
     void exclusiveZoneAndDodgeModes();
+    void overlayPopupPreservesMaximizedAndTopBarDodge();
     void minimizeGeometryAndRestore();
     void xdgActivationTokenAndDesktopLaunch();
 };
@@ -123,6 +125,97 @@ void TestKWinIntegration::exclusiveZoneAndDodgeModes()
         findWindowByTitle(QStringLiteral("AgildoKWinExclusiveTest")).geometry.height() <= (720 - 86 + 2), 5000);
 
     clientWin.close();
+    m_backend->updateExclusiveZone(0);
+}
+
+void TestKWinIntegration::overlayPopupPreservesMaximizedAndTopBarDodge()
+{
+    m_backend->updateExclusiveZone(0);
+
+    DockTopBarBackend topBarBackend(m_backend);
+    topBarBackend.setEnabled(true);
+
+    QQuickWindow clientWin;
+    clientWin.setTitle(QStringLiteral("AgildoKWinOverlayTest"));
+    clientWin.setColor(Qt::darkBlue);
+    clientWin.showMaximized();
+
+    QTRY_VERIFY_WITH_TIMEOUT(!findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).uuid.isEmpty(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).isMaximized() &&
+                                 findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.height() >= 716,
+                             5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_backend->activeWindowMaximized() && m_backend->activeWindowCoversWorkArea() &&
+                                 topBarBackend.activeWindowMaximized(),
+                             5000);
+
+    // Simula abertura do Menu de Aplicativos (LayerOverlay com foco sob demanda) sobre janela maximizada.
+    QQuickWindow popupWin;
+    popupWin.setTitle(QStringLiteral("AgildoDock App Menu"));
+    popupWin.setObjectName(QStringLiteral("agildodock-appmenu"));
+    popupWin.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+    popupWin.setColor(Qt::transparent);
+    popupWin.resize(480, 320);
+    m_backend->initLayerShellPopup(&popupWin, QStringLiteral("agildodock-appmenu"), true);
+    popupWin.show();
+    popupWin.requestActivate();
+
+    QTRY_VERIFY_WITH_TIMEOUT(QGuiApplication::focusWindow() == &popupWin &&
+                                 !findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).isActive(),
+                             5000);
+
+    // Mesmo após o overlay capturar o foco do KWin, o estado maximizado e a geometria em tela cheia permanecem intactos.
+    QTest::qWait(150);
+    QVERIFY(m_backend->activeWindowMaximized());
+    QVERIFY(m_backend->activeWindowCoversWorkArea());
+    QVERIFY(topBarBackend.activeWindowMaximized());
+    QVERIFY(findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.height() >= 716);
+
+    popupWin.close();
+
+    // Ao focar uma janela flutuante normal (não maximizada), a dock e a barra superior devem devolver o espaço.
+    QQuickWindow floatingWin;
+    floatingWin.setTitle(QStringLiteral("AgildoKWinFloatingTest"));
+    floatingWin.setColor(Qt::darkRed);
+    floatingWin.resize(360, 240);
+    floatingWin.show();
+    floatingWin.requestActivate();
+
+    QTRY_VERIFY_WITH_TIMEOUT(findWindowByTitle(QStringLiteral("AgildoKWinFloatingTest")).isActive(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_backend->activeWindowMaximized() && !topBarBackend.activeWindowMaximized(), 5000);
+    floatingWin.close();
+
+    // Reativa a janela maximizada e valida reserva vs. liberação imediata de exclusiveZone na Barra Superior.
+    const QString maxUuid = findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).uuid;
+    QVERIFY(!maxUuid.isEmpty());
+    QVERIFY(PlasmaWaylandManager::instance()->activateWindow(maxUuid));
+    QTRY_VERIFY_WITH_TIMEOUT(findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).isActive() &&
+                                 m_backend->activeWindowMaximized(),
+                             5000);
+
+    QQuickWindow topBarWin;
+    topBarWin.setTitle(QStringLiteral("AgildoDockTopBar"));
+    topBarWin.setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+    topBarWin.setColor(Qt::transparent);
+    topBarWin.resize(1280, 26);
+
+    topBarBackend.setTopBarMapped(&topBarWin, true, false, 26, 6, 12, QStringLiteral("__active__"), false, true, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(topBarWin.isExposed(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.y() >= 24 &&
+                                 findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.height() <=
+                                     (720 - 26 + 2),
+                             5000);
+
+    // Simula modo "Ocultar também ao maximizar janelas": zera exclusiveZone com commit imediato.
+    topBarBackend.configureTopBarWindow(&topBarWin, false, 26, 6, 12, QStringLiteral("__active__"), true, false, true,
+                                        0);
+    QTRY_VERIFY_WITH_TIMEOUT(findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.y() <= 2 &&
+                                 findWindowByTitle(QStringLiteral("AgildoKWinOverlayTest")).geometry.height() >= 716,
+                             5000);
+
+    topBarBackend.setTopBarMapped(&topBarWin, false, false, 26, 6, 12, QStringLiteral("__active__"), false, false, 0);
+    topBarWin.close();
+    clientWin.close();
+    topBarBackend.setEnabled(false);
     m_backend->updateExclusiveZone(0);
 }
 

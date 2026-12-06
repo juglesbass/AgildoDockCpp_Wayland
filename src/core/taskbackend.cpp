@@ -177,9 +177,12 @@ TaskBackend::TaskBackend(QObject *parent, bool deferStartupWork) : QObject(paren
         });
         if (qGuiApp) {
             connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focusWindow) {
-                if (!focusWindow && m_waylandManager->activeWindow().uuid.isEmpty() &&
-                    !m_lastActiveWindowUuid.isEmpty() && m_clearLastActiveTimer) {
-                    m_clearLastActiveTimer->start();
+                if (!focusWindow && isPlasmaWaylandNativeActive()) {
+                    if (m_waylandManager->activeWindow().uuid.isEmpty() && !m_lastActiveWindowUuid.isEmpty() &&
+                        m_clearLastActiveTimer) {
+                        m_clearLastActiveTimer->start();
+                    }
+                    QTimer::singleShot(0, this, &TaskBackend::syncFromPlasmaWayland);
                 }
             });
         }
