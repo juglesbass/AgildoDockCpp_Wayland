@@ -2,6 +2,16 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.5] — 2026-12-06
+
+### Corrigido & Melhorado
+- **Apps lançados isolados em `app.slice` (systemd):** lançamento via `StartTransientUnit` com `ExitType=cgroup`, `Slice=app.slice` e sanitização de ambiente (`Environment=`), garantindo que reiniciar ou atualizar a doca nunca feche apps abertos por ela (incluindo apps com fork duplo como navegadores e Flatpaks), além de `KillMode=process` em `data/agildodock.service`.
+- **Inicialização mais rápida:** varredura de apps conhecidos (`loadKnownAppsAsync` em `QtConcurrent::run`) e inicialização de watchers adiadas para depois do primeiro quadro da doca.
+- **Desviar de janelas maximizadas + overlays e Barra Superior:** abrir o Menu de Aplicativos ou popups próprios da doca sobre uma janela maximizada não perde mais o estado maximizado nem dispara reserva de `exclusiveZone` (mantendo a janela maximizada intacta); `configureTopBarWindow()` agora aplica `setExclusiveEdge(AnchorTop)` e faz commit imediato na superfície Wayland ao alterar `exclusiveZone`/margens; e o modo *Desviar de janelas maximizadas* (doca + Barra Superior) passa a ser o padrão nos estilos macOS.
+- **Clique em app já focado por modo:** minimiza no modo *Windows 11 / Barra de Tarefas* ou quando o destino ao minimizar é o ícone do aplicativo, preservando o foco no modo macOS com miniaturas laterais (e mantendo *WindowView* para 2+ janelas).
+- **Calendário, Áudio, Hyprland e Preferências:** popup do calendário respeitando formato 12h/24h e locale do sistema; reconexão contínua do cliente PulseAudio/PipeWire a cada 15 s sem desistir; faixa *Mostrar área de trabalho* oculta no Hyprland; opção para fixar ou desafixar o gerenciador de arquivos na 1ª posição; aviso em log caso a versão minor do Qt em execução difira da compilada; strings de UI C++ traduzidas (`en_US`, `pt_BR`, `pt_PT` 100% sincronizados).
+- **CI e testes reais no KWin Wayland:** adicionadas dependências `glib2`, `kguiaddons` e `libpulse` no CI e suíte de integração real com `kwin_wayland --virtual` (`tests/run-with-kwin.sh` + `test_wayland_integration`) cobrindo `exclusiveZone`, foco de overlays sobre janelas maximizadas, minimização/restauração e `XDG_ACTIVATION_TOKEN`.
+
 ## [2.2.4] — 2026-12-06
 
 ### Adicionado & Melhorado

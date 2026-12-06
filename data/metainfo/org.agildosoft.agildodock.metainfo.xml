@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.2.5" date="2026-12-06">
+      <description>
+        <p>Apps lançados isolados em app.slice no systemd (StartTransientUnit com ExitType=cgroup e ambiente sanitizado) evitando encerramento de apps ao reiniciar a doca, inicialização mais rápida com carga assíncrona de apps e watchers adiados, preservação do estado maximizado e exclusiveZone ao abrir o Menu de Aplicativos/overlays, commit imediato de exclusiveZone na Barra Superior e modo Desviar de janelas maximizadas padrão no estilo macOS, clique em app focado por modo, calendário com locale 12h/24h, reconexão contínua do PulseAudio, toggle do gerenciador de arquivos fixo, i18n completo e suíte de integração real com kwin_wayland --virtual.</p>
+      </description>
+    </release>
     <release version="2.2.4" date="2026-12-06">
       <description>
         <p>Subsistemas 100% nativos (áudio via libpulse/GLib, Wi-Fi/VPN via NetworkManager D-Bus, Caps Lock via KModifierKeyInfo, bateria via UPower D-Bus e lançamento .desktop com XDG/D-Bus Activation), folga configurável da zona exclusiva Wayland (0–24 px) na doca e na Barra Superior, logo colorido da distro, KWin Overview/WindowView estável com scopes semânticos Layer-Shell, clique esquerdo estilo macOS e Menu Global preservado ao clicar no app ativo.</p>
