@@ -736,12 +736,23 @@ QVariantMap TaskBackend::parseDropInfo(const QString &urlStr)
         QFile file(path);
         if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
             QTextStream in(&file);
+            bool inDesktopEntry = false;
             bool foundName = false;
             bool foundIcon = false;
             bool foundCmd = false;
             bool foundWmClass = false;
             while (!in.atEnd()) {
                 const QString line = in.readLine().trimmed();
+                if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+                    if (inDesktopEntry) {
+                        break;
+                    }
+                    inDesktopEntry = (line == QLatin1String("[Desktop Entry]"));
+                    continue;
+                }
+                if (!inDesktopEntry) {
+                    continue;
+                }
                 if (line == QStringLiteral("NoDisplay=true")) {
                     map[QStringLiteral("nodisplay")] = true;
                 } else if (!foundName && line.startsWith(QStringLiteral("Name="))) {

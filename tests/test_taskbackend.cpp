@@ -64,6 +64,7 @@ class TestTaskBackend : public QObject
     void weatherDisabledByDefault();
     void monochromeIconTintPreservesLuminanceDetails();
     void resolveAppMetadataMatchesDesktopAndFallback();
+    void parseDropInfoIgnoresDesktopActionSections();
 };
 
 static int initAppDetails()
@@ -1123,6 +1124,36 @@ void TestTaskBackend::resolveAppMetadataMatchesDesktopAndFallback()
     QCOMPARE(classOnlyFallback.value(QStringLiteral("cmd")).toString(), QStringLiteral("myapp"));
     QCOMPARE(classOnlyFallback.value(QStringLiteral("name")).toString(), QStringLiteral("Myapp"));
     QCOMPARE(classOnlyFallback.value(QStringLiteral("icon")).toString(), QStringLiteral("myapp"));
+}
+
+void TestTaskBackend::parseDropInfoIgnoresDesktopActionSections()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString desktopPath = tmpDir.filePath(QStringLiteral("steam.desktop"));
+    QFile f(desktopPath);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("[Desktop Entry]\n"
+            "Name=Steam\n"
+            "Exec=/home/test/.local/bin/steam -forcedesktopscaling 1.5 %U\n"
+            "Icon=steam\n"
+            "Comment=Main comment\n"
+            "\n"
+            "[Desktop Action Store]\n"
+            "Name=Store\n"
+            "NoDisplay=true\n"
+            "Comment=Action comment\n"
+            "Exec=/home/test/.local/bin/steam steam://store\n");
+    f.close();
+
+    TaskBackend backend;
+    const QVariantMap info = backend.parseDropInfo(QUrl::fromLocalFile(desktopPath).toString());
+    QCOMPARE(info.value(QStringLiteral("name")).toString(), QStringLiteral("Steam"));
+    QCOMPARE(info.value(QStringLiteral("icon")).toString(), QStringLiteral("steam"));
+    QCOMPARE(info.value(QStringLiteral("cmd")).toString(),
+             QStringLiteral("/home/test/.local/bin/steam -forcedesktopscaling 1.5"));
+    QCOMPARE(info.value(QStringLiteral("comment")).toString(), QStringLiteral("Main comment"));
+    QVERIFY(!info.contains(QStringLiteral("nodisplay")));
 }
 
 QTEST_MAIN(TestTaskBackend)
