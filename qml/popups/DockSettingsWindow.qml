@@ -169,6 +169,7 @@ Window {
         dock.liveScaleFactor = dock.appSettings.scaleFactor
         dock.liveIconSpacing = dock.appSettings.iconSpacing
         dock.liveDockMargin = dock.appSettings.dockMargin
+        dock.liveDockExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dock.appSettings.dockExclusiveGap !== undefined ? dock.appSettings.dockExclusiveGap : 0))))
         dock.liveBgOpacity = dock.appSettings.bgOpacity
         dock.liveGlassLens = dock.appSettings.glassLens
         dock.liveGlassLensIntensity = dock.appSettings.glassLensIntensity
@@ -237,6 +238,7 @@ Window {
         dock.liveTopBarEnabled = dock.appSettings.topBarEnabled !== undefined ? dock.appSettings.topBarEnabled : true
         dock.liveTopBarStyle = dock.appSettings.topBarStyle !== undefined ? dock.appSettings.topBarStyle : 0
         dock.liveTopBarHeight = dock.appSettings.topBarHeight !== undefined ? dock.appSettings.topBarHeight : 26
+        dock.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dock.appSettings.topBarExclusiveGap !== undefined ? dock.appSettings.topBarExclusiveGap : 0))))
         dock.liveTopBarOpacity = dock.appSettings.topBarOpacity !== undefined ? dock.appSettings.topBarOpacity : 0.24
         dock.liveTopBarClockPosition = dock.appSettings.topBarClockPosition !== undefined ? dock.appSettings.topBarClockPosition : 0
         dock.liveTopBarShowGlobalMenu = dock.appSettings.topBarShowGlobalMenu !== undefined ? dock.appSettings.topBarShowGlobalMenu : true
@@ -273,6 +275,7 @@ Window {
             dock.appSettings.scaleFactor = dock.liveScaleFactor
             dock.appSettings.iconSpacing = dock.liveIconSpacing
             dock.appSettings.dockMargin = dock.liveDockMargin
+            dock.appSettings.dockExclusiveGap = Math.max(0, Math.min(24, Math.round(dock.liveDockExclusiveGap)))
             dock.appSettings.bgOpacity = dock.liveBgOpacity
             dock.appSettings.glassLens = dock.liveGlassLens
             dock.appSettings.glassLensIntensity = dock.liveGlassLensIntensity
@@ -340,6 +343,7 @@ Window {
             dock.appSettings.topBarEnabled = dock.liveTopBarEnabled
             dock.appSettings.topBarStyle = dock.liveTopBarStyle
             dock.appSettings.topBarHeight = dock.liveTopBarHeight
+            dock.appSettings.topBarExclusiveGap = Math.max(0, Math.min(24, Math.round(dock.liveTopBarExclusiveGap)))
             dock.appSettings.topBarOpacity = dock.liveTopBarOpacity
             dock.appSettings.topBarClockPosition = dock.liveTopBarClockPosition
             dock.appSettings.topBarShowGlobalMenu = dock.liveTopBarShowGlobalMenu
@@ -409,6 +413,7 @@ Window {
         dock.liveScaleFactor = 1.0
         dock.liveIconSpacing = 6.0
         dock.liveDockMargin = 5.0
+        dock.liveDockExclusiveGap = 0
         dock.liveMinIconSize = 45.0
         dock.liveMaxIconSize = 67.5
         dock.liveDockRadius = 22.0
@@ -430,6 +435,7 @@ Window {
         dock.liveDockTaskbarMode = false
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0
+        dock.liveTopBarExclusiveGap = 0
         dock.liveTopBarClockPosition = 0
         dock.liveTopBarClockFormat = 0
         dock.liveMinimizedWindowsPosition = 2
@@ -479,6 +485,7 @@ Window {
             scaleFactor: dock.liveScaleFactor,
             iconSpacing: dock.liveIconSpacing,
             dockMargin: dock.liveDockMargin,
+            dockExclusiveGap: dock.liveDockExclusiveGap,
             minIconSize: dock.liveMinIconSize,
             maxIconSize: dock.liveMaxIconSize,
             waveIntensity: dock.liveWaveIntensity,
@@ -492,6 +499,7 @@ Window {
             behaviorDodgeWindows: dock.liveBehaviorDodgeWindows,
             topBarEnabled: dock.liveTopBarEnabled,
             topBarStyle: dock.liveTopBarStyle,
+            topBarExclusiveGap: dock.liveTopBarExclusiveGap,
             topBarClockPosition: dock.liveTopBarClockPosition,
             topBarClockFormat: dock.liveTopBarClockFormat,
             minimizedWindowsPosition: dock.liveMinimizedWindowsPosition,
@@ -529,6 +537,7 @@ Window {
             if (p.scaleFactor !== undefined) dock.liveScaleFactor = p.scaleFactor
             if (p.iconSpacing !== undefined) dock.liveIconSpacing = p.iconSpacing
             if (p.dockMargin !== undefined) dock.liveDockMargin = p.dockMargin
+            if (p.dockExclusiveGap !== undefined) dock.liveDockExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(p.dockExclusiveGap))))
             if (p.minIconSize !== undefined) dock.liveMinIconSize = p.minIconSize
             if (p.maxIconSize !== undefined) {
                 dock.liveMaxIconSize = Math.max(p.minIconSize || dock.liveMinIconSize, p.maxIconSize)
@@ -542,6 +551,7 @@ Window {
             if (p.dockEdge !== undefined) dock.liveDockEdge = p.dockEdge
             if (p.topBarEnabled !== undefined) dock.liveTopBarEnabled = p.topBarEnabled === true
             if (p.topBarStyle !== undefined) dock.liveTopBarStyle = p.topBarStyle
+            if (p.topBarExclusiveGap !== undefined) dock.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(p.topBarExclusiveGap))))
             if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
             if (p.topBarClockFormat !== undefined) dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(p.topBarClockFormat))))
             if (p.dockTaskbarMode !== undefined) dock.liveDockTaskbarMode = p.dockTaskbarMode === true

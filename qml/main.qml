@@ -15,6 +15,7 @@ Window {
     property real liveScaleFactor: 1.0
     property real liveIconSpacing: 6.0
     property real liveDockMargin: 5.0
+    property int liveDockExclusiveGap: 0
     property real liveBgOpacity: 0.66
     property real liveMinIconSize: 45.0
     property real liveMaxIconSize: 67.5
@@ -338,6 +339,7 @@ Window {
     property bool liveTopBarEnabled: true
     property int liveTopBarStyle: 0 // 0 = Clássica (macOS Full-Width), 1 = Flutuante (Ilha)
     property int liveTopBarHeight: 26
+    property int liveTopBarExclusiveGap: 0
     property real liveTopBarOpacity: 0.24
     property int liveTopBarClockPosition: 0 // 0 = Direita (macOS), 1 = Centro
     property bool liveTopBarShowGlobalMenu: true
@@ -537,6 +539,9 @@ Window {
         updateZone()
         dockBg.invalidateBlurGeometry()
         scheduleIconGeometrySync()
+    }
+    onLiveDockExclusiveGapChanged: {
+        updateZone()
     }
     onLiveDockThicknessChanged: {
         updateZone()

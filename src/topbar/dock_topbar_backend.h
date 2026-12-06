@@ -232,9 +232,10 @@ class DockTopBarBackend : public QObject
     // LayerShell e blur da barra superior e seus popups
     Q_INVOKABLE void configureTopBarWindow(QQuickWindow *win, bool floating, int barHeight, int topMargin,
                                            int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
-                                           bool retractedSensorStrip = false);
+                                           bool retractedSensorStrip = false, int exclusiveGap = 0);
     Q_INVOKABLE void setTopBarMapped(QQuickWindow *win, bool mapped, bool floating, int barHeight, int topMargin,
-                                     int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace);
+                                     int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
+                                     int exclusiveGap = 0);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
                                          int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0,

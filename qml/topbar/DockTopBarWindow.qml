@@ -227,6 +227,7 @@ Window {
         if (typeof topBarBackend === "undefined" || !topBarBackend) {
             return
         }
+        var exGap = Math.max(0, Math.min(24, Math.round(dock.liveTopBarExclusiveGap)))
         var shouldBeMapped = layerReady && dock.liveTopBarEnabled && !hiddenForFullscreen
         if (!shouldBeMapped) {
             blurSettleTimer.stop()
@@ -241,7 +242,8 @@ Window {
                 floatingSideMargin,
                 dock.liveDockScreenName,
                 autoRevealMode,
-                false
+                false,
+                0
             )
             return
         }
@@ -257,7 +259,8 @@ Window {
                 floatingSideMargin,
                 dock.liveDockScreenName,
                 autoRevealMode,
-                shouldReserveSpace
+                shouldReserveSpace,
+                exGap
             )
             if (barSurfaceRetracted) {
                 topBarBackend.configureTopBarWindow(
@@ -269,7 +272,8 @@ Window {
                     dock.liveDockScreenName,
                     autoRevealMode,
                     shouldReserveSpace,
-                    true
+                    true,
+                    exGap
                 )
             }
             updateClockText()
@@ -287,7 +291,8 @@ Window {
             dock.liveDockScreenName,
             autoRevealMode,
             shouldReserveSpace,
-            barSurfaceRetracted
+            barSurfaceRetracted,
+            exGap
         )
         syncTopBarBlurOnly()
     }
@@ -500,6 +505,7 @@ Window {
         function onLiveTopBarEnabledChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarStyleChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHeightChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
+        function onLiveTopBarExclusiveGapChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarAutoHideChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarDodgeMaximizedChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHideInFullscreenChanged() { syncLayerShellAndBlur() }

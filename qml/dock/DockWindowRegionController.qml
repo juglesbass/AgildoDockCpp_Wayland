@@ -28,7 +28,8 @@ Item {
         if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
             return 0
         }
-        return Math.max(0, Math.round(dockRoot.effectiveBarThickness + (dockRoot.liveDockMargin * dockRoot.liveScaleFactor)))
+        var extraGap = Math.max(0, Math.min(24, Math.round(dockRoot.liveDockExclusiveGap)))
+        return Math.max(0, Math.round(dockRoot.effectiveBarThickness + (dockRoot.liveDockMargin * dockRoot.liveScaleFactor)) + extraGap)
     }
 
     function applyExclusiveZoneNow() {

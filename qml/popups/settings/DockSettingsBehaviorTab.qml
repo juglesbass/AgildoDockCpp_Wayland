@@ -8,7 +8,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual")
+    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual zona exclusiva folga respiro espaco margem")
                                    : settingsWin.activeTab === 0
     Layout.fillWidth: true
     spacing: 16
@@ -100,7 +100,7 @@ ColumnLayout {
         implicitHeight: visCol.implicitHeight + 24
         color: settingsWin.uiCardBg
         // Filtro da busca: o card some quando o texto procurado nao bate.
-        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada tela cheia fullscreen mostrar")
+        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada tela cheia fullscreen mostrar zona exclusiva folga respiro espaco margem")
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
 
@@ -167,6 +167,27 @@ ColumnLayout {
                 checked: dock.liveBehaviorHideInFullscreen
                 onToggled: dock.liveBehaviorHideInFullscreen = checked
                 palette.text: settingsWin.uiTextPrimary
+            }
+
+            SettingsDivider {}
+
+            LatteSliderRow {
+                labelText: qsTr("Folga da zona exclusiva")
+                valueText: Math.round(dock.liveDockExclusiveGap) + " px"
+                fromValue: 0
+                toValue: 24
+                stepValue: 1
+                currentValue: dock.liveDockExclusiveGap
+                uiTextPrimary: settingsWin.uiTextPrimary
+                uiAccent: settingsWin.uiAccent
+                settingsDark: settingsWin.settingsDark
+                enabled: !(dock.liveBehaviorAutoHide && !dock.liveBehaviorDodgeWindows)
+                opacity: enabled ? 1.0 : 0.48
+                onMoved: (val) => dock.liveDockExclusiveGap = Math.round(val)
+            }
+
+            SettingsSectionHint {
+                text: qsTr("Espaço extra entre a doca e as janelas maximizadas quando a doca reserva espaço no ecrã (0 px = rente).")
             }
         }
     }

@@ -13,7 +13,7 @@ ColumnLayout {
         }
     }
     visible: settingsWin.searching
-             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro")
+             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro zona exclusiva folga respiro espaco")
              : settingsWin.activeTab === 3
     Layout.fillWidth: true
     spacing: 16
@@ -22,7 +22,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: tbStyleCol.implicitHeight + 24
-        visible: settingsWin.cardMatch("barra superior topbar formato classica flutuante ilha relogio altura opacidade vidro ativar")
+        visible: settingsWin.cardMatch("barra superior topbar formato classica flutuante ilha relogio altura opacidade vidro ativar zona exclusiva folga respiro espaco")
         color: settingsWin.uiCardBg
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
@@ -130,6 +130,25 @@ ColumnLayout {
                     uiAccent: settingsWin.uiAccent
                     settingsDark: settingsWin.settingsDark
                     onMoved: (val) => dock.liveTopBarOpacity = val
+                }
+
+                LatteSliderRow {
+                    labelText: qsTr("Folga da zona exclusiva")
+                    valueText: Math.round(dock.liveTopBarExclusiveGap) + " px"
+                    fromValue: 0
+                    toValue: 24
+                    stepValue: 1
+                    currentValue: dock.liveTopBarExclusiveGap
+                    uiTextPrimary: settingsWin.uiTextPrimary
+                    uiAccent: settingsWin.uiAccent
+                    settingsDark: settingsWin.settingsDark
+                    enabled: dock.liveTopBarEnabled && !dock.liveTopBarAutoHide
+                    opacity: enabled ? 1.0 : 0.48
+                    onMoved: (val) => dock.liveTopBarExclusiveGap = Math.round(val)
+                }
+
+                SettingsSectionHint {
+                    text: qsTr("Espaço extra abaixo da barra superior para as janelas maximizadas não ficarem coladas nela (0 px = rente).")
                 }
             }
         }

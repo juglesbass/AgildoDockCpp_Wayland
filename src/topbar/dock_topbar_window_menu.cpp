@@ -163,7 +163,7 @@ static void commitTopBarWaylandSurface(QQuickWindow *win)
 
 void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, int barHeight, int topMargin,
                                               int sideMargin, const QString &screenName, bool autoHide,
-                                              bool reserveSpace, bool retractedSensorStrip)
+                                              bool reserveSpace, bool retractedSensorStrip, int exclusiveGap)
 {
     if (!win) {
         return;
@@ -190,7 +190,8 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
     const int safeSide = (floating && !retractedSensorStrip) ? qBound(4, sideMargin, 64) : 0;
     lw->setMargins(QMargins(safeSide, safeTop, safeSide, 0));
 
-    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop);
+    const int safeExclusiveGap = qBound(0, exclusiveGap, 24);
+    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop + safeExclusiveGap);
     lw->setExclusiveZone(exZone);
 
     // Sincroniza monitor alvo com o da doca
@@ -239,7 +240,8 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
 }
 
 void DockTopBarBackend::setTopBarMapped(QQuickWindow *win, bool mapped, bool floating, int barHeight, int topMargin,
-                                        int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace)
+                                        int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
+                                        int exclusiveGap)
 {
     if (!win) {
         return;
@@ -262,7 +264,8 @@ void DockTopBarBackend::setTopBarMapped(QQuickWindow *win, bool mapped, bool flo
     }
 
     // Configura LayerShell (âncoras, camada, monitor e exclusiveZone) ANTES de mapear a superfície Wayland!
-    configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace);
+    configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace, false,
+                          exclusiveGap);
     m_lastTopBarBlurEnabled = false;
     m_lastTopBarBlurRect = QRect();
     m_lastTopBarBlurRadius = -1;

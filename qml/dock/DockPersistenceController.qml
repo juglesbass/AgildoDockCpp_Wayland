@@ -20,6 +20,7 @@ Item {
         property real iconSpacing: 6.0
         property real bgOpacity: 0.66
         property real dockMargin: 5.0
+        property int dockExclusiveGap: 0
         property real minIconSize: 45.0
         property real maxIconSize: 67.5
         property int themeMode: 0
@@ -86,6 +87,7 @@ Item {
         property bool topBarEnabled: true
         property int topBarStyle: 0
         property int topBarHeight: 26
+        property int topBarExclusiveGap: 0
         property real topBarOpacity: 0.24
         property int topBarClockPosition: 0
         property bool topBarShowGlobalMenu: true
@@ -114,6 +116,7 @@ Item {
             scale: dockRoot.liveScaleFactor,
             spacing: dockRoot.liveIconSpacing,
             margin: dockRoot.liveDockMargin,
+            dockExclusiveGap: dockRoot.liveDockExclusiveGap,
             opacity: dockRoot.liveBgOpacity,
             min: dockRoot.liveMinIconSize,
             max: dockRoot.liveMaxIconSize,
@@ -134,7 +137,8 @@ Item {
             edge: dockRoot.liveDockEdge,
             taskbarMode: dockRoot.liveDockTaskbarMode,
             offX: dockRoot.liveDockOffsetX,
-            offY: dockRoot.liveDockOffsetY
+            offY: dockRoot.liveDockOffsetY,
+            topBarExclusiveGap: dockRoot.liveTopBarExclusiveGap
         })
     }
 
@@ -157,6 +161,9 @@ Item {
             dockRoot.liveScaleFactor = s.scale
             dockRoot.liveIconSpacing = s.spacing
             dockRoot.liveDockMargin = s.margin
+            if (s.dockExclusiveGap !== undefined) {
+                dockRoot.liveDockExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(s.dockExclusiveGap))))
+            }
             dockRoot.liveBgOpacity = s.opacity
             dockRoot.liveMinIconSize = s.min
             dockRoot.liveMaxIconSize = s.max
@@ -179,6 +186,9 @@ Item {
             dockRoot.liveDockTaskbarMode = s.taskbarMode === true
             dockRoot.liveDockOffsetX = s.offX
             dockRoot.liveDockOffsetY = s.offY
+            if (s.topBarExclusiveGap !== undefined) {
+                dockRoot.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(s.topBarExclusiveGap))))
+            }
             dockRoot.updateZone()
         } catch (e) {
             taskBackend.debugLog("ui", "Falha ao restaurar snapshot de customização.")
@@ -332,6 +342,7 @@ Item {
         dockRoot.liveScaleFactor = dockSettings.scaleFactor
         dockRoot.liveIconSpacing = dockSettings.iconSpacing
         dockRoot.liveDockMargin = dockSettings.dockMargin
+        dockRoot.liveDockExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dockSettings.dockExclusiveGap !== undefined ? dockSettings.dockExclusiveGap : 0))))
         dockRoot.liveBgOpacity = dockSettings.bgOpacity
         dockRoot.liveMinIconSize = dockSettings.minIconSize
         dockRoot.liveMaxIconSize = Math.max(dockSettings.minIconSize, dockSettings.maxIconSize)
@@ -424,6 +435,7 @@ Item {
         dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
         dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
         dockRoot.liveTopBarHeight = Math.max(22, Math.min(44, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
+        dockRoot.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dockSettings.topBarExclusiveGap !== undefined ? dockSettings.topBarExclusiveGap : 0))))
         dockRoot.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
         dockRoot.liveTopBarClockPosition = dockSettings.topBarClockPosition !== undefined ? dockSettings.topBarClockPosition : 0
         dockRoot.liveTopBarShowGlobalMenu = dockSettings.topBarShowGlobalMenu !== undefined ? dockSettings.topBarShowGlobalMenu : true
