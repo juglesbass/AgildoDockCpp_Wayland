@@ -1239,6 +1239,13 @@ void TestTaskBackend::deferredStartupLoadsKnownAppsAsync()
     const QVariantList defaults = deferredBackend.defaultFirstRunApps();
     QVERIFY(!defaults.isEmpty());
     QVERIFY(deferredBackend.trashCount() >= 0);
+
+    // Garante que chamar ensureKnownAppsLoaded() durante o scan assíncrono em andamento reutiliza o QFuture.
+    TaskBackend raceBackend(nullptr, /*deferStartupWork=*/true);
+    raceBackend.startDeferredInitialization();
+    const QVariantList raceDefaults = raceBackend.defaultFirstRunApps();
+    QVERIFY(!raceDefaults.isEmpty());
+    QTest::qWait(50);
 }
 
 void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
@@ -1262,6 +1269,7 @@ void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
                                               "  printf 'XDG_ACTIVATION_TOKEN=%s\\n' \"${XDG_ACTIVATION_TOKEN:-}\"\n"
                                               "  printf 'PATH=%s\\n' \"${PATH:-}\"\n"
                                               "  printf 'LANG=%s\\n' \"${LANG:-}\"\n"
+                                              "  printf 'LESSOPEN=%s\\n' \"${LESSOPEN:-}\"\n"
                                               "  printf 'PWD=%s\\n' \"$(pwd)\"\n"
                                               "} > '") +
                             outFile.toUtf8() + QByteArrayLiteral(".tmp'\nmv '") + outFile.toUtf8() +
@@ -1275,6 +1283,7 @@ void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
     env.insert(QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("wayland-probe-test"));
     env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), QStringLiteral("agildo-test-token-123"));
     env.insert(QStringLiteral("LANG"), QStringLiteral("C.UTF-8"));
+    env.insert(QStringLiteral("LESSOPEN"), QStringLiteral("| lesspipe %s"));
 
     QVERIFY(DockAppLauncher::startDetachedInAppScope(QStringLiteral("/bin/sh"), {scriptPath}, workDir, env,
                                                      QStringLiteral("doublefork-test")));
@@ -1297,6 +1306,7 @@ void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
     QCOMPARE(kv.value(QStringLiteral("XDG_ACTIVATION_TOKEN")), QStringLiteral("agildo-test-token-123"));
     QVERIFY(!kv.value(QStringLiteral("PATH")).isEmpty());
     QCOMPARE(kv.value(QStringLiteral("LANG")), QStringLiteral("C.UTF-8"));
+    QCOMPARE(kv.value(QStringLiteral("LESSOPEN")), QStringLiteral("| lesspipe %s"));
     QCOMPARE(kv.value(QStringLiteral("PWD")), QDir(workDir).canonicalPath());
 
     bool okPid = false;

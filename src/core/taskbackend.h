@@ -11,6 +11,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QFileSystemWatcher>
+#include <QFuture>
 #include <QImage>
 #include <QMutex>
 #include <QPointer>
@@ -400,6 +401,8 @@ class TaskBackend : public QObject
     bool m_knownAppsLoaded = false;
     bool m_knownAppsLoading = false;
     bool m_deferredInitStarted = false;
+    bool m_deferredWatchersStarted = false;
+    QFuture<QHash<QString, QVariantMap>> m_knownAppsFuture;
 };
 
 class DockWindowThumbProvider : public QQuickImageProvider

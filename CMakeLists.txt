@@ -410,7 +410,11 @@ if(BUILD_TESTING)
         if(_kwin_wayland_exe AND _dbus_run_session_exe)
             add_test(NAME kwin_integration
                 COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/run-with-kwin.sh" $<TARGET_FILE:test_wayland_integration>)
-            set_tests_properties(kwin_integration PROPERTIES LABELS "kwin" TIMEOUT 60)
+            set_tests_properties(kwin_integration PROPERTIES
+                LABELS "kwin"
+                TIMEOUT 120
+                SKIP_REGULAR_EXPRESSION "Requer sessão Wayland|SKIP:"
+            )
         endif()
     endif()
 

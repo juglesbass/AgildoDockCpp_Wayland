@@ -25,6 +25,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QQuickWindow>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -228,7 +229,12 @@ void TaskBackend::startDeferredInitialization()
     m_deferredInitStarted = true;
 
     loadKnownAppsAsync();
-    QTimer::singleShot(0, this, [this]() {
+
+    auto startWatchers = [this]() {
+        if (m_deferredWatchersStarted) {
+            return;
+        }
+        m_deferredWatchersStarted = true;
         ensurePlasmaBrowserIntegrationHosts();
         setupNotificationBadgeWatcher();
         setupUnityLauncherProgressWatcher();
@@ -236,11 +242,23 @@ void TaskBackend::startDeferredInitialization()
         setupTrashWatcher();
         setupApplicationsWatcher();
         setupIconThemeWatcher();
-    });
+    };
+
+    if (auto *quickWin = qobject_cast<QQuickWindow *>(m_mainWindow); quickWin && quickWin->isVisible()) {
+        QObject::connect(
+            quickWin, &QQuickWindow::frameSwapped, this,
+            [this, startWatchers]() { QTimer::singleShot(0, this, startWatchers); }, Qt::SingleShotConnection);
+        QTimer::singleShot(250, this, startWatchers);
+    } else {
+        QTimer::singleShot(0, this, startWatchers);
+    }
 }
 
 TaskBackend::~TaskBackend()
 {
+    if (m_knownAppsFuture.isRunning()) {
+        m_knownAppsFuture.waitForFinished();
+    }
     shutdownSnapshotWorker();
 }
 

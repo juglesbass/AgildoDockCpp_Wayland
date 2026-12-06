@@ -416,38 +416,44 @@ void TaskBackend::loadKnownApps()
 
 void TaskBackend::ensureKnownAppsLoaded()
 {
-    if (!m_knownAppsLoaded) {
-        loadKnownApps();
+    if (m_knownAppsLoaded) {
+        return;
     }
+    if (m_knownAppsLoading && m_knownAppsFuture.isValid()) {
+        m_knownAppsFuture.waitForFinished();
+        if (!m_knownAppsLoaded) {
+            knownApps = m_knownAppsFuture.result();
+            m_knownAppsLoaded = true;
+            m_knownAppsLoading = false;
+            rebuildExecIndex();
+            reapplyActiveDownloadMetadata();
+            emitWindowsUpdatedCoalesced();
+            Q_EMIT installedAppsChanged();
+        }
+        return;
+    }
+    loadKnownApps();
 }
 
 void TaskBackend::loadKnownAppsAsync()
 {
-    if (m_knownAppsLoading) {
+    if (m_knownAppsLoading || m_knownAppsLoaded) {
         return;
     }
     m_knownAppsLoading = true;
-    QPointer<TaskBackend> guard(this);
-    (void)QtConcurrent::run([guard]() {
-        QHash<QString, QVariantMap> scanned = scanKnownAppsFromDisk();
-        if (!guard) {
+    m_knownAppsFuture = QtConcurrent::run([]() -> QHash<QString, QVariantMap> { return scanKnownAppsFromDisk(); });
+    m_knownAppsFuture.then(this, [this](const QHash<QString, QVariantMap> &scanned) {
+        if (m_knownAppsLoaded) {
+            m_knownAppsLoading = false;
             return;
         }
-        QMetaObject::invokeMethod(
-            guard.data(),
-            [guard, scanned = std::move(scanned)]() mutable {
-                if (!guard) {
-                    return;
-                }
-                guard->knownApps = std::move(scanned);
-                guard->m_knownAppsLoaded = true;
-                guard->m_knownAppsLoading = false;
-                guard->rebuildExecIndex();
-                guard->reapplyActiveDownloadMetadata();
-                guard->emitWindowsUpdatedCoalesced();
-                Q_EMIT guard->installedAppsChanged();
-            },
-            Qt::QueuedConnection);
+        knownApps = scanned;
+        m_knownAppsLoaded = true;
+        m_knownAppsLoading = false;
+        rebuildExecIndex();
+        reapplyActiveDownloadMetadata();
+        emitWindowsUpdatedCoalesced();
+        Q_EMIT installedAppsChanged();
     });
 }
 
