@@ -1,4 +1,5 @@
 #include "taskbackend.h"
+#include "dock_audio_client.h"
 #include "dock_browser_integration.h"
 #include "dock_config_manager.h"
 #include "dock_hyprland_helper.h"
@@ -85,6 +86,7 @@ QString TaskBackend::readProcCmdlineFile(const QString &path)
 TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
 {
     m_debugLogsEnabled = debugEnabledFromEnv();
+    m_audioClient = new DockAudioClient(this);
     const bool isHypr = DockHyprlandHelper::isHyprlandActive();
 
     if (isHypr && m_debugLogsEnabled) {

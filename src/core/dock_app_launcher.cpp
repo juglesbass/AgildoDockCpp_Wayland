@@ -4,14 +4,27 @@
 #include "dock_window_management.h"
 #include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
+
+#include <KWaylandExtras>
+#include <KWindowSystem>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QPointer>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTextStream>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
+#include <memory>
 
 namespace
 {
@@ -66,7 +79,9 @@ DockAppLauncher::LaunchPlan DockAppLauncher::parseExecCommand(const QString &com
         if (tok.isEmpty() || isDesktopFieldCode(tok)) {
             continue;
         }
-        tokens.append(expandLeadingTilde(tok, homePath));
+        QString expanded = expandLeadingTilde(tok, homePath);
+        expanded.replace(QLatin1String("%%"), QLatin1String("%"));
+        tokens.append(expanded);
     }
 
     if (tokens.isEmpty()) {
@@ -174,6 +189,64 @@ DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &co
                              QStandardPaths::findExecutable(QStringLiteral("gio")));
 }
 
+DockAppLauncher::DesktopLaunchInfo DockAppLauncher::parseDesktopLaunchInfo(const QString &desktopPath)
+{
+    DesktopLaunchInfo info;
+    const QString trimmedPath = desktopPath.trimmed();
+    if (trimmedPath.isEmpty()) {
+        return info;
+    }
+
+    const QFileInfo fi(trimmedPath);
+    if (!fi.exists() || !fi.isFile()) {
+        return info;
+    }
+    info.appId = fi.completeBaseName();
+
+    QFile file(trimmedPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return info;
+    }
+
+    QTextStream in(&file);
+    bool inDesktopEntry = false;
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+        if (line.startsWith(QLatin1Char('['))) {
+            if (line == QLatin1String("[Desktop Entry]")) {
+                inDesktopEntry = true;
+            } else if (inDesktopEntry) {
+                break;
+            } else {
+                inDesktopEntry = false;
+            }
+            continue;
+        }
+        if (!inDesktopEntry) {
+            continue;
+        }
+        const int eq = line.indexOf(QLatin1Char('='));
+        if (eq <= 0) {
+            continue;
+        }
+        const QString key = line.left(eq).trimmed();
+        const QString val = line.mid(eq + 1).trimmed();
+        if (key == QLatin1String("Exec") && info.exec.isEmpty()) {
+            info.exec = val;
+        } else if (key == QLatin1String("Path") && info.workingDir.isEmpty()) {
+            info.workingDir = expandLeadingTilde(val, QDir::homePath());
+        } else if (key == QLatin1String("Terminal")) {
+            info.terminal = (val.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
+        } else if (key == QLatin1String("DBusActivatable")) {
+            info.dbusActivatable = (val.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
+        }
+    }
+    return info;
+}
+
 void DockAppLauncher::forceLaunchApp(const QString &command)
 {
     if (command.trimmed().isEmpty()) {
@@ -181,7 +254,7 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
     }
 
     QString desktopPath;
-    if (m_backend->knownApps.contains(command) &&
+    if (m_backend && m_backend->knownApps.contains(command) &&
         m_backend->knownApps[command].contains(QStringLiteral("desktopPath"))) {
         desktopPath = m_backend->knownApps[command][QStringLiteral("desktopPath")].toString().trimmed();
         if (!desktopPath.isEmpty() && !QFileInfo::exists(desktopPath)) {
@@ -189,46 +262,135 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
         }
     }
 
-    const QString kioclientExe = QStandardPaths::findExecutable(QStringLiteral("kioclient"));
-    const QString gioExe = QStandardPaths::findExecutable(QStringLiteral("gio"));
-
-    QList<LaunchPlan> attempts;
-    if (!desktopPath.isEmpty()) {
-        if (!kioclientExe.isEmpty()) {
-            attempts.append(LaunchPlan{kioclientExe, {QStringLiteral("exec"), desktopPath}});
-        }
-        if (!gioExe.isEmpty()) {
-            attempts.append(LaunchPlan{gioExe, {QStringLiteral("launch"), desktopPath}});
-        }
+    const DesktopLaunchInfo info = parseDesktopLaunchInfo(desktopPath);
+    QString appId = info.appId;
+    if (appId.isEmpty() && m_backend && m_backend->knownApps.contains(command)) {
+        appId = m_backend->knownApps[command].value(QStringLiteral("wmclass")).toString().trimmed();
     }
 
-    const LaunchPlan fallbackPlan = resolveLaunchPlan(command, QString(), QString(), QString());
-    if (fallbackPlan.isValid()) {
-        attempts.append(fallbackPlan);
-        // Atribuição inline de ambiente sem prefixo `env` (ex.: "FOO=1 app") precisa de `sh -c`.
-        if (fallbackPlan.program != QLatin1String("sh") && fallbackPlan.program.contains(QLatin1Char('='))) {
-            attempts.append(LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), command.trimmed()}});
-        }
-    }
+    QPointer<TaskBackend> backendGuard(m_backend);
+    auto launchProcess = [command, desktopPath, info](const QString &activationToken) {
+        const QString kioclientExe = QStandardPaths::findExecutable(QStringLiteral("kioclient"));
+        const QString gioExe = QStandardPaths::findExecutable(QStringLiteral("gio"));
 
-    if (attempts.isEmpty()) {
-        qWarning() << "AgildoDock: nenhum plano de lançamento válido para o comando:" << command;
+        QList<LaunchPlan> attempts;
+        auto appendCommandPlan = [&attempts](const QString &cmdStr) {
+            const LaunchPlan plan = resolveLaunchPlan(cmdStr, QString(), QString(), QString());
+            if (!plan.isValid()) {
+                return;
+            }
+            attempts.append(plan);
+            // Atribuição inline de ambiente sem prefixo `env` (ex.: "FOO=1 app") precisa de `sh -c`.
+            if (plan.program != QLatin1String("sh") && plan.program.contains(QLatin1Char('='))) {
+                attempts.append(LaunchPlan{QStringLiteral("sh"), {QStringLiteral("-c"), cmdStr.trimmed()}});
+            }
+        };
+
+        if (info.terminal && !desktopPath.isEmpty()) {
+            // Aplicações Terminal=true dependem do terminal padrão configurado na sessão.
+            if (!kioclientExe.isEmpty()) {
+                attempts.append(LaunchPlan{kioclientExe, {QStringLiteral("exec"), desktopPath}});
+            }
+            if (!gioExe.isEmpty()) {
+                attempts.append(LaunchPlan{gioExe, {QStringLiteral("launch"), desktopPath}});
+            }
+        }
+
+        if (!info.exec.isEmpty() && !info.terminal) {
+            appendCommandPlan(info.exec);
+        }
+        appendCommandPlan(command);
+
+        if (!info.terminal && !desktopPath.isEmpty()) {
+            if (!kioclientExe.isEmpty()) {
+                attempts.append(LaunchPlan{kioclientExe, {QStringLiteral("exec"), desktopPath}});
+            }
+            if (!gioExe.isEmpty()) {
+                attempts.append(LaunchPlan{gioExe, {QStringLiteral("launch"), desktopPath}});
+            }
+        }
+
+        if (attempts.isEmpty()) {
+            qWarning() << "AgildoDock: nenhum plano de lançamento válido para o comando:" << command;
+            return;
+        }
+
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+        if (!activationToken.isEmpty()) {
+            env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
+            env.insert(QStringLiteral("DESKTOP_STARTUP_ID"), activationToken);
+        }
+
+        const bool hasWorkDir = !info.workingDir.isEmpty() && QDir(info.workingDir).exists();
+        for (const LaunchPlan &plan : std::as_const(attempts)) {
+            QProcess process;
+            process.setProcessEnvironment(env);
+            if (hasWorkDir) {
+                process.setWorkingDirectory(info.workingDir);
+            }
+            process.setProgram(plan.program);
+            process.setArguments(plan.arguments);
+            if (process.startDetached()) {
+                return;
+            }
+            qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments
+                       << "para comando:" << command;
+        }
+    };
+
+    auto launchWithToken = [backendGuard, info, launchProcess](const QString &token) {
+        if (info.dbusActivatable && !info.appId.isEmpty() && QDBusConnection::sessionBus().isConnected()) {
+            QString objPath = info.appId;
+            objPath.replace(QLatin1Char('.'), QLatin1Char('/'));
+            if (!objPath.startsWith(QLatin1Char('/'))) {
+                objPath.prepend(QLatin1Char('/'));
+            }
+            QVariantMap platformData;
+            if (!token.isEmpty()) {
+                platformData.insert(QStringLiteral("activation-token"), token);
+                platformData.insert(QStringLiteral("desktop-startup-id"), token);
+            }
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                info.appId, objPath, QStringLiteral("org.freedesktop.Application"), QStringLiteral("Activate"));
+            msg << platformData;
+
+            auto *w =
+                new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 1200), backendGuard.data());
+            QObject::connect(w, &QDBusPendingCallWatcher::finished, w, [w, launchProcess, token]() {
+                const QDBusPendingReply<> rep = *w;
+                w->deleteLater();
+                if (rep.isError()) {
+                    launchProcess(token);
+                }
+            });
+            return;
+        }
+        launchProcess(token);
+    };
+
+    QWindow *win = m_backend ? m_backend->mainWindow() : nullptr;
+    if (m_backend && win && win->isVisible() && KWindowSystem::isPlatformWayland()) {
+        auto launched = std::make_shared<bool>(false);
+        QFuture<QString> tokFuture = KWaylandExtras::xdgActivationToken(win, appId);
+        tokFuture.then(m_backend, [launchWithToken, launched](const QString &token) {
+            if (*launched) {
+                return;
+            }
+            *launched = true;
+            launchWithToken(token);
+        });
+        QTimer::singleShot(120, m_backend, [launchWithToken, launched]() {
+            if (*launched) {
+                return;
+            }
+            *launched = true;
+            launchWithToken(QString());
+        });
         return;
     }
 
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-
-    for (const LaunchPlan &plan : std::as_const(attempts)) {
-        QProcess process;
-        process.setProcessEnvironment(env);
-        process.setProgram(plan.program);
-        process.setArguments(plan.arguments);
-        if (process.startDetached()) {
-            return;
-        }
-        qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments << "para comando:" << command;
-    }
+    launchWithToken(QString());
 }
 
 bool DockAppLauncher::tryShowAppWindowOverview(const QString &command)

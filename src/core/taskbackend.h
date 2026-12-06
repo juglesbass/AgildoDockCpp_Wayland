@@ -21,6 +21,7 @@
 
 class QQuickWindow;
 class QThread;
+class DockAudioClient;
 class DockSnapshotWorker;
 class DockUnityLauncherService;
 class DockBrowserDownloadWatcher;
@@ -191,6 +192,7 @@ class TaskBackend : public QObject
     /// Chamado quando o compositor sinaliza mudanca de janelas (evento, nao polling).
     void notifyExternalWindowsChanged();
     Q_INVOKABLE void moveToTrash(const QVariantList &urlsOrPaths);
+    DockAudioClient *audioClient() const { return m_audioClient; }
 
   signals:
     void windowsUpdated();
@@ -288,6 +290,7 @@ class TaskBackend : public QObject
     QHash<QString, QString> m_execBasenameToCmd;
     DockUnityLauncherService *m_unityLauncher = nullptr;
     DockBrowserDownloadWatcher *m_browserDownloadWatcher = nullptr;
+    DockAudioClient *m_audioClient = nullptr;
     QWindow *m_mainWindow = nullptr;
 
     QSet<QString> m_runningCmdLines;

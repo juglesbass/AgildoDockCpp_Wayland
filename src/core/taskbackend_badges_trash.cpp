@@ -1,4 +1,5 @@
 #include "taskbackend.h"
+#include "dock_audio_client.h"
 #include "dock_browser_utils.h"
 
 #include <QDBusConnection>
@@ -12,7 +13,6 @@
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QSharedPointer>
 #include <QStandardPaths>
@@ -31,26 +31,12 @@ constexpr int kSniBadgePollMs = 30000;
 
 void TaskBackend::adjustVolume(int deltaSteps)
 {
-    if (deltaSteps == 0) {
+    if (deltaSteps == 0 || !m_audioClient) {
         return;
     }
-    const QString amount = QString::number(qAbs(deltaSteps) * 5);
-    const QString sign = deltaSteps > 0 ? QStringLiteral("+") : QStringLiteral("-");
-    const QString wpctlExe = QStandardPaths::findExecutable(QStringLiteral("wpctl"));
-    if (!wpctlExe.isEmpty()) {
-        const QString wpctlStep = amount + QLatin1Char('%') + sign;
-        QProcess::startDetached(wpctlExe, {QStringLiteral("set-volume"), QStringLiteral("-l"), QStringLiteral("1.5"),
-                                           QStringLiteral("@DEFAULT_AUDIO_SINK@"), wpctlStep});
-        emit dockVolumeAdjusted(deltaSteps);
-        return;
-    }
-    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
-    if (!pactlExe.isEmpty()) {
-        const QString pactlStep = sign + amount + QLatin1Char('%');
-        QProcess::startDetached(pactlExe,
-                                {QStringLiteral("set-sink-volume"), QStringLiteral("@DEFAULT_SINK@"), pactlStep});
-        emit dockVolumeAdjusted(deltaSteps);
-    }
+    m_audioClient->ensureConnected();
+    m_audioClient->adjustVolumeDelta(deltaSteps * 5);
+    emit dockVolumeAdjusted(deltaSteps);
 }
 
 void TaskBackend::adjustBrightness(int deltaSteps)

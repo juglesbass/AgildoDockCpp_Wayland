@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "dock_app_launcher.h"
+#include "dock_audio_client.h"
 #include "dock_config_manager.h"
 #include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
@@ -65,6 +66,8 @@ class TestTaskBackend : public QObject
     void monochromeIconTintPreservesLuminanceDetails();
     void resolveAppMetadataMatchesDesktopAndFallback();
     void parseDropInfoIgnoresDesktopActionSections();
+    void audioClientHelpersAndSinkIcons();
+    void parseDesktopLaunchInfoReadsMainSectionOnly();
 };
 
 static int initAppDetails()
@@ -1154,6 +1157,58 @@ void TestTaskBackend::parseDropInfoIgnoresDesktopActionSections()
              QStringLiteral("/home/test/.local/bin/steam -forcedesktopscaling 1.5"));
     QCOMPARE(info.value(QStringLiteral("comment")).toString(), QStringLiteral("Main comment"));
     QVERIFY(!info.contains(QStringLiteral("nodisplay")));
+}
+
+void TestTaskBackend::audioClientHelpersAndSinkIcons()
+{
+    QCOMPARE(DockAudioClient::paVolumeFromPercent(-20), 0u);
+    QCOMPARE(DockAudioClient::volumeFromPa(DockAudioClient::paVolumeFromPercent(0)), 0);
+    QCOMPARE(DockAudioClient::volumeFromPa(DockAudioClient::paVolumeFromPercent(50)), 50);
+    QCOMPARE(DockAudioClient::volumeFromPa(DockAudioClient::paVolumeFromPercent(100)), 100);
+    QCOMPARE(DockAudioClient::volumeFromPa(DockAudioClient::paVolumeFromPercent(150)), 150);
+    QCOMPARE(DockAudioClient::volumeFromPa(DockAudioClient::paVolumeFromPercent(240)), 150);
+
+    QCOMPARE(DockAudioClient::iconNameForSink(QStringLiteral("alsa_output.pci.hdmi-stereo"),
+                                              QStringLiteral("HDMI Audio"), QString(), QString()),
+             QStringLiteral("audio-speakers-symbolic"));
+    QCOMPARE(DockAudioClient::iconNameForSink(QStringLiteral("bluez_output.AA_BB_CC"),
+                                              QStringLiteral("Sony WH-1000XM5"), QStringLiteral("audio-headphones"),
+                                              QStringLiteral("bluetooth")),
+             QStringLiteral("audio-headphones-symbolic"));
+}
+
+void TestTaskBackend::parseDesktopLaunchInfoReadsMainSectionOnly()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString workDir = tmpDir.filePath(QStringLiteral("workdir"));
+    QVERIFY(QDir().mkpath(workDir));
+
+    const QString desktopPath = tmpDir.filePath(QStringLiteral("org.example.DemoApp.desktop"));
+    QFile f(desktopPath);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write(QStringLiteral("[Desktop Entry]\n"
+                           "Name=Demo App\n"
+                           "Exec=/usr/bin/demo-app --flag %u\n"
+                           "Path=%1\n"
+                           "Terminal=false\n"
+                           "DBusActivatable=true\n"
+                           "\n"
+                           "[Desktop Action Secondary]\n"
+                           "Exec=/usr/bin/other-app\n"
+                           "Terminal=true\n"
+                           "DBusActivatable=false\n")
+                .arg(workDir)
+                .toUtf8());
+    f.close();
+
+    const DockAppLauncher::DesktopLaunchInfo info = DockAppLauncher::parseDesktopLaunchInfo(desktopPath);
+    QVERIFY(info.isValid());
+    QCOMPARE(info.appId, QStringLiteral("org.example.DemoApp"));
+    QCOMPARE(info.exec, QStringLiteral("/usr/bin/demo-app --flag %u"));
+    QCOMPARE(info.workingDir, workDir);
+    QVERIFY(!info.terminal);
+    QVERIFY(info.dbusActivatable);
 }
 
 QTEST_MAIN(TestTaskBackend)

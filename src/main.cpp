@@ -265,11 +265,8 @@ int main(int argc, char *argv[])
         window->setIcon(iconeApp);
     }
 
-    // Workaround (testado em Plasma/Wayland + LayerShellQt): fechar e voltar a mostrar a QQuickWindow
-    // raiz evita o primeiro frame sem decoração de superfície/blur; sem isto a doca pode aparecer
-    // transparente até à primeira animação. Se mudares de compositor ou versão Qt, valida este fluxo.
-    window->close();
-
+    // main.qml inicia com visible: false; configuramos toda a superfície LayerShellQt
+    // antes do primeiro window->show() para mapear com blur e escopo nativo desde o 1º frame.
     auto layerWindow = LayerShellQt::Window::get(window);
     if (layerWindow) {
         // No KWin Wayland, LayerShellV1Window::scopeToType() só classifica a superfície como

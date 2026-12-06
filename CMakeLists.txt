@@ -44,7 +44,10 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick WaylandClient Concurrent DBus Network Sql LinguistTools ShaderTools)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0006 NEW)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse libpulse-mainloop-glib)
 find_package(KF6Config REQUIRED)
+find_package(KF6GuiAddons REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6Kirigami REQUIRED)
@@ -88,6 +91,7 @@ add_library(agildodock_core STATIC
     src/topbar/dock_topbar_weather_focus.cpp
     src/topbar/dock_topbar_media.cpp
     src/topbar/dock_topbar_actions.cpp
+    src/topbar/dock_audio_client.cpp
     src/topbar/dock_hardware_monitor.cpp
     src/media/dock_wallpaper_source.cpp
     src/media/dock_wallpaper_analyzer.cpp
@@ -132,11 +136,13 @@ target_link_libraries(agildodock_core PUBLIC
     Qt6::Network
     Qt6::Sql
     KF6::ConfigCore
+    KF6::GuiAddons
     KF6::WindowSystem
     KF6::GlobalAccel
     KF6::Kirigami
     LayerShellQt::Interface
     K::KPipeWire
+    PkgConfig::PULSEAUDIO
 )
 
 add_executable(agildodock src/main.cpp)

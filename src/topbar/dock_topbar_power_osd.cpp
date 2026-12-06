@@ -1,5 +1,6 @@
 #include "dock_topbar_backend.h"
 
+#include <KModifierKeyInfo>
 #include <QClipboard>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -12,6 +13,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QRegularExpression>
+#include <QtMath>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -396,6 +398,32 @@ void DockTopBarBackend::syncCapsLockTimerState()
         return;
     }
     if (m_enabled && m_osdEnabled) {
+        if (!m_modifierKeyInfo && QGuiApplication::platformName() != QLatin1String("offscreen")) {
+            m_modifierKeyInfo = new KModifierKeyInfo(this);
+            connect(m_modifierKeyInfo, &KModifierKeyInfo::keyLocked, this, [this](Qt::Key key, bool locked) {
+                if (key != Qt::Key_CapsLock || !m_enabled || !m_osdEnabled) {
+                    return;
+                }
+                const int nextState = locked ? 1 : 0;
+                if (nextState == m_lastCapsLockState) {
+                    return;
+                }
+                m_lastCapsLockState = nextState;
+                if (m_osdHydrated) {
+                    triggerOsd(QStringLiteral("input-caps-on"), QStringLiteral("Caps Lock"), locked ? 100 : 0,
+                               locked ? QStringLiteral("Ativado") : QStringLiteral("Desativado"), !locked);
+                }
+            });
+        }
+        if (m_modifierKeyInfo && m_modifierKeyInfo->knowsKey(Qt::Key_CapsLock)) {
+            m_capsLockUsesNativeModifier = true;
+            if (m_capsLockTimer->isActive()) {
+                m_capsLockTimer->stop();
+            }
+            m_lastCapsLockState = m_modifierKeyInfo->isKeyLocked(Qt::Key_CapsLock) ? 1 : 0;
+            return;
+        }
+        m_capsLockUsesNativeModifier = false;
         if (m_capsLockLedPath.isEmpty()) {
             discoverCapsLockLedPath();
         }
@@ -411,7 +439,7 @@ void DockTopBarBackend::syncCapsLockTimerState()
 
 void DockTopBarBackend::pollCapsLockLed()
 {
-    if (!m_enabled || !m_osdEnabled) {
+    if (!m_enabled || !m_osdEnabled || m_capsLockUsesNativeModifier) {
         return;
     }
     if (m_capsLockLedPath.isEmpty()) {
@@ -447,7 +475,55 @@ void DockTopBarBackend::pollCapsLockLed()
     }
 }
 
+void DockTopBarBackend::onUPowerDisplayDeviceChanged(const QString &iface, const QVariantMap &changed,
+                                                     const QStringList &invalidated)
+{
+    Q_UNUSED(changed);
+    Q_UNUSED(invalidated);
+    if (m_enabled && iface == QLatin1String("org.freedesktop.UPower.Device")) {
+        refreshBattery();
+    }
+}
+
 void DockTopBarBackend::refreshBattery()
+{
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (!sys.isConnected()) {
+        refreshBatteryFromSysfsFallback();
+        return;
+    }
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.UPower"), QStringLiteral("/org/freedesktop/UPower/devices/DisplayDevice"),
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+    msg << QStringLiteral("org.freedesktop.UPower.Device");
+
+    auto *watcher = new QDBusPendingCallWatcher(sys.asyncCall(msg, 800), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+        const QDBusPendingReply<QVariantMap> rep = *watcher;
+        watcher->deleteLater();
+        if (rep.isError()) {
+            refreshBatteryFromSysfsFallback();
+            return;
+        }
+        const QVariantMap props = rep.value();
+        const bool isPresent = props.value(QStringLiteral("IsPresent")).toBool();
+        const uint type = props.value(QStringLiteral("Type")).toUInt();
+        const bool found = isPresent && (type == 2u);
+        const int pct = found ? qBound(0, qRound(props.value(QStringLiteral("Percentage")).toDouble()), 100) : 100;
+        const uint st = props.value(QStringLiteral("State")).toUInt();
+        const bool charging = found && (st == 1u || st == 4u || st == 5u);
+
+        if (found != m_hasBattery || pct != m_batteryPercent || charging != m_batteryCharging) {
+            m_hasBattery = found;
+            m_batteryPercent = pct;
+            m_batteryCharging = charging;
+            emit batteryChanged();
+        }
+    });
+}
+
+void DockTopBarBackend::refreshBatteryFromSysfsFallback()
 {
     QDir psDir(QStringLiteral("/sys/class/power_supply"));
     bool found = false;

@@ -16,9 +16,20 @@ class DockAppLauncher
         bool isValid() const { return !program.isEmpty(); }
     };
 
+    struct DesktopLaunchInfo {
+        QString appId;
+        QString exec;
+        QString workingDir;
+        bool terminal = false;
+        bool dbusActivatable = false;
+
+        bool isValid() const { return !exec.isEmpty() || (dbusActivatable && !appId.isEmpty()); }
+    };
+
     explicit DockAppLauncher(TaskBackend *backend);
 
     static LaunchPlan parseExecCommand(const QString &command);
+    static DesktopLaunchInfo parseDesktopLaunchInfo(const QString &desktopPath);
     static bool isValidCustomCommandSyntax(const QString &command, QString *reasonOut = nullptr);
     static bool isValidCustomCommand(const QString &command, QString *reasonOut = nullptr);
     static LaunchPlan resolveLaunchPlan(const QString &command, const QString &desktopPath,

@@ -17,6 +17,7 @@
 
 class QDBusMessage;
 class QNetworkAccessManager;
+class KModifierKeyInfo;
 class TaskBackend;
 class DockNotificationAdaptor;
 class DockHardwareMonitor;
@@ -363,6 +364,7 @@ class DockTopBarBackend : public QObject
     void onScreenBrightnessRangeChanged(const QString &displayName, int maxBrightness, int brightness);
     void onPowerProfileChanged(const QString &profile);
     void onUPowerProfilesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
+    void onUPowerDisplayDeviceChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
     void onNightLightPropertiesChanged(const QString &iface, const QVariantMap &changed,
                                        const QStringList &invalidated);
     void flushPendingBrightness();
@@ -401,6 +403,7 @@ class DockTopBarBackend : public QObject
     void refreshMprisPlayers();
     void queryMprisPlayer(const QString &serviceName);
     void refreshBattery();
+    void refreshBatteryFromSysfsFallback();
     void fetchWeatherForCoordinates(double lat, double lon);
     void pollCapsLockLed();
     void discoverCapsLockLedPath();
@@ -461,8 +464,6 @@ class DockTopBarBackend : public QObject
     // Audio / Brightness / Network / Bluetooth / MPRIS / Battery
     int m_volumePercent = 100;
     bool m_volumeMuted = false;
-    bool m_audioRefreshPending = false;
-    bool m_audioOutputsPending = false;
     QVariantList m_audioOutputs;
     QString m_defaultAudioOutputName;
 
@@ -512,6 +513,12 @@ class DockTopBarBackend : public QObject
     QVariantList m_wifiNetworks;
     QVariantList m_vpnConnections;
     bool m_networkDetailsBusy = false;
+    QString m_wifiDevicePath;
+    QHash<QString, QString> m_wifiApPaths;
+    QHash<QString, bool> m_wifiApSecured;
+    QHash<QString, QString> m_savedWifiSettingsPaths;
+    QHash<QString, QString> m_vpnSettingsPaths;
+    QHash<QString, QString> m_vpnActivePaths;
 
     DockHardwareMonitor *m_hardware = nullptr;
     bool m_hardwareMonitorEnabled = true;
@@ -540,6 +547,8 @@ class DockTopBarBackend : public QObject
     bool m_hasWeatherCoords = false;
     qint64 m_lastWeatherFetchMs = 0;
 
+    KModifierKeyInfo *m_modifierKeyInfo = nullptr;
+    bool m_capsLockUsesNativeModifier = false;
     QByteArray m_capsLockLedPath;
     int m_lastCapsLockState = -1;
     int m_capsLockRescanCounter = 0;
@@ -570,7 +579,6 @@ class DockTopBarBackend : public QObject
     bool m_hasBattery = false;
     int m_batteryPercent = 100;
     bool m_batteryCharging = false;
-    QTimer *m_batteryTimer = nullptr;
 
     QString m_distroPrettyName;
     QString m_kernelVersion;

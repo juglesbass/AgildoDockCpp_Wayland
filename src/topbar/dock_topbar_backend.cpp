@@ -1,4 +1,5 @@
 #include "dock_topbar_backend.h"
+#include "dock_audio_client.h"
 #include "dock_hardware_monitor.h"
 #include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
@@ -140,10 +141,6 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     m_trayRebuildTimer->setInterval(45);
     connect(m_trayRebuildTimer, &QTimer::timeout, this, &DockTopBarBackend::rebuildTrayItemsList);
 
-    m_batteryTimer = new QTimer(this);
-    m_batteryTimer->setInterval(30000);
-    connect(m_batteryTimer, &QTimer::timeout, this, &DockTopBarBackend::refreshBattery);
-
     m_brightnessApplyTimer = new QTimer(this);
     m_brightnessApplyTimer->setSingleShot(true);
     m_brightnessApplyTimer->setInterval(45);
@@ -179,23 +176,44 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
     connect(m_capsLockTimer, &QTimer::timeout, this, &DockTopBarBackend::pollCapsLockLed);
 
     if (m_taskBackend) {
+        if (DockAudioClient *audio = m_taskBackend->audioClient()) {
+            m_volumePercent = audio->volumePercent();
+            m_volumeMuted = audio->isMuted();
+            m_audioOutputs = audio->outputs();
+            m_defaultAudioOutputName = audio->defaultSinkName();
+
+            connect(audio, &DockAudioClient::audioChanged, this, [this](int pct, bool muted) {
+                if (pct != m_volumePercent || muted != m_volumeMuted) {
+                    m_volumePercent = pct;
+                    m_volumeMuted = muted;
+                    emit audioChanged();
+                }
+            });
+            connect(audio, &DockAudioClient::outputsChanged, this,
+                    [this](const QVariantList &outputs, const QString &defSink) {
+                        if (outputs != m_audioOutputs || defSink != m_defaultAudioOutputName) {
+                            m_audioOutputs = outputs;
+                            m_defaultAudioOutputName = defSink;
+                            emit audioOutputsChanged();
+                        }
+                    });
+        }
         connect(m_taskBackend, &TaskBackend::dockVolumeAdjusted, this, [this](int deltaSteps) {
             if (!m_enabled) {
                 return;
             }
-            const int est = qBound(0, m_volumePercent + deltaSteps * 5, 150);
-            m_volumePercent = est;
-            if (est > 0) {
-                m_volumeMuted = false;
+            DockAudioClient *audio = m_taskBackend ? m_taskBackend->audioClient() : nullptr;
+            const int est = audio ? audio->volumePercent() : qBound(0, m_volumePercent + deltaSteps * 5, 150);
+            const bool muted = audio ? audio->isMuted() : (est == 0 ? m_volumeMuted : false);
+            if (est != m_volumePercent || muted != m_volumeMuted) {
+                m_volumePercent = est;
+                m_volumeMuted = muted;
+                emit audioChanged();
             }
-            emit audioChanged();
-            const QString icon = (m_volumeMuted || est == 0)
-                                     ? QStringLiteral("audio-volume-muted-symbolic")
-                                     : (est < 40 ? QStringLiteral("audio-volume-low-symbolic")
-                                                 : QStringLiteral("audio-volume-high-symbolic"));
-            triggerOsd(icon, QStringLiteral("Volume"), qMin(100, est), QString::number(est) + QLatin1Char('%'),
-                       m_volumeMuted);
-            QTimer::singleShot(140, this, &DockTopBarBackend::refreshAudio);
+            const QString icon = (muted || est == 0) ? QStringLiteral("audio-volume-muted-symbolic")
+                                                     : (est < 40 ? QStringLiteral("audio-volume-low-symbolic")
+                                                                 : QStringLiteral("audio-volume-high-symbolic"));
+            triggerOsd(icon, QStringLiteral("Volume"), qMin(100, est), QString::number(est) + QLatin1Char('%'), muted);
         });
     }
 }
@@ -235,6 +253,9 @@ void DockTopBarBackend::setEnabled(bool on)
         m_osdHydrated = false;
         QTimer::singleShot(2200, this, [this]() { m_osdHydrated = true; });
         initWatchersIfNeeded();
+        if (m_taskBackend && m_taskBackend->audioClient()) {
+            m_taskBackend->audioClient()->ensureConnected();
+        }
         refreshActiveWindow();
         refreshTrayItems();
         refreshControlCenter();
@@ -242,9 +263,6 @@ void DockTopBarBackend::setEnabled(bool on)
             QTimer::singleShot(1800, this, [this]() { refreshWeather(false); });
         }
     } else {
-        if (m_batteryTimer) {
-            m_batteryTimer->stop();
-        }
         dismissOsd();
         releaseInhibitions();
     }
@@ -465,12 +483,13 @@ void DockTopBarBackend::initWatchersIfNeeded()
                        QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
                        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"), this,
                        SLOT(onUPowerProfilesChanged(QString, QVariantMap, QStringList)));
+        system.connect(QStringLiteral("org.freedesktop.UPower"),
+                       QStringLiteral("/org/freedesktop/UPower/devices/DisplayDevice"),
+                       QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"), this,
+                       SLOT(onUPowerDisplayDeviceChanged(QString, QVariantMap, QStringList)));
     }
 
     refreshBattery();
-    if (m_hasBattery && m_batteryTimer) {
-        m_batteryTimer->start();
-    }
 }
 
 void DockTopBarBackend::loadStaticSystemInfo()

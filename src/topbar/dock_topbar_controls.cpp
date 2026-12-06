@@ -1,4 +1,6 @@
 #include "dock_topbar_backend.h"
+#include "dock_audio_client.h"
+#include "taskbackend.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -9,8 +11,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
-#include <QStandardPaths>
 
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -35,42 +35,10 @@ void DockTopBarBackend::refreshControlCenter()
 
 void DockTopBarBackend::refreshAudio()
 {
-    if (m_audioRefreshPending) {
+    if (!m_taskBackend || !m_taskBackend->audioClient()) {
         return;
     }
-    const QString wpctlExe = QStandardPaths::findExecutable(QStringLiteral("wpctl"));
-    if (wpctlExe.isEmpty()) {
-        return;
-    }
-    m_audioRefreshPending = true;
-    auto *proc = new QProcess(this);
-    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus) {
-        m_audioRefreshPending = false;
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
-        proc->deleteLater();
-        if (exitCode != 0 || out.isEmpty()) {
-            return;
-        }
-        static const QRegularExpression re(QStringLiteral(R"(Volume:\s*([0-9]+(?:\.[0-9]+)?))"));
-        const QRegularExpressionMatch m = re.match(out);
-        if (!m.hasMatch()) {
-            return;
-        }
-        const int nextPct = qBound(0, qRound(m.captured(1).toDouble() * 100.0), 150);
-        const bool nextMuted = out.contains(QLatin1String("MUTED"), Qt::CaseInsensitive);
-        if (nextPct != m_volumePercent || nextMuted != m_volumeMuted) {
-            m_volumePercent = nextPct;
-            m_volumeMuted = nextMuted;
-            emit audioChanged();
-        }
-    });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
-        if (err == QProcess::FailedToStart) {
-            m_audioRefreshPending = false;
-            proc->deleteLater();
-        }
-    });
-    proc->start(wpctlExe, {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
+    m_taskBackend->audioClient()->refresh();
 }
 
 void DockTopBarBackend::setVolumePercent(int percent)
@@ -83,15 +51,8 @@ void DockTopBarBackend::setVolumePercent(int percent)
         }
         emit audioChanged();
     }
-    const QString pctArg = QString::number(clamped) + QLatin1Char('%');
-    if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
-        QProcess::startDetached(QStringLiteral("wpctl"), {QStringLiteral("set-mute"),
-                                                          QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("0")});
-        QProcess::startDetached(QStringLiteral("wpctl"),
-                                {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), pctArg});
-    } else if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
-        QProcess::startDetached(QStringLiteral("pactl"),
-                                {QStringLiteral("set-sink-volume"), QStringLiteral("@DEFAULT_SINK@"), pctArg});
+    if (m_taskBackend && m_taskBackend->audioClient()) {
+        m_taskBackend->audioClient()->setVolumePercent(clamped);
     }
 }
 
@@ -124,71 +85,23 @@ void DockTopBarBackend::toggleMute()
                    m_volumeMuted ? QStringLiteral("Mudo") : (QString::number(m_volumePercent) + QLatin1Char('%')),
                    m_volumeMuted);
     }
-    if (!QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty()) {
-        QProcess::startDetached(
-            QStringLiteral("wpctl"),
-            {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")});
-        QTimer::singleShot(150, this, &DockTopBarBackend::refreshAudio);
-    } else if (!QStandardPaths::findExecutable(QStringLiteral("pactl")).isEmpty()) {
-        QProcess::startDetached(QStringLiteral("pactl"), {QStringLiteral("set-sink-mute"),
-                                                          QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")});
+    if (m_taskBackend && m_taskBackend->audioClient()) {
+        m_taskBackend->audioClient()->toggleMute();
     }
 }
 
 void DockTopBarBackend::refreshAudioOutputs()
 {
-    if (m_audioOutputsPending) {
+    if (!m_taskBackend || !m_taskBackend->audioClient()) {
         return;
     }
-    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
-    if (pactlExe.isEmpty()) {
-        return;
-    }
-    m_audioOutputsPending = true;
-
-    auto *defProc = new QProcess(this);
-    connect(defProc, &QProcess::finished, this, [this, defProc, pactlExe](int exitCode, QProcess::ExitStatus) {
-        const QString defaultSink =
-            (exitCode == 0) ? QString::fromUtf8(defProc->readAllStandardOutput()).trimmed() : QString();
-        defProc->deleteLater();
-
-        auto *listProc = new QProcess(this);
-        connect(listProc, &QProcess::finished, this, [this, listProc, defaultSink](int listExit, QProcess::ExitStatus) {
-            m_audioOutputsPending = false;
-            const QByteArray rawJson = (listExit == 0) ? listProc->readAllStandardOutput() : QByteArray();
-            listProc->deleteLater();
-            if (rawJson.isEmpty()) {
-                return;
-            }
-            const QVariantList nextOutputs = parsePactlSinksJson(rawJson, defaultSink);
-            if (nextOutputs != m_audioOutputs || defaultSink != m_defaultAudioOutputName) {
-                m_defaultAudioOutputName = defaultSink;
-                m_audioOutputs = nextOutputs;
-                emit audioOutputsChanged();
-            }
-        });
-        connect(listProc, &QProcess::errorOccurred, this, [this, listProc](QProcess::ProcessError) {
-            m_audioOutputsPending = false;
-            listProc->deleteLater();
-        });
-        listProc->start(
-            pactlExe, {QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), QStringLiteral("sinks")});
-    });
-    connect(defProc, &QProcess::errorOccurred, this, [this, defProc](QProcess::ProcessError) {
-        m_audioOutputsPending = false;
-        defProc->deleteLater();
-    });
-    defProc->start(pactlExe, {QStringLiteral("get-default-sink")});
+    m_taskBackend->audioClient()->refresh();
 }
 
 void DockTopBarBackend::setDefaultAudioOutput(const QString &sinkName)
 {
     const QString target = sinkName.trimmed();
     if (target.isEmpty()) {
-        return;
-    }
-    const QString pactlExe = QStandardPaths::findExecutable(QStringLiteral("pactl"));
-    if (pactlExe.isEmpty()) {
         return;
     }
 
@@ -200,11 +113,9 @@ void DockTopBarBackend::setDefaultAudioOutput(const QString &sinkName)
     }
     emit audioOutputsChanged();
 
-    QProcess::startDetached(pactlExe, {QStringLiteral("set-default-sink"), target});
-    QTimer::singleShot(220, this, [this]() {
-        refreshAudio();
-        refreshAudioOutputs();
-    });
+    if (m_taskBackend && m_taskBackend->audioClient()) {
+        m_taskBackend->audioClient()->setDefaultSink(target);
+    }
 }
 
 // ────────────────────────── Luz Noturna (KWin NightLight) ──────────────────────────

@@ -25,10 +25,12 @@ depends=(
   "glibc"
   "kconfig"
   "kglobalaccel"
+  "kguiaddons"
   "kirigami"
   "kpipewire"
   "kwindowsystem"
   "layer-shell-qt"
+  "libpulse"
   "qt6-base"
   "qt6-declarative"
   "qt6-shadertools"
@@ -43,12 +45,11 @@ makedepends=(
   "qt6-tools"
 )
 optdepends=(
-  "kde-cli-tools: preferred .desktop app launcher via kioclient on KDE Plasma"
-  "wireplumber: volume and mute controls via wpctl"
-  "pipewire-pulse: audio output listing and switching via pactl (provides libpulse)"
-  "networkmanager: Wi-Fi and VPN quick toggles in Control Center"
+  "pipewire-pulse: PipeWire PulseAudio server for native audio controls"
+  "networkmanager: native D-Bus Wi-Fi and VPN controls in Control Center"
   "bluez: Bluetooth quick controls in Control Center"
   "power-profiles-daemon: power profile switcher in Control Center"
+  "kde-cli-tools: optional fallback for Terminal=true .desktop entries"
   "agildomonitor: quick-launch full system monitor from the top bar hardware popup"
 )
 

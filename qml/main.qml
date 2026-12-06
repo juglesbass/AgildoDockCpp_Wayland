@@ -3,6 +3,7 @@ import QtQuick.Window
 
 Window {
     id: root
+    visible: false
 
     // Accessible: só em tipos derivados de Item — ver dockContainer.
 

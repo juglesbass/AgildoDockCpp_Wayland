@@ -4,15 +4,67 @@
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
-#include <QProcess>
-#include <QStandardPaths>
+#include <QMap>
+#include <QSharedPointer>
 
 #include <algorithm>
+#include <mutex>
+
+using NmConnectionSettings = QMap<QString, QVariantMap>;
+Q_DECLARE_METATYPE(NmConnectionSettings)
+
+namespace
+{
+void ensureNmMetaTypesRegistered()
+{
+    static std::once_flag once;
+    std::call_once(once, []() { qDBusRegisterMetaType<NmConnectionSettings>(); });
+}
+
+QString wifiIconForSignal(int signal)
+{
+    if (signal >= 75) {
+        return QStringLiteral("network-wireless-signal-excellent-symbolic");
+    }
+    if (signal >= 50) {
+        return QStringLiteral("network-wireless-signal-good-symbolic");
+    }
+    if (signal >= 25) {
+        return QStringLiteral("network-wireless-signal-ok-symbolic");
+    }
+    return QStringLiteral("network-wireless-signal-weak-symbolic");
+}
+
+NmConnectionSettings decodeNmSettingsReply(const QDBusMessage &reply)
+{
+    NmConnectionSettings out;
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        return out;
+    }
+    const QVariant first = reply.arguments().first();
+    if (!first.canConvert<QDBusArgument>()) {
+        return out;
+    }
+    const QDBusArgument top = first.value<QDBusArgument>();
+    top.beginMap();
+    while (!top.atEnd()) {
+        QString section;
+        QVariantMap map;
+        top.beginMapEntry();
+        top >> section >> map;
+        top.endMapEntry();
+        out.insert(section, map);
+    }
+    top.endMap();
+    return out;
+}
+} // namespace
 
 void DockTopBarBackend::onNetworkStateChanged()
 {
@@ -348,84 +400,493 @@ void DockTopBarBackend::refreshNetworkDetails(bool rescan)
     if (m_networkDetailsBusy) {
         return;
     }
-    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
-    if (nmcli.isEmpty()) {
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) {
         return;
     }
+    ensureNmMetaTypesRegistered();
+
     m_networkDetailsBusy = true;
     emit networkDetailsChanged();
 
-    auto *wifiProc = new QProcess(this);
-    connect(wifiProc, &QProcess::finished, this, [this, wifiProc, nmcli](int exitCode, QProcess::ExitStatus) {
-        const QString wifiOut = (exitCode == 0) ? QString::fromUtf8(wifiProc->readAllStandardOutput()) : QString();
-        wifiProc->deleteLater();
-        m_wifiNetworks = parseNmcliWifiOutput(wifiOut);
+    struct NetDetailsState {
+        bool wifiDone = false;
+        bool settingsDone = false;
+        QString wifiDevicePath;
+        QVariantList wifiList;
+        QHash<QString, int> seenWifiIdx;
+        QHash<QString, QString> apPaths;
+        QHash<QString, bool> apSecured;
+        QVariantList vpnList;
+        QHash<QString, QString> vpnSettingsPaths;
+        QHash<QString, QString> vpnActivePaths;
+        QHash<QString, QString> savedWifiPaths;
+    };
 
-        auto *vpnProc = new QProcess(this);
-        connect(vpnProc, &QProcess::finished, this, [this, vpnProc](int vpnExit, QProcess::ExitStatus) {
-            const QString vpnOut = (vpnExit == 0) ? QString::fromUtf8(vpnProc->readAllStandardOutput()) : QString();
-            vpnProc->deleteLater();
-            m_vpnConnections = parseNmcliVpnOutput(vpnOut);
-            m_networkDetailsBusy = false;
-            emit networkDetailsChanged();
+    auto state = QSharedPointer<NetDetailsState>::create();
+    QPointer<DockTopBarBackend> guard(this);
+
+    auto finishIfDone = [guard, state]() {
+        if (!state->wifiDone || !state->settingsDone || !guard) {
+            return;
+        }
+        std::sort(state->wifiList.begin(), state->wifiList.end(), [](const QVariant &a, const QVariant &b) {
+            const QVariantMap ma = a.toMap();
+            const QVariantMap mb = b.toMap();
+            const bool actA = ma.value(QStringLiteral("active")).toBool();
+            const bool actB = mb.value(QStringLiteral("active")).toBool();
+            if (actA != actB) {
+                return actA;
+            }
+            return ma.value(QStringLiteral("signal")).toInt() > mb.value(QStringLiteral("signal")).toInt();
         });
-        connect(vpnProc, &QProcess::errorOccurred, this, [this, vpnProc](QProcess::ProcessError) {
-            vpnProc->deleteLater();
-            m_networkDetailsBusy = false;
-            emit networkDetailsChanged();
+        if (state->wifiList.size() > 10) {
+            state->wifiList = state->wifiList.mid(0, 10);
+        }
+
+        std::sort(state->vpnList.begin(), state->vpnList.end(), [](const QVariant &a, const QVariant &b) {
+            const QVariantMap ma = a.toMap();
+            const QVariantMap mb = b.toMap();
+            const bool actA = ma.value(QStringLiteral("active")).toBool();
+            const bool actB = mb.value(QStringLiteral("active")).toBool();
+            if (actA != actB) {
+                return actA;
+            }
+            return QString::localeAwareCompare(ma.value(QStringLiteral("name")).toString(),
+                                               mb.value(QStringLiteral("name")).toString()) < 0;
         });
-        vpnProc->start(nmcli, {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("NAME,TYPE,ACTIVE"),
-                               QStringLiteral("connection"), QStringLiteral("show")});
+
+        guard->m_wifiDevicePath = state->wifiDevicePath;
+        guard->m_wifiApPaths = state->apPaths;
+        guard->m_wifiApSecured = state->apSecured;
+        guard->m_savedWifiSettingsPaths = state->savedWifiPaths;
+        guard->m_vpnSettingsPaths = state->vpnSettingsPaths;
+        guard->m_vpnActivePaths = state->vpnActivePaths;
+        guard->m_wifiNetworks = std::move(state->wifiList);
+        guard->m_vpnConnections = std::move(state->vpnList);
+        guard->m_networkDetailsBusy = false;
+        emit guard->networkDetailsChanged();
+    };
+
+    // ── Ramo 1: Dispositivos Wi-Fi e AccessPoints via D-Bus ──
+    QDBusMessage devMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+        QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("GetDevices"));
+    auto *devWatcher = new QDBusPendingCallWatcher(bus.asyncCall(devMsg, 1000), this);
+    connect(devWatcher, &QDBusPendingCallWatcher::finished, this, [guard, state, rescan, devWatcher, finishIfDone]() {
+        const QDBusPendingReply<QList<QDBusObjectPath>> rep = *devWatcher;
+        devWatcher->deleteLater();
+        if (!guard) {
+            return;
+        }
+        const QList<QDBusObjectPath> devices = rep.isError() ? QList<QDBusObjectPath>() : rep.value();
+        if (devices.isEmpty()) {
+            state->wifiDone = true;
+            finishIfDone();
+            return;
+        }
+
+        struct DevProbeState {
+            int remaining = 0;
+            QString foundWifiDev;
+        };
+        auto probe = QSharedPointer<DevProbeState>::create();
+        probe->remaining = devices.size();
+        QDBusConnection sbus = QDBusConnection::systemBus();
+
+        for (const QDBusObjectPath &devObj : devices) {
+            const QString devPath = devObj.path();
+            QDBusMessage typeMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.NetworkManager"), devPath,
+                QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+            typeMsg << QStringLiteral("org.freedesktop.NetworkManager.Device") << QStringLiteral("DeviceType");
+
+            auto *tw = new QDBusPendingCallWatcher(sbus.asyncCall(typeMsg, 800), guard);
+            connect(
+                tw, &QDBusPendingCallWatcher::finished, guard,
+                [guard, state, probe, devPath, rescan, tw, finishIfDone]() {
+                    const QDBusPendingReply<QDBusVariant> trep = *tw;
+                    tw->deleteLater();
+                    if (!guard) {
+                        return;
+                    }
+                    if (!trep.isError() && probe->foundWifiDev.isEmpty() &&
+                        trep.value().variant().toUInt() == 2u) { // NM_DEVICE_TYPE_WIFI
+                        probe->foundWifiDev = devPath;
+                    }
+                    if (--probe->remaining > 0) {
+                        return;
+                    }
+
+                    if (probe->foundWifiDev.isEmpty()) {
+                        state->wifiDone = true;
+                        finishIfDone();
+                        return;
+                    }
+
+                    state->wifiDevicePath = probe->foundWifiDev;
+                    QDBusConnection wbus = QDBusConnection::systemBus();
+                    if (rescan) {
+                        QDBusMessage scanMsg = QDBusMessage::createMethodCall(
+                            QStringLiteral("org.freedesktop.NetworkManager"), state->wifiDevicePath,
+                            QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless"),
+                            QStringLiteral("RequestScan"));
+                        scanMsg << QVariantMap{};
+                        wbus.asyncCall(scanMsg, 1500);
+                    }
+
+                    QDBusMessage wPropsMsg = QDBusMessage::createMethodCall(
+                        QStringLiteral("org.freedesktop.NetworkManager"), state->wifiDevicePath,
+                        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+                    wPropsMsg << QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless");
+
+                    auto *ww = new QDBusPendingCallWatcher(wbus.asyncCall(wPropsMsg, 1000), guard);
+                    connect(ww, &QDBusPendingCallWatcher::finished, guard, [guard, state, ww, finishIfDone]() {
+                        const QDBusPendingReply<QVariantMap> wrep = *ww;
+                        ww->deleteLater();
+                        if (!guard) {
+                            return;
+                        }
+                        if (wrep.isError()) {
+                            state->wifiDone = true;
+                            finishIfDone();
+                            return;
+                        }
+                        const QVariantMap wprops = wrep.value();
+                        const QString activeApPath =
+                            wprops.value(QStringLiteral("ActiveAccessPoint")).value<QDBusObjectPath>().path();
+
+                        QDBusMessage apListMsg = QDBusMessage::createMethodCall(
+                            QStringLiteral("org.freedesktop.NetworkManager"), state->wifiDevicePath,
+                            QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless"),
+                            QStringLiteral("GetAllAccessPoints"));
+                        auto *apw =
+                            new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(apListMsg, 1000), guard);
+                        connect(
+                            apw, &QDBusPendingCallWatcher::finished, guard,
+                            [guard, state, activeApPath, apw, finishIfDone]() {
+                                const QDBusPendingReply<QList<QDBusObjectPath>> apsRep = *apw;
+                                apw->deleteLater();
+                                if (!guard) {
+                                    return;
+                                }
+                                const QList<QDBusObjectPath> aps =
+                                    apsRep.isError() ? QList<QDBusObjectPath>() : apsRep.value();
+                                if (aps.isEmpty()) {
+                                    state->wifiDone = true;
+                                    finishIfDone();
+                                    return;
+                                }
+
+                                auto apRem = QSharedPointer<int>::create(aps.size());
+                                QDBusConnection apBus = QDBusConnection::systemBus();
+                                for (const QDBusObjectPath &apObj : aps) {
+                                    const QString apPath = apObj.path();
+                                    QDBusMessage pMsg = QDBusMessage::createMethodCall(
+                                        QStringLiteral("org.freedesktop.NetworkManager"), apPath,
+                                        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+                                    pMsg << QStringLiteral("org.freedesktop.NetworkManager.AccessPoint");
+
+                                    auto *pw = new QDBusPendingCallWatcher(apBus.asyncCall(pMsg, 800), guard);
+                                    connect(pw, &QDBusPendingCallWatcher::finished, guard,
+                                            [guard, state, activeApPath, apPath, apRem, pw, finishIfDone]() {
+                                                const QDBusPendingReply<QVariantMap> apPropsRep = *pw;
+                                                pw->deleteLater();
+                                                if (!guard) {
+                                                    return;
+                                                }
+                                                if (!apPropsRep.isError()) {
+                                                    const QVariantMap p = apPropsRep.value();
+                                                    const QString ssid =
+                                                        QString::fromUtf8(p.value(QStringLiteral("Ssid")).toByteArray())
+                                                            .trimmed();
+                                                    if (!ssid.isEmpty()) {
+                                                        const bool active = (!activeApPath.isEmpty() &&
+                                                                             activeApPath != QLatin1String("/") &&
+                                                                             apPath == activeApPath);
+                                                        const int signal =
+                                                            qBound(0, p.value(QStringLiteral("Strength")).toInt(), 100);
+                                                        const bool secured =
+                                                            (p.value(QStringLiteral("Flags")).toUInt() != 0u ||
+                                                             p.value(QStringLiteral("WpaFlags")).toUInt() != 0u ||
+                                                             p.value(QStringLiteral("RsnFlags")).toUInt() != 0u);
+
+                                                        if (state->seenWifiIdx.contains(ssid)) {
+                                                            const int idx = state->seenWifiIdx.value(ssid);
+                                                            QVariantMap existing = state->wifiList.at(idx).toMap();
+                                                            const int prevSig =
+                                                                existing.value(QStringLiteral("signal")).toInt();
+                                                            const bool prevAct =
+                                                                existing.value(QStringLiteral("active")).toBool();
+                                                            if (active || signal > prevSig) {
+                                                                const bool nextAct = active || prevAct;
+                                                                const int nextSig = qMax(signal, prevSig);
+                                                                existing.insert(QStringLiteral("active"), nextAct);
+                                                                existing.insert(QStringLiteral("signal"), nextSig);
+                                                                existing.insert(QStringLiteral("iconName"),
+                                                                                wifiIconForSignal(nextSig));
+                                                                state->wifiList[idx] = existing;
+                                                                state->apPaths.insert(ssid, apPath);
+                                                                state->apSecured.insert(ssid, secured);
+                                                            }
+                                                        } else {
+                                                            QVariantMap row;
+                                                            row.insert(QStringLiteral("ssid"), ssid);
+                                                            row.insert(QStringLiteral("active"), active);
+                                                            row.insert(QStringLiteral("signal"), signal);
+                                                            row.insert(QStringLiteral("secured"), secured);
+                                                            row.insert(QStringLiteral("iconName"),
+                                                                       wifiIconForSignal(signal));
+                                                            state->seenWifiIdx.insert(ssid, state->wifiList.size());
+                                                            state->wifiList.append(row);
+                                                            state->apPaths.insert(ssid, apPath);
+                                                            state->apSecured.insert(ssid, secured);
+                                                        }
+                                                    }
+                                                }
+                                                if (--(*apRem) == 0) {
+                                                    state->wifiDone = true;
+                                                    finishIfDone();
+                                                }
+                                            });
+                                }
+                            });
+                    });
+                });
+        }
     });
-    connect(wifiProc, &QProcess::errorOccurred, this, [this, wifiProc](QProcess::ProcessError) {
-        wifiProc->deleteLater();
-        m_networkDetailsBusy = false;
-        emit networkDetailsChanged();
+
+    // ── Ramo 2: Conexões salvas (Wi-Fi conhecidas + VPN / WireGuard) e ativas ──
+    QDBusMessage activeMsg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    activeMsg << QStringLiteral("org.freedesktop.NetworkManager") << QStringLiteral("ActiveConnections");
+
+    auto *activeWatcher = new QDBusPendingCallWatcher(bus.asyncCall(activeMsg, 1000), this);
+    connect(activeWatcher, &QDBusPendingCallWatcher::finished, this, [guard, state, activeWatcher, finishIfDone]() {
+        const QDBusPendingReply<QDBusVariant> rep = *activeWatcher;
+        activeWatcher->deleteLater();
+        if (!guard) {
+            return;
+        }
+        const QList<QDBusObjectPath> activeObjs =
+            rep.isError() ? QList<QDBusObjectPath>() : rep.value().variant().value<QList<QDBusObjectPath>>();
+
+        auto activeBySettings = QSharedPointer<QHash<QString, QString>>::create();
+        auto fetchSettingsConns = [guard, state, activeBySettings, finishIfDone]() {
+            QDBusMessage listMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.NetworkManager"),
+                QStringLiteral("/org/freedesktop/NetworkManager/Settings"),
+                QStringLiteral("org.freedesktop.NetworkManager.Settings"), QStringLiteral("ListConnections"));
+            auto *lw = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(listMsg, 1000), guard);
+            connect(
+                lw, &QDBusPendingCallWatcher::finished, guard, [guard, state, activeBySettings, lw, finishIfDone]() {
+                    const QDBusPendingReply<QList<QDBusObjectPath>> lrep = *lw;
+                    lw->deleteLater();
+                    if (!guard) {
+                        return;
+                    }
+                    const QList<QDBusObjectPath> conns = lrep.isError() ? QList<QDBusObjectPath>() : lrep.value();
+                    if (conns.isEmpty()) {
+                        state->settingsDone = true;
+                        finishIfDone();
+                        return;
+                    }
+
+                    auto rem = QSharedPointer<int>::create(conns.size());
+                    QDBusConnection sbus = QDBusConnection::systemBus();
+                    for (const QDBusObjectPath &cObj : conns) {
+                        const QString connPath = cObj.path();
+                        QDBusMessage getMsg = QDBusMessage::createMethodCall(
+                            QStringLiteral("org.freedesktop.NetworkManager"), connPath,
+                            QStringLiteral("org.freedesktop.NetworkManager.Settings.Connection"),
+                            QStringLiteral("GetSettings"));
+                        auto *gw = new QDBusPendingCallWatcher(sbus.asyncCall(getMsg, 800), guard);
+                        connect(gw, &QDBusPendingCallWatcher::finished, guard,
+                                [guard, state, activeBySettings, connPath, rem, gw, finishIfDone]() {
+                                    const QDBusMessage reply = gw->reply();
+                                    gw->deleteLater();
+                                    if (!guard) {
+                                        return;
+                                    }
+                                    const NmConnectionSettings settings = decodeNmSettingsReply(reply);
+                                    if (!settings.isEmpty()) {
+                                        const QVariantMap connMap = settings.value(QStringLiteral("connection"));
+                                        const QString name = connMap.value(QStringLiteral("id")).toString().trimmed();
+                                        const QString type =
+                                            connMap.value(QStringLiteral("type")).toString().trimmed().toLower();
+                                        if (type == QLatin1String("vpn") || type == QLatin1String("wireguard")) {
+                                            if (!name.isEmpty()) {
+                                                const QString activePath = activeBySettings->value(connPath);
+                                                QVariantMap row;
+                                                row.insert(QStringLiteral("name"), name);
+                                                row.insert(QStringLiteral("type"), type);
+                                                row.insert(QStringLiteral("active"), !activePath.isEmpty());
+                                                state->vpnList.append(row);
+                                                state->vpnSettingsPaths.insert(name, connPath);
+                                                if (!activePath.isEmpty()) {
+                                                    state->vpnActivePaths.insert(name, activePath);
+                                                }
+                                            }
+                                        } else if (type == QLatin1String("802-11-wireless")) {
+                                            const QVariantMap wifiMap =
+                                                settings.value(QStringLiteral("802-11-wireless"));
+                                            const QString ssid =
+                                                QString::fromUtf8(wifiMap.value(QStringLiteral("ssid")).toByteArray())
+                                                    .trimmed();
+                                            if (!ssid.isEmpty() && !state->savedWifiPaths.contains(ssid)) {
+                                                state->savedWifiPaths.insert(ssid, connPath);
+                                            }
+                                        }
+                                    }
+                                    if (--(*rem) == 0) {
+                                        state->settingsDone = true;
+                                        finishIfDone();
+                                    }
+                                });
+                    }
+                });
+        };
+
+        if (activeObjs.isEmpty()) {
+            fetchSettingsConns();
+            return;
+        }
+
+        auto actRem = QSharedPointer<int>::create(activeObjs.size());
+        QDBusConnection sbus = QDBusConnection::systemBus();
+        for (const QDBusObjectPath &aObj : activeObjs) {
+            const QString activePath = aObj.path();
+            QDBusMessage pMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.NetworkManager"), activePath,
+                QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+            pMsg << QStringLiteral("org.freedesktop.NetworkManager.Connection.Active") << QStringLiteral("Connection");
+
+            auto *aw = new QDBusPendingCallWatcher(sbus.asyncCall(pMsg, 800), guard);
+            connect(aw, &QDBusPendingCallWatcher::finished, guard,
+                    [guard, activeBySettings, activePath, actRem, aw, fetchSettingsConns]() {
+                        const QDBusPendingReply<QDBusVariant> arep = *aw;
+                        aw->deleteLater();
+                        if (!guard) {
+                            return;
+                        }
+                        if (!arep.isError()) {
+                            const QString settingsPath = arep.value().variant().value<QDBusObjectPath>().path();
+                            if (!settingsPath.isEmpty() && settingsPath != QLatin1String("/")) {
+                                activeBySettings->insert(settingsPath, activePath);
+                            }
+                        }
+                        if (--(*actRem) == 0) {
+                            fetchSettingsConns();
+                        }
+                    });
+        }
     });
-    QStringList wifiArgs = {
-        QStringLiteral("-t"),     QStringLiteral("-f"),   QStringLiteral("ACTIVE,SSID,SIGNAL,SECURITY"),
-        QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list")};
-    if (rescan) {
-        wifiArgs << QStringLiteral("--rescan") << QStringLiteral("yes");
-    }
-    wifiProc->start(nmcli, wifiArgs);
 }
 
 void DockTopBarBackend::connectWifiNetwork(const QString &ssid)
 {
     const QString trimmed = ssid.trimmed();
-    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
-    if (trimmed.isEmpty() || nmcli.isEmpty()) {
-        return;
-    }
-    auto *proc = new QProcess(this);
-    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus) {
-        proc->deleteLater();
-        if (exitCode != 0) {
-            // Rede nova protegida por senha: abre configurações do sistema para digitar credenciais.
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (trimmed.isEmpty() || !bus.isConnected() || m_wifiDevicePath.isEmpty()) {
+        if (!trimmed.isEmpty()) {
             openSystemSettings(QStringLiteral("kcm_networkmanagement"));
         }
-        refreshNetwork();
-        QTimer::singleShot(450, this, [this]() { refreshNetworkDetails(false); });
-    });
-    proc->start(nmcli, {QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), trimmed});
+        return;
+    }
+
+    ensureNmMetaTypesRegistered();
+    const QString apPath = m_wifiApPaths.value(trimmed, QStringLiteral("/"));
+    const QString savedPath = m_savedWifiSettingsPaths.value(trimmed);
+
+    if (!savedPath.isEmpty()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("ActivateConnection"));
+        msg << QVariant::fromValue(QDBusObjectPath(savedPath)) << QVariant::fromValue(QDBusObjectPath(m_wifiDevicePath))
+            << QVariant::fromValue(QDBusObjectPath(apPath));
+
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 3000), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+            const QDBusPendingReply<QDBusObjectPath> rep = *w;
+            w->deleteLater();
+            if (rep.isError()) {
+                openSystemSettings(QStringLiteral("kcm_networkmanagement"));
+            }
+            refreshNetwork();
+            QTimer::singleShot(350, this, [this]() { refreshNetworkDetails(false); });
+        });
+        return;
+    }
+
+    if (!m_wifiApSecured.value(trimmed, true)) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("AddAndActivateConnection"));
+        msg << QVariant::fromValue(NmConnectionSettings{}) << QVariant::fromValue(QDBusObjectPath(m_wifiDevicePath))
+            << QVariant::fromValue(QDBusObjectPath(apPath));
+
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 3000), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+            const QDBusPendingReply<QDBusObjectPath, QDBusObjectPath> rep = *w;
+            w->deleteLater();
+            if (rep.isError()) {
+                openSystemSettings(QStringLiteral("kcm_networkmanagement"));
+            }
+            refreshNetwork();
+            QTimer::singleShot(350, this, [this]() { refreshNetworkDetails(false); });
+        });
+        return;
+    }
+
+    // Rede protegida por senha ainda não salva: abre configurações nativas do KDE para credenciais.
+    openSystemSettings(QStringLiteral("kcm_networkmanagement"));
 }
 
 void DockTopBarBackend::toggleVpnConnection(const QString &name, bool currentlyActive)
 {
     const QString trimmed = name.trimmed();
-    const QString nmcli = QStandardPaths::findExecutable(QStringLiteral("nmcli"));
-    if (trimmed.isEmpty() || nmcli.isEmpty()) {
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (trimmed.isEmpty() || !bus.isConnected()) {
         return;
     }
-    auto *proc = new QProcess(this);
-    connect(proc, &QProcess::finished, this, [this, proc](int, QProcess::ExitStatus) {
-        proc->deleteLater();
+
+    if (currentlyActive) {
+        const QString activePath = m_vpnActivePaths.value(trimmed);
+        if (activePath.isEmpty()) {
+            return;
+        }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+            QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("DeactivateConnection"));
+        msg << QVariant::fromValue(QDBusObjectPath(activePath));
+
+        auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 3000), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+            w->deleteLater();
+            refreshNetwork();
+            QTimer::singleShot(300, this, [this]() { refreshNetworkDetails(false); });
+        });
+        return;
+    }
+
+    const QString settingsPath = m_vpnSettingsPaths.value(trimmed);
+    if (settingsPath.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("/org/freedesktop/NetworkManager"),
+        QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("ActivateConnection"));
+    msg << QVariant::fromValue(QDBusObjectPath(settingsPath))
+        << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))
+        << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
+
+    auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg, 3000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w]() {
+        w->deleteLater();
         refreshNetwork();
-        QTimer::singleShot(400, this, [this]() { refreshNetworkDetails(false); });
+        QTimer::singleShot(300, this, [this]() { refreshNetworkDetails(false); });
     });
-    proc->start(nmcli, {QStringLiteral("connection"), currentlyActive ? QStringLiteral("down") : QStringLiteral("up"),
-                        trimmed});
 }
 
 void DockTopBarBackend::onBluetoothPropertiesChanged(const QString &iface, const QVariantMap &changed,
