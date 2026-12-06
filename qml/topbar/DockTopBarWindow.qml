@@ -711,18 +711,19 @@ Window {
             // Emblema Liquid Glass minimalista da AgildoDock (Menu do Sistema estilo Apple Menu)
             BarPillButton {
                 id: distroBtn
+                horizontalPadding: 6
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "system")
                 onClicked: topBarWin.openSystemMenu(distroBtn)
 
-                Kirigami.Icon {
+                Image {
+                    readonly property int emblemPx: Math.max(18, Math.min(22, topBarWin.effectiveBarHeight - 4))
+                    readonly property int emblemSrcPx: Math.max(18, Math.round(emblemPx * Screen.devicePixelRatio))
                     source: "qrc:/icons/agildodock-topbar-emblem.svg"
-                    implicitWidth: 16
-                    implicitHeight: 16
+                    sourceSize: Qt.size(emblemSrcPx, emblemSrcPx)
+                    width: emblemPx
+                    height: emblemPx
                     smooth: true
-                    isMask: true
-                    color: topBarWin.barTextPrimary
-
-                    Behavior on color { ColorAnimation { duration: 180 } }
+                    mipmap: true
                 }
             }
 
