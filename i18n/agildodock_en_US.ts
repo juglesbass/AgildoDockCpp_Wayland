@@ -890,6 +890,14 @@
         <translation>Automatically hide for fullscreen windows</translation>
     </message>
     <message>
+        <source>Folga da zona exclusiva</source>
+        <translation>Exclusive zone gap</translation>
+    </message>
+    <message>
+        <source>Espaço extra entre a doca e as janelas maximizadas quando a doca reserva espaço no ecrã (0 px = rente).</source>
+        <translation>Extra space between the dock and maximized windows when the dock reserves screen space (0 px = flush).</translation>
+    </message>
+    <message>
         <location line="+24"/>
         <source>Exibição de Tarefas</source>
         <translation>Task Display</translation>
@@ -1112,6 +1120,14 @@
         <location line="+13"/>
         <source>Opacidade do vidro</source>
         <translation>Glass opacity</translation>
+    </message>
+    <message>
+        <source>Folga da zona exclusiva</source>
+        <translation>Exclusive zone gap</translation>
+    </message>
+    <message>
+        <source>Espaço extra abaixo da barra superior para as janelas maximizadas não ficarem coladas nela (0 px = rente).</source>
+        <translation>Extra space below the top bar so maximized windows do not sit flush against it (0 px = flush).</translation>
     </message>
     <message>
         <location line="+33"/>

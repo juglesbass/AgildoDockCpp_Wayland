@@ -2,6 +2,19 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.4] — 2026-12-06
+
+### Adicionado & Melhorado
+- **Subsistemas 100% nativos (zero subprocessos CLI / zero polling):** controle de volume, mudo e troca de saídas de áudio via `libpulse` + `pa_glib_mainloop` (`DockAudioClient`, removendo `wpctl`/`pactl`), Wi-Fi e VPN via NetworkManager D-Bus (removendo `nmcli`), indicador de Caps Lock orientado a eventos via `KModifierKeyInfo` (`KF6::GuiAddons`, removendo polling `/sys` de 350 ms no KWin), bateria orientada a eventos via `org.freedesktop.UPower` (`DisplayDevice` D-Bus) e lançamento `.desktop` nativo com `KWaylandExtras::xdgActivationToken` e `org.freedesktop.Application.Activate` (removendo `kioclient`/`gio`).
+- **Folga configurável da zona exclusiva Wayland (`0–24 px`):** novos controles *Folga da zona exclusiva* nas Preferências (aba *Comportamento → Visibilidade* para a doca e aba *Barra Superior* para a barra) aplicados nativamente via `zwlr_layer_surface_v1.set_exclusive_zone` com persistência em perfis e desfazer/refazer.
+- **Logo colorido da distro na Barra Superior:** ícone oficial da distribuição renderizado em cores originais (sem máscara chapada) com suporte ao fallback `org.cachyos.hello`.
+
+### Corrigido
+- **KWin Visão Geral (*Overview* / *WindowView*):** scopes semânticos nativos do Layer-Shell (`dock`, `notification`, `tooltip`, `on-screen-display` fora do Hyprland) e congelamento do estado durante o *Overview*, evitando que a doca encolha ou deslize para `(0, 0)` ao ativar a visão geral.
+- **Clique esquerdo estilo macOS:** clicar num aplicativo já focado não o minimiza mais; mantém o foco (ou abre o *WindowView* quando houver 2+ janelas).
+- **Menu Global e nome do app na Barra Superior:** abrir o menu do aplicativo ativo na barra não troca mais o título para *Área de Trabalho* nem oculta o Menu Global enquanto o popup recebe foco.
+- **Inicialização limpa & cursor de lançamento:** removida a janela inicial fechada via workaround (`visible: false` no QML antes do Layer-Shell) e suprimido o ícone extra saltitante de `StartupFeedback` no cursor ao abrir apps preservando a ativação nativa de foco XDG.
+
 ## [2.2.3] — 2026-12-05
 
 ### Adicionado & Melhorado

@@ -2,11 +2,11 @@
 
 Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
-Versão actual: **2.2.3** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
+Versão actual: **2.2.4** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
 
 ## Requisitos
 
-- Qt 6 (Quick, Sql, WaylandClient, ShaderTools, LinguistTools), KF6 (KWindowSystem, Kirigami, KGlobalAccel), KPipeWire, LayerShellQt, Wayland  
+- Qt 6 (Quick, Sql, WaylandClient, ShaderTools, LinguistTools), KF6 (KConfig, KGuiAddons, KWindowSystem, Kirigami, KGlobalAccel), KPipeWire, LayerShellQt, libpulse (`libpulse-mainloop-glib`), Wayland  
 - Protocolos Wayland `plasma-window-management`, `org-kde-plasma-virtual-desktop` e `zkde-screencast-unstable-v1` (nativos no KDE Plasma 6) ou Hyprland  
 - Testado em **Plasma 6 + Wayland** (CachyOS / Arch Linux); outros compositores podem diferir em blur, região de input e layer-shell  
 
@@ -25,7 +25,7 @@ Versão actual: **2.2.3** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**
 
 ## Comportamento de processos
 
-No Plasma/Wayland a lista de janelas, foco, minimizar, fechar e geometria são orientados a eventos via protocolo nativo **`org_kde_plasma_window_management`** (zero processos externos no gerenciamento de janelas; ações opcionais como controle de áudio, Wi-Fi/VPN ou lançamento `.desktop` podem acionar utilitários do sistema como `wpctl`, `pactl`, `nmcli`, `kioclient` ou `gio` quando instalados). Em fallback/complemento, o estado «em execução» também verifica **`/proc/*/cmdline`** numa thread de trabalho. O sinal `windowsUpdated` é coalescido após cada atualização.
+No Plasma/Wayland a lista de janelas, foco, minimizar, fechar e geometria são orientados a eventos via protocolo nativo **`org_kde_plasma_window_management`** (zero processos externos no gerenciamento de janelas). Áudio (`libpulse` + GLib mainloop), Wi-Fi/VPN (NetworkManager D-Bus), bateria (UPower D-Bus), indicador de Caps Lock (`KModifierKeyInfo`) e lançamento `.desktop` (XDG Activation Token + D-Bus Activation) também operam de forma nativa em memória. Em fallback/complemento, o estado «em execução» também verifica **`/proc/*/cmdline`** numa thread de trabalho. O sinal `windowsUpdated` é coalescido após cada atualização.
 
 ## Privacidade e Clima
 
@@ -106,7 +106,7 @@ cmake --build build                                # gera .qm
 Para reverter a uma release anterior:
 
 ```bash
-git checkout v2.2.3    # ou qualquer tag: git tag -l
+git checkout v2.2.4    # ou qualquer tag: git tag -l
 ```
 
 ## Acessibilidade
@@ -117,7 +117,6 @@ Papéis **Accessible** em `dockContainer` e ícones. Tooltip com contraste refor
 
 - **X11**: `setMask` no ponteiro não é aplicado (evita recorte visual)  
 - Atalhos globais dependem do Plasma/KGlobalAccel  
-- Workaround de arranque (`close` + `show`) pode variar noutros compositores  
 
 ## Licença
 
