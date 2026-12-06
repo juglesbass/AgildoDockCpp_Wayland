@@ -50,6 +50,9 @@ static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString
     if (pinnedCmds.contains(matchCmd)) {
         return true;
     }
+    if (matchCmd.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
+        return false;
+    }
     const QString matchExec = execBasename(matchCmd);
     if (matchExec.isEmpty()) {
         return false;
@@ -380,6 +383,61 @@ QVariantList TaskBackend::getUnpinnedApps(const QVariantList &pinnedCmdsVar)
     }
 
     QSet<QString> addedCmds;
+
+    if (isPlasmaWaylandNativeActive()) {
+        const QList<PlasmaWindowInfo> wins = m_waylandManager->manageableWindows();
+        for (const PlasmaWindowInfo &w : wins) {
+            bool alreadyPinned = false;
+            for (const QString &pinned : std::as_const(pinnedCmds)) {
+                if (m_waylandManager->windowMatchesCommand(w, pinned, knownApps)) {
+                    alreadyPinned = true;
+                    break;
+                }
+            }
+            if (alreadyPinned) {
+                continue;
+            }
+
+            const QString rawAppId = !w.appId.isEmpty() ? w.appId : w.resourceName;
+            const QVariantMap meta =
+                resolveAppMetadata(w.combinedClassLower(), w.title.toLower(), w.procCmdlineLower, rawAppId);
+            const QString matchCmd = meta.value(QStringLiteral("cmd")).toString().trimmed();
+            if (matchCmd.isEmpty() || pinnedContainsCommand(pinnedCmds, matchCmd) || addedCmds.contains(matchCmd)) {
+                continue;
+            }
+            unpinned.append(meta);
+            addedCmds.insert(matchCmd);
+        }
+        return unpinned;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const QList<HyprClient> clients = DockHyprlandHelper::getClients();
+        for (const HyprClient &c : clients) {
+            if (!c.mapped || c.cls.trimmed().isEmpty() || c.cls.toLower().contains(QLatin1String("agildodock"))) {
+                continue;
+            }
+            bool alreadyPinned = false;
+            for (const QString &pinned : std::as_const(pinnedCmds)) {
+                if (DockHyprlandHelper::clientMatchesCommand(c, pinned, knownApps)) {
+                    alreadyPinned = true;
+                    break;
+                }
+            }
+            if (alreadyPinned) {
+                continue;
+            }
+
+            const QVariantMap meta = resolveAppMetadata(c.cls.toLower(), c.title.toLower(), QString(), c.cls);
+            const QString matchCmd = meta.value(QStringLiteral("cmd")).toString().trimmed();
+            if (matchCmd.isEmpty() || pinnedContainsCommand(pinnedCmds, matchCmd) || addedCmds.contains(matchCmd)) {
+                continue;
+            }
+            unpinned.append(meta);
+            addedCmds.insert(matchCmd);
+        }
+        return unpinned;
+    }
 
     for (const QString &cmdLine : std::as_const(m_runningCmdLines)) {
         // Ignora serviços/daemons conhecidos em segundo plano

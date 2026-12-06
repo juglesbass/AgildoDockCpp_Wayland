@@ -38,10 +38,8 @@
 
 namespace
 {
-/// Intervalo do timer: escaneamento /proc é pesado em máquinas com muitos processos.
+/// Intervalo do timer: escaneamento /proc é pesado em máquinas com muitos processos (fallback sem protocolo nativo).
 constexpr int kSystemPollIntervalMs = 1400;
-/// No Plasma Wayland nativo (event-driven), /proc serve apenas como rede de segurança leve.
-constexpr int kSystemPollIntervalNativeMs = 5000;
 
 static bool debugEnabledFromEnv()
 {
@@ -181,11 +179,6 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
             });
         }
         connect(m_waylandManager, &PlasmaWaylandManager::windowsChanged, this, &TaskBackend::syncFromPlasmaWayland);
-        auto *unmapProcTimer = new QTimer(this);
-        unmapProcTimer->setSingleShot(true);
-        unmapProcTimer->setInterval(180);
-        connect(unmapProcTimer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
-        connect(m_waylandManager, &PlasmaWaylandManager::windowUnmapped, unmapProcTimer, qOverload<>(&QTimer::start));
         connect(m_waylandManager, &PlasmaWaylandManager::windowRemoved, this, [this](const QString &uuid) {
             cancelPendingSnapshot(uuid);
             evictWindowThumbnail(uuid);
@@ -202,12 +195,12 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
             emit windowStreamClosed(uuid);
         });
         syncFromPlasmaWayland();
+    } else {
+        auto *timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
+        timer->start(kSystemPollIntervalMs);
+        QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
     }
-
-    auto *timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
-    timer->start(isPlasmaWaylandNativeActive() ? kSystemPollIntervalNativeMs : kSystemPollIntervalMs);
-    QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
 }
 
 bool TaskBackend::isPlasmaWaylandNativeActive() const

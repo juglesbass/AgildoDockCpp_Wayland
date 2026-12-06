@@ -63,6 +63,7 @@ struct PlasmaWaylandManager::Private {
     QSet<QString> activeDesktopIds;
     bool filterCurrentDesktop = false;
     QStringList minimizedOrder;
+    QStringList windowCreationOrder;
     std::vector<std::unique_ptr<StackingOrderCollector>> activeCollectors;
     QStringList stackingOrder;
 
@@ -70,6 +71,7 @@ struct PlasmaWaylandManager::Private {
     QList<PlasmaWindowInfo> windowsSnapshot;
     QStringList stackingOrderSnapshot;
     QStringList minimizedOrderSnapshot;
+    QStringList windowCreationOrderSnapshot;
     QSet<QString> activeDesktopIdsSnapshot;
     QVariantList virtualDesktopsSnapshot;
     bool filterCurrentDesktopSnapshot = false;

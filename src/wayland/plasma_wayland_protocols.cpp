@@ -100,6 +100,7 @@ void PlasmaWaylandManager::Private::rebuildSnapshot()
     windowsSnapshot = std::move(list);
     stackingOrderSnapshot = stackingOrder;
     minimizedOrderSnapshot = minimizedOrder;
+    windowCreationOrderSnapshot = windowCreationOrder;
     activeDesktopIdsSnapshot = activeDesktopIds;
     virtualDesktopsSnapshot = std::move(desksList);
     filterCurrentDesktopSnapshot = filterCurrentDesktop;
@@ -168,6 +169,7 @@ void PlasmaWaylandManager::Private::removeTrackedWindow(const QString &uuid)
 {
     closeStreamImmediate(uuid, true);
     minimizedOrder.removeAll(uuid);
+    windowCreationOrder.removeAll(uuid);
     auto it = trackedWindows.find(uuid);
     if (it == trackedWindows.end()) {
         return;
@@ -573,6 +575,9 @@ void PlasmaWaylandManager::Private::WindowManagement::org_kde_plasma_window_mana
     if (!wlWin) {
         return;
     }
+    if (!m_owner->windowCreationOrder.contains(uuid)) {
+        m_owner->windowCreationOrder.append(uuid);
+    }
     m_owner->trackedWindows.insert(uuid, new TrackedWindow(m_owner, uuid, wlWin));
 }
 
@@ -588,6 +593,9 @@ void PlasmaWaylandManager::Private::WindowManagement::org_kde_plasma_window_mana
     struct ::org_kde_plasma_window *wlWin = get_window(id);
     if (!wlWin) {
         return;
+    }
+    if (!m_owner->windowCreationOrder.contains(key)) {
+        m_owner->windowCreationOrder.append(key);
     }
     m_owner->trackedWindows.insert(key, new TrackedWindow(m_owner, key, wlWin));
 }

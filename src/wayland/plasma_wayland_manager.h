@@ -64,6 +64,11 @@ class PlasmaWaylandManager : public QObject
 
     /// Snapshot thread-safe das janelas atualmente rastreadas pelo protocolo Wayland.
     QList<PlasmaWindowInfo> windows() const;
+    /// Janelas gerenciáveis na área de trabalho atual (ignorando shell/skiptaskbar), em ordem de criação.
+    QList<PlasmaWindowInfo> manageableWindows() const;
+    /// Retorna true se a janela Wayland pertence ao comando informado.
+    bool windowMatchesCommand(const PlasmaWindowInfo &w, const QString &command,
+                              const QHash<QString, QVariantMap> &knownApps) const;
     /// Janelas atualmente minimizadas (ignorando skiptaskbar e a própria doca).
     QList<PlasmaWindowInfo> minimizedWindows() const;
     /// Janela atualmente ativa (ignorando skiptaskbar e a própria doca).

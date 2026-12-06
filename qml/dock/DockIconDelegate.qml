@@ -170,7 +170,11 @@ Item {
 
     onScheduledRemoveChanged: {
         if (scheduledRemove && isDynamicItem) {
-            exitAnim.start()
+            if (dock.liveAnimationProfile === 3) {
+                dock.finalizeDynamicRemove(model.cmd)
+            } else {
+                exitAnim.start()
+            }
         } else if (!scheduledRemove && isDynamicItem) {
             exitAnim.stop()
             visualItem.scale = 1
@@ -446,8 +450,14 @@ Item {
 
         Component.onCompleted: {
             if (delegateRoot.isDynamicItem) {
-                visualEntrySlide.y = 22 * dock.liveScaleFactor
-                dynamicEntryAnim.start()
+                if (dock.liveAnimationProfile === 3) {
+                    visualEntrySlide.y = 0
+                    visualItem.scale = 1.0
+                    visualItem.opacity = 1.0
+                } else {
+                    visualEntrySlide.y = 16 * dock.liveScaleFactor
+                    dynamicEntryAnim.start()
+                }
             } else {
                 entryAnim.start()
             }
@@ -479,9 +489,9 @@ Item {
             NumberAnimation {
                 target: visualEntrySlide
                 property: "y"
-                from: 22 * dock.liveScaleFactor
+                from: 16 * dock.liveScaleFactor
                 to: 0
-                duration: 520
+                duration: 220
                 easing.type: Easing.OutCubic
             }
             NumberAnimation {
@@ -489,7 +499,7 @@ Item {
                 property: "scale"
                 from: 0.0
                 to: 1.0
-                duration: 520
+                duration: 220
                 easing.type: Easing.OutCubic
             }
             NumberAnimation {
@@ -497,7 +507,7 @@ Item {
                 property: "opacity"
                 from: 0.0
                 to: 1.0
-                duration: 480
+                duration: 180
                 easing.type: Easing.OutCubic
             }
         }
@@ -512,22 +522,22 @@ Item {
             NumberAnimation {
                 target: visualEntrySlide
                 property: "y"
-                to: 18 * dock.liveScaleFactor
-                duration: 380
+                to: 14 * dock.liveScaleFactor
+                duration: 180
                 easing.type: Easing.InOutCubic
             }
             NumberAnimation {
                 target: visualItem
                 property: "scale"
                 to: 0.45
-                duration: 380
+                duration: 180
                 easing.type: Easing.InOutCubic
             }
             NumberAnimation {
                 target: visualItem
                 property: "opacity"
                 to: 0.0
-                duration: 360
+                duration: 160
                 easing.type: Easing.InOutCubic
             }
         }

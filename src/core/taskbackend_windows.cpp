@@ -188,7 +188,8 @@ void TaskBackend::syncFromPlasmaWayland()
             emit activeWindowCoversWorkAreaChanged();
         }
     }
-    emitWindowsUpdatedCoalesced();
+    m_windowsUpdatedPending = false;
+    emit windowsUpdated();
 }
 
 void TaskBackend::pollActiveForegroundHints()
@@ -391,15 +392,7 @@ bool TaskBackend::isAppRunning(const QString &command)
 
     const QString cmdLower = command.toLower();
     if (isPlasmaWaylandNativeActive()) {
-        if (!m_waylandManager->windowUuidsForCommand(command, knownApps).isEmpty()) {
-            return true;
-        }
-        const QString execBase = DockProcessScanner::commandExecBasename(command);
-        // Dolphin (normal e scoped) e LACT dependem estritamente de janelas mapeadas.
-        if (isDolphinScopedCommand(cmdLower) || execBase == QLatin1String("dolphin") ||
-            execBase.contains(QLatin1String("dolphin")) || isLactCommand(command)) {
-            return false;
-        }
+        return !m_waylandManager->windowUuidsForCommand(command, knownApps).isEmpty();
     }
 
     // Downloads/Lixeira não devem acender com "qualquer Dolphin" aberto.
@@ -563,6 +556,30 @@ QVariantMap TaskBackend::resolveAppMetadata(const QString &combinedClassLower, c
                                             const QString &procCmdLower, const QString &rawAppId) const
 {
     QVariantMap out;
+    const QString trimmedAppId = rawAppId.trimmed();
+    const bool looksLikePwa = trimmedAppId.contains(QLatin1String("crx_"), Qt::CaseInsensitive) ||
+                              trimmedAppId.contains(QLatin1String("chrome-"), Qt::CaseInsensitive) ||
+                              procCmdLower.contains(QLatin1String("--app-id="), Qt::CaseInsensitive);
+    if (!trimmedAppId.isEmpty() && !looksLikePwa) {
+        QString key = trimmedAppId.toLower();
+        if (key.endsWith(QLatin1String(".desktop"))) {
+            key.chop(8);
+        }
+        QString cmd = m_desktopEntryToCmd.value(key);
+        if (cmd.isEmpty()) {
+            cmd = m_desktopBasenameToCmd.value(key + QStringLiteral(".desktop"));
+        }
+        if (cmd.isEmpty()) {
+            cmd = m_execBasenameToCmd.value(key);
+        }
+        if (!cmd.isEmpty() && knownApps.contains(cmd)) {
+            const QVariantMap app = knownApps.value(cmd);
+            out.insert(QStringLiteral("cmd"), cmd);
+            out.insert(QStringLiteral("name"), app.value(QStringLiteral("name")).toString());
+            out.insert(QStringLiteral("icon"), app.value(QStringLiteral("icon")).toString());
+            return out;
+        }
+    }
     for (auto it = knownApps.cbegin(), end = knownApps.cend(); it != end; ++it) {
         const QString &cmd = it.key();
         if (DockWindowManagement::commandMatchesForegroundHints(cmd, combinedClassLower, titleLower, knownApps)) {
@@ -581,17 +598,19 @@ QVariantMap TaskBackend::resolveAppMetadata(const QString &combinedClassLower, c
             return out;
         }
     }
-    QString fallbackName = rawAppId;
+    const QString fallbackCmd =
+        !trimmedAppId.isEmpty() ? trimmedAppId : combinedClassLower.trimmed().section(QLatin1Char(' '), 0, 0);
+    QString fallbackName = fallbackCmd;
     if (fallbackName.contains(QLatin1Char('.'))) {
         fallbackName = fallbackName.section(QLatin1Char('.'), -1);
     }
     if (!fallbackName.isEmpty()) {
         fallbackName[0] = fallbackName[0].toUpper();
     }
-    out.insert(QStringLiteral("cmd"), rawAppId);
+    out.insert(QStringLiteral("cmd"), fallbackCmd);
     out.insert(QStringLiteral("name"), fallbackName.isEmpty() ? QStringLiteral("Janela") : fallbackName);
     out.insert(QStringLiteral("icon"),
-               rawAppId.isEmpty() ? QStringLiteral("preferences-system-windows") : rawAppId.toLower());
+               fallbackCmd.isEmpty() ? QStringLiteral("preferences-system-windows") : fallbackCmd.toLower());
     return out;
 }
 

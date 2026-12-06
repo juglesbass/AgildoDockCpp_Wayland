@@ -277,6 +277,59 @@ QList<PlasmaWindowInfo> PlasmaWaylandManager::windows() const
     return d->windowsSnapshot;
 }
 
+QList<PlasmaWindowInfo> PlasmaWaylandManager::manageableWindows() const
+{
+    if (!d) {
+        return {};
+    }
+    QList<PlasmaWindowInfo> snap;
+    QStringList creationOrder;
+    QSet<QString> activeDesk;
+    bool filterDesk = false;
+    {
+        QMutexLocker locker(&d->snapshotMutex);
+        snap = d->windowsSnapshot;
+        creationOrder = d->windowCreationOrderSnapshot;
+        activeDesk = d->activeDesktopIdsSnapshot;
+        filterDesk = d->filterCurrentDesktopSnapshot;
+    }
+
+    QList<PlasmaWindowInfo> result;
+    result.reserve(snap.size());
+    for (const PlasmaWindowInfo &w : std::as_const(snap)) {
+        if (isManageableWindow(w) && !isDesktopShellWindow(w) &&
+            Private::windowOnCurrentDesktop(w, filterDesk, activeDesk)) {
+            result.append(w);
+        }
+    }
+
+    if (result.size() > 1) {
+        QHash<QString, int> rank;
+        rank.reserve(creationOrder.size());
+        for (int i = 0; i < creationOrder.size(); ++i) {
+            rank.insert(creationOrder.at(i), i);
+        }
+        std::sort(result.begin(), result.end(), [&rank](const PlasmaWindowInfo &a, const PlasmaWindowInfo &b) {
+            const int ra = rank.value(a.uuid, 999999);
+            const int rb = rank.value(b.uuid, 999999);
+            if (ra != rb) {
+                return ra < rb;
+            }
+            return a.uuid < b.uuid;
+        });
+    }
+    return result;
+}
+
+bool PlasmaWaylandManager::windowMatchesCommand(const PlasmaWindowInfo &w, const QString &command,
+                                                const QHash<QString, QVariantMap> &knownApps) const
+{
+    if (command.isEmpty()) {
+        return false;
+    }
+    return windowMatchesCommandByClass(w, command, knownApps) || windowMatchesCommandByProcess(w, command, knownApps);
+}
+
 QList<PlasmaWindowInfo> PlasmaWaylandManager::minimizedWindows() const
 {
     if (!d) {

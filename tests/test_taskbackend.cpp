@@ -63,6 +63,7 @@ class TestTaskBackend : public QObject
     void ipcInstanceLockAndRecovery();
     void weatherDisabledByDefault();
     void monochromeIconTintPreservesLuminanceDetails();
+    void resolveAppMetadataMatchesDesktopAndFallback();
 };
 
 static int initAppDetails()
@@ -1094,6 +1095,34 @@ void TestTaskBackend::monochromeIconTintPreservesLuminanceDetails()
     QCOMPARE(qAlpha(bottomPx), 255);
     // Com tint preservando luminância, a área escura interna permanece claramente distinta da clara.
     QVERIFY(qGray(bottomPx) - qGray(topPx) >= 120);
+}
+
+void TestTaskBackend::resolveAppMetadataMatchesDesktopAndFallback()
+{
+    TaskBackend backend;
+
+    const QVariantMap fm = backend.defaultFileManagerApp();
+    const QString fmCmd = fm.value(QStringLiteral("cmd")).toString();
+    if (!fmCmd.isEmpty()) {
+        const QString baseExec = fmCmd.split(QLatin1Char(' ')).first().split(QLatin1Char('/')).last();
+        const QVariantMap resolvedFm = backend.resolveAppMetadata(baseExec.toLower(), QString(), QString(), baseExec);
+        QVERIFY(!resolvedFm.value(QStringLiteral("cmd")).toString().isEmpty());
+        QVERIFY(!resolvedFm.value(QStringLiteral("name")).toString().isEmpty());
+        QVERIFY(!resolvedFm.value(QStringLiteral("icon")).toString().isEmpty());
+    }
+
+    const QVariantMap fallback =
+        backend.resolveAppMetadata(QStringLiteral("org.example.customapp"), QStringLiteral("Custom Window"), QString(),
+                                   QStringLiteral("org.example.CustomApp"));
+    QCOMPARE(fallback.value(QStringLiteral("cmd")).toString(), QStringLiteral("org.example.CustomApp"));
+    QCOMPARE(fallback.value(QStringLiteral("name")).toString(), QStringLiteral("CustomApp"));
+    QCOMPARE(fallback.value(QStringLiteral("icon")).toString(), QStringLiteral("org.example.customapp"));
+
+    const QVariantMap classOnlyFallback =
+        backend.resolveAppMetadata(QStringLiteral("myapp mainwin"), QStringLiteral("My App"), QString(), QString());
+    QCOMPARE(classOnlyFallback.value(QStringLiteral("cmd")).toString(), QStringLiteral("myapp"));
+    QCOMPARE(classOnlyFallback.value(QStringLiteral("name")).toString(), QStringLiteral("Myapp"));
+    QCOMPARE(classOnlyFallback.value(QStringLiteral("icon")).toString(), QStringLiteral("myapp"));
 }
 
 QTEST_MAIN(TestTaskBackend)
