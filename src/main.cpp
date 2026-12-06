@@ -272,7 +272,12 @@ int main(int argc, char *argv[])
 
     auto layerWindow = LayerShellQt::Window::get(window);
     if (layerWindow) {
-        layerWindow->setScope(QStringLiteral("agildodock"));
+        // No KWin Wayland, LayerShellV1Window::scopeToType() só classifica a superfície como
+        // WindowType::Dock quando o scope é exatamente "dock"; qualquer outro nome vira
+        // WindowType::Normal e cai no WindowHeap do Overview/WindowView (encolhendo para (0,0)).
+        // No Hyprland preservamos "agildodock" para casar com as layerrules de blur.
+        layerWindow->setScope(DockHyprlandHelper::isHyprlandActive() ? QStringLiteral("agildodock")
+                                                                     : QStringLiteral("dock"));
         layerWindow->setLayer(LayerShellQt::Window::LayerTop);
         layerWindow->setCloseOnDismissed(false);
         // Âncora default segura: o protocolo Layer Shell exige âncora antes de mapear a superfície.

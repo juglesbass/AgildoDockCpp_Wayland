@@ -188,7 +188,11 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     }
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (layerWindow) {
-        layerWindow->setScope(scopeName);
+        const QString effectiveScope =
+            (!DockHyprlandHelper::isHyprlandActive() && scopeName == QLatin1String("agildodock-preview"))
+                ? QStringLiteral("tooltip")
+                : scopeName;
+        layerWindow->setScope(effectiveScope);
         layerWindow->setLayer(LayerShellQt::Window::LayerOverlay);
         layerWindow->setKeyboardInteractivity(acceptFocus ? LayerShellQt::Window::KeyboardInteractivityOnDemand
                                                           : LayerShellQt::Window::KeyboardInteractivityNone);

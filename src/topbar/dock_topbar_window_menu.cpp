@@ -174,7 +174,7 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
         return;
     }
 
-    lw->setScope(QStringLiteral("agildodock-topbar"));
+    lw->setScope(DockHyprlandHelper::isHyprlandActive() ? QStringLiteral("agildodock-topbar") : QStringLiteral("dock"));
     lw->setLayer(LayerShellQt::Window::LayerTop);
     lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     lw->setActivateOnShow(false);
@@ -281,7 +281,15 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     if (!lw) {
         return;
     }
-    lw->setScope(scopeName);
+    QString effectiveScope = scopeName;
+    if (!DockHyprlandHelper::isHyprlandActive()) {
+        if (scopeName == QLatin1String("agildodock-topbar-toast")) {
+            effectiveScope = QStringLiteral("notification");
+        } else if (scopeName == QLatin1String("agildodock-topbar-tip")) {
+            effectiveScope = QStringLiteral("tooltip");
+        }
+    }
+    lw->setScope(effectiveScope);
     lw->setLayer(LayerShellQt::Window::LayerOverlay);
     lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
                                                 : LayerShellQt::Window::KeyboardInteractivityOnDemand);
@@ -368,7 +376,8 @@ void DockTopBarBackend::positionOsdWindow(QQuickWindow *win, int desiredWidth, i
     }
     const int safeW = qMax(120, desiredWidth > 0 ? desiredWidth : win->width());
     const int safeH = qMax(40, desiredHeight > 0 ? desiredHeight : win->height());
-    lw->setScope(QStringLiteral("agildodock-topbar-osd"));
+    lw->setScope(DockHyprlandHelper::isHyprlandActive() ? QStringLiteral("agildodock-topbar-osd")
+                                                        : QStringLiteral("on-screen-display"));
     lw->setLayer(LayerShellQt::Window::LayerOverlay);
     lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     lw->setActivateOnShow(false);
