@@ -263,10 +263,6 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
     }
 
     const DesktopLaunchInfo info = parseDesktopLaunchInfo(desktopPath);
-    QString appId = info.appId;
-    if (appId.isEmpty() && m_backend && m_backend->knownApps.contains(command)) {
-        appId = m_backend->knownApps[command].value(QStringLiteral("wmclass")).toString().trimmed();
-    }
 
     QPointer<TaskBackend> backendGuard(m_backend);
     auto launchProcess = [command, desktopPath, info](const QString &activationToken) {
@@ -319,7 +315,6 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
         env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
         if (!activationToken.isEmpty()) {
             env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
-            env.insert(QStringLiteral("DESKTOP_STARTUP_ID"), activationToken);
         }
 
         const bool hasWorkDir = !info.workingDir.isEmpty() && QDir(info.workingDir).exists();
@@ -349,7 +344,6 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
             QVariantMap platformData;
             if (!token.isEmpty()) {
                 platformData.insert(QStringLiteral("activation-token"), token);
-                platformData.insert(QStringLiteral("desktop-startup-id"), token);
             }
             QDBusMessage msg = QDBusMessage::createMethodCall(
                 info.appId, objPath, QStringLiteral("org.freedesktop.Application"), QStringLiteral("Activate"));
@@ -372,7 +366,9 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
     QWindow *win = m_backend ? m_backend->mainWindow() : nullptr;
     if (m_backend && win && win->isVisible() && KWindowSystem::isPlatformWayland()) {
         auto launched = std::make_shared<bool>(false);
-        QFuture<QString> tokFuture = KWaylandExtras::xdgActivationToken(win, appId);
+        // Passa appId vazio propositalmente: preserva o token xdg_activation_v1 para foco nativo
+        // no Wayland sem disparar o efeito StartupFeedback do KWin (ícone pulando ao lado do cursor).
+        QFuture<QString> tokFuture = KWaylandExtras::xdgActivationToken(win, QString());
         tokFuture.then(m_backend, [launchWithToken, launched](const QString &token) {
             if (*launched) {
                 return;
