@@ -249,7 +249,7 @@ Window {
         dock.liveTopBarShowSeconds = dock.appSettings.topBarShowSeconds === true
         dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dock.appSettings.topBarClockFormat || 0))))
         dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
-        dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized === true
+        dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized !== undefined ? dock.appSettings.topBarDodgeMaximized : true
         dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
         dock.liveTopBarShowSearch = dock.appSettings.topBarShowSearch !== undefined ? dock.appSettings.topBarShowSearch : true
         dock.liveTopBarShowNotifications = dock.appSettings.topBarShowNotifications !== undefined ? dock.appSettings.topBarShowNotifications : true
@@ -435,14 +435,20 @@ Window {
         dock.liveDockOffsetY = 0
         dock.liveDockEdge = 0
         dock.liveDockTaskbarMode = false
+        dock.liveBehaviorAutoHide = true
+        dock.liveBehaviorDodgeWindows = true
         dock.liveBehaviorPinFileManager = true
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0
         dock.liveTopBarExclusiveGap = 0
         dock.liveTopBarClockPosition = 0
         dock.liveTopBarClockFormat = 0
+        dock.liveTopBarHideInFullscreen = true
+        dock.liveTopBarDodgeMaximized = true
+        dock.liveTopBarAutoHide = false
         dock.liveMinimizedWindowsPosition = 2
         dock.liveShowWindowPreviews = false
+        dock.applyDockRetractedState()
         dock.applyLayerShellFromSettings()
         dock.updateZone()
         dock.dockBg.syncBlurAfterStyleChange()

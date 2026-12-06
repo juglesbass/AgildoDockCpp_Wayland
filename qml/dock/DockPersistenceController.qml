@@ -71,8 +71,8 @@ Item {
         property string userWidgetsJson: "[]"
         property string presetName: "Dark Glass"
         property string dockApps: ""
-        property bool behaviorAutoHide: false
-        property bool behaviorDodgeWindows: false
+        property bool behaviorAutoHide: true
+        property bool behaviorDodgeWindows: true
         property bool behaviorHideInFullscreen: true
         property bool behaviorKeepAppsFocused: false
         property bool behaviorWindowOverviewOnRefocus: true
@@ -98,7 +98,7 @@ Item {
         property bool topBarShowSeconds: false
         property int topBarClockFormat: 0
         property bool topBarHideInFullscreen: true
-        property bool topBarDodgeMaximized: false
+        property bool topBarDodgeMaximized: true
         property bool topBarAutoHide: false
         property bool topBarDoNotDisturb: false
         property bool topBarShowSearch: true
@@ -269,6 +269,9 @@ Item {
         }
         if (l.dodgeWindows !== undefined) {
             dockRoot.liveBehaviorDodgeWindows = l.dodgeWindows === true
+        }
+        if (l.topBarDodgeMaximized !== undefined) {
+            dockRoot.liveTopBarDodgeMaximized = l.topBarDodgeMaximized === true
         }
         dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
         if (l.showWindowPreviews !== undefined) {
@@ -447,7 +450,7 @@ Item {
         dockRoot.liveTopBarShowSeconds = dockSettings.topBarShowSeconds === true
         dockRoot.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dockSettings.topBarClockFormat || 0))))
         dockRoot.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
-        dockRoot.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized === true
+        dockRoot.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized !== undefined ? dockSettings.topBarDodgeMaximized : true
         dockRoot.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
         dockRoot.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
         dockRoot.liveTopBarShowSearch = dockSettings.topBarShowSearch !== undefined ? dockSettings.topBarShowSearch : true

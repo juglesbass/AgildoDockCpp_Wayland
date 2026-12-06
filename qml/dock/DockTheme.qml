@@ -187,7 +187,7 @@ QtObject {
                 edge: 0, margin: 6, thickness: 68, radius: 22,
                 minIconSize: 45, zoomPercent: 50, iconSpacing: 6,
                 indicator: 0, topBarEnabled: true, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: false, autoHide: true, dodgeWindows: true, topBarDodgeMaximized: true, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "windows-11",
@@ -197,7 +197,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 50, radius: 0,
                 minIconSize: 32, zoomPercent: 0, iconSpacing: 4,
                 indicator: 1, topBarEnabled: false, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: true, autoHide: false, dodgeWindows: false, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: true, autoHide: false, dodgeWindows: false, topBarDodgeMaximized: false, minimizedPos: 0, showWindowPreviews: true, appMenuIconSize: 64
             },
             {
                 id: "macos-classic-3d",
@@ -210,7 +210,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 36, radius: 0,
                 minIconSize: 48, zoomPercent: 45, iconSpacing: 5,
                 indicator: 0, topBarEnabled: true, topBarStyle: 0,
-                topBarClockPos: 0, taskbarMode: false, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
+                topBarClockPos: 0, taskbarMode: false, autoHide: true, dodgeWindows: true, topBarDodgeMaximized: true, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
             },
             {
                 id: "ubuntu-side",

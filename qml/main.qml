@@ -323,8 +323,8 @@ Window {
     }
 
     // Cópias “live” só para a janela de configurações
-    property bool liveBehaviorAutoHide: false
-    property bool liveBehaviorDodgeWindows: false
+    property bool liveBehaviorAutoHide: true
+    property bool liveBehaviorDodgeWindows: true
     property bool liveBehaviorHideInFullscreen: true
     property bool liveBehaviorKeepAppsFocused: false
     property bool liveBehaviorWindowOverviewOnRefocus: true
@@ -355,7 +355,7 @@ Window {
     property bool liveTopBarShowSeconds: false
     property int liveTopBarClockFormat: 0 // 0 = Automático (Sistema), 1 = 24 horas, 2 = 12 horas
     property bool liveTopBarHideInFullscreen: true
-    property bool liveTopBarDodgeMaximized: false
+    property bool liveTopBarDodgeMaximized: true
     property bool liveTopBarAutoHide: false
     property bool liveTopBarDoNotDisturb: false
     property bool liveTopBarShowSearch: true
