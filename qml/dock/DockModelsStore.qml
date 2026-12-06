@@ -23,6 +23,7 @@ QtObject {
         onCountChanged: storeRoot.recountSystemSections()
     }
 
+    property int activeDynamicCount: 0
     property int activeMinimizedCount: 0
     property int systemPreMinCount: 0
     property int systemTrashCount: 0
@@ -72,6 +73,17 @@ QtObject {
         return rank
     }
 
+    function recountActiveDynamic() {
+        let c = 0
+        for (let i = 0; i < dynamicModel.count; i++) {
+            const row = dynamicModel.get(i)
+            if (row && row.removing !== true) {
+                c++
+            }
+        }
+        activeDynamicCount = c
+    }
+
     function recountActiveMinimized() {
         let c = 0
         for (let i = 0; i < minimizedModel.count; i++) {
@@ -84,7 +96,7 @@ QtObject {
     }
 
     // Ponto de acoplamento único e explícito para a física e layout
-    readonly property int totalItemsCount: launcherModel.count + appModel.count + dynamicModel.count + activeMinimizedCount + systemModel.count
+    readonly property int totalItemsCount: launcherModel.count + appModel.count + activeDynamicCount + activeMinimizedCount + systemModel.count
 
     // Timers de manutenção dos modelos
     property var ghostClearTimer: Timer {
@@ -236,6 +248,7 @@ QtObject {
             let e = dynamicModel.get(i)
             if (e.cmd === cmd && e.removing === true) {
                 dynamicModel.remove(i)
+                recountActiveDynamic()
                 return
             }
         }
@@ -268,6 +281,7 @@ QtObject {
                 isDynamic: true, removing: false, isGhost: true
             })
         }
+        recountActiveDynamic()
     }
 
     function clearGhostApps() {
@@ -276,11 +290,13 @@ QtObject {
                 dynamicModel.remove(i)
             }
         }
+        recountActiveDynamic()
     }
 
     function clearDynamicModel() {
         for (let i = dynamicModel.count - 1; i >= 0; i--)
             dynamicModel.remove(i)
+        activeDynamicCount = 0
     }
 
     function clearMinimizedModel() {
@@ -470,6 +486,7 @@ QtObject {
                 })
             }
         }
+        recountActiveDynamic()
     }
 
     function saveApps() {

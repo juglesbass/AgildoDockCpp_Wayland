@@ -23,6 +23,23 @@ Item {
     property int windowCount: 0
     property bool isValid: model.name !== undefined && model.icon !== ""
     property bool scheduledRemove: model.removing === true
+    property real slotProgress: isDynamicItem ? 0.0 : 1.0
+    property real exitFrozenSpanPx: 0
+    property bool useExitFrozenSpan: false
+    property bool _slotAnimCounted: false
+    property real dynamicEntrySlide: 0
+    readonly property real dynamicEntrySlideStartPx: Math.round(16 * dock.liveScaleFactor)
+        * ((dock.liveDockEdge === 1 || dock.liveDockEdge === 2) ? -1 : 1)
+    readonly property bool dynamicSlotAnimatingNow: isDynamicItem && (dynamicEntryAnim.running || exitAnim.running)
+    onDynamicSlotAnimatingNowChanged: {
+        if (dynamicSlotAnimatingNow && !_slotAnimCounted) {
+            _slotAnimCounted = true
+            dock.beginMinimizedSlotAnim()
+        } else if (!dynamicSlotAnimatingNow && _slotAnimCounted) {
+            _slotAnimCounted = false
+            dock.endMinimizedSlotAnim()
+        }
+    }
     property bool reorderDragging: false
     onReorderDraggingChanged: {
         if (reorderDragging) {
@@ -166,20 +183,50 @@ Item {
     : qsTr("Aplicação fixada na doca")
     Accessible.focusable: isValid
 
-    visible: isValid
+    function startDynamicEntryNow() {
+        if (!isDynamicItem || !isValid || scheduledRemove) {
+            return
+        }
+        exitAnim.stop()
+        useExitFrozenSpan = false
+        if (dock.liveAnimationProfile === 3) {
+            slotProgress = 1.0
+            visualItem.scale = 1.0
+            visualItem.opacity = visualItem.entryOpacity
+            dynamicEntrySlide = 0.0
+            Qt.callLater(syncWaylandGeometry)
+            return
+        }
+        dynamicEntryAnim.start()
+    }
+
+    function startDynamicExitNow() {
+        if (!isDynamicItem) {
+            return
+        }
+        dynamicEntryAnim.stop()
+        exitFrozenSpanPx = fullSpanPx
+        useExitFrozenSpan = true
+        if (dock.liveAnimationProfile === 3) {
+            slotProgress = 0.0
+            visualItem.scale = 0.42
+            visualItem.opacity = 0.0
+            if (delegateRoot.scheduledRemove && model.removing === true) {
+                dock.finalizeDynamicRemove(model.cmd)
+            }
+            return
+        }
+        exitAnim.start()
+    }
 
     onScheduledRemoveChanged: {
-        if (scheduledRemove && isDynamicItem) {
-            if (dock.liveAnimationProfile === 3) {
-                dock.finalizeDynamicRemove(model.cmd)
-            } else {
-                exitAnim.start()
-            }
-        } else if (!scheduledRemove && isDynamicItem) {
-            exitAnim.stop()
-            visualItem.scale = 1
-            visualItem.opacity = 1
-            visualEntrySlide.y = 0
+        if (!isDynamicItem) {
+            return
+        }
+        if (scheduledRemove) {
+            startDynamicExitNow()
+        } else {
+            startDynamicEntryNow()
         }
     }
 
@@ -268,8 +315,8 @@ Item {
         }
         if (isSystemItem) {
             const appsEndX = dock.leftMinOffsetPx
-                + ((dock.launcherModel.count + dock.appModel.count + dock.dynamicModel.count) * dock.baseStride)
-                + (dock.div1Count * dock.dividerStride)
+                + ((dock.launcherModel.count + dock.appModel.count + dock.animatedDynamicCount) * dock.baseStride)
+                + (dock.animatedDiv1Count * dock.dividerStride)
             if (isTrashSystemItem) {
                 return appsEndX
                     + ((dock.div2Count + dock.animatedRightMinDivCount) * dock.dividerStride)
@@ -282,7 +329,7 @@ Item {
         if (isDynamicItem) {
             return dock.leftMinOffsetPx
             + ((dock.launcherModel.count + dock.appModel.count) * dock.baseStride)
-            + (dock.div1Count * dock.dividerStride) + (itemIndex * dock.baseStride)
+            + (dock.animatedDiv1Count * dock.dividerStride) + (itemIndex * dock.baseStride)
         }
         // Apps fixados: índice 0 fica na 1ª posição; índices >= 1 vêm após o lançador Aplicativos
         return dock.leftMinOffsetPx + ((itemIndex === 0 ? 0 : (dock.launcherModel.count + itemIndex)) * dock.baseStride)
@@ -313,10 +360,17 @@ Item {
         return minSize + ((maxSize - minSize) * factor * effAmp)
     }
 
-    width: isValid ? (dock.dockLayoutVertical ? dock.effectiveBarThickness : (targetIconSize + dock.baseItemPadding)) : 0
-    height: isValid ? (dock.dockLayoutVertical ? (targetIconSize + dock.baseItemPadding) : dock.effectiveBarThickness) : 0
+    readonly property real fullSpanPx: targetIconSize + dock.baseItemPadding
+    readonly property real activeSpanPx: (isDynamicItem && useExitFrozenSpan) ? exitFrozenSpanPx : fullSpanPx
+    readonly property real slotGapPx: isDynamicItem ? (dock.baseSpacing * slotProgress) : 0
+    readonly property real slotContentPx: isDynamicItem ? (activeSpanPx * slotProgress) : fullSpanPx
+    readonly property real fullSlotSpanPx: slotContentPx + slotGapPx
+
+    width: isValid ? (dock.dockLayoutVertical ? dock.effectiveBarThickness : fullSlotSpanPx) : 0
+    height: isValid ? (dock.dockLayoutVertical ? fullSlotSpanPx : dock.effectiveBarThickness) : 0
     implicitWidth: width
     implicitHeight: height
+    visible: isValid && (!isDynamicItem || slotProgress > 0.001)
     z: reorderDragging ? 5000 : 0
 
     Component.onCompleted: {
@@ -328,6 +382,10 @@ Item {
     }
 
     Component.onDestruction: {
+        if (_slotAnimCounted && dock) {
+            _slotAnimCounted = false
+            dock.endMinimizedSlotAnim()
+        }
         if (delegateRoot.reorderDragging && dock) {
             dock.draggingPinnedIndex = -1
             dock.draggingTargetIndex = -1
@@ -336,6 +394,7 @@ Item {
 
     function syncWaylandGeometry() {
         if (!isLauncherItem && !isSystemItem && delegateRoot.isRunning && delegateRoot.isValid
+                && (!isDynamicItem || slotProgress >= 0.99)
                 && !dock.waveBlurAnimating && !dock.dockRetracted && !dock.dockSurfaceRetracted
                 && !dock.dockSlideAnimating && delegateRoot.width > 4 && delegateRoot.height > 4) {
             if (dock.liveMinimizedWindowsPosition !== 0) {
@@ -402,8 +461,10 @@ Item {
 
     Item {
         id: visualItem
-        width: parent.width
-        height: parent.height
+        x: (delegateRoot.isDynamicItem && !dock.dockLayoutVertical) ? delegateRoot.slotGapPx : 0
+        y: (delegateRoot.isDynamicItem && dock.dockLayoutVertical) ? delegateRoot.slotGapPx : 0
+        width: (delegateRoot.isDynamicItem && !dock.dockLayoutVertical) ? delegateRoot.slotContentPx : parent.width
+        height: (delegateRoot.isDynamicItem && dock.dockLayoutVertical) ? delegateRoot.slotContentPx : parent.height
         z: delegateRoot.reorderDragging ? 10 : 0
 
         property real entryOpacity: delegateRoot.isGhost ? 0.35 : 1.0
@@ -426,7 +487,8 @@ Item {
             },
             Translate {
                 id: visualEntrySlide
-                y: 0
+                x: dock.dockLayoutVertical ? delegateRoot.dynamicEntrySlide : 0
+                y: dock.dockLayoutVertical ? 0 : delegateRoot.dynamicEntrySlide
             },
             Scale {
                 id: dragLift
@@ -445,18 +507,19 @@ Item {
 
         Behavior on opacity {
             enabled: !delegateRoot.isGhost && !delegateRoot.reorderDragging
+                     && (!delegateRoot.isDynamicItem || (delegateRoot.slotProgress >= 0.99 && !delegateRoot.scheduledRemove && !dynamicEntryAnim.running && !exitAnim.running))
             NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
         }
 
         Component.onCompleted: {
             if (delegateRoot.isDynamicItem) {
-                if (dock.liveAnimationProfile === 3) {
-                    visualEntrySlide.y = 0
-                    visualItem.scale = 1.0
-                    visualItem.opacity = 1.0
+                delegateRoot.dynamicEntrySlide = delegateRoot.dynamicEntrySlideStartPx
+                visualItem.scale = 0.42
+                visualItem.opacity = 0.0
+                if (delegateRoot.scheduledRemove) {
+                    delegateRoot.startDynamicExitNow()
                 } else {
-                    visualEntrySlide.y = 16 * dock.liveScaleFactor
-                    dynamicEntryAnim.start()
+                    Qt.callLater(delegateRoot.startDynamicEntryNow)
                 }
             } else {
                 entryAnim.start()
@@ -487,28 +550,43 @@ Item {
         ParallelAnimation {
             id: dynamicEntryAnim
             NumberAnimation {
-                target: visualEntrySlide
-                property: "y"
-                from: 16 * dock.liveScaleFactor
-                to: 0
-                duration: 220
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: visualItem
-                property: "scale"
-                from: 0.0
+                target: delegateRoot
+                property: "slotProgress"
                 to: 1.0
-                duration: 220
-                easing.type: Easing.OutCubic
+                duration: dock.animationDuration(DockConstants.dockSlotOpenDurationMs)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotOpenBezier
             }
-            NumberAnimation {
-                target: visualItem
-                property: "opacity"
-                from: 0.0
-                to: 1.0
-                duration: 180
-                easing.type: Easing.OutCubic
+            SequentialAnimation {
+                PauseAnimation { duration: Math.round(dock.animationDuration(45)) }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: visualItem
+                        property: "scale"
+                        to: 1.0
+                        duration: dock.animationDuration(315)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: DockConstants.dockSlotOpenBezier
+                    }
+                    NumberAnimation {
+                        target: delegateRoot
+                        property: "dynamicEntrySlide"
+                        to: 0.0
+                        duration: dock.animationDuration(315)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: DockConstants.dockSlotOpenBezier
+                    }
+                    NumberAnimation {
+                        target: visualItem
+                        property: "opacity"
+                        to: visualItem.entryOpacity
+                        duration: dock.animationDuration(240)
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+            onFinished: {
+                Qt.callLater(delegateRoot.syncWaylandGeometry)
             }
         }
 
@@ -520,25 +598,35 @@ Item {
                 }
             }
             NumberAnimation {
-                target: visualEntrySlide
-                property: "y"
-                to: 14 * dock.liveScaleFactor
-                duration: 180
-                easing.type: Easing.InOutCubic
+                target: delegateRoot
+                property: "slotProgress"
+                to: 0.0
+                duration: dock.animationDuration(DockConstants.dockSlotCloseDurationMs)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
             }
             NumberAnimation {
                 target: visualItem
                 property: "scale"
-                to: 0.45
-                duration: 180
-                easing.type: Easing.InOutCubic
+                to: 0.42
+                duration: dock.animationDuration(260)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
+            }
+            NumberAnimation {
+                target: delegateRoot
+                property: "dynamicEntrySlide"
+                to: delegateRoot.dynamicEntrySlideStartPx
+                duration: dock.animationDuration(260)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: DockConstants.dockSlotCloseBezier
             }
             NumberAnimation {
                 target: visualItem
                 property: "opacity"
                 to: 0.0
-                duration: 160
-                easing.type: Easing.InOutCubic
+                duration: dock.animationDuration(220)
+                easing.type: Easing.OutCubic
             }
         }
 

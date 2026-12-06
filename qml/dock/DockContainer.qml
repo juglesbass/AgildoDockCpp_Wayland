@@ -315,8 +315,8 @@ Item {
                 spacing: 0
 
                 readonly property alias div2DividerRef: hDiv2Divider
-                readonly property real minimizedZonesSpan: hLeftMinZone.width + hRightMinZone.width
-                readonly property bool minimizedDivAnimating: hLeftMinDivAnim.running || hRightMinDivAnim.running
+                readonly property real minimizedZonesSpan: hLeftMinZone.width + hDynamicZone.width + hRightMinZone.width
+                readonly property bool minimizedDivAnimating: hLeftMinDivAnim.running || hDiv1DivAnim.running || hRightMinDivAnim.running
 
                 // Zona esquerda de janelas minimizadas: spacing 0 para abrir/fechar desde 0.0 px sem salto de Row.spacing.
                 Row {
@@ -420,19 +420,66 @@ Item {
                             }
                         }
                     }
+                }
+
+                // Zona de apps dinâmicos não fixados: spacing 0 para abrir/fechar desde 0.0 px sem salto.
+                Row {
+                    id: hDynamicZone
+                    height: mainRow.height
+                    spacing: 0
 
                     Item {
-                        width: containerRoot.dockRoot.div1Count > 0
-                               ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
-                               : 0
+                        id: hDiv1Divider
+                        property real divProgress: containerRoot.dockRoot.div1Count > 0 ? 1.0 : 0.0
+                        readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride)
+                        readonly property real liveDivW: containerRoot.dividerWaveSpan(logicalPos)
+                        property real frozenCloseDivW: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivW: useFrozenCloseDiv ? frozenCloseDivW : liveDivW
+                        readonly property real divGapW: containerRoot.dockRoot.baseSpacing * divProgress
+                        readonly property real divBodyW: effectiveDivW * divProgress
+                        width: divGapW + divBodyW
                         height: mainRow.height
-                        visible: containerRoot.dockRoot.div1Count > 0
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onDiv1CountChanged() {
+                                if (containerRoot.dockRoot.div1Count === 0 && hDiv1Divider.divProgress > 0.001) {
+                                    hDiv1Divider.frozenCloseDivW = hDiv1Divider.liveDivW
+                                    hDiv1Divider.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.div1Count > 0) {
+                                    hDiv1Divider.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.div1Count === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
+
+                        Behavior on divProgress {
+                            id: hDiv1DivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: hDiv1DivAnim
+                                readonly property bool opening: hDiv1DivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
 
                         Rectangle {
                             width: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
                             height: mainRow.height * DockConstants.dividerLineHeightRatio
                             color: containerRoot.dockRoot.themeColors.divider
-                            anchors.centerIn: parent
+                            x: hDiv1Divider.divGapW + ((hDiv1Divider.divBodyW - width) * 0.5)
+                            anchors.verticalCenter: parent.verticalCenter
                             radius: 1
                             antialiasing: true
                         }
@@ -455,8 +502,8 @@ Item {
                     id: hDiv2Divider
                     width: containerRoot.dockRoot.div2Count > 0
                            ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                                 + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                                 + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.animatedDynamicCount) * containerRoot.dockRoot.baseStride)
+                                 + (containerRoot.dockRoot.animatedDiv1Count * containerRoot.dockRoot.dividerStride))
                            : 0
                     height: mainRow.height
                     visible: containerRoot.dockRoot.div2Count > 0
@@ -512,8 +559,8 @@ Item {
                         id: hRightMinDiv
                         property real divProgress: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
                         readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
-                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                              + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.animatedDynamicCount) * containerRoot.dockRoot.baseStride)
+                              + (containerRoot.dockRoot.animatedDiv1Count * containerRoot.dockRoot.dividerStride)
                         readonly property real liveDivW: containerRoot.dividerWaveSpan(logicalPos)
                         property real frozenCloseDivW: 0
                         property bool useFrozenCloseDiv: false
@@ -622,8 +669,8 @@ Item {
                 spacing: 0
 
                 readonly property alias div2DividerRef: vDiv2Divider
-                readonly property real minimizedZonesSpan: vLeftMinZone.height + vRightMinZone.height
-                readonly property bool minimizedDivAnimating: vLeftMinDivAnim.running || vRightMinDivAnim.running
+                readonly property real minimizedZonesSpan: vLeftMinZone.height + vDynamicZone.height + vRightMinZone.height
+                readonly property bool minimizedDivAnimating: vLeftMinDivAnim.running || vDiv1DivAnim.running || vRightMinDivAnim.running
 
                 Column {
                     id: vLeftMinZone
@@ -723,18 +770,65 @@ Item {
                             }
                         }
                     }
+                }
+
+                Column {
+                    id: vDynamicZone
+                    width: mainColumn.width
+                    spacing: 0
 
                     Item {
+                        id: vDiv1Divider
+                        property real divProgress: containerRoot.dockRoot.div1Count > 0 ? 1.0 : 0.0
+                        readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride)
+                        readonly property real liveDivH: containerRoot.dividerWaveSpan(logicalPos)
+                        property real frozenCloseDivH: 0
+                        property bool useFrozenCloseDiv: false
+                        readonly property real effectiveDivH: useFrozenCloseDiv ? frozenCloseDivH : liveDivH
+                        readonly property real divGapH: containerRoot.dockRoot.baseSpacing * divProgress
+                        readonly property real divBodyH: effectiveDivH * divProgress
                         width: mainColumn.width
-                        height: containerRoot.dockRoot.div1Count > 0
-                                ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count) * containerRoot.dockRoot.baseStride))
-                                : 0
-                        visible: containerRoot.dockRoot.div1Count > 0
+                        height: divGapH + divBodyH
+                        visible: divProgress > 0.001
+                        opacity: divProgress
+
+                        Connections {
+                            target: containerRoot.dockRoot
+                            function onDiv1CountChanged() {
+                                if (containerRoot.dockRoot.div1Count === 0 && vDiv1Divider.divProgress > 0.001) {
+                                    vDiv1Divider.frozenCloseDivH = vDiv1Divider.liveDivH
+                                    vDiv1Divider.useFrozenCloseDiv = true
+                                } else if (containerRoot.dockRoot.div1Count > 0) {
+                                    vDiv1Divider.useFrozenCloseDiv = false
+                                }
+                            }
+                        }
+                        onDivProgressChanged: {
+                            if (divProgress <= 0.001 && containerRoot.dockRoot.div1Count === 0) {
+                                useFrozenCloseDiv = false
+                            }
+                        }
+
+                        Behavior on divProgress {
+                            id: vDiv1DivBehavior
+                            enabled: containerRoot.dockRoot.liveAnimationProfile !== 3
+                                     && !(containerRoot.dockRoot.settingsWin && containerRoot.dockRoot.settingsWin.visible)
+                            NumberAnimation {
+                                id: vDiv1DivAnim
+                                readonly property bool opening: vDiv1DivBehavior.targetValue > 0.5
+                                duration: containerRoot.dockRoot.animationDuration(opening ? DockConstants.dockSlotOpenDurationMs : DockConstants.dockSlotCloseDurationMs)
+                                easing.type: Easing.Bezier
+                                easing.bezierCurve: opening ? DockConstants.dockSlotOpenBezier : DockConstants.dockSlotCloseBezier
+                            }
+                        }
+
                         Rectangle {
                             width: mainColumn.width * 0.45
                             height: Math.max(2, Math.round(2 * containerRoot.dockRoot.liveScaleFactor))
                             color: containerRoot.dockRoot.themeColors.divider
-                            anchors.centerIn: parent
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: vDiv1Divider.divGapH + ((vDiv1Divider.divBodyH - height) * 0.5)
                             radius: 1
                         }
                     }
@@ -757,8 +851,8 @@ Item {
                     width: mainColumn.width
                     height: containerRoot.dockRoot.div2Count > 0
                             ? containerRoot.dividerWaveSpan(containerRoot.dockRoot.leftMinOffsetPx
-                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                                  + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride))
+                                  + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.animatedDynamicCount) * containerRoot.dockRoot.baseStride)
+                                  + (containerRoot.dockRoot.animatedDiv1Count * containerRoot.dockRoot.dividerStride))
                             : 0
                     visible: containerRoot.dockRoot.div2Count > 0
                     Rectangle {
@@ -809,8 +903,8 @@ Item {
                         id: vRightMinDiv
                         property real divProgress: containerRoot.dockRoot.rightMinDivCount > 0 ? 1.0 : 0.0
                         readonly property real logicalPos: containerRoot.dockRoot.leftMinOffsetPx
-                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.dynamicModel.count) * containerRoot.dockRoot.baseStride)
-                              + (containerRoot.dockRoot.div1Count * containerRoot.dockRoot.dividerStride)
+                              + ((containerRoot.dockRoot.launcherModel.count + containerRoot.dockRoot.appModel.count + containerRoot.dockRoot.animatedDynamicCount) * containerRoot.dockRoot.baseStride)
+                              + (containerRoot.dockRoot.animatedDiv1Count * containerRoot.dockRoot.dividerStride)
                         readonly property real liveDivH: containerRoot.dividerWaveSpan(logicalPos)
                         property real frozenCloseDivH: 0
                         property bool useFrozenCloseDiv: false

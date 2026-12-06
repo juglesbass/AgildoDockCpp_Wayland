@@ -589,7 +589,8 @@ Window {
 
     property real dividerWidth: baseStride * DockConstants.dividerWidthRatio
     property real dividerStride: dividerWidth + baseSpacing
-    property int div1Count: dynamicModel.count > 0 ? 1 : 0
+    property int activeDynamicCount: modelsStore.activeDynamicCount
+    property int div1Count: activeDynamicCount > 0 ? 1 : 0
     property int div2Count: systemModel.count > 0 ? 1 : 0
     property int leftMinCount: liveMinimizedWindowsPosition === 1 ? modelsStore.activeMinimizedCount : 0
     property int rightMinCount: liveMinimizedWindowsPosition === 2 ? modelsStore.activeMinimizedCount : 0
@@ -598,11 +599,30 @@ Window {
     // ficam entre Downloads e Lixeira sem criar uma segunda divisória.
     property int rightMinDivCount: (rightMinCount > 0 && systemModel.count === 0) ? 1 : 0
     // Contagens animadas na mesma curva do slot: evitam que Downloads/Reciclagem e a onda
-    // teletransportem no frame 0 ao clicar numa miniatura para restaurar a janela.
+    // teletransportem no frame 0 ao abrir/fechar apps dinâmicos ou ao restaurar miniaturas.
+    property real animatedDynamicCount: activeDynamicCount
+    property real animatedDiv1Count: div1Count
     property real animatedLeftMinCount: leftMinCount
     property real animatedRightMinCount: rightMinCount
     property real animatedLeftMinDivCount: leftMinDivCount
     property real animatedRightMinDivCount: rightMinDivCount
+
+    Behavior on animatedDynamicCount {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
+    Behavior on animatedDiv1Count {
+        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        NumberAnimation {
+            duration: root.animationDuration(DockConstants.dockSlotOpenDurationMs)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: DockConstants.dockSlotOpenBezier
+        }
+    }
 
     Behavior on animatedLeftMinCount {
         enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
@@ -642,15 +662,15 @@ Window {
     property real dividersWidth: totalDivCount * dividerWidth
 
     property int totalItemsCount: modelsStore.totalItemsCount
-    property int nonMinItemsCount: launcherModel.count + appModel.count + dynamicModel.count + systemModel.count
-    property int nonMinDivCount: div1Count + div2Count
+    property int nonMinItemsCount: launcherModel.count + appModel.count + systemModel.count
+    property int nonMinDivCount: div2Count
     property real nonMinBaseRowWidth: (nonMinItemsCount * baseItemWidth)
         + (Math.max(0, nonMinItemsCount + nonMinDivCount - 1) * baseSpacing)
         + (nonMinDivCount * dividerWidth)
     property real baseRowWidth: (totalItemsCount * baseItemWidth) + (Math.max(0, totalItemsCount + totalDivCount - 1) * baseSpacing) + dividersWidth
     readonly property real logicalRowSpan: nonMinBaseRowWidth
-        + ((animatedLeftMinCount + animatedRightMinCount) * baseStride)
-        + ((animatedLeftMinDivCount + animatedRightMinDivCount) * dividerStride)
+        + ((animatedDynamicCount + animatedLeftMinCount + animatedRightMinCount) * baseStride)
+        + ((animatedDiv1Count + animatedLeftMinDivCount + animatedRightMinDivCount) * dividerStride)
     property real animatedNonMinBaseRowWidth: nonMinBaseRowWidth
     property int activeMinimizedAnimCount: 0
     readonly property bool minimizedSlotAnimating: activeMinimizedAnimCount > 0 || dockContainer.minimizedDivAnimating
@@ -669,6 +689,7 @@ Window {
             dockBg.syncBlurAfterStyleChange()
             pointerMaskDebouncer.restart()
             Qt.callLater(function() { root.syncMinimizedZoneGeometry(true) })
+            root.scheduleIconGeometrySync()
             root.scheduleWinSpanShrinkIfNeeded()
         }
     }

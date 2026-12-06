@@ -39,8 +39,8 @@ Rectangle {
     // sem competir com animatedNonMinBaseRowWidth e sem o "inchaço" ao restaurar uma janela.
     readonly property real effectiveMinimizedSpan: contentLoaded
         ? dockContainer.actualMinimizedSpan
-        : ((dockRoot.leftMinCount + dockRoot.rightMinCount) * dockRoot.baseStride
-           + (dockRoot.leftMinDivCount + dockRoot.rightMinDivCount) * dockRoot.dividerStride)
+        : ((dockRoot.activeDynamicCount + dockRoot.leftMinCount + dockRoot.rightMinCount) * dockRoot.baseStride
+           + (dockRoot.div1Count + dockRoot.leftMinDivCount + dockRoot.rightMinDivCount) * dockRoot.dividerStride)
     readonly property real actualNonMinSpan: contentLoaded
         ? Math.max(0, actualContentSpan - dockContainer.actualMinimizedSpan)
         : 0
