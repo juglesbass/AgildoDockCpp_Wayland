@@ -369,6 +369,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/plasmoid/agildodock-preview/metadata.json
 endif()
 
 include(CTest)
+option(ENABLE_KWIN_TESTS "Habilita testes de integração em kwin_wayland --virtual no CTest" OFF)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test QuickTest)
 
@@ -396,6 +397,22 @@ if(BUILD_TESTING)
     target_include_directories(test_qml_components PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(test_qml_components PRIVATE agildodock_core Qt6::Test Qt6::QuickTest Qt6::Quick)
     add_test(NAME qml_components COMMAND test_qml_components -input "${CMAKE_CURRENT_SOURCE_DIR}/tests" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock")
+
+    add_executable(test_wayland_integration
+        tests/test_kwin_integration.cpp
+    )
+    target_include_directories(test_wayland_integration PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_wayland_integration PRIVATE agildodock_core Qt6::Test Qt6::Quick KF6::WindowSystem LayerShellQt::Interface)
+
+    if(ENABLE_KWIN_TESTS)
+        find_program(_kwin_wayland_exe kwin_wayland)
+        find_program(_dbus_run_session_exe dbus-run-session)
+        if(_kwin_wayland_exe AND _dbus_run_session_exe)
+            add_test(NAME kwin_integration
+                COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/run-with-kwin.sh" $<TARGET_FILE:test_wayland_integration>)
+            set_tests_properties(kwin_integration PROPERTIES LABELS "kwin" TIMEOUT 60)
+        endif()
+    endif()
 
     set_tests_properties(dock_browser_utils taskbackend qml_components PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

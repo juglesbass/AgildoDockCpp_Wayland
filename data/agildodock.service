@@ -6,6 +6,7 @@ After=graphical-session.target plasma-workspace.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/agildodock
+KillMode=process
 Restart=on-failure
 RestartSec=2
 

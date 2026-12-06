@@ -12,6 +12,7 @@
 #include <QTextStream>
 #include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <QTranslator>
 #include <QUrl>
 #include <QWindow>
@@ -236,7 +237,7 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
-    TaskBackend *taskBackend = new TaskBackend(&app);
+    TaskBackend *taskBackend = new TaskBackend(&app, /*deferStartupWork=*/true);
     engine.rootContext()->setContextProperty("taskBackend", taskBackend);
     engine.addImageProvider(QStringLiteral("windowthumb"), new DockWindowThumbProvider(taskBackend));
     engine.addImageProvider(QStringLiteral("dockicon"), new DockIconProvider());
@@ -331,6 +332,8 @@ int main(int argc, char *argv[])
         QMetaObject::invokeMethod(rootObject, "refreshPointerInputMask", Qt::QueuedConnection);
         QMetaObject::invokeMethod(rootObject, "refreshDockBlur", Qt::QueuedConnection);
     }
+
+    QTimer::singleShot(0, taskBackend, &TaskBackend::startDeferredInitialization);
 
     // Arrancámos por causa de um atalho e não havia doca a correr: honrar o
     // pedido agora que o QML existe.

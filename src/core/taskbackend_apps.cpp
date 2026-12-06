@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
@@ -19,6 +20,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QXmlStreamReader>
+#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <utility>
 
@@ -68,6 +70,7 @@ static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString
 
 QVariantMap TaskBackend::defaultFileManagerApp() const
 {
+    const_cast<TaskBackend *>(this)->ensureKnownAppsLoaded();
     static const QStringList candidates = {
         QStringLiteral("org.kde.dolphin"), QStringLiteral("dolphin"), QStringLiteral("org.gnome.nautilus"),
         QStringLiteral("nautilus"),        QStringLiteral("thunar"),  QStringLiteral("pcmanfm-qt"),
@@ -104,6 +107,7 @@ QVariantMap TaskBackend::defaultFileManagerApp() const
 
 QVariantList TaskBackend::defaultFirstRunApps() const
 {
+    const_cast<TaskBackend *>(this)->ensureKnownAppsLoaded();
     QVariantList result;
     QSet<QString> chosenCmds;
 
@@ -248,12 +252,116 @@ QVariantMap TaskBackend::parseFolderDropInfo(const QString &urlOrPath) const
     return out;
 }
 
-void TaskBackend::loadKnownApps()
+static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
 {
+    QString path = urlStr.trimmed();
+    if (path.startsWith(QStringLiteral("file://"))) {
+        path = QUrl(path).toLocalFile();
+    }
+    if (path.startsWith(QStringLiteral("\"")) && path.endsWith(QStringLiteral("\""))) {
+        path = path.mid(1, path.length() - 2);
+    }
+    if (path.startsWith(QStringLiteral("'")) && path.endsWith(QStringLiteral("'"))) {
+        path = path.mid(1, path.length() - 2);
+    }
+
+    QVariantMap map;
+
+    if (path.startsWith(QStringLiteral("applications:"))) {
+        const QString desktopName = path.mid(13); // remove applications:
+        const QStringList searchPaths = {QDir::homePath() + QStringLiteral("/.local/share/applications/"),
+                                         QStringLiteral("/usr/share/applications/"),
+                                         QStringLiteral("/usr/local/share/applications/"),
+                                         QStringLiteral("/var/lib/flatpak/exports/share/applications/"),
+                                         QStringLiteral("/var/lib/snapd/desktop/applications/")};
+        for (const QString &dir : searchPaths) {
+            const QString fullPath = dir + desktopName;
+            if (QFileInfo::exists(fullPath)) {
+                path = fullPath;
+                break;
+            }
+        }
+    }
+
+    if (path.endsWith(QStringLiteral(".desktop"))) {
+        map[QStringLiteral("desktopPath")] = path;
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            QTextStream in(&file);
+            bool inDesktopEntry = false;
+            bool foundName = false;
+            bool foundIcon = false;
+            bool foundCmd = false;
+            bool foundWmClass = false;
+            while (!in.atEnd()) {
+                const QString line = in.readLine().trimmed();
+                if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+                    if (inDesktopEntry) {
+                        break;
+                    }
+                    inDesktopEntry = (line == QLatin1String("[Desktop Entry]"));
+                    continue;
+                }
+                if (!inDesktopEntry) {
+                    continue;
+                }
+                if (line == QStringLiteral("NoDisplay=true")) {
+                    map[QStringLiteral("nodisplay")] = true;
+                } else if (!foundName && line.startsWith(QStringLiteral("Name="))) {
+                    map[QStringLiteral("name")] = line.mid(5);
+                    foundName = true;
+                } else if (!foundIcon && line.startsWith(QStringLiteral("Icon="))) {
+                    map[QStringLiteral("icon")] = line.mid(5);
+                    foundIcon = true;
+                } else if (!foundCmd && line.startsWith(QStringLiteral("Exec="))) {
+                    map[QStringLiteral("cmd")] = line.mid(5).split(QStringLiteral(" %")).first();
+                    foundCmd = true;
+                } else if (!foundWmClass && line.startsWith(QStringLiteral("StartupWMClass="))) {
+                    map[QStringLiteral("wmclass")] = line.mid(15);
+                    foundWmClass = true;
+                } else if (line.startsWith(QStringLiteral("Categories="))) {
+                    map[QStringLiteral("categories")] = line.mid(11);
+                } else if (line.startsWith(QStringLiteral("Comment="))) {
+                    map[QStringLiteral("comment")] = line.mid(8);
+                }
+            }
+            file.close();
+        }
+    } else {
+        QFileInfo fi(path);
+        if (fi.exists()) {
+            map[QStringLiteral("name")] = fi.completeBaseName();
+            map[QStringLiteral("cmd")] = path;
+            if (fi.isDir()) {
+                map[QStringLiteral("icon")] = QStringLiteral("folder");
+            } else if (fi.isExecutable()) {
+                map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
+            } else {
+                map[QStringLiteral("icon")] = QStringLiteral("document-open");
+            }
+        } else if (!path.isEmpty()) {
+            map[QStringLiteral("name")] = path.split(' ').first().split('/').last();
+            map[QStringLiteral("cmd")] = path;
+            map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
+        }
+    }
+
+    if (!map.contains(QStringLiteral("name")) || map[QStringLiteral("name")].toString().isEmpty()) {
+        map[QStringLiteral("name")] = QStringLiteral("App");
+    }
+    if (!map.contains(QStringLiteral("icon")) || map[QStringLiteral("icon")].toString().isEmpty()) {
+        map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
+    }
+    return map;
+}
+
+static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
+{
+    QHash<QString, QVariantMap> scanned;
     const QString homePath = QProcessEnvironment::systemEnvironment().value(QStringLiteral("HOME")) +
                              QStringLiteral("/.local/share/applications");
-    QStringList sysPaths = {homePath, QStringLiteral("/usr/share/applications"),
-                            QStringLiteral("/usr/local/share/applications")};
+    const QStringList sysPaths = {homePath, QStringLiteral("/usr/share/applications"),
+                                  QStringLiteral("/usr/local/share/applications")};
 
     const QStringList blacklist = {QStringLiteral("discord"),       QStringLiteral("telegram-desktop"),
                                    QStringLiteral("obsidian"),      QStringLiteral("kded5"),
@@ -269,7 +377,7 @@ void TaskBackend::loadKnownApps()
         QDirIterator it(path, QStringList() << QStringLiteral("*.desktop"), QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QString filePath = it.next();
-            QVariantMap app = parseDropInfo(QStringLiteral("file://") + filePath);
+            const QVariantMap app = parseDesktopDropUrlStatic(QStringLiteral("file://") + filePath);
 
             if (app.contains(QStringLiteral("cmd")) && !app.contains(QStringLiteral("error")) &&
                 !app.contains(QStringLiteral("nodisplay"))) {
@@ -289,14 +397,58 @@ void TaskBackend::loadKnownApps()
                 }
 
                 const QString cmdKey = app[QStringLiteral("cmd")].toString();
-                if (!cmdKey.isEmpty() && !knownApps.contains(cmdKey)) {
-                    knownApps[cmdKey] = app;
+                if (!cmdKey.isEmpty() && !scanned.contains(cmdKey)) {
+                    scanned[cmdKey] = app;
                 }
             }
         }
     }
+    return scanned;
+}
 
+void TaskBackend::loadKnownApps()
+{
+    knownApps = scanKnownAppsFromDisk();
+    m_knownAppsLoaded = true;
+    m_knownAppsLoading = false;
     rebuildExecIndex();
+}
+
+void TaskBackend::ensureKnownAppsLoaded()
+{
+    if (!m_knownAppsLoaded) {
+        loadKnownApps();
+    }
+}
+
+void TaskBackend::loadKnownAppsAsync()
+{
+    if (m_knownAppsLoading) {
+        return;
+    }
+    m_knownAppsLoading = true;
+    QPointer<TaskBackend> guard(this);
+    (void)QtConcurrent::run([guard]() {
+        QHash<QString, QVariantMap> scanned = scanKnownAppsFromDisk();
+        if (!guard) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            guard.data(),
+            [guard, scanned = std::move(scanned)]() mutable {
+                if (!guard) {
+                    return;
+                }
+                guard->knownApps = std::move(scanned);
+                guard->m_knownAppsLoaded = true;
+                guard->m_knownAppsLoading = false;
+                guard->rebuildExecIndex();
+                guard->reapplyActiveDownloadMetadata();
+                guard->emitWindowsUpdatedCoalesced();
+                Q_EMIT guard->installedAppsChanged();
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void TaskBackend::rebuildExecIndex()
@@ -465,6 +617,7 @@ QVariantList TaskBackend::getUnpinnedApps(const QVariantList &pinnedCmdsVar)
 
 QVariantList TaskBackend::getAllInstalledApps() const
 {
+    const_cast<TaskBackend *>(this)->ensureKnownAppsLoaded();
     QVariantList list;
     QSet<QString> seenKeys;
     QList<QVariantMap> apps = knownApps.values();
@@ -557,13 +710,9 @@ void TaskBackend::launchAppWithUrls(const QString &command, const QVariantList &
     QStringList args = plan.arguments;
     args.append(targets);
 
-    QProcess process;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    process.setProcessEnvironment(env);
-    process.setProgram(plan.program);
-    process.setArguments(args);
-    if (!process.startDetached()) {
+    if (!DockAppLauncher::startDetachedInAppScope(plan.program, args, QString(), env, command)) {
         qWarning() << "AgildoDock: falha ao iniciar" << plan.program << "com alvos:" << targets;
     }
 }
@@ -576,13 +725,9 @@ bool TaskBackend::launchCustomCommand(const QString &command)
         return false;
     }
     const DockAppLauncher::LaunchPlan plan = DockAppLauncher::parseExecCommand(command);
-    QProcess process;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    process.setProcessEnvironment(env);
-    process.setProgram(plan.program);
-    process.setArguments(plan.arguments);
-    if (!process.startDetached()) {
+    if (!DockAppLauncher::startDetachedInAppScope(plan.program, plan.arguments, QString(), env, command)) {
         qWarning() << "AgildoDock: falha ao executar comando personalizado:" << plan.program << plan.arguments;
         return false;
     }
@@ -706,106 +851,7 @@ void TaskBackend::minimizeApp(const QString &command)
 
 QVariantMap TaskBackend::parseDropInfo(const QString &urlStr)
 {
-    QString path = urlStr.trimmed();
-    if (path.startsWith(QStringLiteral("file://"))) {
-        path = QUrl(path).toLocalFile();
-    }
-    if (path.startsWith(QStringLiteral("\"")) && path.endsWith(QStringLiteral("\""))) {
-        path = path.mid(1, path.length() - 2);
-    }
-    if (path.startsWith(QStringLiteral("'")) && path.endsWith(QStringLiteral("'"))) {
-        path = path.mid(1, path.length() - 2);
-    }
-
-    QVariantMap map;
-
-    if (path.startsWith(QStringLiteral("applications:"))) {
-        QString desktopName = path.mid(13); // remove applications:
-        // Try to find the file in standard locations
-        QStringList searchPaths = {QDir::homePath() + QStringLiteral("/.local/share/applications/"),
-                                   QStringLiteral("/usr/share/applications/"),
-                                   QStringLiteral("/usr/local/share/applications/"),
-                                   QStringLiteral("/var/lib/flatpak/exports/share/applications/"),
-                                   QStringLiteral("/var/lib/snapd/desktop/applications/")};
-        for (const QString &dir : searchPaths) {
-            QString fullPath = dir + desktopName;
-            if (QFileInfo::exists(fullPath)) {
-                path = fullPath;
-                break;
-            }
-        }
-    }
-
-    if (path.endsWith(QStringLiteral(".desktop"))) {
-        map[QStringLiteral("desktopPath")] = path;
-        QFile file(path);
-        if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QTextStream in(&file);
-            bool inDesktopEntry = false;
-            bool foundName = false;
-            bool foundIcon = false;
-            bool foundCmd = false;
-            bool foundWmClass = false;
-            while (!in.atEnd()) {
-                const QString line = in.readLine().trimmed();
-                if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
-                    if (inDesktopEntry) {
-                        break;
-                    }
-                    inDesktopEntry = (line == QLatin1String("[Desktop Entry]"));
-                    continue;
-                }
-                if (!inDesktopEntry) {
-                    continue;
-                }
-                if (line == QStringLiteral("NoDisplay=true")) {
-                    map[QStringLiteral("nodisplay")] = true;
-                } else if (!foundName && line.startsWith(QStringLiteral("Name="))) {
-                    map[QStringLiteral("name")] = line.mid(5);
-                    foundName = true;
-                } else if (!foundIcon && line.startsWith(QStringLiteral("Icon="))) {
-                    map[QStringLiteral("icon")] = line.mid(5);
-                    foundIcon = true;
-                } else if (!foundCmd && line.startsWith(QStringLiteral("Exec="))) {
-                    map[QStringLiteral("cmd")] = line.mid(5).split(QStringLiteral(" %")).first();
-                    foundCmd = true;
-                } else if (!foundWmClass && line.startsWith(QStringLiteral("StartupWMClass="))) {
-                    map[QStringLiteral("wmclass")] = line.mid(15);
-                    foundWmClass = true;
-                } else if (line.startsWith(QStringLiteral("Categories="))) {
-                    map[QStringLiteral("categories")] = line.mid(11);
-                } else if (line.startsWith(QStringLiteral("Comment="))) {
-                    map[QStringLiteral("comment")] = line.mid(8);
-                }
-            }
-            file.close();
-        }
-    } else {
-        QFileInfo fi(path);
-        if (fi.exists()) {
-            map[QStringLiteral("name")] = fi.completeBaseName();
-            map[QStringLiteral("cmd")] = path;
-            if (fi.isDir()) {
-                map[QStringLiteral("icon")] = QStringLiteral("folder");
-            } else if (fi.isExecutable()) {
-                map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
-            } else {
-                map[QStringLiteral("icon")] = QStringLiteral("document-open");
-            }
-        } else if (!path.isEmpty()) {
-            map[QStringLiteral("name")] = path.split(' ').first().split('/').last();
-            map[QStringLiteral("cmd")] = path;
-            map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
-        }
-    }
-
-    if (!map.contains(QStringLiteral("name")) || map[QStringLiteral("name")].toString().isEmpty()) {
-        map[QStringLiteral("name")] = QStringLiteral("App");
-    }
-    if (!map.contains(QStringLiteral("icon")) || map[QStringLiteral("icon")].toString().isEmpty()) {
-        map[QStringLiteral("icon")] = QStringLiteral("application-x-executable");
-    }
-    return map;
+    return parseDesktopDropUrlStatic(urlStr);
 }
 
 static bool recentMatchesCommand(const QString &command, const QString &href, const QString &title)
@@ -901,7 +947,7 @@ void TaskBackend::setupApplicationsWatcher()
     m_appsReloadTimer->setSingleShot(true);
     m_appsReloadTimer->setInterval(1500);
     connect(m_appsReloadTimer, &QTimer::timeout, this, [this]() {
-        loadKnownApps();
+        loadKnownAppsAsync();
 
         // O QFileSystemWatcher larga um caminho quando o diretorio e'
         // substituido em vez de alterado -- coisa que gestores de pacotes
@@ -917,8 +963,6 @@ void TaskBackend::setupApplicationsWatcher()
                 m_appsWatcher->addPath(d);
             }
         }
-
-        Q_EMIT installedAppsChanged();
     });
 
     connect(m_appsWatcher, &QFileSystemWatcher::directoryChanged, this, [this]() { m_appsReloadTimer->start(); });

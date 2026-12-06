@@ -1,6 +1,7 @@
 #ifndef DOCK_APP_LAUNCHER_H
 #define DOCK_APP_LAUNCHER_H
 
+#include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
 
@@ -35,6 +36,8 @@ class DockAppLauncher
     static LaunchPlan resolveLaunchPlan(const QString &command, const QString &desktopPath,
                                         const QString &kioclientExecutable, const QString &gioExecutable);
     static LaunchPlan resolveLaunchPlan(const QString &command, const QString &desktopPath = QString());
+    static bool startDetachedInAppScope(const QString &program, const QStringList &arguments, const QString &workingDir,
+                                        const QProcessEnvironment &env, const QString &appNameHint = QString());
 
     void forceLaunchApp(const QString &command);
     bool tryShowAppWindowOverview(const QString &command);

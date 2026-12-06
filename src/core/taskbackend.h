@@ -52,8 +52,10 @@ class TaskBackend : public QObject
     Q_PROPERTY(int iconThemeRevision READ iconThemeRevision NOTIFY iconThemeRevisionChanged)
 
   public:
-    explicit TaskBackend(QObject *parent = nullptr);
+    explicit TaskBackend(QObject *parent = nullptr, bool deferStartupWork = false);
     ~TaskBackend() override;
+
+    void startDeferredInitialization();
 
     void setMainWindow(QWindow *win);
     QWindow *mainWindow() const { return m_mainWindow; }
@@ -238,6 +240,8 @@ class TaskBackend : public QObject
     void syncFromPlasmaWayland();
     bool applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize);
     void loadKnownApps();
+    void loadKnownAppsAsync();
+    void ensureKnownAppsLoaded();
 
     // Vigia as pastas de .desktop e recarrega a lista quando algo la' muda.
     void setupApplicationsWatcher();
@@ -393,6 +397,9 @@ class TaskBackend : public QObject
     QString m_lastAppliedIconTheme;
     int m_iconThemeRevision = 0;
     bool m_iconThemeRefreshForced = false;
+    bool m_knownAppsLoaded = false;
+    bool m_knownAppsLoading = false;
+    bool m_deferredInitStarted = false;
 };
 
 class DockWindowThumbProvider : public QQuickImageProvider

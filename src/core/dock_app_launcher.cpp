@@ -8,11 +8,15 @@
 #include <KWaylandExtras>
 #include <KWindowSystem>
 #include <QCoreApplication>
+#include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusVariant>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -23,9 +27,11 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
+#include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <memory>
+#include <mutex>
 
 namespace
 {
@@ -59,6 +65,115 @@ bool commandHasShellOperators(const QString &command)
            command.contains(QLatin1Char(';')) || command.contains(QLatin1Char('|')) ||
            command.contains(QLatin1Char('>')) || command.contains(QLatin1Char('<')) ||
            command.contains(QLatin1Char('$')) || command.contains(QLatin1Char('`'));
+}
+
+struct SystemdExecStartEntry {
+    QString path;
+    QStringList argv;
+    bool ignoreFailure = false;
+};
+
+struct SystemdUnitProperty {
+    QString name;
+    QDBusVariant value;
+};
+
+struct SystemdAuxUnit {
+    QString name;
+    QList<SystemdUnitProperty> properties;
+};
+
+} // namespace
+
+Q_DECLARE_METATYPE(SystemdExecStartEntry)
+Q_DECLARE_METATYPE(QList<SystemdExecStartEntry>)
+Q_DECLARE_METATYPE(SystemdUnitProperty)
+Q_DECLARE_METATYPE(QList<SystemdUnitProperty>)
+Q_DECLARE_METATYPE(SystemdAuxUnit)
+Q_DECLARE_METATYPE(QList<SystemdAuxUnit>)
+
+namespace
+{
+QDBusArgument &operator<<(QDBusArgument &arg, const SystemdExecStartEntry &entry)
+{
+    arg.beginStructure();
+    arg << entry.path << entry.argv << entry.ignoreFailure;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, SystemdExecStartEntry &entry)
+{
+    arg.beginStructure();
+    arg >> entry.path >> entry.argv >> entry.ignoreFailure;
+    arg.endStructure();
+    return arg;
+}
+
+QDBusArgument &operator<<(QDBusArgument &arg, const SystemdUnitProperty &prop)
+{
+    arg.beginStructure();
+    arg << prop.name << prop.value;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, SystemdUnitProperty &prop)
+{
+    arg.beginStructure();
+    arg >> prop.name >> prop.value;
+    arg.endStructure();
+    return arg;
+}
+
+QDBusArgument &operator<<(QDBusArgument &arg, const SystemdAuxUnit &aux)
+{
+    arg.beginStructure();
+    arg << aux.name << aux.properties;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, SystemdAuxUnit &aux)
+{
+    arg.beginStructure();
+    arg >> aux.name >> aux.properties;
+    arg.endStructure();
+    return arg;
+}
+
+void ensureSystemdDbusTypesRegistered()
+{
+    static std::once_flag once;
+    std::call_once(once, []() {
+        qDBusRegisterMetaType<SystemdExecStartEntry>();
+        qDBusRegisterMetaType<QList<SystemdExecStartEntry>>();
+        qDBusRegisterMetaType<SystemdUnitProperty>();
+        qDBusRegisterMetaType<QList<SystemdUnitProperty>>();
+        qDBusRegisterMetaType<SystemdAuxUnit>();
+        qDBusRegisterMetaType<QList<SystemdAuxUnit>>();
+    });
+}
+
+QString sanitizeSystemdUnitLabel(const QString &hint, const QString &programPath)
+{
+    const QString base = hint.trimmed().isEmpty() ? QFileInfo(programPath).fileName() : hint.trimmed();
+    QString cleaned;
+    cleaned.reserve(base.size());
+    for (const QChar ch : base) {
+        if (ch.isLetterOrNumber() || ch == QLatin1Char('-') || ch == QLatin1Char('_')) {
+            cleaned.append(ch);
+        } else if (!cleaned.isEmpty() && cleaned.back() != QLatin1Char('-')) {
+            cleaned.append(QLatin1Char('-'));
+        }
+        if (cleaned.size() >= 32) {
+            break;
+        }
+    }
+    while (cleaned.endsWith(QLatin1Char('-'))) {
+        cleaned.chop(1);
+    }
+    return cleaned.isEmpty() ? QStringLiteral("app") : cleaned;
 }
 
 } // namespace
@@ -194,6 +309,79 @@ DockAppLauncher::LaunchPlan DockAppLauncher::resolveLaunchPlan(const QString &co
                              QStandardPaths::findExecutable(QStringLiteral("gio")));
 }
 
+bool DockAppLauncher::startDetachedInAppScope(const QString &program, const QStringList &arguments,
+                                              const QString &workingDir, const QProcessEnvironment &env,
+                                              const QString &appNameHint)
+{
+    const QString trimmedProgram = program.trimmed();
+    if (trimmedProgram.isEmpty()) {
+        return false;
+    }
+
+    QString absProgram;
+    if (trimmedProgram.contains(QLatin1Char('/'))) {
+        const QFileInfo fi(trimmedProgram);
+        if (fi.exists() && fi.isFile() && fi.isExecutable()) {
+            absProgram = fi.absoluteFilePath();
+        }
+    } else {
+        absProgram = QStandardPaths::findExecutable(trimmedProgram);
+    }
+
+    const QDBusConnection sessionBus = QDBusConnection::sessionBus();
+    const QDBusConnectionInterface *busIface = sessionBus.isConnected() ? sessionBus.interface() : nullptr;
+    if (!absProgram.isEmpty() && busIface &&
+        busIface->isServiceRegistered(QStringLiteral("org.freedesktop.systemd1"))) {
+        ensureSystemdDbusTypesRegistered();
+
+        const QString suffix = QUuid::createUuid().toString(QUuid::Id128).left(12);
+        const QString safeName = sanitizeSystemdUnitLabel(appNameHint, absProgram);
+        const QString unitName = QStringLiteral("app-agildodock-%1-%2.service").arg(safeName, suffix);
+
+        QStringList fullArgv;
+        fullArgv.reserve(arguments.size() + 1);
+        fullArgv.append(absProgram);
+        fullArgv.append(arguments);
+
+        const QString desc = appNameHint.trimmed().isEmpty() ? QFileInfo(absProgram).fileName() : appNameHint.trimmed();
+        const QList<SystemdExecStartEntry> execStart{SystemdExecStartEntry{absProgram, fullArgv, false}};
+
+        QList<SystemdUnitProperty> props{
+            {QStringLiteral("Description"), QDBusVariant(desc)},
+            {QStringLiteral("Type"), QDBusVariant(QStringLiteral("simple"))},
+            {QStringLiteral("Slice"), QDBusVariant(QStringLiteral("app.slice"))},
+            {QStringLiteral("CollectMode"), QDBusVariant(QStringLiteral("inactive-or-failed"))},
+            {QStringLiteral("ExecStart"), QDBusVariant(QVariant::fromValue(execStart))},
+            {QStringLiteral("Environment"), QDBusVariant(env.toStringList())},
+        };
+        if (!workingDir.isEmpty() && QDir(workingDir).exists()) {
+            props.append({QStringLiteral("WorkingDirectory"), QDBusVariant(workingDir)});
+        }
+
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
+            QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
+        msg << unitName << QStringLiteral("fail") << QVariant::fromValue(props)
+            << QVariant::fromValue(QList<SystemdAuxUnit>{});
+
+        const QDBusMessage reply = sessionBus.call(msg, QDBus::Block, 400);
+        if (reply.type() == QDBusMessage::ReplyMessage) {
+            return true;
+        }
+        qWarning() << "AgildoDock: StartTransientUnit falhou para" << unitName << "—" << reply.errorMessage()
+                   << "; usando QProcess::startDetached.";
+    }
+
+    QProcess process;
+    process.setProcessEnvironment(env);
+    if (!workingDir.isEmpty() && QDir(workingDir).exists()) {
+        process.setWorkingDirectory(workingDir);
+    }
+    process.setProgram(trimmedProgram);
+    process.setArguments(arguments);
+    return process.startDetached();
+}
+
 DockAppLauncher::DesktopLaunchInfo DockAppLauncher::parseDesktopLaunchInfo(const QString &desktopPath)
 {
     DesktopLaunchInfo info;
@@ -322,16 +510,11 @@ void DockAppLauncher::forceLaunchApp(const QString &command)
             env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
         }
 
-        const bool hasWorkDir = !info.workingDir.isEmpty() && QDir(info.workingDir).exists();
+        const QString workDir =
+            (!info.workingDir.isEmpty() && QDir(info.workingDir).exists()) ? info.workingDir : QString();
+        const QString nameHint = info.appId.isEmpty() ? command : info.appId;
         for (const LaunchPlan &plan : std::as_const(attempts)) {
-            QProcess process;
-            process.setProcessEnvironment(env);
-            if (hasWorkDir) {
-                process.setWorkingDirectory(info.workingDir);
-            }
-            process.setProgram(plan.program);
-            process.setArguments(plan.arguments);
-            if (process.startDetached()) {
+            if (startDetachedInAppScope(plan.program, plan.arguments, workDir, env, nameHint)) {
                 return;
             }
             qWarning() << "AgildoDock: falha ao iniciar" << plan.program << plan.arguments

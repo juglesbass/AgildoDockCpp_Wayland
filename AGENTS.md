@@ -18,6 +18,10 @@ Guia curto para manter arquitetura, desempenho e consistência em alterações n
   ```bash
   QT_QPA_PLATFORM=offscreen LANG=C.UTF-8 ctest --test-dir build --output-on-failure
   ```
+- **Testes de integração em KWin Wayland real (`--virtual`):**
+  ```bash
+  ./tests/run-with-kwin.sh ./build/test_wayland_integration
+  ```
 - **Sincronia de versão antes de tags/releases:**
   ```bash
   python3 scripts/check_version_sync.py

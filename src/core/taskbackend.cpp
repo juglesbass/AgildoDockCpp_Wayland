@@ -83,7 +83,7 @@ QString TaskBackend::readProcCmdlineFile(const QString &path)
     return DockProcessScanner::readProcCmdlineFile(path);
 }
 
-TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
+TaskBackend::TaskBackend(QObject *parent, bool deferStartupWork) : QObject(parent)
 {
     m_debugLogsEnabled = debugEnabledFromEnv();
     m_audioClient = new DockAudioClient(this);
@@ -111,15 +111,17 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
         qInfo() << "AgildoDock[debug]: logs de debug ativos (AGILDO_DOCK_DEBUG)";
     }
 
-    loadKnownApps();
-    ensurePlasmaBrowserIntegrationHosts();
+    if (!deferStartupWork) {
+        loadKnownApps();
+        ensurePlasmaBrowserIntegrationHosts();
 
-    setupNotificationBadgeWatcher();
-    setupUnityLauncherProgressWatcher();
-    setupBrowserDownloadWatcher();
-    setupTrashWatcher();
-    setupApplicationsWatcher();
-    setupIconThemeWatcher();
+        setupNotificationBadgeWatcher();
+        setupUnityLauncherProgressWatcher();
+        setupBrowserDownloadWatcher();
+        setupTrashWatcher();
+        setupApplicationsWatcher();
+        setupIconThemeWatcher();
+    }
 
     if (QStyleHints *hints = QGuiApplication::styleHints()) {
         connect(hints, &QStyleHints::colorSchemeChanged, this,
@@ -212,6 +214,25 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
         timer->start(kSystemPollIntervalMs);
         QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
     }
+}
+
+void TaskBackend::startDeferredInitialization()
+{
+    if (m_deferredInitStarted) {
+        return;
+    }
+    m_deferredInitStarted = true;
+
+    loadKnownAppsAsync();
+    QTimer::singleShot(0, this, [this]() {
+        ensurePlasmaBrowserIntegrationHosts();
+        setupNotificationBadgeWatcher();
+        setupUnityLauncherProgressWatcher();
+        setupBrowserDownloadWatcher();
+        setupTrashWatcher();
+        setupApplicationsWatcher();
+        setupIconThemeWatcher();
+    });
 }
 
 TaskBackend::~TaskBackend()
