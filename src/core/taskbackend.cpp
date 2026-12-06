@@ -1,4 +1,5 @@
 #include "taskbackend.h"
+#include "dock_app_launcher.h"
 #include "dock_audio_client.h"
 #include "dock_browser_integration.h"
 #include "dock_config_manager.h"
@@ -533,21 +534,17 @@ void TaskBackend::openContainingFolder(const QString &pathOrUrl) const
     if (local.isEmpty()) {
         return;
     }
-    QProcess proc;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    proc.setProcessEnvironment(env);
     if (!QStandardPaths::findExecutable(QStringLiteral("dolphin")).isEmpty()) {
-        proc.setProgram(QStringLiteral("dolphin"));
-        proc.setArguments({QStringLiteral("--select"), local});
-        proc.startDetached();
+        DockAppLauncher::startDetachedInAppScope(QStringLiteral("dolphin"), {QStringLiteral("--select"), local},
+                                                 QString(), env, QStringLiteral("dolphin"));
         return;
     }
     const QString parentDir = QFileInfo(local).absolutePath();
     if (!parentDir.isEmpty()) {
-        proc.setProgram(QStringLiteral("xdg-open"));
-        proc.setArguments({parentDir});
-        proc.startDetached();
+        DockAppLauncher::startDetachedInAppScope(QStringLiteral("xdg-open"), {parentDir}, QString(), env,
+                                                 QStringLiteral("xdg-open"));
     }
 }
 

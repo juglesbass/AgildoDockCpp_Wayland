@@ -2,7 +2,10 @@
 
 #include <QTest>
 #include <QSignalSpy>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
@@ -10,6 +13,7 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
@@ -21,6 +25,7 @@
 
 #include <atomic>
 #include <memory>
+#include <signal.h>
 #include <vector>
 
 #include "dock_app_launcher.h"
@@ -68,6 +73,8 @@ class TestTaskBackend : public QObject
     void parseDropInfoIgnoresDesktopActionSections();
     void audioClientHelpersAndSinkIcons();
     void parseDesktopLaunchInfoReadsMainSectionOnly();
+    void deferredStartupLoadsKnownAppsAsync();
+    void startDetachedInAppScopeDoubleForkAndEnv();
 };
 
 static int initAppDetails()
@@ -1209,6 +1216,111 @@ void TestTaskBackend::parseDesktopLaunchInfoReadsMainSectionOnly()
     QCOMPARE(info.workingDir, workDir);
     QVERIFY(!info.terminal);
     QVERIFY(info.dbusActivatable);
+}
+
+void TestTaskBackend::deferredStartupLoadsKnownAppsAsync()
+{
+    QElapsedTimer syncTimer;
+    syncTimer.start();
+    TaskBackend syncBackend(nullptr, /*deferStartupWork=*/false);
+    const qint64 syncMs = syncTimer.elapsed();
+
+    QElapsedTimer deferredTimer;
+    deferredTimer.start();
+    TaskBackend deferredBackend(nullptr, /*deferStartupWork=*/true);
+    const qint64 deferredMs = deferredTimer.elapsed();
+
+    qInfo() << "TaskBackend startup constructor ms — sync:" << syncMs << "vs deferred:" << deferredMs;
+
+    QSignalSpy appsSpy(&deferredBackend, &TaskBackend::installedAppsChanged);
+    deferredBackend.startDeferredInitialization();
+    QTRY_VERIFY_WITH_TIMEOUT(appsSpy.count() >= 1, 5000);
+
+    const QVariantList defaults = deferredBackend.defaultFirstRunApps();
+    QVERIFY(!defaults.isEmpty());
+    QVERIFY(deferredBackend.trashCount() >= 0);
+}
+
+void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+
+    const QString workDir = tmpDir.filePath(QStringLiteral("workdir"));
+    QVERIFY(QDir().mkpath(workDir));
+
+    const QString outFile = tmpDir.filePath(QStringLiteral("probe_out.txt"));
+    const QString scriptPath = tmpDir.filePath(QStringLiteral("doublefork_probe.sh"));
+    QFile scriptFile(scriptPath);
+    QVERIFY(scriptFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+    const QByteArray body = QByteArrayLiteral("#!/bin/sh\n"
+                                              "nohup sleep 10 >/dev/null 2>&1 &\n"
+                                              "CHILD_PID=$!\n"
+                                              "{\n"
+                                              "  printf 'CHILD_PID=%s\\n' \"$CHILD_PID\"\n"
+                                              "  printf 'WAYLAND_DISPLAY=%s\\n' \"${WAYLAND_DISPLAY:-}\"\n"
+                                              "  printf 'XDG_ACTIVATION_TOKEN=%s\\n' \"${XDG_ACTIVATION_TOKEN:-}\"\n"
+                                              "  printf 'PATH=%s\\n' \"${PATH:-}\"\n"
+                                              "  printf 'LANG=%s\\n' \"${LANG:-}\"\n"
+                                              "  printf 'PWD=%s\\n' \"$(pwd)\"\n"
+                                              "} > '") +
+                            outFile.toUtf8() + QByteArrayLiteral(".tmp'\nmv '") + outFile.toUtf8() +
+                            QByteArrayLiteral(".tmp' '") + outFile.toUtf8() + QByteArrayLiteral("'\nexit 0\n");
+    scriptFile.write(body);
+    scriptFile.close();
+    QVERIFY(scriptFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    env.insert(QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("wayland-probe-test"));
+    env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), QStringLiteral("agildo-test-token-123"));
+    env.insert(QStringLiteral("LANG"), QStringLiteral("C.UTF-8"));
+
+    QVERIFY(DockAppLauncher::startDetachedInAppScope(QStringLiteral("/bin/sh"), {scriptPath}, workDir, env,
+                                                     QStringLiteral("doublefork-test")));
+
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(outFile), 5000);
+    QFile readBack(outFile);
+    QVERIFY(readBack.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(readBack.readAll());
+
+    QHash<QString, QString> kv;
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const int eq = line.indexOf(QLatin1Char('='));
+        if (eq > 0) {
+            kv.insert(line.left(eq), line.mid(eq + 1));
+        }
+    }
+
+    QCOMPARE(kv.value(QStringLiteral("WAYLAND_DISPLAY")), QStringLiteral("wayland-probe-test"));
+    QCOMPARE(kv.value(QStringLiteral("XDG_ACTIVATION_TOKEN")), QStringLiteral("agildo-test-token-123"));
+    QVERIFY(!kv.value(QStringLiteral("PATH")).isEmpty());
+    QCOMPARE(kv.value(QStringLiteral("LANG")), QStringLiteral("C.UTF-8"));
+    QCOMPARE(kv.value(QStringLiteral("PWD")), QDir(workDir).canonicalPath());
+
+    bool okPid = false;
+    const qint64 childPid = kv.value(QStringLiteral("CHILD_PID")).toLongLong(&okPid);
+    QVERIFY(okPid && childPid > 1);
+
+    // Aguarda para confirmar que o processo filho (após saída imediata do pai) não foi morto pelo systemd.
+    QTest::qWait(400);
+    QCOMPARE(::kill(static_cast<pid_t>(childPid), 0), 0);
+
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    const bool hasSystemdUser = bus.isConnected() && bus.interface() &&
+                                bus.interface()->isServiceRegistered(QStringLiteral("org.freedesktop.systemd1"));
+    if (hasSystemdUser) {
+        QFile cgFile(QStringLiteral("/proc/%1/cgroup").arg(childPid));
+        QVERIFY(cgFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString cg = QString::fromUtf8(cgFile.readAll());
+        qInfo() << "double-fork child cgroup:" << cg.trimmed();
+        QVERIFY2(cg.contains(QLatin1String("app.slice")) &&
+                     cg.contains(QLatin1String("app-agildodock-doublefork-test-")),
+                 qPrintable(QStringLiteral("Esperava unit isolada em app.slice, obtido: ") + cg));
+    }
+
+    ::kill(static_cast<pid_t>(childPid), SIGTERM);
 }
 
 QTEST_MAIN(TestTaskBackend)

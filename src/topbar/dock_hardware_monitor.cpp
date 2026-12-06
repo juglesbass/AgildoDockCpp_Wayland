@@ -1,4 +1,5 @@
 #include "dock_hardware_monitor.h"
+#include "dock_app_launcher.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -83,13 +84,9 @@ static QString findTempInputInHwmon(const QString &hwmonDir, const QStringList &
 
 static void launchDetachedClean(const QString &program, const QStringList &args = {})
 {
-    QProcess proc;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    proc.setProcessEnvironment(env);
-    proc.setProgram(program);
-    proc.setArguments(args);
-    proc.startDetached();
+    DockAppLauncher::startDetachedInAppScope(program, args, QString(), env, program);
 }
 
 } // namespace

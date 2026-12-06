@@ -346,13 +346,25 @@ bool DockAppLauncher::startDetachedInAppScope(const QString &program, const QStr
         const QString desc = appNameHint.trimmed().isEmpty() ? QFileInfo(absProgram).fileName() : appNameHint.trimmed();
         const QList<SystemdExecStartEntry> execStart{SystemdExecStartEntry{absProgram, fullArgv, false}};
 
+        const QStringList rawEnv = env.toStringList();
+        QStringList safeEnv;
+        safeEnv.reserve(rawEnv.size());
+        for (const QString &entry : rawEnv) {
+            if (!entry.isEmpty() && !entry.contains(QLatin1Char('\n')) && !entry.contains(QLatin1Char('\r'))) {
+                safeEnv.append(entry);
+            }
+        }
+
         QList<SystemdUnitProperty> props{
             {QStringLiteral("Description"), QDBusVariant(desc)},
             {QStringLiteral("Type"), QDBusVariant(QStringLiteral("simple"))},
+            // ExitType=cgroup garante que apps com fork duplo (Firefox, wrappers, Flatpak)
+            // permaneçam vivos após a saída do processo inicial lançado pela doca.
+            {QStringLiteral("ExitType"), QDBusVariant(QStringLiteral("cgroup"))},
             {QStringLiteral("Slice"), QDBusVariant(QStringLiteral("app.slice"))},
             {QStringLiteral("CollectMode"), QDBusVariant(QStringLiteral("inactive-or-failed"))},
             {QStringLiteral("ExecStart"), QDBusVariant(QVariant::fromValue(execStart))},
-            {QStringLiteral("Environment"), QDBusVariant(env.toStringList())},
+            {QStringLiteral("Environment"), QDBusVariant(safeEnv)},
         };
         if (!workingDir.isEmpty() && QDir(workingDir).exists()) {
             props.append({QStringLiteral("WorkingDirectory"), QDBusVariant(workingDir)});

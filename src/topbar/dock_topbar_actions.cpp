@@ -1,4 +1,5 @@
 #include "dock_topbar_backend.h"
+#include "dock_app_launcher.h"
 #include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
 #include "taskbackend.h"
@@ -18,13 +19,9 @@ namespace
 
 static void startDetachedClean(const QString &program, const QStringList &args)
 {
-    QProcess proc;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    proc.setProcessEnvironment(env);
-    proc.setProgram(program);
-    proc.setArguments(args);
-    proc.startDetached();
+    DockAppLauncher::startDetachedInAppScope(program, args, QString(), env, program);
 }
 
 } // namespace
