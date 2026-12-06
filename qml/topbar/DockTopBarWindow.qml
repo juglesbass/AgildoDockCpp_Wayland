@@ -708,14 +708,14 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            // Botão Logo da Distro (Menu do Sistema estilo Apple Menu)
+            // Emblema Liquid Glass minimalista da AgildoDock (Menu do Sistema estilo Apple Menu)
             BarPillButton {
                 id: distroBtn
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "system")
                 onClicked: topBarWin.openSystemMenu(distroBtn)
 
                 Kirigami.Icon {
-                    source: (typeof taskBackend !== "undefined" && taskBackend) ? taskBackend.detectDistroLogoIcon() : "start-here-kde"
+                    source: "qrc:/icons/agildodock-topbar-emblem.svg"
                     implicitWidth: 16
                     implicitHeight: 16
                     smooth: true
