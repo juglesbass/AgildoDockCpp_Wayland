@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.2.3" date="2026-12-05">
+      <description>
+        <p>Visão geral de janelas (WindowView1) preservada ao clicar em apps em foco com 2+ janelas, gerenciador de arquivos permanente estilo Finder na 1ª posição, área dinâmica 100% nativa pelo compositor com animação fluida desde 0 px, captura PipeWire imediata de miniaturas em thread dedicada com crossfade suave e parser .desktop restrito à seção [Desktop Entry].</p>
+      </description>
+    </release>
     <release version="2.2.2" date="2026-12-03">
       <description>
         <p>Restaurada a zona exclusiva (colisão) justa à barra no Wayland em Desviar de Maximizadas e Desviar da Janela Ativa com commit imediato de superfície na inicialização e alternância, e atualizados os padrões do layout Compacta (espessura 52, Barra Superior e Desviar de Maximizadas ativados).</p>

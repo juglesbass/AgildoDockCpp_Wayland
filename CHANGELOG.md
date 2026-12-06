@@ -2,6 +2,18 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.3] — 2026-12-05
+
+### Adicionado & Melhorado
+- **Gerenciador de arquivos permanente (estilo Finder):** o gerenciador padrão detectado (`Dolphin`, `Nautilus`, `Thunar`, `pcmanfm-qt`, etc.) agora vem fixado por padrão na 1ª posição da doca e protegido contra remoção ou deslocamento (mantendo atalhos de pasta/Lixeira removíveis).
+- **Área dinâmica e estado em execução 100% nativos:** lista de apps não fixados (`getUnpinnedApps`) e indicador `isAppRunning` agora usam diretamente eventos do compositor (`org_kde_plasma_window_management` no Plasma Wayland e `socket2` no Hyprland), eliminando o atraso de polling `/proc` no Plasma Wayland.
+- **Animação sedosa estilo macOS na área dinâmica:** abertura e fechamento progressivos dos slots e da divisória dinâmica desde `0 px` em sincronia com o vidro/blur e a onda magnética.
+- **Miniaturas minimizadas instantâneas em thread dedicada:** `DockSnapshotWorker` move o `PipeWireSourceStream` e o redimensionamento para uma thread separada e inicia a captura imediatamente no `state_minimized` do KWin, com crossfade suave de 140 ms.
+
+### Corrigido
+- **Visão geral de janelas (Exposé) ao clicar em app focado com 2+ janelas:** preservado `m_lastActiveWindowUuid` durante a janela de transição da superfície LayerShell com `KeyboardInteractivityOnDemand`, normalizando handles para `WindowView1.activate`.
+- **Parser de `.desktop` (`parseDropInfo`):** leitura restrita à seção `[Desktop Entry]`, evitando vazamento de `Name`/`Exec` de seções `[Desktop Action ...]` (ex.: `Store` na Steam).
+
 ## [2.2.2] — 2026-12-03
 
 ### Corrigido & Melhorado

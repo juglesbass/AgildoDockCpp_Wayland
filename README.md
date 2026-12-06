@@ -2,7 +2,7 @@
 
 Doca de aplicações para **Plasma (KDE) em Wayland** e **Hyprland**, com Layer Shell, blur KWin, efeito de onda e gestão nativa de janelas via protocolo **`org_kde_plasma_window_management`** (Plasma/Wayland), **IPC nativo** (Hyprland) ou **KX11Extras/KWindowInfo** em sessões **X11**.
 
-Versão actual: **2.2.2** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
+Versão actual: **2.2.3** (ver `CHANGELOG.md`). Languages: **English (`en_US`)**, **Português (`pt_BR`, `pt_PT`)** — detected automatically from system locale (or override via `AGILDO_DOCK_LOCALE=en_US`).
 
 ## Requisitos
 
@@ -106,7 +106,7 @@ cmake --build build                                # gera .qm
 Para reverter a uma release anterior:
 
 ```bash
-git checkout v2.2.2    # ou qualquer tag: git tag -l
+git checkout v2.2.3    # ou qualquer tag: git tag -l
 ```
 
 ## Acessibilidade
