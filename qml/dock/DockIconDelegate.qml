@@ -1705,7 +1705,7 @@ Item {
                     return
                 }
                 if (midAct === 3 && delegateRoot.isRunning) {
-                    taskBackend.launchApp(model.cmd)
+                    taskBackend.minimizeApp(model.cmd)
                     return
                 }
                 return
@@ -1738,8 +1738,8 @@ Item {
                 taskBackend.forceLaunchApp(model.cmd)
                 return
             }
-            const willMinimizeNow = !isSystemItem && delegateRoot.isFocused
-                && (!dock.liveBehaviorWindowOverviewOnRefocus || taskBackend.appWindowCount(model.cmd) < 2)
+            const willShowOverviewNow = !isSystemItem && delegateRoot.isFocused
+                && dock.liveBehaviorWindowOverviewOnRefocus && taskBackend.appWindowCount(model.cmd) >= 2
 
             if (!delegateRoot.isRunning) {
                 ripple.play()
@@ -1760,22 +1760,15 @@ Item {
                     var pt = delegateRoot.mapToItem(null, 0, 0)
                     taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
                 }
-                if (!(willMinimizeNow && dock.liveMinimizedWindowsPosition !== 0)) {
-                    ripple.play()
-                    delegateRoot.triggerSingleJump()
-                }
-            }
-            if (willMinimizeNow) {
-                if (dock.liveMinimizedWindowsPosition !== 0) {
-                    // Captura um snapshot fresco da janela ativa antes de minimizar (atualiza conteúdo atual, ex.: novo site/aba).
-                    if (taskBackend.screencastAvailable) {
-                        const wins = taskBackend.openWindowsForCommand(model.cmd) || []
-                        if (wins.length > 0 && wins[0].uuid) {
-                            taskBackend.captureWindowSnapshot(String(wins[0].uuid), true)
-                        }
-                    }
+                if (willShowOverviewNow) {
+                    // Recolhe a onda e o tooltip imediatamente para não disputar com a transição do WindowView no KWin.
+                    dock.hideDockIconTip()
+                    dock.waveAmplitude = 0
                 } else {
-                    dock.playMinimizeSuckAt(appIcon)
+                    ripple.play()
+                    if (!delegateRoot.isFocused) {
+                        delegateRoot.triggerSingleJump()
+                    }
                 }
             }
             taskBackend.launchApp(model.cmd)

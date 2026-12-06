@@ -43,6 +43,9 @@ QStringList resolveAllWindowHandlesForLaunch(const QString &command, const QHash
 // Window View do KWin (estilo Exposé por app) — handles no formato UUID do KWin/Wayland.
 bool activateKWinWindowView(const QStringList &handles);
 
+// Retorna true quando o efeito Overview ou WindowView do KWin está ativo no momento.
+bool isKWinOverviewOrWindowViewActive();
+
 // Atualiza texto de classe+título WM da janela ativa em sessões X11 nativas.
 bool fillActiveHintsFromNativeStacking(QString &outClassLower, QString &outTitleLower, QSize *outInnerSizeOpt,
                                        QSize *screenSizeOpt);

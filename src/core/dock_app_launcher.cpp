@@ -273,7 +273,8 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
                 // cycleAppWindows, que já sabe lidar com o Hyprland.
                 cycleAppWindows(command, 1);
             } else {
-                DockHyprlandHelper::minimizeWindow(winToken);
+                // Estilo macOS: clicar em app já em foco mantém/foca a janela sem minimizar.
+                DockHyprlandHelper::focusWindow(winToken);
             }
             m_backend->m_activeAppClass = DockBrowserUtils::execBasenameFromCommand(command);
             m_backend->emitWindowsUpdatedCoalesced();
@@ -281,15 +282,11 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
         }
 
         if (m_backend->isPlasmaWaylandNativeActive()) {
-            if (dockItemMatchesForeground) {
-                if (tryShowAppWindowOverview(command)) {
-                    return;
-                }
-                m_backend->m_lastActiveWindowUuid.clear();
-                m_backend->m_waylandManager->minimizeWindow(winToken);
-            } else {
-                m_backend->m_waylandManager->activateWindow(winToken);
+            if (dockItemMatchesForeground && tryShowAppWindowOverview(command)) {
+                return;
             }
+            // Estilo macOS: sempre foca/traz para frente sem minimizar ao clicar no ícone em foco.
+            m_backend->m_waylandManager->activateWindow(winToken);
             return;
         }
 
@@ -301,11 +298,8 @@ void DockAppLauncher::completeLaunchApp(const QString &command, const QString &w
                     return;
                 }
             }
-            if (DockWindowManagement::activatePackedOrMinimize(winToken, dockItemMatchesForeground, command, wmGuess)) {
-                if (dockItemMatchesForeground) {
-                    m_backend->m_activeAppClass.clear();
-                    m_backend->m_activeAppTitle.clear();
-                } else if (!wmGuess.isEmpty()) {
+            if (DockWindowManagement::activatePackedOrMinimize(winToken, false, command, wmGuess)) {
+                if (!wmGuess.isEmpty()) {
                     m_backend->m_activeAppClass = wmGuess;
                 }
                 m_backend->emitWindowsUpdatedCoalesced();
@@ -432,6 +426,51 @@ void DockAppLauncher::closeApp(const QString &command)
                     return;
                 }
                 DockAppLauncher(backend).completeCloseApp(cmdCopy, winId);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void DockAppLauncher::minimizeApp(const QString &command)
+{
+    if (command.isEmpty()) {
+        return;
+    }
+
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        const QStringList handles = DockHyprlandHelper::windowAddressesForCommand(command, m_backend->knownApps);
+        if (!handles.isEmpty()) {
+            DockHyprlandHelper::minimizeWindow(handles.first());
+        }
+        return;
+    }
+
+    if (m_backend->isPlasmaWaylandNativeActive()) {
+        const QStringList handles = m_backend->m_waylandManager->windowUuidsForCommand(command, m_backend->knownApps);
+        if (!handles.isEmpty()) {
+            const QString target =
+                (!m_backend->m_lastActiveWindowUuid.isEmpty() && handles.contains(m_backend->m_lastActiveWindowUuid))
+                    ? m_backend->m_lastActiveWindowUuid
+                    : handles.first();
+            m_backend->m_lastActiveWindowUuid.clear();
+            m_backend->m_waylandManager->minimizeWindow(target);
+        }
+        return;
+    }
+
+    const QString cmdCopy = command;
+    const QHash<QString, QVariantMap> currentKnownApps = m_backend->knownApps;
+    TaskBackend *backend = m_backend;
+    (void)QtConcurrent::run([backend, cmdCopy, currentKnownApps]() {
+        const QString winId = DockWindowManagement::resolveWindowHandleForLaunch(cmdCopy, currentKnownApps);
+        QMetaObject::invokeMethod(
+            backend,
+            [backend, cmdCopy, winId]() {
+                if (winId.startsWith(QLatin1String("x11:"))) {
+                    QString wmGuess;
+                    DockWindowManagement::activatePackedOrMinimize(winId, true, cmdCopy, wmGuess);
+                    backend->emitWindowsUpdatedCoalesced();
+                }
             },
             Qt::QueuedConnection);
     });

@@ -1093,6 +1093,10 @@ Window {
         function onActiveWindowFullscreenChanged() {
             applyDockRetractedState()
         }
+        function onKwinOverviewExited() {
+            Qt.callLater(root.refreshDockBlur)
+            root.refreshPointerInputMask()
+        }
         function onSystemPrefersDarkChanged() {
             root.syncThemeWithSystem()
         }

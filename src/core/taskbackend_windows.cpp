@@ -137,6 +137,30 @@ void TaskBackend::syncFromPlasmaWayland()
     const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
 
     const PlasmaWindowInfo active = m_waylandManager->activeWindow();
+    bool exitedOverview = false;
+    if (active.uuid.isEmpty()) {
+        if (DockWindowManagement::isKWinOverviewOrWindowViewActive()) {
+            m_kwinOverviewWasActive = true;
+            if (m_overviewExitTimer && !m_overviewExitTimer->isActive()) {
+                m_overviewExitTimer->start();
+            }
+            return;
+        }
+        if (m_kwinOverviewWasActive) {
+            m_kwinOverviewWasActive = false;
+            if (m_overviewExitTimer && m_overviewExitTimer->isActive()) {
+                m_overviewExitTimer->stop();
+            }
+            exitedOverview = true;
+        }
+    } else if (m_kwinOverviewWasActive) {
+        m_kwinOverviewWasActive = false;
+        if (m_overviewExitTimer && m_overviewExitTimer->isActive()) {
+            m_overviewExitTimer->stop();
+        }
+        exitedOverview = true;
+    }
+
     const bool fullscreen =
         m_waylandManager->hasFullscreenWindowOnScreen(screenGeom) || (!active.uuid.isEmpty() && active.isFullscreen());
     const bool maximized = fullscreen || m_waylandManager->hasMaximizedWindowOnScreen(screenGeom);
@@ -190,6 +214,9 @@ void TaskBackend::syncFromPlasmaWayland()
     }
     m_windowsUpdatedPending = false;
     emit windowsUpdated();
+    if (exitedOverview) {
+        emit kwinOverviewExited();
+    }
 }
 
 void TaskBackend::pollActiveForegroundHints()

@@ -699,6 +699,11 @@ void TaskBackend::closeApp(const QString &command)
     DockAppLauncher(this).closeApp(command);
 }
 
+void TaskBackend::minimizeApp(const QString &command)
+{
+    DockAppLauncher(this).minimizeApp(command);
+}
+
 QVariantMap TaskBackend::parseDropInfo(const QString &urlStr)
 {
     QString path = urlStr.trimmed();

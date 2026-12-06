@@ -31,6 +31,7 @@ class DockAppLauncher
     void launchApp(const QString &command);
     void completeCloseApp(const QString &command, const QString &winId);
     void closeApp(const QString &command);
+    void minimizeApp(const QString &command);
     void cycleAppWindows(const QString &command, int direction);
 
   private:

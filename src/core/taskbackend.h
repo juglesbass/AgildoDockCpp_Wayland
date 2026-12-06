@@ -119,6 +119,7 @@ class TaskBackend : public QObject
     Q_INVOKABLE bool launchCustomCommand(const QString &command);
     Q_INVOKABLE QVariantList listRecentFolderItems(const QString &folderPathOrCmd, int maxItems = 15) const;
     Q_INVOKABLE void closeApp(const QString &command);
+    Q_INVOKABLE void minimizeApp(const QString &command);
     Q_INVOKABLE bool isAppRunning(const QString &command);
     Q_INVOKABLE bool isAppFocused(const QString &command);
     Q_INVOKABLE bool isAppDemandingAttention(const QString &command) const;
@@ -196,6 +197,7 @@ class TaskBackend : public QObject
     void activeWindowCoversWorkAreaChanged();
     void activeWindowMaximizedChanged();
     void activeWindowFullscreenChanged();
+    void kwinOverviewExited();
     void windowOverviewOnRefocusChanged();
     void notificationBadgesChanged();
     void launcherProgressChanged();
@@ -291,6 +293,8 @@ class TaskBackend : public QObject
     QSet<QString> m_runningCmdLines;
     QString m_lastActiveWindowUuid;
     QTimer *m_clearLastActiveTimer = nullptr;
+    QTimer *m_overviewExitTimer = nullptr;
+    bool m_kwinOverviewWasActive = false;
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;

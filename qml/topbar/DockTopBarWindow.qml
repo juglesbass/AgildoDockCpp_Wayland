@@ -470,6 +470,15 @@ Window {
     }
 
     Connections {
+        target: taskBackend
+        function onKwinOverviewExited() {
+            if (topBarWin.visible) {
+                blurSettleTimer.restart()
+            }
+        }
+    }
+
+    Connections {
         target: topBarBackend
         function onTrayItemsChanged() {
             topBarWin.syncTrayListModel()

@@ -10,6 +10,7 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusVariant>
 
 #include <KWindowSystem/kwindowsystem.h>
 #if defined(KWINDOWSYSTEM_HAVE_X11) && QT_CONFIG(xcb)
@@ -289,6 +290,32 @@ bool activateKWinWindowView(const QStringList &handles)
         return false;
     }
     return true;
+}
+
+bool isKWinOverviewOrWindowViewActive()
+{
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return false;
+    }
+
+    QDBusMessage msg =
+        QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+                                       QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    msg.setArguments({QStringLiteral("org.kde.kwin.Effects"), QStringLiteral("activeEffects")});
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 60);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        return false;
+    }
+    const QVariant arg = reply.arguments().constFirst();
+    const QStringList active =
+        arg.canConvert<QDBusVariant>() ? arg.value<QDBusVariant>().variant().toStringList() : arg.toStringList();
+    for (const QString &effect : active) {
+        if (effect.compare(QLatin1String("overview"), Qt::CaseInsensitive) == 0 ||
+            effect.compare(QLatin1String("windowview"), Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool fillActiveHintsFromNativeStacking(QString &outClassLower, QString &outTitleLower, QSize *outInnerSizeOpt,

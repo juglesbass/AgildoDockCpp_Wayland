@@ -1,5 +1,6 @@
 #include "dock_topbar_backend.h"
 #include "dock_hyprland_helper.h"
+#include "dock_window_management.h"
 #include "plasma_wayland_manager.h"
 #include "taskbackend.h"
 
@@ -500,6 +501,12 @@ void DockTopBarBackend::refreshActiveWindow()
             }
 
             bindActiveAppMenu(active.appMenuServiceName, active.appMenuObjectPath);
+            return;
+        }
+
+        // Quando Overview/WindowView está ativo no KWin, congela o estado da barra para
+        // evitar descida/salto de exclusiveZone ao entrar e sair da Visão de Tarefas.
+        if (DockWindowManagement::isKWinOverviewOrWindowViewActive()) {
             return;
         }
 

@@ -178,6 +178,10 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
                 }
             });
         }
+        m_overviewExitTimer = new QTimer(this);
+        m_overviewExitTimer->setSingleShot(true);
+        m_overviewExitTimer->setInterval(180);
+        connect(m_overviewExitTimer, &QTimer::timeout, this, &TaskBackend::syncFromPlasmaWayland);
         connect(m_waylandManager, &PlasmaWaylandManager::windowsChanged, this, &TaskBackend::syncFromPlasmaWayland);
         connect(m_waylandManager, &PlasmaWaylandManager::windowRemoved, this, [this](const QString &uuid) {
             cancelPendingSnapshot(uuid);
