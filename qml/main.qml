@@ -329,6 +329,12 @@ Window {
     property bool liveBehaviorKeepAppsFocused: false
     property bool liveBehaviorWindowOverviewOnRefocus: true
     property bool liveBehaviorShowUnpinnedApps: true
+    property bool liveBehaviorPinFileManager: true
+    onLiveBehaviorPinFileManagerChanged: {
+        if (liveBehaviorPinFileManager && appModel.count > 0) {
+            ensurePermanentFileManagerPinned(true)
+        }
+    }
     property bool liveBehaviorRememberRecentApps: false
     property bool liveBehaviorFilterCurrentDesktop: false
     property int liveBehaviorAutoHideDelayMs: 900

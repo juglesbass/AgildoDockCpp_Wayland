@@ -1,5 +1,6 @@
 #include "dock_config_manager.h"
 #include "dock_app_launcher.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -301,7 +302,8 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
     const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8(), &err);
     if (err.error != QJsonParseError::NoError) {
         if (errorOut) {
-            *errorOut = QStringLiteral("JSON inválido em %1: %2").arg(fileName, err.errorString());
+            *errorOut = QCoreApplication::translate("DockConfigManager", "JSON inválido em %1: %2")
+                            .arg(fileName, err.errorString());
         }
         return false;
     }
@@ -310,7 +312,8 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
         if (!doc.isObject() || !doc.object().value(QStringLiteral("apps")).isArray() ||
             doc.object().value(QStringLiteral("apps")).toArray().isEmpty()) {
             if (errorOut) {
-                *errorOut = QStringLiteral(
+                *errorOut = QCoreApplication::translate(
+                    "DockConfigManager",
                     "Snapshot inválido em dock_apps_snapshot.json (esperado objeto com lista 'apps' não vazia).");
             }
             return false;
@@ -321,7 +324,8 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
     if (fileName == QLatin1String("widgets.json")) {
         if (!doc.isArray()) {
             if (errorOut) {
-                *errorOut = QStringLiteral("Estrutura inválida em widgets.json (esperado array JSON).");
+                *errorOut = QCoreApplication::translate("DockConfigManager",
+                                                        "Estrutura inválida em widgets.json (esperado array JSON).");
             }
             return false;
         }
@@ -330,7 +334,9 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
 
     if (!doc.isObject()) {
         if (errorOut) {
-            *errorOut = QStringLiteral("Estrutura inválida em %1 (esperado objeto JSON).").arg(fileName);
+            *errorOut =
+                QCoreApplication::translate("DockConfigManager", "Estrutura inválida em %1 (esperado objeto JSON).")
+                    .arg(fileName);
         }
         return false;
     }
@@ -340,7 +346,9 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
         for (auto it = rootObj.constBegin(); it != rootObj.constEnd(); ++it) {
             if (!it.value().isArray()) {
                 if (errorOut) {
-                    *errorOut = QStringLiteral("Entrada inválida em custom_commands.json para '%1'.").arg(it.key());
+                    *errorOut = QCoreApplication::translate("DockConfigManager",
+                                                            "Entrada inválida em custom_commands.json para '%1'.")
+                                    .arg(it.key());
                 }
                 return false;
             }
@@ -357,14 +365,18 @@ static bool validateEmbeddedBackupJson(const QString &fileName, const QString &j
                     }
                 } else {
                     if (errorOut) {
-                        *errorOut = QStringLiteral("Item inválido em custom_commands.json para '%1'.").arg(it.key());
+                        *errorOut = QCoreApplication::translate("DockConfigManager",
+                                                                "Item inválido em custom_commands.json para '%1'.")
+                                        .arg(it.key());
                     }
                     return false;
                 }
                 QString cmdReason;
                 if (!DockAppLauncher::isValidCustomCommandSyntax(cmdText, &cmdReason)) {
                     if (errorOut) {
-                        *errorOut = QStringLiteral("Comando personalizado inválido em custom_commands.json ('%1'): %2")
+                        *errorOut = QCoreApplication::translate(
+                                        "DockConfigManager",
+                                        "Comando personalizado inválido em custom_commands.json ('%1'): %2")
                                         .arg(it.key(), cmdReason);
                     }
                     return false;
@@ -384,7 +396,8 @@ QVariantMap DockConfigManager::exportFullBackup(const QString &filePathOrUrl)
     const QString targetPath = normalizeBackupLocalPath(filePathOrUrl);
     if (targetPath.isEmpty()) {
         res.insert(QStringLiteral("ok"), false);
-        res.insert(QStringLiteral("error"), QStringLiteral("Caminho de destino inválido."));
+        res.insert(QStringLiteral("error"),
+                   QCoreApplication::translate("DockConfigManager", "Caminho de destino inválido."));
         return res;
     }
 
@@ -451,7 +464,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     const QString srcPath = normalizeBackupLocalPath(filePathOrUrl);
     if (srcPath.isEmpty()) {
         res.insert(QStringLiteral("ok"), false);
-        res.insert(QStringLiteral("error"), QStringLiteral("Arquivo de backup inválido."));
+        res.insert(QStringLiteral("error"),
+                   QCoreApplication::translate("DockConfigManager", "Arquivo de backup inválido."));
         return res;
     }
 
@@ -468,7 +482,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         res.insert(QStringLiteral("ok"), false);
-        res.insert(QStringLiteral("error"), QStringLiteral("JSON inválido: ") + err.errorString());
+        res.insert(QStringLiteral("error"),
+                   QCoreApplication::translate("DockConfigManager", "JSON inválido: ") + err.errorString());
         return res;
     }
 
@@ -476,7 +491,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     if (root.value(QStringLiteral("format")).toString() != QLatin1String("agildodock-backup") ||
         !root.value(QStringLiteral("settings")).isObject()) {
         res.insert(QStringLiteral("ok"), false);
-        res.insert(QStringLiteral("error"), QStringLiteral("Arquivo não é um backup válido da AgildoDock."));
+        res.insert(QStringLiteral("error"),
+                   QCoreApplication::translate("DockConfigManager", "Arquivo não é um backup válido da AgildoDock."));
         return res;
     }
 
@@ -488,7 +504,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     for (auto it = settingsObj.constBegin(); it != settingsObj.constEnd(); ++it) {
         if (it.key().trimmed().isEmpty()) {
             res.insert(QStringLiteral("ok"), false);
-            res.insert(QStringLiteral("error"), QStringLiteral("Backup contém chave de configuração vazia."));
+            res.insert(QStringLiteral("error"),
+                       QCoreApplication::translate("DockConfigManager", "Backup contém chave de configuração vazia."));
             return res;
         }
         const QVariant val = backupJsonToVariant(it.value());
@@ -505,7 +522,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     const QJsonValue filesVal = root.value(QStringLiteral("files"));
     if (!filesVal.isUndefined() && !filesVal.isNull() && !filesVal.isObject()) {
         res.insert(QStringLiteral("ok"), false);
-        res.insert(QStringLiteral("error"), QStringLiteral("Campo 'files' inválido no arquivo de backup."));
+        res.insert(QStringLiteral("error"),
+                   QCoreApplication::translate("DockConfigManager", "Campo 'files' inválido no arquivo de backup."));
         return res;
     }
     const QJsonObject filesObj = filesVal.toObject();
@@ -518,7 +536,9 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
         const QJsonValue snapVal = filesObj.value(QStringLiteral("dock_apps_snapshot.json"));
         if (!snapVal.isString()) {
             res.insert(QStringLiteral("ok"), false);
-            res.insert(QStringLiteral("error"), QStringLiteral("Conteúdo inválido para dock_apps_snapshot.json."));
+            res.insert(
+                QStringLiteral("error"),
+                QCoreApplication::translate("DockConfigManager", "Conteúdo inválido para dock_apps_snapshot.json."));
             return res;
         }
         const QString snapStr = snapVal.toString();
@@ -542,7 +562,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
         const QJsonValue fileVal = filesObj.value(name);
         if (!fileVal.isString()) {
             res.insert(QStringLiteral("ok"), false);
-            res.insert(QStringLiteral("error"), QStringLiteral("Conteúdo inválido para %1.").arg(name));
+            res.insert(QStringLiteral("error"),
+                       QCoreApplication::translate("DockConfigManager", "Conteúdo inválido para %1.").arg(name));
             return res;
         }
         const QString content = fileVal.toString();
@@ -563,7 +584,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     if (!validatedSnapshot.isEmpty()) {
         if (!saveDockAppsSnapshot(validatedSnapshot)) {
             res.insert(QStringLiteral("ok"), false);
-            res.insert(QStringLiteral("error"), QStringLiteral("Falha ao gravar dock_apps_snapshot.json."));
+            res.insert(QStringLiteral("error"),
+                       QCoreApplication::translate("DockConfigManager", "Falha ao gravar dock_apps_snapshot.json."));
             return res;
         }
         ++restoredFiles;
@@ -571,7 +593,8 @@ QVariantMap DockConfigManager::importFullBackup(const QString &filePathOrUrl)
     for (const auto &pair : std::as_const(validatedUserFiles)) {
         if (!writeUserJsonFile(pair.first, pair.second)) {
             res.insert(QStringLiteral("ok"), false);
-            res.insert(QStringLiteral("error"), QStringLiteral("Falha ao gravar %1.").arg(pair.first));
+            res.insert(QStringLiteral("error"),
+                       QCoreApplication::translate("DockConfigManager", "Falha ao gravar %1.").arg(pair.first));
             return res;
         }
         ++restoredFiles;

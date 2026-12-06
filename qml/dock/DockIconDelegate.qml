@@ -1740,6 +1740,8 @@ Item {
             }
             const willShowOverviewNow = !isSystemItem && delegateRoot.isFocused
                 && dock.liveBehaviorWindowOverviewOnRefocus && taskBackend.appWindowCount(model.cmd) >= 2
+            const minimizeFocusedOnClick = !isSystemItem && delegateRoot.isRunning && delegateRoot.isFocused
+                && !willShowOverviewNow && (dock.isTaskbarMode || dock.liveMinimizedWindowsPosition === 0)
 
             if (!delegateRoot.isRunning) {
                 ripple.play()
@@ -1754,11 +1756,16 @@ Item {
                     launchAnim.restart()
                 }
             } else {
-                if (dock.liveMinimizedWindowsPosition !== 0) {
+                if (dock.liveMinimizedWindowsPosition !== 0 && !dock.isTaskbarMode) {
                     dock.syncMinimizedZoneGeometry(true)
                 } else if (typeof taskBackend.reportIconGeometry === "function") {
                     var pt = delegateRoot.mapToItem(null, 0, 0)
                     taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
+                }
+                if (minimizeFocusedOnClick) {
+                    ripple.play()
+                    taskBackend.minimizeApp(model.cmd)
+                    return
                 }
                 if (willShowOverviewNow) {
                     // Recolhe a onda e o tooltip imediatamente para não disputar com a transição do WindowView no KWin.

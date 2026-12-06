@@ -2,6 +2,12 @@
 
 Guia curto para manter arquitetura, desempenho e consistência em alterações no repositório.
 
+## Escopo
+
+- **O que é:** doca Liquid Glass e barra superior leve/nativa para KDE Plasma Wayland e Hyprland.
+- **O que não é:** monitor completo de sistema (fica no `agildomonitor`) nem suíte de utilitários fora da doca e da barra.
+- **Política de release:** a série `2.2.x` recebe apenas correções; melhorias e reorganizações vão para a `2.3.0+`, aguardando alguns dias de uso real antes de cada tag.
+
 ## Build, testes e verificação obrigatórios
 
 - **Compilar com paralelismo seguro (máquina de 8 GB RAM):**

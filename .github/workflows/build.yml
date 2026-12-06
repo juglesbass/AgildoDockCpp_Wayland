@@ -33,12 +33,15 @@ jobs:
             ninja \
             git \
             extra-cmake-modules \
+            glib2 \
             kconfig \
             kglobalaccel \
+            kguiaddons \
             kirigami \
             kpipewire \
             kwindowsystem \
             layer-shell-qt \
+            libpulse \
             plasma-wayland-protocols \
             qt6-base \
             qt6-declarative \
@@ -99,12 +102,15 @@ jobs:
             ninja \
             git \
             extra-cmake-modules \
+            glib2 \
             kconfig \
             kglobalaccel \
+            kguiaddons \
             kirigami \
             kpipewire \
             kwindowsystem \
             layer-shell-qt \
+            libpulse \
             plasma-wayland-protocols \
             qt6-base \
             qt6-declarative \

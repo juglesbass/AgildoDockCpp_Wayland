@@ -635,7 +635,7 @@ QVariantMap TaskBackend::resolveAppMetadata(const QString &combinedClassLower, c
         fallbackName[0] = fallbackName[0].toUpper();
     }
     out.insert(QStringLiteral("cmd"), fallbackCmd);
-    out.insert(QStringLiteral("name"), fallbackName.isEmpty() ? QStringLiteral("Janela") : fallbackName);
+    out.insert(QStringLiteral("name"), fallbackName.isEmpty() ? tr("Janela") : fallbackName);
     out.insert(QStringLiteral("icon"),
                fallbackCmd.isEmpty() ? QStringLiteral("preferences-system-windows") : fallbackCmd.toLower());
     return out;
@@ -670,7 +670,7 @@ QVariantList TaskBackend::minimizedWindows() const
         }
         // Fallback limpo usando appId / classe
         outCmd = rawAppId;
-        outName = rawAppId.isEmpty() ? QStringLiteral("Janela") : rawAppId;
+        outName = rawAppId.isEmpty() ? tr("Janela") : rawAppId;
         outIcon = rawAppId.isEmpty() ? QStringLiteral("preferences-system-windows") : rawAppId.toLower();
     };
 

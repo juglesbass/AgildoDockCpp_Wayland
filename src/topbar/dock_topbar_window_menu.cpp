@@ -505,7 +505,7 @@ void DockTopBarBackend::refreshActiveWindow()
                                                          active.procCmdlineLower, active.appId);
             }
             const QString nextName = meta.value(QStringLiteral("name")).toString().isEmpty()
-                                         ? (active.appId.isEmpty() ? QStringLiteral("Área de Trabalho") : active.appId)
+                                         ? (active.appId.isEmpty() ? tr("Área de Trabalho") : active.appId)
                                          : meta.value(QStringLiteral("name")).toString();
             const QString nextIcon = meta.value(QStringLiteral("icon")).toString();
             const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
@@ -545,9 +545,10 @@ void DockTopBarBackend::refreshActiveWindow()
             return;
         }
 
+        const QString desktopLabel = tr("Área de Trabalho");
         if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
-            !m_activeWindowUuid.isEmpty() || m_activeAppName != QLatin1String("Área de Trabalho")) {
-            m_activeAppName = QStringLiteral("Área de Trabalho");
+            !m_activeWindowUuid.isEmpty() || m_activeAppName != desktopLabel) {
+            m_activeAppName = desktopLabel;
             m_activeAppIcon = QStringLiteral("user-desktop");
             m_activeAppCmd.clear();
             m_activeWindowUuid.clear();

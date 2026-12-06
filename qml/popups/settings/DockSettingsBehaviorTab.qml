@@ -8,7 +8,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual zona exclusiva folga respiro espaco margem")
+    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual zona exclusiva folga respiro espaco margem gerenciador arquivos ficheiros finder fixar")
                                    : settingsWin.activeTab === 0
     Layout.fillWidth: true
     spacing: 16
@@ -198,7 +198,7 @@ ColumnLayout {
         implicitHeight: appCol.implicitHeight + 24
         color: settingsWin.uiCardBg
         // Filtro da busca: o card some quando o texto procurado nao bate.
-        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas minimizar destino icone app aplicativo janela windows 11 esquerda direita area trabalho desktop virtual")
+        visible: settingsWin.cardMatch("tarefas apps execucao nao fixados macos exibicao miniaturas preview hover minimizadas minimizar destino icone app aplicativo janela windows 11 esquerda direita area trabalho desktop virtual gerenciador arquivos ficheiros finder fixar")
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
 
@@ -215,6 +215,13 @@ ColumnLayout {
                 text: qsTr("Mostrar apps em execução não fixados")
                 checked: dock.liveBehaviorShowUnpinnedApps
                 onToggled: dock.liveBehaviorShowUnpinnedApps = checked
+                palette.text: settingsWin.uiTextPrimary
+            }
+
+            CheckBox {
+                text: qsTr("Manter gerenciador de arquivos fixo na primeira posição (estilo Finder)")
+                checked: dock.liveBehaviorPinFileManager
+                onToggled: dock.liveBehaviorPinFileManager = checked
                 palette.text: settingsWin.uiTextPrimary
             }
 

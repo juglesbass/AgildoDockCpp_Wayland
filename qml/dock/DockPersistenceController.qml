@@ -77,6 +77,7 @@ Item {
         property bool behaviorKeepAppsFocused: false
         property bool behaviorWindowOverviewOnRefocus: true
         property bool behaviorShowUnpinnedApps: true
+        property bool behaviorPinFileManager: true
         property bool behaviorRememberRecentApps: false
         property bool behaviorFilterCurrentDesktop: false
         property int behaviorAutoHideDelayMs: 900
@@ -423,6 +424,7 @@ Item {
         dockRoot.liveBehaviorKeepAppsFocused = dockSettings.behaviorKeepAppsFocused
         dockRoot.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
         dockRoot.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
+        dockRoot.liveBehaviorPinFileManager = dockSettings.behaviorPinFileManager !== undefined ? dockSettings.behaviorPinFileManager : true
         dockRoot.liveBehaviorRememberRecentApps = dockSettings.behaviorRememberRecentApps
         dockRoot.liveBehaviorFilterCurrentDesktop = dockSettings.behaviorFilterCurrentDesktop === true
         dockRoot.liveBehaviorAutoHideDelayMs = dockSettings.behaviorAutoHideDelayMs

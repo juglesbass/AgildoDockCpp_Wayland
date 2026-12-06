@@ -259,8 +259,16 @@ void DockTopBarBackend::triggerWindowOverview()
     }
 }
 
+bool DockTopBarBackend::showDesktopSupported() const
+{
+    return !DockHyprlandHelper::isHyprlandActive();
+}
+
 void DockTopBarBackend::toggleShowDesktop()
 {
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && bus.interface() &&
         bus.interface()->isServiceRegistered(QStringLiteral("org.kde.kglobalaccel"))) {
@@ -279,9 +287,6 @@ void DockTopBarBackend::toggleShowDesktop()
             kwin.asyncCall(QStringLiteral("showDesktop"), !currentlyShowing);
             return;
         }
-    }
-    if (DockHyprlandHelper::isHyprlandActive()) {
-        DockHyprlandHelper::dispatch(QStringLiteral("togglespecialworkspace desktop"));
     }
 }
 

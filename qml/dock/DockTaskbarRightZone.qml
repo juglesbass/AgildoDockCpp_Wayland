@@ -673,6 +673,7 @@ Item {
         // Faixa fina "Mostrar área de trabalho" no canto direito (estilo Windows 11)
         Rectangle {
             id: showDesktopStrip
+            visible: typeof topBarBackend === "undefined" || !topBarBackend || topBarBackend.showDesktopSupported
             implicitWidth: 10
             implicitHeight: rightZoneRoot.pillHeightPx
             radius: 3

@@ -228,6 +228,7 @@ Window {
         dock.liveBehaviorKeepAppsFocused = dock.appSettings.behaviorKeepAppsFocused
         dock.liveBehaviorWindowOverviewOnRefocus = dock.appSettings.behaviorWindowOverviewOnRefocus
         dock.liveBehaviorShowUnpinnedApps = dock.appSettings.behaviorShowUnpinnedApps
+        dock.liveBehaviorPinFileManager = dock.appSettings.behaviorPinFileManager !== undefined ? dock.appSettings.behaviorPinFileManager : true
         dock.liveBehaviorRememberRecentApps = dock.appSettings.behaviorRememberRecentApps
         dock.liveBehaviorFilterCurrentDesktop = dock.appSettings.behaviorFilterCurrentDesktop === true
         dock.liveBehaviorAutoHideDelayMs = dock.appSettings.behaviorAutoHideDelayMs
@@ -333,6 +334,7 @@ Window {
             dock.appSettings.behaviorKeepAppsFocused = dock.liveBehaviorKeepAppsFocused
             dock.appSettings.behaviorWindowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             dock.appSettings.behaviorShowUnpinnedApps = dock.liveBehaviorShowUnpinnedApps
+            dock.appSettings.behaviorPinFileManager = dock.liveBehaviorPinFileManager
             dock.appSettings.behaviorRememberRecentApps = dock.liveBehaviorRememberRecentApps
             dock.appSettings.behaviorFilterCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
             dock.appSettings.behaviorAutoHideDelayMs = dock.liveBehaviorAutoHideDelayMs
@@ -433,6 +435,7 @@ Window {
         dock.liveDockOffsetY = 0
         dock.liveDockEdge = 0
         dock.liveDockTaskbarMode = false
+        dock.liveBehaviorPinFileManager = true
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0
         dock.liveTopBarExclusiveGap = 0
@@ -495,6 +498,7 @@ Window {
             launchBounceIntensity: dock.liveLaunchBounceIntensity,
             dockEdge: dock.liveDockEdge,
             dockTaskbarMode: dock.liveDockTaskbarMode,
+            behaviorPinFileManager: dock.liveBehaviorPinFileManager,
             behaviorAutoHide: dock.liveBehaviorAutoHide,
             behaviorDodgeWindows: dock.liveBehaviorDodgeWindows,
             topBarEnabled: dock.liveTopBarEnabled,
@@ -555,6 +559,7 @@ Window {
             if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
             if (p.topBarClockFormat !== undefined) dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(p.topBarClockFormat))))
             if (p.dockTaskbarMode !== undefined) dock.liveDockTaskbarMode = p.dockTaskbarMode === true
+            if (p.behaviorPinFileManager !== undefined) dock.liveBehaviorPinFileManager = p.behaviorPinFileManager === true
             if (p.behaviorAutoHide !== undefined) dock.liveBehaviorAutoHide = p.behaviorAutoHide === true
             if (p.behaviorDodgeWindows !== undefined) dock.liveBehaviorDodgeWindows = p.behaviorDodgeWindows === true
             if (p.minimizedWindowsPosition !== undefined) {

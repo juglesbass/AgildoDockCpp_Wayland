@@ -174,6 +174,15 @@ int main(int argc, char *argv[])
 
     QGuiApplication::setDesktopFileName(QStringLiteral("org.agildosoft.agildodock"));
     QGuiApplication app(argc, argv);
+
+    const QString compiledQtVersion = QStringLiteral(QT_VERSION_STR);
+    const QString runtimeQtVersion = QString::fromLatin1(qVersion());
+    if (compiledQtVersion.section(QLatin1Char('.'), 0, 1) != runtimeQtVersion.section(QLatin1Char('.'), 0, 1)) {
+        qWarning().noquote() << QStringLiteral(
+                                    "AgildoDock: compilado com Qt %1, executando com Qt %2 — recomenda-se recompilar o "
+                                    "pacote para evitar incompatibilidades de módulos privados.")
+                                    .arg(compiledQtVersion, runtimeQtVersion);
+    }
     // Essencial para ocultar a doca e a barra superior simultaneamente em tela cheia
     // (ou via atalho --toggle-dock) sem encerrar o processo da sessão.
     app.setQuitOnLastWindowClosed(false);

@@ -2,6 +2,39 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pt_BR">
 <context>
+    <name>DockAppLauncher</name>
+    <message>
+        <location filename="../src/core/dock_app_launcher.cpp" line="+103"/>
+        <source>Comando personalizado vazio.</source>
+        <translation>Comando personalizado vazio.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Comando personalizado excede o limite de tamanho.</source>
+        <translation>Comando personalizado excede o limite de tamanho.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Comando personalizado contém caracteres de controle inválidos.</source>
+        <translation>Comando personalizado contém caracteres de controle inválidos.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Operadores de shell não são permitidos em comandos personalizados.</source>
+        <translation>Operadores de shell não são permitidos em comandos personalizados.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Não foi possível interpretar o executável do comando personalizado.</source>
+        <translation>Não foi possível interpretar o executável do comando personalizado.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Executável não encontrado: </source>
+        <translation>Executável não encontrado: </translation>
+    </message>
+</context>
+<context>
     <name>DockAppMenuHeader</name>
     <message>
         <location filename="../qml/popups/appmenu/DockAppMenuHeader.qml" line="+106"/>
@@ -57,7 +90,7 @@
         <translation>Abrir aplicativo</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>Desafixar da dock</source>
         <translation>Desafixar da dock</translation>
     </message>
@@ -123,6 +156,94 @@
         <location line="+200"/>
         <source>Nenhum aplicativo encontrado</source>
         <translation>Nenhum aplicativo encontrado</translation>
+    </message>
+</context>
+<context>
+    <name>DockConfigManager</name>
+    <message>
+        <location filename="../src/core/dock_config_manager.cpp" line="+305"/>
+        <source>JSON inválido em %1: %2</source>
+        <translation>JSON inválido em %1: %2</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Snapshot inválido em dock_apps_snapshot.json (esperado objeto com lista &apos;apps&apos; não vazia).</source>
+        <translation>Snapshot inválido em dock_apps_snapshot.json (esperado objeto com lista &apos;apps&apos; não vazia).</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Estrutura inválida em widgets.json (esperado array JSON).</source>
+        <translation>Estrutura inválida em widgets.json (esperado array JSON).</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Estrutura inválida em %1 (esperado objeto JSON).</source>
+        <translation>Estrutura inválida em %1 (esperado objeto JSON).</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Entrada inválida em custom_commands.json para &apos;%1&apos;.</source>
+        <translation>Entrada inválida em custom_commands.json para &apos;%1&apos;.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Item inválido em custom_commands.json para &apos;%1&apos;.</source>
+        <translation>Item inválido em custom_commands.json para &apos;%1&apos;.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Comando personalizado inválido em custom_commands.json (&apos;%1&apos;): %2</source>
+        <translation>Comando personalizado inválido em custom_commands.json (&apos;%1&apos;): %2</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Caminho de destino inválido.</source>
+        <translation>Caminho de destino inválido.</translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Arquivo de backup inválido.</source>
+        <translation>Arquivo de backup inválido.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>JSON inválido: </source>
+        <translation>JSON inválido: </translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Arquivo não é um backup válido da AgildoDock.</source>
+        <translation>Arquivo não é um backup válido da AgildoDock.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Backup contém chave de configuração vazia.</source>
+        <translation>Backup contém chave de configuração vazia.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Campo &apos;files&apos; inválido no arquivo de backup.</source>
+        <translation>Campo &apos;files&apos; inválido no arquivo de backup.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Conteúdo inválido para dock_apps_snapshot.json.</source>
+        <translation>Conteúdo inválido para dock_apps_snapshot.json.</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Conteúdo inválido para %1.</source>
+        <translation>Conteúdo inválido para %1.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Falha ao gravar dock_apps_snapshot.json.</source>
+        <translation>Falha ao gravar dock_apps_snapshot.json.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Falha ao gravar %1.</source>
+        <translation>Falha ao gravar %1.</translation>
     </message>
 </context>
 <context>
@@ -403,7 +524,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+162"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+180"/>
         <source>Lançador na doca</source>
         <translation>Lançador na dock</translation>
     </message>
@@ -423,7 +544,7 @@
         <translation>Aplicativo fixado na dock</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+262"/>
         <source>Em foco</source>
         <translation>Em foco</translation>
     </message>
@@ -443,7 +564,7 @@
         <translation>Baixando… %1%</translation>
     </message>
     <message>
-        <location line="+879"/>
+        <location line="+914"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -456,12 +577,17 @@
         <translation>Aplicativos</translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+188"/>
+        <source>Ficheiros</source>
+        <translation>Arquivos</translation>
+    </message>
+    <message>
+        <location line="+160"/>
         <source>Janela</source>
         <translation>Janela</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+272"/>
         <source>Reciclagem</source>
         <translation>Lixeira</translation>
     </message>
@@ -469,7 +595,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+468"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+486"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração restaurada do backup local de segurança.</translation>
     </message>
@@ -484,7 +610,7 @@
         <translation>Terminal</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Transferências</source>
         <translation>Downloads</translation>
     </message>
@@ -527,7 +653,7 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+209"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+208"/>
         <source>Prévia</source>
         <translation>Prévia</translation>
     </message>
@@ -890,7 +1016,17 @@
         <translation>Ocultar automaticamente em janelas em tela cheia</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+9"/>
+        <source>Folga da zona exclusiva</source>
+        <translation>Folga da zona exclusiva</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Espaço extra entre a doca e as janelas maximizadas quando a doca reserva espaço no ecrã (0 px = rente).</source>
+        <translation>Espaço extra entre a doca e as janelas maximizadas quando a doca reserva espaço no ecrã (0 px = rente).</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Exibição de Tarefas</source>
         <translation>Exibição de Tarefas</translation>
     </message>
@@ -903,6 +1039,11 @@
         <location line="+3"/>
         <source>Mostrar apps em execução não fixados</source>
         <translation>Mostrar apps em execução não fixados</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Manter gerenciador de arquivos fixo na primeira posição (estilo Finder)</source>
+        <translation>Manter gerenciador de arquivos fixo na primeira posição (estilo Finder)</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -1114,7 +1255,17 @@
         <translation>Opacidade do vidro</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+13"/>
+        <source>Folga da zona exclusiva</source>
+        <translation>Folga da zona exclusiva</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Espaço extra abaixo da barra superior para as janelas maximizadas não ficarem coladas nela (0 px = rente).</source>
+        <translation>Espaço extra abaixo da barra superior para as janelas maximizadas não ficarem coladas nela (0 px = rente).</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Módulos e Comportamento</source>
         <translation>Módulos e Comportamento</translation>
     </message>
@@ -1637,17 +1788,17 @@
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+788"/>
+        <location line="+804"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-787"/>
+        <location line="-803"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+844"/>
+        <location line="+860"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1657,7 +1808,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-825"/>
+        <location line="-841"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1692,7 +1843,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+467"/>
+        <location line="+483"/>
         <source>Resultados da busca</source>
         <translation>Resultados da busca</translation>
     </message>
@@ -1718,7 +1869,7 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="-603"/>
+        <location line="-619"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
@@ -1728,7 +1879,7 @@
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+827"/>
+        <location line="+843"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1746,7 +1897,7 @@
         <translation>Ícones ocultos</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+291"/>
         <source>Mostrar área de trabalho</source>
         <translation>Mostrar área de trabalho</translation>
     </message>
@@ -1895,9 +2046,24 @@
     </message>
 </context>
 <context>
+    <name>DockTopBarBackend</name>
+    <message>
+        <location filename="../src/topbar/dock_topbar_backend.cpp" line="+122"/>
+        <location filename="../src/topbar/dock_topbar_window_menu.cpp" line="+508"/>
+        <location line="+40"/>
+        <source>Área de Trabalho</source>
+        <translation>Área de Trabalho</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_controls.cpp" line="+85"/>
+        <source>Mudo</source>
+        <translation>Mudo</translation>
+    </message>
+</context>
+<context>
     <name>DockTopBarCalendarPopup</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarCalendarPopup.qml" line="+176"/>
+        <location filename="../qml/topbar/DockTopBarCalendarPopup.qml" line="+188"/>
         <source>Carregando…</source>
         <translation>Carregando…</translation>
     </message>
@@ -2636,9 +2802,18 @@
     </message>
 </context>
 <context>
+    <name>TaskBackend</name>
+    <message>
+        <location filename="../src/core/taskbackend_windows.cpp" line="+638"/>
+        <location line="+35"/>
+        <source>Janela</source>
+        <translation>Janela</translation>
+    </message>
+</context>
+<context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+853"/>
+        <location filename="../qml/main.qml" line="+894"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
     </message>

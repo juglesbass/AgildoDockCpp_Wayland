@@ -29,12 +29,21 @@ Item {
         }
     }
 
+    function syncClockLabels(now) {
+        const loc = Qt.locale()
+        const fmtMode = calView.dock.liveTopBarClockFormat
+        const use12h = (fmtMode === 2) || (fmtMode === 0 && /[aA]/.test(loc.timeFormat(Locale.ShortFormat)))
+        const timePattern = use12h
+            ? (calView.dock.liveTopBarShowSeconds ? "h:mm:ss AP" : "h:mm AP")
+            : (calView.dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
+        calView.liveTimeText = now.toLocaleTimeString(loc, timePattern)
+        const fullDate = now.toLocaleDateString(loc, Locale.LongFormat)
+        calView.liveDateText = fullDate.length > 0 ? (fullDate.charAt(0).toUpperCase() + fullDate.slice(1)) : ""
+    }
+
     function updateLiveClock() {
         const now = new Date()
-        const loc = Qt.locale()
-        calView.liveTimeText = now.toLocaleTimeString(loc, calView.dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
-        const fullDate = now.toLocaleDateString(loc, "dddd, d 'de' MMMM")
-        calView.liveDateText = fullDate.length > 0 ? (fullDate.charAt(0).toUpperCase() + fullDate.slice(1)) : ""
+        calView.syncClockLabels(now)
         const dayKey = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate()
         if (dayKey !== calView.lastBuiltDayKey) {
             calView.rebuildCalendar()
@@ -43,10 +52,7 @@ Item {
 
     function rebuildCalendar() {
         const now = new Date()
-        const loc = Qt.locale()
-        calView.liveTimeText = now.toLocaleTimeString(loc, calView.dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
-        const fullDate = now.toLocaleDateString(loc, "dddd, d 'de' MMMM")
-        calView.liveDateText = fullDate.length > 0 ? (fullDate.charAt(0).toUpperCase() + fullDate.slice(1)) : ""
+        calView.syncClockLabels(now)
         calView.lastBuiltDayKey = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate()
 
         const firstDay = new Date(calView.displayYear, calView.displayMonth, 1)
@@ -104,6 +110,12 @@ Item {
         running: calView.host.visible
         repeat: true
         onTriggered: calView.updateLiveClock()
+    }
+
+    Connections {
+        target: calView.dock
+        function onLiveTopBarClockFormatChanged() { calView.updateLiveClock() }
+        function onLiveTopBarShowSecondsChanged() { calView.updateLiveClock() }
     }
 
     ColumnLayout {

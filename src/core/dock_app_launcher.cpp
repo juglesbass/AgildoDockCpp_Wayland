@@ -7,6 +7,7 @@
 
 #include <KWaylandExtras>
 #include <KWindowSystem>
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -99,13 +100,14 @@ bool DockAppLauncher::isValidCustomCommandSyntax(const QString &command, QString
     const QString trimmed = command.trimmed();
     if (trimmed.isEmpty()) {
         if (reasonOut) {
-            *reasonOut = QStringLiteral("Comando personalizado vazio.");
+            *reasonOut = QCoreApplication::translate("DockAppLauncher", "Comando personalizado vazio.");
         }
         return false;
     }
     if (trimmed.size() > 4096) {
         if (reasonOut) {
-            *reasonOut = QStringLiteral("Comando personalizado excede o limite de tamanho.");
+            *reasonOut =
+                QCoreApplication::translate("DockAppLauncher", "Comando personalizado excede o limite de tamanho.");
         }
         return false;
     }
@@ -113,21 +115,24 @@ bool DockAppLauncher::isValidCustomCommandSyntax(const QString &command, QString
         const ushort code = ch.unicode();
         if ((code < 0x20 && code != '\t') || code == 0x7F) {
             if (reasonOut) {
-                *reasonOut = QStringLiteral("Comando personalizado contém caracteres de controle inválidos.");
+                *reasonOut = QCoreApplication::translate(
+                    "DockAppLauncher", "Comando personalizado contém caracteres de controle inválidos.");
             }
             return false;
         }
     }
     if (commandHasShellOperators(trimmed)) {
         if (reasonOut) {
-            *reasonOut = QStringLiteral("Operadores de shell não são permitidos em comandos personalizados.");
+            *reasonOut = QCoreApplication::translate(
+                "DockAppLauncher", "Operadores de shell não são permitidos em comandos personalizados.");
         }
         return false;
     }
     const LaunchPlan plan = parseExecCommand(trimmed);
     if (!plan.isValid()) {
         if (reasonOut) {
-            *reasonOut = QStringLiteral("Não foi possível interpretar o executável do comando personalizado.");
+            *reasonOut = QCoreApplication::translate(
+                "DockAppLauncher", "Não foi possível interpretar o executável do comando personalizado.");
         }
         return false;
     }
@@ -145,7 +150,7 @@ bool DockAppLauncher::isValidCustomCommand(const QString &command, QString *reas
         (plan.program.contains(QLatin1Char('/')) && fi.exists() && fi.isFile() && fi.isExecutable());
     if (!directExec && QStandardPaths::findExecutable(plan.program).isEmpty()) {
         if (reasonOut) {
-            *reasonOut = QStringLiteral("Executável não encontrado: ") + plan.program;
+            *reasonOut = QCoreApplication::translate("DockAppLauncher", "Executável não encontrado: ") + plan.program;
         }
         return false;
     }

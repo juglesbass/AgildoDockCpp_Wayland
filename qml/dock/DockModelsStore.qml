@@ -163,7 +163,7 @@ QtObject {
     }
 
     function isPermanentPinnedIndex(idx) {
-        return idx === 0 && appModel.count > 0 && isPermanentFileManagerCmd(appModel.get(0).cmd)
+        return dockRoot.liveBehaviorPinFileManager !== false && idx === 0 && appModel.count > 0 && isPermanentFileManagerCmd(appModel.get(0).cmd)
     }
 
     function isPermanentPinnedCommand(cmd) {
@@ -176,6 +176,9 @@ QtObject {
     }
 
     function ensurePermanentFileManagerPinned(persistIfChanged) {
+        if (dockRoot.liveBehaviorPinFileManager === false) {
+            return false
+        }
         let fmIdx = -1
         for (let i = 0; i < appModel.count; i++) {
             const entry = appModel.get(i)

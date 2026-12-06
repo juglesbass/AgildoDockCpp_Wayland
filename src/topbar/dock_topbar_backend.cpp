@@ -119,7 +119,7 @@ QVariantList DockTopBarBackend::parsePactlSinksJson(const QByteArray &jsonData, 
 }
 
 DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
-    : QObject(parent), m_taskBackend(taskBackend), m_activeAppName(QStringLiteral("Área de Trabalho"))
+    : QObject(parent), m_taskBackend(taskBackend), m_activeAppName(tr("Área de Trabalho"))
 {
     loadStaticSystemInfo();
     m_hardware = new DockHardwareMonitor(this);

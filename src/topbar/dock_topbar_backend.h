@@ -117,6 +117,7 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString distroPrettyName READ distroPrettyName CONSTANT)
     Q_PROPERTY(QString kernelVersion READ kernelVersion CONSTANT)
     Q_PROPERTY(QString memorySummary READ memorySummary CONSTANT)
+    Q_PROPERTY(bool showDesktopSupported READ showDesktopSupported CONSTANT)
 
   public:
     explicit DockTopBarBackend(TaskBackend *taskBackend, QObject *parent = nullptr);
@@ -259,6 +260,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void activateVirtualDesktop(const QString &desktopId);
     Q_INVOKABLE void switchVirtualDesktopDelta(int delta);
     Q_INVOKABLE void triggerWindowOverview();
+    bool showDesktopSupported() const;
     Q_INVOKABLE void toggleShowDesktop();
     Q_INVOKABLE void openSearch();
     Q_INVOKABLE void takeScreenshot(const QString &mode = QStringLiteral("region"));

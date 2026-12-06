@@ -22,9 +22,9 @@
 
 namespace
 {
-constexpr int kMaxReconnectAttempts = 5;
 constexpr int kReconnectBaseMs = 1000;
 constexpr int kReconnectCapMs = 15000;
+constexpr int kReconnectMaxShift = 4; // 1s, 2s, 4s, 8s, 15s (teto contínuo)
 } // namespace
 
 DockAudioClient::DockAudioClient(QObject *parent) : QObject(parent)
@@ -125,6 +125,10 @@ void DockAudioClient::ensureConnected()
 
 void DockAudioClient::refresh()
 {
+    if (!m_ctx && !m_ready && m_reconnectTimer && m_reconnectTimer->isActive()) {
+        m_reconnectTimer->stop();
+        m_reconnectAttempt = 0;
+    }
     ensureConnected();
     if (!m_ready) {
         return;
@@ -151,11 +155,14 @@ void DockAudioClient::cleanupContext()
 
 void DockAudioClient::scheduleReconnect()
 {
-    if (m_destroying || !m_reconnectTimer || m_reconnectAttempt >= kMaxReconnectAttempts) {
+    if (m_destroying || !m_reconnectTimer) {
         return;
     }
-    const int delayMs = qMin(kReconnectCapMs, kReconnectBaseMs * (1 << m_reconnectAttempt));
-    ++m_reconnectAttempt;
+    const int shift = qBound(0, m_reconnectAttempt, kReconnectMaxShift);
+    const int delayMs = qMin(kReconnectCapMs, kReconnectBaseMs * (1 << shift));
+    if (m_reconnectAttempt < kReconnectMaxShift) {
+        ++m_reconnectAttempt;
+    }
     m_reconnectTimer->start(delayMs);
 }
 
@@ -352,6 +359,10 @@ void DockAudioClient::setVolumePercent(int percent)
         emit audioChanged(m_volumePercent, m_muted);
     }
 
+    if (!m_ctx && !m_ready && m_reconnectTimer && m_reconnectTimer->isActive()) {
+        m_reconnectTimer->stop();
+        m_reconnectAttempt = 0;
+    }
     ensureConnected();
     if (!m_ctx || !m_ready) {
         return;
@@ -387,6 +398,10 @@ void DockAudioClient::toggleMute()
     m_muted = nextMuted;
     emit audioChanged(m_volumePercent, m_muted);
 
+    if (!m_ctx && !m_ready && m_reconnectTimer && m_reconnectTimer->isActive()) {
+        m_reconnectTimer->stop();
+        m_reconnectAttempt = 0;
+    }
     ensureConnected();
     if (!m_ctx || !m_ready) {
         return;
@@ -410,6 +425,10 @@ void DockAudioClient::setDefaultSink(const QString &sinkName)
     m_defaultSinkName = target;
     updateActiveFlagsInSinks();
 
+    if (!m_ctx && !m_ready && m_reconnectTimer && m_reconnectTimer->isActive()) {
+        m_reconnectTimer->stop();
+        m_reconnectAttempt = 0;
+    }
     ensureConnected();
     if (!m_ctx || !m_ready) {
         return;

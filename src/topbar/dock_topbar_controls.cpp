@@ -82,8 +82,7 @@ void DockTopBarBackend::toggleMute()
                                  : (m_volumePercent < 40 ? QStringLiteral("audio-volume-low-symbolic")
                                                          : QStringLiteral("audio-volume-high-symbolic"));
         triggerOsd(icon, QStringLiteral("Volume"), m_volumeMuted ? 0 : qMin(100, m_volumePercent),
-                   m_volumeMuted ? QStringLiteral("Mudo") : (QString::number(m_volumePercent) + QLatin1Char('%')),
-                   m_volumeMuted);
+                   m_volumeMuted ? tr("Mudo") : (QString::number(m_volumePercent) + QLatin1Char('%')), m_volumeMuted);
     }
     if (m_taskBackend && m_taskBackend->audioClient()) {
         m_taskBackend->audioClient()->toggleMute();
