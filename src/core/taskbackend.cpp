@@ -183,6 +183,11 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
             cancelPendingSnapshot(uuid);
             evictWindowThumbnail(uuid);
         });
+        connect(m_waylandManager, &PlasmaWaylandManager::windowMinimized, this, [this](const QString &uuid) {
+            if (m_autoCaptureMinimizedThumbnails && screencastAvailable()) {
+                captureWindowSnapshot(uuid, false);
+            }
+        });
         connect(m_waylandManager, &PlasmaWaylandManager::windowStreamReady, this,
                 [this](const QString &uuid, quint32 nodeId, quint64 objectSerial) {
                     if (m_pendingSnapshotUuids.contains(uuid)) {
@@ -201,6 +206,11 @@ TaskBackend::TaskBackend(QObject *parent) : QObject(parent)
         timer->start(kSystemPollIntervalMs);
         QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
     }
+}
+
+TaskBackend::~TaskBackend()
+{
+    shutdownSnapshotWorker();
 }
 
 bool TaskBackend::isPlasmaWaylandNativeActive() const
@@ -405,6 +415,15 @@ void TaskBackend::setWindowOverviewOnRefocus(bool enabled)
     }
     m_windowOverviewOnRefocus = enabled;
     emit windowOverviewOnRefocusChanged();
+}
+
+void TaskBackend::setAutoCaptureMinimizedThumbnails(bool enabled)
+{
+    if (m_autoCaptureMinimizedThumbnails == enabled) {
+        return;
+    }
+    m_autoCaptureMinimizedThumbnails = enabled;
+    emit autoCaptureMinimizedThumbnailsChanged();
 }
 
 void TaskBackend::trimMemory() const

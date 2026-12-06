@@ -20,6 +20,8 @@
 #include <QWindow>
 
 class QQuickWindow;
+class QThread;
+class DockSnapshotWorker;
 class DockUnityLauncherService;
 class DockBrowserDownloadWatcher;
 class PlasmaWaylandManager;
@@ -28,6 +30,7 @@ class TaskBackend : public QObject
 {
     Q_OBJECT
     friend class DockAppLauncher;
+    friend class DockSnapshotWorker;
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
     Q_PROPERTY(bool activeWindowMaximized READ activeWindowMaximized NOTIFY activeWindowMaximizedChanged)
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
@@ -43,10 +46,13 @@ class TaskBackend : public QObject
     Q_PROPERTY(QVariantList availableScreens READ availableScreens NOTIFY screensChanged)
     Q_PROPERTY(bool filterByCurrentDesktop READ filterByCurrentDesktop WRITE setFilterByCurrentDesktop NOTIFY
                    filterByCurrentDesktopChanged)
+    Q_PROPERTY(bool autoCaptureMinimizedThumbnails READ autoCaptureMinimizedThumbnails WRITE
+                   setAutoCaptureMinimizedThumbnails NOTIFY autoCaptureMinimizedThumbnailsChanged)
     Q_PROPERTY(int iconThemeRevision READ iconThemeRevision NOTIFY iconThemeRevisionChanged)
 
   public:
     explicit TaskBackend(QObject *parent = nullptr);
+    ~TaskBackend() override;
 
     void setMainWindow(QWindow *win);
     QWindow *mainWindow() const { return m_mainWindow; }
@@ -144,6 +150,8 @@ class TaskBackend : public QObject
 
     bool windowOverviewOnRefocus() const { return m_windowOverviewOnRefocus; }
     void setWindowOverviewOnRefocus(bool enabled);
+    bool autoCaptureMinimizedThumbnails() const { return m_autoCaptureMinimizedThumbnails; }
+    void setAutoCaptureMinimizedThumbnails(bool enabled);
     QVariantMap notificationBadges() const { return m_notificationBadges; }
     QVariantMap launcherProgress() const { return m_launcherProgress; }
     /// Centraliza filtro de apps que não devem aparecer na área dinâmica (ex.: Agildo Monitor).
@@ -202,6 +210,7 @@ class TaskBackend : public QObject
     void systemPrefersDarkChanged();
     void screensChanged();
     void filterByCurrentDesktopChanged();
+    void autoCaptureMinimizedThumbnailsChanged();
     void iconThemeRevisionChanged();
     void dockVolumeAdjusted(int deltaSteps);
     void dockBrightnessAdjusted(int deltaSteps);
@@ -347,6 +356,10 @@ class TaskBackend : public QObject
     void flushBlurRegionWithCommit(bool allowManualCommit);
     void startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial);
     void cancelPendingSnapshot(const QString &uuid);
+    void ensureSnapshotWorker();
+    void shutdownSnapshotWorker();
+    void onWorkerSnapshotCaptured(const QString &uuid, const QImage &preparedImg);
+    void onWorkerSnapshotFailed(const QString &uuid);
     mutable QMutex m_thumbCacheMutex;
     QHash<QString, QImage> m_windowThumbCache;
     QHash<QString, int> m_windowThumbRev;
@@ -354,7 +367,10 @@ class TaskBackend : public QObject
     QStringList m_windowThumbLru;
     QSet<QString> m_pendingSnapshotUuids;
     QHash<QString, quint64> m_snapshotRequestSeq;
-    QHash<QString, QPointer<QObject>> m_activeSnapshotStreams;
+    QSet<QString> m_activeSnapshotUuids;
+    QThread *m_snapshotThread = nullptr;
+    DockSnapshotWorker *m_snapshotWorker = nullptr;
+    bool m_autoCaptureMinimizedThumbnails = false;
 
     QString m_desiredScreenName;
     QString m_appliedScreenName;

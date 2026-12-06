@@ -401,6 +401,9 @@ void PlasmaWaylandManager::Private::TrackedWindow::org_kde_plasma_window_state_c
     const bool nowMinimized = info.isMinimized();
     if (wasMinimized != nowMinimized) {
         m_owner->updateMinimizedOrder(info.uuid, nowMinimized);
+        if (nowMinimized && info.initialStateDone && isManageableWindow(info) && !m_owner->shuttingDown && m_owner->q) {
+            Q_EMIT m_owner->q->windowMinimized(info.uuid);
+        }
         if (!nowMinimized && info.initialStateDone) {
             m_owner->applyDefaultMinGeomToWindow(this);
         }

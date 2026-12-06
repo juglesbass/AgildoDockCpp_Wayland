@@ -5,10 +5,9 @@
 #include <QMetaObject>
 #include <QMutexLocker>
 #include <QPointer>
-#include <QSharedPointer>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
-#include <QtConcurrent/QtConcurrentRun>
 #include <atomic>
 #include <memory>
 #include <utility>
@@ -56,7 +55,11 @@ void TaskBackend::captureWindowSnapshot(const QString &uuid, bool forceRefresh)
             return;
         }
     }
-    if (m_pendingSnapshotUuids.contains(uuid) || m_activeSnapshotStreams.contains(uuid)) {
+    if (m_pendingSnapshotUuids.contains(uuid) || m_activeSnapshotUuids.contains(uuid)) {
+        return;
+    }
+    constexpr int kMaxConcurrentSnapshots = 4;
+    if (m_pendingSnapshotUuids.size() + m_activeSnapshotUuids.size() >= kMaxConcurrentSnapshots) {
         return;
     }
     const quint64 seq = m_snapshotRequestSeq.value(uuid, 0) + 1;
@@ -103,77 +106,173 @@ static QImage prepareWindowThumbnailImage(const QImage &raw)
     return hasContent ? img : QImage{};
 }
 
+class DockSnapshotWorker : public QObject
+{
+  public:
+    explicit DockSnapshotWorker(TaskBackend *backend) : m_backend(backend) {}
+
+    void startStream(const QString &uuid, quint64 objectSerial)
+    {
+        stopStream(uuid);
+        auto *stream = new PipeWireSourceStream(this);
+        m_streams.insert(uuid, stream);
+        stream->setAllowDmaBuf(false);
+        stream->setMaxFramerate(Fraction{15, 1});
+        stream->setUsageHint(PipeWireSourceStream::UsageHint::Render);
+
+        QPointer<DockSnapshotWorker> selfGuard(this);
+        auto done = std::make_shared<std::atomic_bool>(false);
+        connect(stream, &PipeWireSourceStream::frameReceived, this,
+                [selfGuard, uuid, done](const PipeWireFrame &frame) {
+                    if (!selfGuard || !frame.dataFrame || done->load()) {
+                        return;
+                    }
+                    const QImage raw = frame.dataFrame->toImage();
+                    if (raw.isNull() || raw.width() <= 4 || raw.height() <= 4) {
+                        return;
+                    }
+                    QImage prepared = prepareWindowThumbnailImage(raw);
+                    if (prepared.isNull()) {
+                        return;
+                    }
+                    done->store(true);
+                    selfGuard->stopStream(uuid);
+                    if (selfGuard->m_backend) {
+                        QPointer<TaskBackend> backendGuard = selfGuard->m_backend;
+                        QMetaObject::invokeMethod(
+                            backendGuard.data(),
+                            [backendGuard, uuid, prepared = std::move(prepared)]() {
+                                if (backendGuard) {
+                                    backendGuard->onWorkerSnapshotCaptured(uuid, prepared);
+                                }
+                            },
+                            Qt::QueuedConnection);
+                    }
+                });
+
+        if (!stream->createStream(objectSerial, 0)) {
+            stopStream(uuid);
+            if (m_backend) {
+                QPointer<TaskBackend> backendGuard = m_backend;
+                QMetaObject::invokeMethod(
+                    backendGuard.data(),
+                    [backendGuard, uuid]() {
+                        if (backendGuard) {
+                            backendGuard->onWorkerSnapshotFailed(uuid);
+                        }
+                    },
+                    Qt::QueuedConnection);
+            }
+        } else {
+            stream->setActive(true);
+        }
+    }
+
+    void stopStream(const QString &uuid)
+    {
+        auto it = m_streams.find(uuid);
+        if (it == m_streams.end()) {
+            return;
+        }
+        QPointer<PipeWireSourceStream> stream = it.value();
+        m_streams.erase(it);
+        if (stream) {
+            stream->setActive(false);
+            stream->deleteLater();
+        }
+    }
+
+    void stopAll()
+    {
+        const QList<QPointer<PipeWireSourceStream>> list = m_streams.values();
+        m_streams.clear();
+        for (const QPointer<PipeWireSourceStream> &stream : list) {
+            if (stream) {
+                stream->setActive(false);
+                delete stream.data();
+            }
+        }
+    }
+
+  private:
+    QPointer<TaskBackend> m_backend;
+    QHash<QString, QPointer<PipeWireSourceStream>> m_streams;
+};
+
+void TaskBackend::ensureSnapshotWorker()
+{
+    if (m_snapshotThread && m_snapshotWorker) {
+        return;
+    }
+    m_snapshotThread = new QThread(this);
+    m_snapshotThread->setObjectName(QStringLiteral("AgildoDock-ThumbWorker"));
+    m_snapshotWorker = new DockSnapshotWorker(this);
+    m_snapshotWorker->moveToThread(m_snapshotThread);
+    connect(m_snapshotThread, &QThread::finished, m_snapshotWorker, &QObject::deleteLater);
+    m_snapshotThread->start();
+}
+
+void TaskBackend::shutdownSnapshotWorker()
+{
+    const QSet<QString> remaining = m_pendingSnapshotUuids + m_activeSnapshotUuids;
+    m_pendingSnapshotUuids.clear();
+    m_activeSnapshotUuids.clear();
+    if (isPlasmaWaylandNativeActive()) {
+        for (const QString &uuid : remaining) {
+            m_waylandManager->releaseWindowStream(uuid);
+        }
+    }
+    if (m_snapshotThread) {
+        if (m_snapshotWorker && m_snapshotThread->isRunning()) {
+            DockSnapshotWorker *worker = m_snapshotWorker;
+            QMetaObject::invokeMethod(worker, [worker]() { worker->stopAll(); }, Qt::BlockingQueuedConnection);
+        }
+        m_snapshotThread->quit();
+        m_snapshotThread->wait(1500);
+        m_snapshotWorker = nullptr;
+        m_snapshotThread = nullptr;
+    }
+}
+
 void TaskBackend::startPendingSnapshotStream(const QString &uuid, quint32 nodeId, quint64 objectSerial)
 {
     Q_UNUSED(nodeId);
     if (!m_pendingSnapshotUuids.remove(uuid)) {
         return;
     }
-    if (m_activeSnapshotStreams.contains(uuid) || objectSerial == 0) {
+    if (m_activeSnapshotUuids.contains(uuid) || objectSerial == 0) {
         if (isPlasmaWaylandNativeActive()) {
             m_waylandManager->releaseWindowStream(uuid);
         }
         return;
     }
 
-    auto *stream = new PipeWireSourceStream(this);
-    m_activeSnapshotStreams.insert(uuid, stream);
-    stream->setAllowDmaBuf(false);
-    stream->setMaxFramerate(Fraction{15, 1});
-    stream->setUsageHint(PipeWireSourceStream::UsageHint::Render);
+    ensureSnapshotWorker();
+    m_activeSnapshotUuids.insert(uuid);
+    DockSnapshotWorker *worker = m_snapshotWorker;
+    QMetaObject::invokeMethod(
+        worker, [worker, uuid, objectSerial]() { worker->startStream(uuid, objectSerial); }, Qt::QueuedConnection);
+}
 
-    QPointer<TaskBackend> guard(this);
-    QPointer<PipeWireSourceStream> streamGuard(stream);
-    auto processing = std::make_shared<std::atomic_bool>(false);
-    connect(stream, &PipeWireSourceStream::frameReceived, this,
-            [guard, streamGuard, uuid, processing](const PipeWireFrame &frame) {
-                if (!guard || !streamGuard || !frame.dataFrame) {
-                    return;
-                }
-                if (processing->exchange(true)) {
-                    return;
-                }
-                const QImage raw = frame.dataFrame->toImage();
-                if (raw.isNull() || raw.width() <= 4 || raw.height() <= 4) {
-                    processing->store(false);
-                    return;
-                }
-                // Destaca os pixels do buffer PipeWire antes de sair da thread gráfica.
-                QImage detached = raw.copy();
-                Q_UNUSED(QtConcurrent::run([guard, uuid, processing, img = std::move(detached)]() {
-                    QImage prepared = prepareWindowThumbnailImage(img);
-                    QMetaObject::invokeMethod(
-                        guard.data(),
-                        [guard, uuid, processing, prepared = std::move(prepared)]() {
-                            processing->store(false);
-                            if (!guard) {
-                                return;
-                            }
-                            if (!prepared.isNull()) {
-                                guard->storePreparedWindowThumbnail(uuid, prepared);
-                                guard->cancelPendingSnapshot(uuid);
-                            }
-                        },
-                        Qt::QueuedConnection);
-                }));
-            });
+void TaskBackend::onWorkerSnapshotCaptured(const QString &uuid, const QImage &preparedImg)
+{
+    storePreparedWindowThumbnail(uuid, preparedImg);
+    cancelPendingSnapshot(uuid);
+}
 
-    if (!stream->createStream(objectSerial, 0)) {
-        cancelPendingSnapshot(uuid);
-    } else {
-        stream->setActive(true);
-    }
+void TaskBackend::onWorkerSnapshotFailed(const QString &uuid)
+{
+    cancelPendingSnapshot(uuid);
 }
 
 void TaskBackend::cancelPendingSnapshot(const QString &uuid)
 {
     bool heldRef = m_pendingSnapshotUuids.remove(uuid);
-    if (m_activeSnapshotStreams.contains(uuid)) {
-        QPointer<QObject> obj = m_activeSnapshotStreams.take(uuid);
+    if (m_activeSnapshotUuids.remove(uuid)) {
         heldRef = true;
-        if (auto *stream = qobject_cast<PipeWireSourceStream *>(obj.data())) {
-            stream->setActive(false);
-            stream->deleteLater();
+        if (m_snapshotWorker && m_snapshotThread && m_snapshotThread->isRunning()) {
+            DockSnapshotWorker *worker = m_snapshotWorker;
+            QMetaObject::invokeMethod(worker, [worker, uuid]() { worker->stopStream(uuid); }, Qt::QueuedConnection);
         }
     }
     if (heldRef && isPlasmaWaylandNativeActive()) {

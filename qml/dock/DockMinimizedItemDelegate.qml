@@ -117,7 +117,6 @@ Item {
             visualItem.opacity = 1.0
             visualItem.entryLift = 0.0
             Qt.callLater(minRoot.syncGeometryToCompositor)
-            Qt.callLater(minRoot.requestWindowSnapshotIfNeeded)
             return
         }
         entryAnim.start()
@@ -172,7 +171,8 @@ Item {
             }
         }
         visualItem.entryLift = entryLiftStartPx
-        // Inicia após o primeiro frame a 0.0 px para que a curva inteira rode desde o início sem saltar o arranque.
+        // Inicia captura na thread dedicada imediatamente (sem esperar os 360 ms) e anima abertura desde 0.0 px.
+        Qt.callLater(minRoot.requestWindowSnapshotIfNeeded)
         Qt.callLater(minRoot.startEntryNow)
     }
 
@@ -267,8 +267,6 @@ Item {
             }
             onFinished: {
                 Qt.callLater(minRoot.syncGeometryToCompositor)
-                // Só inicia o PipeWire screencast depois que a animação de abertura do espaço termina (zero engasgo no meio dos 360 ms).
-                Qt.callLater(minRoot.requestWindowSnapshotIfNeeded)
             }
         }
 
@@ -359,9 +357,10 @@ Item {
 
                 Behavior on border.color { ColorAnimation { duration: 120 } }
 
-                // Snapshot real da janela (quando disponível em cache)
+                // Snapshot real da janela (crossfade suave assim que o primeiro frame chega)
                 Image {
                     id: thumbImg
+                    readonly property bool thumbReady: minRoot.hasThumb && status === Image.Ready
                     anchors.fill: parent
                     anchors.margins: 1
                     fillMode: Image.PreserveAspectCrop
@@ -370,13 +369,29 @@ Item {
                     asynchronous: true
                     cache: false
                     source: minRoot.hasThumb ? ("image://windowthumb/" + String(model.uuid) + "?v=" + minRoot.localThumbRev) : ""
-                    visible: minRoot.hasThumb && status === Image.Ready
+                    opacity: thumbReady ? 1.0 : 0.0
+                    visible: opacity > 0.01
+                    Behavior on opacity {
+                        enabled: dock.liveAnimationProfile !== 3
+                        NumberAnimation {
+                            duration: dock.animationDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                 }
 
                 // Fallback elegante estilo mini-janela macOS (quando sem snapshot)
                 Item {
                     anchors.fill: parent
-                    visible: !thumbImg.visible
+                    opacity: thumbImg.thumbReady ? 0.0 : 1.0
+                    visible: opacity > 0.01
+                    Behavior on opacity {
+                        enabled: dock.liveAnimationProfile !== 3
+                        NumberAnimation {
+                            duration: dock.animationDuration(140)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
 
                     // Mini barra de título com 3 pontinhos discretos
                     Rectangle {

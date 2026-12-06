@@ -112,6 +112,8 @@ class PlasmaWaylandManager : public QObject
     void windowUnmapped();
     /// Emitido com o UUID exato da janela desmapeada (permite liberar cache de miniatura).
     void windowRemoved(const QString &uuid);
+    /// Emitido imediatamente quando uma janela entra em estado minimizado.
+    void windowMinimized(const QString &uuid);
     /// Emitido quando um stream PipeWire solicitado via zkde_screencast_unstable_v1 fica pronto.
     void windowStreamReady(const QString &uuid, quint32 nodeId, quint64 objectSerial);
     /// Emitido quando o compositor fecha ou falha um stream PipeWire.

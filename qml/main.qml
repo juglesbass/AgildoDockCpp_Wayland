@@ -907,6 +907,9 @@ Window {
         updateMinimizedWindows()
         updateZone()
         dockBg.invalidateBlurGeometry()
+        if (typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.autoCaptureMinimizedThumbnails = (liveMinimizedWindowsPosition !== 0)
+        }
         if (liveMinimizedWindowsPosition === 0 && typeof taskBackend !== "undefined" && taskBackend) {
             taskBackend.clearMinimizedZoneFallbackGeometry()
             scheduleIconGeometrySync()

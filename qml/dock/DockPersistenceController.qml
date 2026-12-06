@@ -455,6 +455,7 @@ Item {
         }
         taskBackend.windowOverviewOnRefocus = dockRoot.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dockRoot.liveBehaviorFilterCurrentDesktop
+        taskBackend.autoCaptureMinimizedThumbnails = (dockRoot.liveMinimizedWindowsPosition !== 0)
         taskBackend.setDownloadProgressDisplayMode(dockRoot.liveDownloadProgressDisplayMode)
         dockRoot.syncGlobalShortcuts()
 
