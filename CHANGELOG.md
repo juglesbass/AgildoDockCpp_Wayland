@@ -2,6 +2,12 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.2.6] — 2026-12-09
+
+### Corrigido & Melhorado
+- **Inicialização e varredura assíncrona de apps:** deduplicação da varredura assíncrona de aplicativos conhecidos (`loadKnownAppsAsync`) e adiamento consistente dos watchers para após o primeiro quadro da doca.
+- **Testes e CI com KWin Wayland real:** endurecimento do script `tests/run-with-kwin.sh`, adição de job de integração KWin Wayland no GitHub Actions (`.github/workflows/build.yml`) com limpeza de `cap_sys_nice` e garantia de `dbus machine-id` no container, além de cobertura adicional em `test_taskbackend`.
+
 ## [2.2.5] — 2026-12-06
 
 ### Corrigido & Melhorado
