@@ -14,8 +14,8 @@ Item {
 
     readonly property var hw: hwView.backend ? hwView.backend.hardware : null
 
-    readonly property real popupWidth: 328
-    readonly property real popupHeight: Math.round(mainCol.implicitHeight + 24)
+    readonly property real popupWidth: hwView.host.sp(328)
+    readonly property real popupHeight: Math.round(mainCol.implicitHeight + hwView.host.sp(24))
 
     function tempColor(celsius) {
         if (celsius >= 85) return "#FF5C5C"
@@ -66,18 +66,18 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: hwView.host.sp(12)
+        spacing: hwView.host.sp(10)
 
         // ─────── CABEÇALHO ───────
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: hwView.host.sp(8)
 
             Kirigami.Icon {
                 source: "utilities-system-monitor-symbolic"
-                implicitWidth: 16
-                implicitHeight: 16
+                implicitWidth: hwView.host.sp(16)
+                implicitHeight: hwView.host.sp(16)
                 isMask: true
                 color: hwView.dock.accentFocus
                 Layout.alignment: Qt.AlignVCenter
@@ -90,7 +90,7 @@ Item {
                 Text {
                     text: qsTr("Monitor de Hardware")
                     color: hwView.dock.themeTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: hwView.host.sp(13)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     Layout.fillWidth: true
@@ -100,16 +100,16 @@ Item {
                     text: hwView.hw ? String(hwView.hw.cpuModelName || "") : ""
                     visible: text.length > 0
                     color: hwView.dock.themeTextSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: hwView.host.sp(10)
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
             }
 
             Rectangle {
-                implicitWidth: 26
-                implicitHeight: 26
-                radius: 8
+                implicitWidth: hwView.host.sp(26)
+                implicitHeight: hwView.host.sp(26)
+                radius: hwView.host.sp(8)
                 color: refreshMa.containsMouse ? hwView.host.tileHoverColor : hwView.host.tileBgColor
                 border.color: hwView.host.panelBorderColor
                 border.width: 1
@@ -117,8 +117,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "view-refresh-symbolic"
-                    implicitWidth: 13
-                    implicitHeight: 13
+                    implicitWidth: hwView.host.sp(13)
+                    implicitHeight: hwView.host.sp(13)
                     isMask: true
                     color: hwView.dock.themeTextPrimary
                 }
@@ -137,8 +137,8 @@ Item {
         GridLayout {
             Layout.fillWidth: true
             columns: 2
-            rowSpacing: 8
-            columnSpacing: 8
+            rowSpacing: hwView.host.sp(8)
+            columnSpacing: hwView.host.sp(8)
 
             // CPU
             MetricCard {
@@ -216,8 +216,8 @@ Item {
         Rectangle {
             visible: Boolean(hwView.hw)
             Layout.fillWidth: true
-            implicitHeight: Math.round(topProcCol.implicitHeight + 16)
-            radius: 11
+            implicitHeight: Math.round(topProcCol.implicitHeight + hwView.host.sp(16))
+            radius: hwView.host.sp(11)
             color: hwView.host.tileBgColor
             border.color: hwView.host.panelBorderColor
             border.width: 1
@@ -228,21 +228,21 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 5
+                anchors.margins: hwView.host.sp(8)
+                spacing: hwView.host.sp(5)
 
                 Item {
                     Layout.fillWidth: true
-                    implicitHeight: 20
+                    implicitHeight: hwView.host.sp(20)
 
                     RowLayout {
                         anchors.fill: parent
-                        spacing: 6
+                        spacing: hwView.host.sp(6)
 
                         Kirigami.Icon {
                             source: "system-run-symbolic"
-                            implicitWidth: 13
-                            implicitHeight: 13
+                            implicitWidth: hwView.host.sp(13)
+                            implicitHeight: hwView.host.sp(13)
                             isMask: true
                             color: hwView.dock.themeTextSecondary
                         }
@@ -251,14 +251,14 @@ Item {
                             Layout.fillWidth: true
                             text: qsTr("Top Processos (CPU / RAM)")
                             color: hwView.dock.themeTextPrimary
-                            font.pixelSize: 11
+                            font.pixelSize: hwView.host.sp(11)
                             font.weight: Font.DemiBold
                         }
 
                         Kirigami.Icon {
                             source: (hwView.hw && hwView.hw.topProcessesExpanded) ? "go-up-symbolic" : "go-down-symbolic"
-                            implicitWidth: 11
-                            implicitHeight: 11
+                            implicitWidth: hwView.host.sp(11)
+                            implicitHeight: hwView.host.sp(11)
                             isMask: true
                             color: (hwView.hw && hwView.hw.topProcessesExpanded) ? hwView.dock.accentFocus : hwView.dock.themeTextSecondary
                         }
@@ -281,20 +281,20 @@ Item {
                         id: procRow
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: hwView.host.sp(6)
 
                         Text {
                             Layout.fillWidth: true
                             text: String(procRow.modelData.name || "")
                             color: hwView.dock.themeTextPrimary
-                            font.pixelSize: 11
+                            font.pixelSize: hwView.host.sp(11)
                             elide: Text.ElideRight
                         }
 
                         Text {
                             text: String(procRow.modelData.cpuText || "0.0%")
                             color: hwView.dock.accentFocus
-                            font.pixelSize: 10
+                            font.pixelSize: hwView.host.sp(10)
                             font.weight: Font.DemiBold
                             font.features: ({ "tnum": 1 })
                         }
@@ -302,10 +302,10 @@ Item {
                         Text {
                             text: String(procRow.modelData.memText || "")
                             color: hwView.dock.themeTextSecondary
-                            font.pixelSize: 10
+                            font.pixelSize: hwView.host.sp(10)
                             font.features: ({ "tnum": 1 })
                             horizontalAlignment: Text.AlignRight
-                            Layout.preferredWidth: 50
+                            Layout.preferredWidth: hwView.host.sp(50)
                         }
                     }
                 }
@@ -316,27 +316,27 @@ Item {
         Rectangle {
             visible: Boolean(hwView.hw && (hwView.hw.hasNvmeTemp || hwView.hw.gpuHotspotTempC > 0))
             Layout.fillWidth: true
-            implicitHeight: 32
-            radius: 10
+            implicitHeight: hwView.host.sp(32)
+            radius: hwView.host.sp(10)
             color: hwView.host.tileBgColor
             border.color: hwView.host.panelBorderColor
             border.width: 1
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 10
+                anchors.leftMargin: hwView.host.sp(10)
+                anchors.rightMargin: hwView.host.sp(10)
+                spacing: hwView.host.sp(10)
 
                 Row {
                     visible: Boolean(hwView.hw && hwView.hw.hasNvmeTemp)
-                    spacing: 5
+                    spacing: hwView.host.sp(5)
                     Layout.alignment: Qt.AlignVCenter
 
                     Kirigami.Icon {
                         source: "drive-harddisk-solidstate-symbolic"
-                        implicitWidth: 13
-                        implicitHeight: 13
+                        implicitWidth: hwView.host.sp(13)
+                        implicitHeight: hwView.host.sp(13)
                         isMask: true
                         color: hwView.dock.themeTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
@@ -344,7 +344,7 @@ Item {
                     Text {
                         text: qsTr("NVMe: %1°C").arg(hwView.hw ? hwView.hw.nvmeTempC : 0)
                         color: hwView.dock.themeTextPrimary
-                        font.pixelSize: 11
+                        font.pixelSize: hwView.host.sp(11)
                         font.weight: Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -356,7 +356,7 @@ Item {
                     visible: Boolean(hwView.hw && hwView.hw.gpuHotspotTempC > 0)
                     text: qsTr("GPU Hotspot: %1°C").arg(hwView.hw ? hwView.hw.gpuHotspotTempC : 0)
                     color: hwView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: hwView.host.sp(11)
                     font.weight: Font.Medium
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -426,8 +426,8 @@ Item {
         property var historyPoints: []
 
         Layout.fillWidth: true
-        implicitHeight: showBar ? 88 : 74
-        radius: 12
+        implicitHeight: showBar ? hwView.host.sp(88) : hwView.host.sp(74)
+        radius: hwView.host.sp(12)
         color: hwView.host.tileBgColor
         border.color: hwView.host.panelBorderColor
         border.width: 1
@@ -488,8 +488,8 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 9
-            spacing: 4
+            anchors.margins: hwView.host.sp(9)
+            spacing: hwView.host.sp(4)
 
             RowLayout {
                 Layout.fillWidth: true
@@ -497,7 +497,7 @@ Item {
                 Text {
                     text: card.title
                     color: hwView.dock.themeTextSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: hwView.host.sp(10)
                     font.weight: Font.Bold
                     Layout.fillWidth: true
                 }
@@ -505,7 +505,7 @@ Item {
                 Text {
                     text: card.primaryValue
                     color: card.accentColor
-                    font.pixelSize: 16
+                    font.pixelSize: hwView.host.sp(16)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                 }
@@ -515,7 +515,7 @@ Item {
                 Layout.fillWidth: true
                 text: card.subtitle
                 color: hwView.dock.themeTextSecondary
-                font.pixelSize: 10
+                font.pixelSize: hwView.host.sp(10)
                 elide: Text.ElideRight
             }
 
@@ -546,20 +546,20 @@ Item {
         signal triggered()
 
         Layout.fillWidth: true
-        implicitHeight: 30
-        radius: 8
+        implicitHeight: hwView.host.sp(30)
+        radius: hwView.host.sp(8)
         color: actMa.containsMouse ? hwView.host.tileHoverColor : "transparent"
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            spacing: 8
+            anchors.leftMargin: hwView.host.sp(8)
+            anchors.rightMargin: hwView.host.sp(8)
+            spacing: hwView.host.sp(8)
 
             Kirigami.Icon {
                 source: actRow.iconName
-                implicitWidth: 14
-                implicitHeight: 14
+                implicitWidth: hwView.host.sp(14)
+                implicitHeight: hwView.host.sp(14)
                 isMask: true
                 color: hwView.dock.themeTextSecondary
                 Layout.alignment: Qt.AlignVCenter
@@ -569,7 +569,7 @@ Item {
                 Layout.fillWidth: true
                 text: actRow.label
                 color: hwView.dock.themeTextPrimary
-                font.pixelSize: 12
+                font.pixelSize: hwView.host.sp(12)
                 font.weight: Font.Medium
                 elide: Text.ElideRight
                 Layout.alignment: Qt.AlignVCenter
@@ -577,8 +577,8 @@ Item {
 
             Kirigami.Icon {
                 source: "go-next-context-symbolic"
-                implicitWidth: 11
-                implicitHeight: 11
+                implicitWidth: hwView.host.sp(11)
+                implicitHeight: hwView.host.sp(11)
                 isMask: true
                 color: hwView.dock.themeTextSecondary
                 Layout.alignment: Qt.AlignVCenter

@@ -485,7 +485,10 @@ Window {
         // ao ocultar, quem encolhe e' o fim do deslize (DockContainer.qml).
         if (!root.dockRetracted) {
             root.dockSurfaceRetracted = false
-            applyPointerInputMaskNow()
+            if (typeof taskBackend !== "undefined" && taskBackend) {
+                taskBackend.setPointerInputRect(0, 0, 0, 0)
+            }
+            pointerMaskDebouncer.restart()
         }
     }
 
@@ -839,11 +842,11 @@ Window {
     )
     width: dockLayoutVertical
     ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
-    : root.effectiveWinSpan
+    : (root.dockSurfaceRetracted ? Math.max(DockConstants.minDockWindowDimensionPx, root.maxWinWidth) : root.effectiveWinSpan)
 
-    // Faixa fina (5px lógicos) quando retraída: permite clicar livremente na barra inferior do Dolphin/navegador
-    // e revela a doca instantaneamente ao encostar o cursor na borda do monitor (estilo macOS).
-    readonly property real dockPeekHeight: Math.max(4, Math.round(6 * root.liveScaleFactor))
+    // Faixa fina contínua (5-6 px lógicos) em toda a largura da borda quando retraída:
+    // revela a doca com confiança mesmo sobre janelas maximizadas (estilo macOS).
+    readonly property real dockPeekHeight: Math.max(5, Math.round(6 * root.liveScaleFactor))
 
     // Deslocamento visual ao recolher (Translate no dockContainer); garante saída 100% fora da tela.
     readonly property real dockRetractSlidePixels: Math.max(
@@ -853,7 +856,7 @@ Window {
     )
 
     height: dockLayoutVertical
-    ? root.effectiveWinSpan
+    ? (root.dockSurfaceRetracted ? Math.max(DockConstants.minDockWindowDimensionPx, root.maxWinHeight) : root.effectiveWinSpan)
     : (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedHeight)
 
     onHeightChanged: {
@@ -945,7 +948,10 @@ Window {
             if (hovered) {
                 root._processHoverPoint(globalHover.point.position.x, globalHover.point.position.y)
             } else {
-                root.physicsState.clearHoverCoordinates()
+                root.physicsState.cancelEdgeRevealDwell()
+                if (!root.physicsState.revealGraceTimer.running) {
+                    root.physicsState.clearHoverCoordinates()
+                }
             }
         }
 

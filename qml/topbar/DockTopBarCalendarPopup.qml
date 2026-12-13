@@ -19,8 +19,8 @@ Item {
     property string lastBuiltDayKey: ""
     property var calendarCells: []
 
-    readonly property real popupWidth: 296
-    readonly property real popupHeight: Math.round(calCol.implicitHeight + 24)
+    readonly property real popupWidth: calView.host.sp(296)
+    readonly property real popupHeight: Math.round(calCol.implicitHeight + calView.host.sp(24))
 
     function onReopened() {
         calView.jumpToday()
@@ -123,8 +123,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: calView.host.sp(12)
+        spacing: calView.host.sp(10)
 
         // Cabeçalho relógio + data completa
         ColumnLayout {
@@ -134,14 +134,14 @@ Item {
             Text {
                 text: calView.liveTimeText
                 color: calView.dock.themeTextPrimary
-                font.pixelSize: 28
+                font.pixelSize: calView.host.sp(28)
                 font.weight: Font.Light
             }
 
             Text {
                 text: calView.liveDateText
                 color: calView.dock.accentFocus
-                font.pixelSize: 13
+                font.pixelSize: calView.host.sp(13)
                 font.weight: Font.Medium
             }
         }
@@ -150,24 +150,24 @@ Item {
         Rectangle {
             visible: calView.dock.liveTopBarShowWeather && Boolean(calView.backend)
             Layout.fillWidth: true
-            implicitHeight: 54
-            radius: 12
+            implicitHeight: calView.host.sp(54)
+            radius: calView.host.sp(12)
             color: calView.host.tileBgColor
             border.color: calView.host.panelBorderColor
             border.width: 1
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 8
-                spacing: 9
+                anchors.leftMargin: calView.host.sp(10)
+                anchors.rightMargin: calView.host.sp(8)
+                spacing: calView.host.sp(9)
 
                 Kirigami.Icon {
                     source: calView.backend && calView.backend.weatherLoaded
                             ? String(calView.backend.weatherIconName || "weather-clear-symbolic")
                             : "weather-few-clouds-symbolic"
-                    implicitWidth: 26
-                    implicitHeight: 26
+                    implicitWidth: calView.host.sp(26)
+                    implicitHeight: calView.host.sp(26)
                     isMask: true
                     color: calView.dock.accentFocus
                     Layout.alignment: Qt.AlignVCenter
@@ -180,14 +180,14 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: calView.host.sp(6)
 
                         Text {
                             text: (calView.backend && calView.backend.weatherLoaded)
                                   ? (calView.backend.weatherTempC + "°C")
                                   : (calView.backend && calView.backend.weatherLoading ? qsTr("Carregando…") : "--°C")
                             color: calView.dock.themeTextPrimary
-                            font.pixelSize: 15
+                            font.pixelSize: calView.host.sp(15)
                             font.weight: Font.Bold
                         }
 
@@ -197,7 +197,7 @@ Item {
                                   ? String(calView.backend.weatherCondition || "")
                                   : qsTr("Previsão do Tempo")
                             color: calView.dock.themeTextSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: calView.host.sp(11)
                             elide: Text.ElideRight
                         }
                     }
@@ -213,23 +213,23 @@ Item {
                             return city.length > 0 ? (city + " · " + range) : range
                         }
                         color: calView.dock.themeTextSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: calView.host.sp(10)
                         elide: Text.ElideRight
                     }
                 }
 
                 Rectangle {
-                    implicitWidth: 24
-                    implicitHeight: 24
-                    radius: 7
+                    implicitWidth: calView.host.sp(24)
+                    implicitHeight: calView.host.sp(24)
+                    radius: calView.host.sp(7)
                     color: wRefMa.containsMouse ? calView.host.tileHoverColor : "transparent"
                     Layout.alignment: Qt.AlignVCenter
 
                     Kirigami.Icon {
                         anchors.centerIn: parent
                         source: "view-refresh-symbolic"
-                        implicitWidth: 12
-                        implicitHeight: 12
+                        implicitWidth: calView.host.sp(12)
+                        implicitHeight: calView.host.sp(12)
                         isMask: true
                         color: calView.dock.themeTextSecondary
                     }
@@ -254,27 +254,27 @@ Item {
         // Navegação de mês
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: calView.host.sp(6)
 
             Text {
                 Layout.fillWidth: true
                 text: calView.monthHeaderLabel()
                 color: calView.dock.themeTextPrimary
-                font.pixelSize: 13
+                font.pixelSize: calView.host.sp(13)
                 font.weight: Font.DemiBold
             }
 
             Rectangle {
-                implicitWidth: todayLbl.implicitWidth + 12
-                implicitHeight: 22
-                radius: 6
+                implicitWidth: todayLbl.implicitWidth + calView.host.sp(12)
+                implicitHeight: calView.host.sp(22)
+                radius: calView.host.sp(6)
                 color: todayMa.containsMouse ? calView.host.tileHoverColor : calView.host.tileBgColor
                 Text {
                     id: todayLbl
                     anchors.centerIn: parent
                     text: qsTr("Hoje")
                     color: calView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: calView.host.sp(11)
                     font.weight: Font.Medium
                 }
                 MouseArea {
@@ -287,11 +287,11 @@ Item {
             }
 
             Rectangle {
-                implicitWidth: 24
-                implicitHeight: 24
-                radius: 6
+                implicitWidth: calView.host.sp(24)
+                implicitHeight: calView.host.sp(24)
+                radius: calView.host.sp(6)
                 color: prevMa.containsMouse ? calView.host.tileHoverColor : calView.host.tileBgColor
-                Text { anchors.centerIn: parent; text: "‹"; color: calView.dock.themeTextPrimary; font.pixelSize: 15 }
+                Text { anchors.centerIn: parent; text: "‹"; color: calView.dock.themeTextPrimary; font.pixelSize: calView.host.sp(15) }
                 MouseArea {
                     id: prevMa
                     anchors.fill: parent
@@ -302,11 +302,11 @@ Item {
             }
 
             Rectangle {
-                implicitWidth: 24
-                implicitHeight: 24
-                radius: 6
+                implicitWidth: calView.host.sp(24)
+                implicitHeight: calView.host.sp(24)
+                radius: calView.host.sp(6)
                 color: nextMa.containsMouse ? calView.host.tileHoverColor : calView.host.tileBgColor
-                Text { anchors.centerIn: parent; text: "›"; color: calView.dock.themeTextPrimary; font.pixelSize: 15 }
+                Text { anchors.centerIn: parent; text: "›"; color: calView.dock.themeTextPrimary; font.pixelSize: calView.host.sp(15) }
                 MouseArea {
                     id: nextMa
                     anchors.fill: parent
@@ -321,7 +321,7 @@ Item {
         GridLayout {
             Layout.fillWidth: true
             columns: 7
-            rowSpacing: 4
+            rowSpacing: calView.host.sp(4)
             columnSpacing: 2
 
             Repeater {
@@ -333,7 +333,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: Qt.locale().dayName(weekdayHdr.index === 0 ? 7 : weekdayHdr.index, Locale.NarrowFormat).toUpperCase()
                     color: calView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: calView.host.sp(11)
                     font.weight: Font.DemiBold
                 }
             }
@@ -344,8 +344,8 @@ Item {
                     id: dayCell
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 28
-                    radius: 8
+                    implicitHeight: calView.host.sp(28)
+                    radius: calView.host.sp(8)
                     color: dayCell.modelData.isToday ? calView.dock.accentFocus : "transparent"
 
                     Text {
@@ -355,7 +355,7 @@ Item {
                                ? "#12141A"
                                : (dayCell.modelData.inMonth ? calView.dock.themeTextPrimary : calView.dock.themeTextSecondary)
                         opacity: dayCell.modelData.inMonth ? 1.0 : 0.38
-                        font.pixelSize: 12
+                        font.pixelSize: calView.host.sp(12)
                         font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Normal
                     }
                 }
@@ -366,8 +366,8 @@ Item {
         Rectangle {
             visible: Boolean(calView.backend)
             Layout.fillWidth: true
-            implicitHeight: Math.round(focusCol.implicitHeight + 16)
-            radius: 12
+            implicitHeight: Math.round(focusCol.implicitHeight + calView.host.sp(16))
+            radius: calView.host.sp(12)
             color: calView.host.tileBgColor
             border.color: (calView.backend && calView.backend.focusRunning)
                           ? Qt.rgba(calView.dock.accentFocus.r, calView.dock.accentFocus.g, calView.dock.accentFocus.b, 0.40)
@@ -379,17 +379,17 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 6
+                anchors.margins: calView.host.sp(8)
+                spacing: calView.host.sp(6)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: calView.host.sp(6)
 
                     Kirigami.Icon {
                         source: "chronometer-symbolic"
-                        implicitWidth: 14
-                        implicitHeight: 14
+                        implicitWidth: calView.host.sp(14)
+                        implicitHeight: calView.host.sp(14)
                         isMask: true
                         color: (calView.backend && calView.backend.focusRunning) ? calView.dock.accentFocus : calView.dock.themeTextSecondary
                     }
@@ -400,7 +400,7 @@ Item {
                               ? (calView.backend.focusPaused ? qsTr("Foco (Pausado)") : qsTr("Foco Ativo"))
                               : qsTr("Modo Foco / Pomodoro")
                         color: calView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: calView.host.sp(12)
                         font.weight: Font.DemiBold
                     }
 
@@ -408,7 +408,7 @@ Item {
                         visible: Boolean(calView.backend && calView.backend.focusRunning)
                         text: calView.backend ? String(calView.backend.focusTimeText || "00:00") : ""
                         color: calView.dock.accentFocus
-                        font.pixelSize: 13
+                        font.pixelSize: calView.host.sp(13)
                         font.weight: Font.Bold
                     }
                 }
@@ -417,7 +417,7 @@ Item {
                 RowLayout {
                     visible: !(calView.backend && calView.backend.focusRunning)
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: calView.host.sp(6)
 
                     Repeater {
                         model: [15, 25, 45]
@@ -425,15 +425,15 @@ Item {
                             id: presetPill
                             required property int modelData
                             Layout.fillWidth: true
-                            implicitHeight: 26
-                            radius: 7
+                            implicitHeight: calView.host.sp(26)
+                            radius: calView.host.sp(7)
                             color: presetMa.containsMouse ? calView.host.tileHoverColor : calView.host.trackBgColor
 
                             Text {
                                 anchors.centerIn: parent
                                 text: qsTr("%1 min").arg(presetPill.modelData)
                                 color: calView.dock.themeTextPrimary
-                                font.pixelSize: 11
+                                font.pixelSize: calView.host.sp(11)
                                 font.weight: Font.Medium
                             }
 
@@ -473,19 +473,19 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: calView.host.sp(6)
 
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 26
-                            radius: 7
+                            implicitHeight: calView.host.sp(26)
+                            radius: calView.host.sp(7)
                             color: pauseMa.containsMouse ? calView.host.tileHoverColor : calView.host.trackBgColor
 
                             Text {
                                 anchors.centerIn: parent
                                 text: (calView.backend && calView.backend.focusPaused) ? qsTr("Retomar") : qsTr("Pausar")
                                 color: calView.dock.themeTextPrimary
-                                font.pixelSize: 11
+                                font.pixelSize: calView.host.sp(11)
                                 font.weight: Font.DemiBold
                             }
 
@@ -500,15 +500,15 @@ Item {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 26
-                            radius: 7
+                            implicitHeight: calView.host.sp(26)
+                            radius: calView.host.sp(7)
                             color: stopMa.containsMouse ? calView.host.dangerHoverBg : calView.host.trackBgColor
 
                             Text {
                                 anchors.centerIn: parent
                                 text: qsTr("Parar")
                                 color: stopMa.containsMouse ? calView.host.dangerColor : calView.dock.themeTextPrimary
-                                font.pixelSize: 11
+                                font.pixelSize: calView.host.sp(11)
                                 font.weight: Font.DemiBold
                             }
 
@@ -528,20 +528,20 @@ Item {
         // Rodapé: configurações de data e hora
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 30
-            radius: 8
+            implicitHeight: calView.host.sp(30)
+            radius: calView.host.sp(8)
             color: dtMa.containsMouse ? calView.host.tileHoverColor : calView.host.tileBgColor
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 8
+                anchors.leftMargin: calView.host.sp(10)
+                anchors.rightMargin: calView.host.sp(10)
+                spacing: calView.host.sp(8)
 
                 Kirigami.Icon {
                     source: "preferences-system-time-symbolic"
-                    implicitWidth: 14
-                    implicitHeight: 14
+                    implicitWidth: calView.host.sp(14)
+                    implicitHeight: calView.host.sp(14)
                     isMask: true
                     color: calView.dock.accentIdle
                 }
@@ -550,7 +550,7 @@ Item {
                     Layout.fillWidth: true
                     text: qsTr("Configurações de Data e Hora…")
                     color: calView.dock.themeTextPrimary
-                    font.pixelSize: 12
+                    font.pixelSize: calView.host.sp(12)
                     font.weight: Font.Medium
                 }
             }

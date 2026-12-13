@@ -84,8 +84,8 @@ QtObject {
                 physicsRoot.logicalMouseX = physicsRoot.rawLogicalX
                 return
             }
-            // frameTime limitado: um engasgo nao teletransporta a onda.
-            var dtSec = Math.min(frameTime, 0.05)
+            // frameTime limitado: um engasgo nao teletransporta a onda (e frameTime == 0 no 1o tick usa 1/60 s).
+            var dtSec = frameTime > 0 ? Math.min(frameTime, 0.05) : (1.0 / 60.0)
             var omega = 2000.0 / physicsRoot.waveTauMs
             var delta = physicsRoot.logicalMouseX - physicsRoot.rawLogicalX
             var expTerm = Math.exp(-omega * dtSec)
@@ -102,7 +102,9 @@ QtObject {
         }
     }
 
-    property bool dockHovered: {
+    property bool dockHovered: false
+
+    function _computeDockHovered(wasHovered) {
         if (!globalHover.hovered && !isDraggingOverDock) return false
         if (physicsRoot.dockRetracted) return false
         if (dockMouseX <= DockConstants.mouseInitializedThreshold
@@ -110,21 +112,15 @@ QtObject {
             return false
         }
 
-        // Histerese de entrada/saída: antes de a onda acender, exige que o ponteiro
-        // realmente entre na área visual da barra (sem "acordar cedo" 20px acima como ímã);
-        // com a onda ativa, amplia a área para cobrir o topo dos ícones ampliados.
-        var activeWave = waveAmplitude >= 0.05
+        // Histerese de entrada/saída sem depender de waveAmplitude/mainRow.width (evita binding loop).
         var maxIcon = Math.max(dockRoot.liveMinIconSize, dockRoot.liveMaxIconSize) * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
-        var barReach = dockRoot.effectiveBarThickness + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor)
-        var activeReach = Math.max(barReach, maxIcon + ((dockRoot.liveDockMargin + 14) * dockRoot.liveScaleFactor))
-        var hitReach = activeWave ? activeReach : barReach
+        var barReach = dockRoot.effectiveBarThickness + ((dockRoot.liveDockMargin + 8) * dockRoot.liveScaleFactor)
+        var activeReach = Math.max(barReach + (28 * dockRoot.liveScaleFactor), maxIcon + ((dockRoot.liveDockMargin + 36) * dockRoot.liveScaleFactor))
+        var hitReach = wasHovered ? activeReach : barReach
 
-        var liveRef = dockRoot.dockLayoutVertical ? dockRoot.mainColumnRef : dockRoot.mainRowRef
-        var liveSpan = liveRef ? (dockRoot.dockLayoutVertical ? liveRef.height : liveRef.width) : 0
-        var baseSpan = dockRoot.logicalRowSpan + (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor)
-        var hoverSpan = activeWave
-            ? Math.max(baseSpan, liveSpan + (32 * dockRoot.liveScaleFactor))
-            : baseSpan
+        var baseSpan = dockRoot.baseRowWidth + (40 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor)
+        var activeSpan = Math.max(baseSpan, dockRoot.baseRowWidth + dockRoot.maxIconsExpansion + (72 * dockRoot.liveScaleFactor))
+        var hoverSpan = wasHovered ? activeSpan : baseSpan
 
         if (dockRoot.dockLayoutVertical) {
             var safeHitX = dockRoot.liveDockEdge === 2
@@ -150,6 +146,16 @@ QtObject {
         return (dockMouseY >= safeHitY) && (dockMouseX >= dockLeft) && (dockMouseX <= dockRight)
     }
 
+    function updateDockHovered() {
+        var next = _computeDockHovered(dockHovered)
+        if (next !== dockHovered) {
+            dockHovered = next
+        }
+    }
+
+    onIsDraggingOverDockChanged: updateDockHovered()
+    onDockRetractedChanged: updateDockHovered()
+
     onDockHoveredChanged: {
         if (dockHovered) {
             const wasCollapsed = waveAmplitude < DockConstants.waveAmplitudeCutoff
@@ -172,6 +178,7 @@ QtObject {
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
             dodgeLeaveTimer.stop()
+            revealGraceTimer.stop()
             if (dockRetracted) {
                 dockRetracted = false
                 dockRoot.updateZone()
@@ -191,9 +198,39 @@ QtObject {
     }
 
     property var dodgeLeaveTimer: Timer {
-        interval: 360
+        interval: 300
         repeat: false
         onTriggered: physicsRoot.applyDockRetractedState()
+    }
+
+    // Dwell curto (70 ms) na borda para revelar sem cancelar em micro-movimentos horizontais.
+    property var edgeRevealDwellTimer: Timer {
+        interval: 70
+        repeat: false
+        onTriggered: {
+            if (physicsRoot.dockRetracted && globalHover.hovered && physicsRoot.dockRevealEdgeHovered()) {
+                physicsRoot._triggerEdgeReveal()
+            }
+        }
+    }
+
+    function cancelEdgeRevealDwell() {
+        edgeRevealDwellTimer.stop()
+    }
+
+    // Período de graça após revelar pela borda: garante duração superior à animação de entrada
+    // evitando que um wl_pointer.leave transitório recolha a doca durante a expansão.
+    property var revealGraceTimer: Timer {
+        interval: Math.max(450, DockTheme.slideDuration(dockRoot.liveAnimationProfile, false) + 180)
+        repeat: false
+        onTriggered: {
+            if (globalHover.hovered) {
+                physicsRoot.dockMouseX = globalHover.point.position.x
+                physicsRoot.dockMouseY = globalHover.point.position.y
+                physicsRoot.updateDockHovered()
+            }
+            physicsRoot.applyDockRetractedState()
+        }
     }
 
     property var waveCollapseTimer: Timer {
@@ -211,7 +248,7 @@ QtObject {
         onTriggered: {
             if (!physicsRoot.pureAutoHideMode) return
             if (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible) return
-            if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
+            if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
             if (physicsRoot.dockHovered) return
 
             physicsRoot.dockAutoHideLatched = true
@@ -231,6 +268,22 @@ QtObject {
                 if (physicsRoot.pureAutoHideMode) {
                     physicsRoot.restartAutoHideTimer()
                 } else if (dockRoot.liveBehaviorDodgeWindows) {
+                    dodgeLeaveTimer.restart()
+                }
+                physicsRoot.applyDockRetractedState()
+            }
+        }
+        function onDockContextMenuOpenChanged() {
+            if (dockRoot.dockContextMenuOpen) {
+                physicsRoot.dockAutoHideLatched = false
+                autoHideDockTimer.stop()
+                dodgeLeaveTimer.stop()
+                revealGraceTimer.stop()
+                physicsRoot.applyDockRetractedState()
+            } else {
+                if (physicsRoot.pureAutoHideMode && !physicsRoot.dockHovered) {
+                    physicsRoot.restartAutoHideTimer()
+                } else if (dockRoot.liveBehaviorDodgeWindows && !physicsRoot.dockHovered) {
                     dodgeLeaveTimer.restart()
                 }
                 physicsRoot.applyDockRetractedState()
@@ -256,6 +309,7 @@ QtObject {
     function clearHoverCoordinates() {
         dockMouseX = -1000
         dockMouseY = -1000
+        updateDockHovered()
     }
 
     function _computeLogicalTarget() {
@@ -282,29 +336,55 @@ QtObject {
         return Math.max(0, Math.min(refSpan, lxRaw))
     }
 
+    function _triggerEdgeReveal() {
+        if (!dockRetracted) return
+        // Converte a coordenada da faixa de espreita para a geometria expandida
+        // ANTES de expandir a janela, alinhando o cursor na superfície centralizada.
+        if (dockRoot.dockSurfaceRetracted) {
+            if (dockRoot.liveDockEdge === 0) {
+                if (!dockRoot.isTaskbarMode) {
+                    dockMouseX = dockMouseX - Math.round((dockRoot.maxWinWidth - dockRoot.effectiveWinSpan) * 0.5)
+                }
+                dockMouseY = Math.max(0, dockRoot.dockExpandedHeight - Math.max(0, dockRoot.dockPeekHeight - dockMouseY))
+            } else if (dockRoot.liveDockEdge === 1) {
+                if (!dockRoot.isTaskbarMode) {
+                    dockMouseX = dockMouseX - Math.round((dockRoot.maxWinWidth - dockRoot.effectiveWinSpan) * 0.5)
+                }
+            } else if (dockRoot.liveDockEdge === 2) {
+                dockMouseY = dockMouseY - Math.round((dockRoot.maxWinHeight - dockRoot.effectiveWinSpan) * 0.5)
+            } else if (dockRoot.liveDockEdge === 3) {
+                dockMouseX = Math.max(0, dockRoot.dockExpandedVerticalWidth - Math.max(0, dockRoot.dockPeekHeight - dockMouseX))
+                dockMouseY = dockMouseY - Math.round((dockRoot.maxWinHeight - dockRoot.effectiveWinSpan) * 0.5)
+            }
+        }
+        dockAutoHideLatched = false
+        revealGraceTimer.restart()
+        dockRetracted = false
+        dockRoot.updateZone()
+        updateDockHovered()
+        var lxReveal = _computeLogicalTarget()
+        waveVelocity = 0.0
+        rawLogicalX = lxReveal
+        logicalMouseX = lxReveal
+    }
+
     function _processHoverPoint(px, py) {
         if (px === undefined || py === undefined) return;
 
         dockMouseX = px
         dockMouseY = py
 
-        if (dockRetracted && dockRevealEdgeHovered()) {
-            // Converte a coordenada da faixa de espreita (5px) para a geometria expandida
-            // ANTES de expandir a janela, evitando o salto de y=3 -> y=209 no auto-ocultar.
-            if (dockRoot.dockSurfaceRetracted) {
-                if (dockRoot.liveDockEdge === 0) {
-                    dockMouseY = Math.max(0, dockRoot.dockExpandedHeight - Math.max(0, dockRoot.dockPeekHeight - py))
-                } else if (dockRoot.liveDockEdge === 3) {
-                    dockMouseX = Math.max(0, dockRoot.dockExpandedVerticalWidth - Math.max(0, dockRoot.dockPeekHeight - px))
+        if (dockRetracted) {
+            if (dockRevealEdgeHovered()) {
+                if (!edgeRevealDwellTimer.running) {
+                    edgeRevealDwellTimer.start()
                 }
+            } else {
+                edgeRevealDwellTimer.stop()
             }
-            dockAutoHideLatched = false
-            if (dockRoot.liveBehaviorDodgeWindows) {
-                dodgeLeaveTimer.restart()
-            }
-            dockRetracted = false
-            dockRoot.updateZone()
         }
+
+        updateDockHovered()
 
         var lxRaw = _computeLogicalTarget()
 
@@ -344,7 +424,7 @@ QtObject {
             dockAutoHideLatched = false
             return
         }
-        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             autoHideDockTimer.stop()
             dockAutoHideLatched = false
             return
@@ -355,9 +435,10 @@ QtObject {
 
     function dockRevealEdgeHovered() {
         if (!globalHover.hovered) return false
-        var band = dockRoot.dockSurfaceRetracted
-            ? (dockRoot.dockPeekHeight + 2)
-            : Math.max(8, Math.round(10 * dockRoot.liveScaleFactor))
+        // Quando a superfície está retraída (faixa fina de 5px na borda),
+        // toda a superfície é o sensor de revelação.
+        if (dockRoot.dockSurfaceRetracted) return true
+        var band = Math.max(8, Math.round(12 * dockRoot.liveScaleFactor))
         switch (dockRoot.liveDockEdge) {
             case 1: return dockMouseY < band
             case 2: return dockMouseX < band
@@ -371,19 +452,22 @@ QtObject {
             dockRetracted = false
             dockAutoHideLatched = false
             dodgeLeaveTimer.stop()
+            revealGraceTimer.stop()
             dockRoot.updateZone()
             return
         }
-        if (dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             dockRetracted = false
             dockAutoHideLatched = false
             dodgeLeaveTimer.stop()
+            revealGraceTimer.stop()
             dockRoot.updateZone()
             return
         }
         if (dockRoot.dockHiddenForFullscreen) {
             dockRetracted = true
             dodgeLeaveTimer.stop()
+            revealGraceTimer.stop()
             dockRoot.updateZone()
             return
         }
@@ -392,7 +476,7 @@ QtObject {
             dockRoot.updateZone()
             return
         }
-        if (dodgeLeaveTimer.running) {
+        if (revealGraceTimer.running || dodgeLeaveTimer.running) {
             dockRetracted = false
             dockRoot.updateZone()
             return

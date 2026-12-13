@@ -35,6 +35,18 @@ struct CachedActiveWin {
 };
 static CachedActiveWin s_cachedActive;
 
+static bool isFileManagerClass(const QString &clsLower, const QString &initialClsLower)
+{
+    static const QStringList fms = {QStringLiteral("dolphin"),  QStringLiteral("thunar"),  QStringLiteral("nautilus"),
+                                    QStringLiteral("nemo"),     QStringLiteral("pcmanfm"), QStringLiteral("caja")};
+    for (const QString &fm : fms) {
+        if (clsLower.contains(fm) || initialClsLower.contains(fm)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool titleLooksLikeDownloads(const QString &titleLower)
 {
     return titleLower.contains(QStringLiteral("download")) || titleLower.contains(QStringLiteral("transferênc")) ||
@@ -117,12 +129,13 @@ void pruneArgvCache(const QList<HyprClient> &clients)
     }
 }
 
-// A janela pertence ao processo do app fixado? Dolphin e LACT ficam de fora:
-// têm regras próprias por título, e o processo não diz qual janela é a certa.
+// A janela pertence ao processo do app fixado? Gerenciadores de arquivos e LACT ficam de fora:
+// têm regras próprias por título, e o processo não diz qual janela é a certa (ex.: Downloads/Lixeira).
 bool clientRunsCommand(const HyprClient &client, const QString &command)
 {
     const QString lower = command.toLower();
-    if (lower.contains(QLatin1String("dolphin")) || lower.contains(QLatin1String("lact"))) {
+    if (lower.contains(QLatin1String("dolphin")) || lower.contains(QLatin1String("thunar")) ||
+        lower.contains(QLatin1String("nautilus")) || lower.contains(QLatin1String("lact"))) {
         return false;
     }
     const ProcessInfo info = processInfo(client.pid);
@@ -380,31 +393,36 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QS
     const QString initialClsLower = client.initialClass.toLower();
     const QString clientTitleLower = client.title.toLower();
 
-    // 1. Dolphin & Scoped Targets (Downloads, Lixeira)
-    if (command.startsWith(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
-        command.contains(QStringLiteral("/dolphin"), Qt::CaseInsensitive) ||
-        command.contains(QStringLiteral("org.kde.dolphin"), Qt::CaseInsensitive)) {
-        const bool isDolphin =
-            clientClsLower.contains(QStringLiteral("dolphin")) || initialClsLower.contains(QStringLiteral("dolphin"));
-        if (!isDolphin)
-            return false;
-
-        const QString cmdLower = command.toLower();
+    // 1. Gerenciador de arquivos (Dolphin/Thunar/etc.) & alvos dedicados (Downloads, Lixeira)
+    const QString cmdLower = command.toLower();
+    const bool isDolphinCmd = command.startsWith(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
+                              command.contains(QStringLiteral("/dolphin"), Qt::CaseInsensitive) ||
+                              command.contains(QStringLiteral("org.kde.dolphin"), Qt::CaseInsensitive);
+    const bool isThunarCmd = command.startsWith(QStringLiteral("thunar"), Qt::CaseInsensitive) ||
+                             command.contains(QStringLiteral("/thunar"), Qt::CaseInsensitive) ||
+                             command.contains(QStringLiteral("org.xfce.thunar"), Qt::CaseInsensitive);
+    if (isDolphinCmd || isThunarCmd) {
         const bool isTrash = cmdLower.contains(QStringLiteral("trash:/")) ||
                              cmdLower.contains(QStringLiteral("trash://")) ||
                              cmdLower.contains(QStringLiteral("trash"));
         const bool isDownloads =
             cmdLower.contains(QStringLiteral("downloads")) || cmdLower.contains(QStringLiteral("download"));
 
-        if (isTrash) {
-            return titleLooksLikeTrash(clientTitleLower);
-        }
-        if (isDownloads) {
-            return titleLooksLikeDownloads(clientTitleLower);
+        if (isTrash || isDownloads) {
+            if (!isFileManagerClass(clientClsLower, initialClsLower)) {
+                return false;
+            }
+            return isTrash ? titleLooksLikeTrash(clientTitleLower) : titleLooksLikeDownloads(clientTitleLower);
         }
 
-        // Se for o Dolphin principal/geral (não scoped):
-        // NÃO deve dar match se a janela aberta for Downloads ou Lixeira!
+        // Gerenciador principal (não scoped): casa apenas a própria classe e exclui Downloads/Lixeira.
+        const bool matchesOwnFm =
+            isDolphinCmd
+                ? (clientClsLower.contains(QStringLiteral("dolphin")) || initialClsLower.contains(QStringLiteral("dolphin")))
+                : (clientClsLower.contains(QStringLiteral("thunar")) || initialClsLower.contains(QStringLiteral("thunar")));
+        if (!matchesOwnFm) {
+            return false;
+        }
         if (titleLooksLikeTrash(clientTitleLower) || titleLooksLikeDownloads(clientTitleLower)) {
             return false;
         }
@@ -472,11 +490,12 @@ bool DockHyprlandHelper::isAppRunning(const QString &command, const QHash<QStrin
         }
     }
 
-    // Dolphin e LACT dependem estritamente de janelas mapeadas no Hyprland (para não acenderem juntos via /proc)
+    // Dolphin, Thunar e LACT dependem estritamente de janelas mapeadas no Hyprland (para não acenderem juntos via /proc)
     const QString execBase = DockProcessScanner::commandExecBasename(command);
     if (execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin")) ||
-        command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive) || execBase == QLatin1String("lact") ||
-        command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
+        command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive) || execBase == QLatin1String("thunar") ||
+        execBase.contains(QLatin1String("thunar")) || command.contains(QLatin1String("thunar"), Qt::CaseInsensitive) ||
+        execBase == QLatin1String("lact") || command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
         return false;
     }
 
@@ -624,8 +643,7 @@ bool DockHyprlandHelper::anyDolphinWindowExists()
 {
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        if (c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
-            c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive)) {
+        if (isFileManagerClass(c.cls.toLower(), c.initialClass.toLower())) {
             return true;
         }
     }
@@ -637,9 +655,7 @@ bool DockHyprlandHelper::anyDolphinWindowMatchesScopedTarget(const QString &comm
     const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
-                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin)
+        if (!isFileManagerClass(c.cls.toLower(), c.initialClass.toLower()))
             continue;
 
         const QString titleLower = c.title.toLower();
@@ -655,9 +671,7 @@ QString DockHyprlandHelper::firstScopedDolphinWindowId(const QString &commandLow
     const bool isTrash = commandLower.contains(QStringLiteral("trash:/"));
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
-                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin)
+        if (!isFileManagerClass(c.cls.toLower(), c.initialClass.toLower()))
             continue;
 
         const QString titleLower = c.title.toLower();
@@ -674,9 +688,7 @@ QStringList DockHyprlandHelper::allScopedDolphinWindowIds(const QString &command
     QStringList list;
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        const bool isDolphin = c.cls.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive) ||
-                               c.initialClass.contains(QStringLiteral("dolphin"), Qt::CaseInsensitive);
-        if (!isDolphin)
+        if (!isFileManagerClass(c.cls.toLower(), c.initialClass.toLower()))
             continue;
 
         const QString titleLower = c.title.toLower();

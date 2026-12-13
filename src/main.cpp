@@ -1,14 +1,23 @@
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QLocale>
 #include <QLockFile>
+#include <QLoggingCategory>
+#include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 #include <QMetaObject>
 #include <QObject>
 #include <QPointer>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QStyleHints>
 #include <QTextStream>
 #include <QThread>
 #include <QThreadPool>
@@ -32,6 +41,57 @@
 
 namespace
 {
+
+void applyFallbackAppearanceIfNoPlatformTheme(QGuiApplication &app)
+{
+    // Quando nenhum plugin de tema Qt (plasma-integration / qt6ct) está carregado,
+    // o Qt cai numa paleta clara genérica (#000000 sobre #efefef) e fonte "Sans Serif 9",
+    // deixando ícones simbólicos Kirigami e textos da barra superior ilegíveis no modo escuro.
+    QStyleHints *hints = app.styleHints();
+    if (!hints || hints->colorScheme() != Qt::ColorScheme::Unknown) {
+        return;
+    }
+
+    // 1) Fonte configurada em qt6ct.conf (ou fallback SF Pro Text 10)
+    QFont uiFont;
+    bool fontLoaded = false;
+    const QString configRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+    if (!configRoot.isEmpty()) {
+        const QString qt6ctPath = QDir(configRoot).filePath(QStringLiteral("qt6ct/qt6ct.conf"));
+        if (QFileInfo::exists(qt6ctPath)) {
+            QSettings qt6ct(qt6ctPath, QSettings::IniFormat);
+            const QString fontStr = qt6ct.value(QStringLiteral("Fonts/general")).toString().trimmed();
+            if (!fontStr.isEmpty() && uiFont.fromString(fontStr)) {
+                fontLoaded = true;
+            }
+        }
+    }
+    if (!fontLoaded) {
+        uiFont = QFont(QStringLiteral("SF Pro Text"), 10);
+    }
+    app.setFont(uiFont);
+
+    // 2) Paleta escura nítida para Kirigami.Icon e textos da barra superior/popups
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    hints->setColorScheme(Qt::ColorScheme::Dark);
+#endif
+    QPalette darkPal;
+    darkPal.setColor(QPalette::Window, QColor(0x24, 0x24, 0x24));
+    darkPal.setColor(QPalette::WindowText, QColor(0xf2, 0xf2, 0xf7));
+    darkPal.setColor(QPalette::Base, QColor(0x1c, 0x1c, 0x1e));
+    darkPal.setColor(QPalette::AlternateBase, QColor(0x2c, 0x2c, 0x2e));
+    darkPal.setColor(QPalette::ToolTipBase, QColor(0x24, 0x24, 0x24));
+    darkPal.setColor(QPalette::ToolTipText, QColor(0xf2, 0xf2, 0xf7));
+    darkPal.setColor(QPalette::Text, QColor(0xf2, 0xf2, 0xf7));
+    darkPal.setColor(QPalette::Button, QColor(0x33, 0x33, 0x33));
+    darkPal.setColor(QPalette::ButtonText, QColor(0xf2, 0xf2, 0xf7));
+    darkPal.setColor(QPalette::BrightText, Qt::white);
+    darkPal.setColor(QPalette::Link, QColor(0x4d, 0xa3, 0xff));
+    darkPal.setColor(QPalette::Highlight, QColor(0x31, 0x5b, 0xef));
+    darkPal.setColor(QPalette::HighlightedText, Qt::white);
+    darkPal.setColor(QPalette::PlaceholderText, QColor(0x98, 0x98, 0x9d));
+    app.setPalette(darkPal);
+}
 
 void installAgildoTranslators(QGuiApplication &app)
 {
@@ -174,7 +234,15 @@ int main(int argc, char *argv[])
     }
 
     QGuiApplication::setDesktopFileName(QStringLiteral("org.agildosoft.agildodock"));
+    if (!qEnvironmentVariableIsSet("QT_LOGGING_RULES")) {
+        // Silencia avisos inofensivos do Qt6Svg para filtros objectBoundingBox gigantes em SVGs de temas (ex.: oxylite).
+        QLoggingCategory::setFilterRules(QStringLiteral("qt.svg.warning=false\nqt.svg.draw.warning=false"));
+    }
     QGuiApplication app(argc, argv);
+    // Usa renderização nativa FreeType/fontconfig (como o plasma-integration fazia):
+    // evita texto fino/lavado do Qt SDF em fontes pequenas (8-12px) da barra superior.
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    applyFallbackAppearanceIfNoPlatformTheme(app);
 
     const QString compiledQtVersion = QStringLiteral(QT_VERSION_STR);
     const QString runtimeQtVersion = QString::fromLatin1(qVersion());
@@ -285,7 +353,8 @@ int main(int argc, char *argv[])
         // No Hyprland preservamos "agildodock" para casar com as layerrules de blur.
         layerWindow->setScope(DockHyprlandHelper::isHyprlandActive() ? QStringLiteral("agildodock")
                                                                      : QStringLiteral("dock"));
-        layerWindow->setLayer(LayerShellQt::Window::LayerTop);
+        layerWindow->setLayer(DockHyprlandHelper::isHyprlandActive() ? LayerShellQt::Window::LayerOverlay
+                                                                     : LayerShellQt::Window::LayerTop);
         layerWindow->setCloseOnDismissed(false);
         // Âncora default segura: o protocolo Layer Shell exige âncora antes de mapear a superfície.
         // applyLayerShellFromSettings (abaixo) sobrescreve com a borda correta salva pelo utilizador.

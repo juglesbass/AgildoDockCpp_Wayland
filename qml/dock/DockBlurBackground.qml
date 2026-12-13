@@ -221,6 +221,8 @@ Rectangle {
     }
 
     function scheduleBlurSync() {
+        if (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
+            return
         if (_blurSyncPending)
             return
         _blurSyncPending = true
@@ -236,6 +238,9 @@ Rectangle {
             immediate = false
         if (immediate)
             _blurSyncPending = false
+
+        if (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
+            return
 
         if (dockRoot.dockSurfaceRetracted || dockRoot.dockHiddenForFullscreen
                 || dockRoot.liveBgOpacity >= 0.99) {

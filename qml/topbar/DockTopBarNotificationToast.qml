@@ -26,14 +26,20 @@ Window {
         ? Qt.rgba(1.0, 0.42, 0.42, 0.65)
         : (isLightTheme ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.22))
 
-    readonly property real shadowPad: 8
-    readonly property real toastW: 324
-    readonly property real toastH: Math.max(66, Math.round(toastContent.implicitHeight + 20))
+    readonly property real popupScale: {
+        var barS = (topBar && topBar.barScale) ? topBar.barScale : (Math.max(22, Math.min(52, dock.liveTopBarHeight)) / 26.0)
+        return Math.max(1.18, Math.min(1.55, barS * 1.15))
+    }
+    function sp(px) { return Math.round(px * popupScale) }
 
-    width: 340
-    height: Math.max(82, Math.round(toastH + shadowPad * 2))
-    minimumWidth: 340
-    minimumHeight: 82
+    readonly property real shadowPad: 8
+    readonly property real toastW: sp(324)
+    readonly property real toastH: Math.max(sp(66), Math.round(toastContent.implicitHeight + sp(20)))
+
+    width: Math.round(toastW + shadowPad * 2)
+    height: Math.max(sp(82), Math.round(toastH + shadowPad * 2))
+    minimumWidth: width
+    minimumHeight: Math.max(sp(82), height)
     visible: false
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     color: "transparent"
@@ -75,8 +81,8 @@ Window {
             ? (dock.effectiveBarThickness + Math.round(dock.liveDockMargin * dock.liveScaleFactor) + 8)
             : (topBar ? topBar.popupTopOffset() : 30)
         var rightOff = (topBar && topBar.isFloating) ? topBar.floatingSideMargin : 10
-        if (toastWin.width < 100) toastWin.width = 340
-        if (toastWin.height < 60) toastWin.height = 82
+        if (toastWin.width < 100) toastWin.width = Math.round(toastWin.toastW + toastWin.shadowPad * 2)
+        if (toastWin.height < 60) toastWin.height = toastWin.sp(82)
         topBarBackend.positionTopBarPopup(
             toastWin,
             0,
@@ -117,7 +123,7 @@ Window {
             y: toastWin.shadowPad
             width: toastWin.toastW
             height: toastWin.toastH
-            radius: 15
+            radius: toastWin.sp(15)
             color: toastWin.toastBgColor
             border.color: toastWin.toastBorderColor
             border.width: 1
@@ -154,13 +160,13 @@ Window {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.margins: 10
-                spacing: 10
+                anchors.margins: toastWin.sp(10)
+                spacing: toastWin.sp(10)
 
                 Kirigami.Icon {
                     source: String(toastWin.toastData.iconName || "notifications-symbolic")
-                    implicitWidth: 28
-                    implicitHeight: 28
+                    implicitWidth: toastWin.sp(28)
+                    implicitHeight: toastWin.sp(28)
                     smooth: true
                     Layout.alignment: Qt.AlignTop
                 }
@@ -171,21 +177,21 @@ Window {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: toastWin.sp(6)
 
                         Text {
                             text: String(toastWin.toastData.appName || "")
                             color: dock.themeTextSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: toastWin.sp(11)
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
 
                         Rectangle {
-                            implicitWidth: 18
-                            implicitHeight: 18
-                            radius: 9
+                            implicitWidth: toastWin.sp(18)
+                            implicitHeight: toastWin.sp(18)
+                            radius: Math.round(implicitHeight / 2)
                             color: closeToastMa.containsMouse
                                    ? (toastWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.1) : Qt.rgba(1, 1, 1, 0.14))
                                    : "transparent"
@@ -193,8 +199,8 @@ Window {
                             Kirigami.Icon {
                                 anchors.centerIn: parent
                                 source: "window-close-symbolic"
-                                implicitWidth: 11
-                                implicitHeight: 11
+                                implicitWidth: toastWin.sp(11)
+                                implicitHeight: toastWin.sp(11)
                                 isMask: true
                                 color: dock.themeTextSecondary
                             }
@@ -216,7 +222,7 @@ Window {
                         Layout.fillWidth: true
                         text: String(toastWin.toastData.summary || "")
                         color: dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: toastWin.sp(12)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         maximumLineCount: 1
@@ -227,7 +233,7 @@ Window {
                         Layout.fillWidth: true
                         text: String(toastWin.toastData.body || "")
                         color: dock.themeTextSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: toastWin.sp(11)
                         wrapMode: Text.WordWrap
                         elide: Text.ElideRight
                         maximumLineCount: 2
@@ -237,10 +243,10 @@ Window {
                     Rectangle {
                         readonly property string otp: String(toastWin.toastData.otpCode || "")
                         visible: otp.length > 0
-                        Layout.topMargin: 4
-                        implicitWidth: toastOtpRow.implicitWidth + 14
-                        implicitHeight: 22
-                        radius: 11
+                        Layout.topMargin: toastWin.sp(4)
+                        implicitWidth: toastOtpRow.implicitWidth + toastWin.sp(14)
+                        implicitHeight: toastWin.sp(22)
+                        radius: Math.round(implicitHeight / 2)
                         color: toastOtpMa.containsMouse
                                ? dock.accentFocus
                                : Qt.rgba(dock.accentFocus.r, dock.accentFocus.g, dock.accentFocus.b, 0.22)
@@ -250,11 +256,11 @@ Window {
                         Row {
                             id: toastOtpRow
                             anchors.centerIn: parent
-                            spacing: 5
+                            spacing: toastWin.sp(5)
                             Kirigami.Icon {
                                 source: "edit-copy-symbolic"
-                                implicitWidth: 11
-                                implicitHeight: 11
+                                implicitWidth: toastWin.sp(11)
+                                implicitHeight: toastWin.sp(11)
                                 isMask: true
                                 color: toastOtpMa.containsMouse ? "#12141A" : dock.accentFocus
                                 anchors.verticalCenter: parent.verticalCenter
@@ -262,7 +268,7 @@ Window {
                             Text {
                                 text: qsTr("Copiar %1").arg(parent.parent.otp)
                                 color: toastOtpMa.containsMouse ? "#12141A" : dock.accentFocus
-                                font.pixelSize: 11
+                                font.pixelSize: toastWin.sp(11)
                                 font.weight: Font.Bold
                                 anchors.verticalCenter: parent.verticalCenter
                             }

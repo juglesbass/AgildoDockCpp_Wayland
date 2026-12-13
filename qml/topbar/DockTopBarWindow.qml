@@ -15,8 +15,16 @@ Window {
     readonly property bool isLightTheme: dock.liveThemeMode === 1
     readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
 
-    readonly property int effectiveBarHeight: Math.max(22, Math.min(44, Math.round(dock.liveTopBarHeight)))
-    readonly property int trayIconSize: Math.max(18, effectiveBarHeight - 2)
+    readonly property int effectiveBarHeight: Math.max(22, Math.min(52, Math.round(dock.liveTopBarHeight)))
+    readonly property real barScale: effectiveBarHeight / 26.0
+    readonly property int barFontPrimaryPx: Math.max(15, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.62)))
+    readonly property int barFontSecondaryPx: Math.max(14, Math.min(effectiveBarHeight - 5, Math.round(effectiveBarHeight * 0.58)))
+    readonly property int barFontWorkspacePx: Math.max(12, Math.min(effectiveBarHeight - 6, Math.round(effectiveBarHeight * 0.54)))
+    readonly property int barHwLabelPx: Math.max(12, Math.min(effectiveBarHeight - 6, Math.round(effectiveBarHeight * 0.48)))
+    readonly property int barHwValuePx: Math.max(14, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.60)))
+    readonly property int barHwNetValuePx: Math.max(13, Math.min(effectiveBarHeight - 5, Math.round(effectiveBarHeight * 0.56)))
+    readonly property int barIconPx: Math.max(15, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.64)))
+    readonly property int trayIconSize: Math.max(16, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.68)))
     readonly property int floatingTopMargin: 6
     readonly property int floatingSideMargin: 12
     readonly property int barCornerRadius: isFloating ? Math.min(Math.round(effectiveBarHeight / 2), Math.max(10, Math.round(dock.liveDockRadius * 0.65))) : 0
@@ -723,7 +731,7 @@ Window {
                 onClicked: topBarWin.openSystemMenu(distroBtn)
 
                 Kirigami.Icon {
-                    readonly property int emblemPx: Math.max(18, Math.min(22, topBarWin.effectiveBarHeight - 4))
+                    readonly property int emblemPx: Math.max(16, topBarWin.effectiveBarHeight - 4)
                     source: (typeof taskBackend !== "undefined" && taskBackend) ? taskBackend.detectDistroLogoIcon() : "start-here-kde"
                     implicitWidth: emblemPx
                     implicitHeight: emblemPx
@@ -741,11 +749,11 @@ Window {
                 Text {
                     text: topBarBackend.activeAppName
                     color: topBarWin.barTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: topBarWin.barFontPrimaryPx
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    width: Math.min(implicitWidth, 185)
+                    width: Math.min(implicitWidth, Math.round(210 * topBarWin.barScale))
                 }
             }
 
@@ -773,7 +781,7 @@ Window {
                         Text {
                             text: String(modelData.label || "")
                             color: topBarWin.barTextPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: topBarWin.barFontPrimaryPx
                             font.weight: Font.Normal
                         }
                     }
@@ -784,7 +792,7 @@ Window {
             Rectangle {
                 visible: workspacesRow.visible
                 implicitWidth: 1
-                implicitHeight: 12
+                implicitHeight: Math.max(12, Math.round(topBarWin.effectiveBarHeight * 0.5))
                 color: topBarWin.barBorderColor
                 Layout.leftMargin: 4
                 Layout.rightMargin: 4
@@ -818,9 +826,10 @@ Window {
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool isActive: modelData.active === true
-                        implicitWidth: isActive ? Math.max(20, wsTxt.implicitWidth + 10) : 18
-                        implicitHeight: 18
-                        radius: 9
+                        readonly property int wsDim: Math.max(18, Math.min(topBarWin.effectiveBarHeight - 4, Math.round(19 * topBarWin.barScale)))
+                        implicitWidth: isActive ? Math.max(wsDim + 2, wsTxt.implicitWidth + Math.round(10 * topBarWin.barScale)) : wsDim
+                        implicitHeight: wsDim
+                        radius: Math.round(wsDim / 2)
                         color: isActive
                                ? dock.accentFocus
                                : (wsMa.containsMouse ? topBarWin.pillHoverColor : Qt.rgba(topBarWin.barTextSecondary.r, topBarWin.barTextSecondary.g, topBarWin.barTextSecondary.b, 0.16))
@@ -833,7 +842,7 @@ Window {
                             anchors.centerIn: parent
                             text: String(modelData.index || "")
                             color: isActive ? "#12141A" : topBarWin.barTextSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: topBarWin.barFontWorkspacePx
                             font.weight: isActive ? Font.Bold : Font.Medium
                         }
 
@@ -853,7 +862,7 @@ Window {
         Item {
             anchors.centerIn: parent
             height: parent.height
-            width: Math.min(340, Math.max(0, barSurface.width - leftZone.width - rightZone.width - 36))
+            width: Math.min(Math.round(340 * topBarWin.barScale), Math.max(0, barSurface.width - leftZone.width - rightZone.width - 36))
             visible: width >= 90
 
             // Relógio no centro (modo GNOME/Hyprland)
@@ -867,7 +876,7 @@ Window {
                 Text {
                     text: topBarWin.clockText
                     color: topBarWin.barTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: topBarWin.barFontPrimaryPx
                     font.weight: Font.DemiBold
                 }
             }
@@ -903,7 +912,7 @@ Window {
                     Row {
                         visible: topBarBackend.mediaPlaying
                         spacing: 1.5
-                        height: 12
+                        height: Math.max(12, Math.round(12 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
 
                         Rectangle {
@@ -938,8 +947,8 @@ Window {
                     Kirigami.Icon {
                         visible: !topBarBackend.mediaPlaying
                         source: "media-playback-pause-symbolic"
-                        implicitWidth: 12
-                        implicitHeight: 12
+                        implicitWidth: Math.max(12, topBarWin.barIconPx - 3)
+                        implicitHeight: Math.max(12, topBarWin.barIconPx - 3)
                         isMask: true
                         color: topBarWin.barTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
@@ -947,10 +956,10 @@ Window {
                     Text {
                         text: topBarBackend.mediaTitle + (topBarBackend.mediaArtist ? (" — " + topBarBackend.mediaArtist) : "")
                         color: topBarWin.barTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: topBarWin.barFontSecondaryPx
                         font.weight: Font.Medium
                         elide: Text.ElideRight
-                        width: Math.min(implicitWidth, 240)
+                        width: Math.min(implicitWidth, Math.round(240 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -977,23 +986,23 @@ Window {
 
                 Kirigami.Icon {
                     source: topBarBackend.focusPaused ? "media-playback-pause-symbolic" : "chronometer-symbolic"
-                    implicitWidth: 13
-                    implicitHeight: 13
+                    implicitWidth: Math.max(13, topBarWin.barIconPx - 2)
+                    implicitHeight: Math.max(13, topBarWin.barIconPx - 2)
                     isMask: true
                     color: dock.accentFocus
                 }
                 Text {
                     text: topBarBackend.focusTimeText
                     color: dock.accentFocus
-                    font.pixelSize: 12
+                    font.pixelSize: topBarWin.barFontSecondaryPx
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
-                    width: 40
+                    width: Math.round(44 * topBarWin.barScale)
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
 
-            // Monitor de Hardware nativo compacto (estilo Agildo Thermo integrado — 2 linhas empilhadas, largura fixa sem tremor)
+            // Monitor de Hardware nativo em linha única legível (CPU, GPU, RAM, NET)
             BarPillButton {
                 id: hwMonitorBtn
                 readonly property var hw: topBarBackend.hardware
@@ -1005,121 +1014,117 @@ Window {
                     return tempCoolColor
                 }
                 visible: dock.liveTopBarShowHardwareMonitor && hw !== null
-                horizontalPadding: 6
+                horizontalPadding: Math.max(7, Math.round(8 * topBarWin.barScale))
                 implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "hardware")
                 onClicked: topBarWin.toggleHardwarePopup(hwMonitorBtn)
                 onMiddleClicked: if (hw) hw.refreshNow()
 
                 Row {
-                    spacing: 4
+                    spacing: Math.max(8, Math.round(10 * topBarWin.barScale))
 
                     // CPU
-                    Column {
-                        width: 28
-                        spacing: -2
+                    Row {
+                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: "CPU"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
                                    : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: 8
-                            font.weight: Font.Bold
+                            font.pixelSize: topBarWin.barHwLabelPx
+                            font.weight: Font.DemiBold
+                            opacity: 0.85
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw
                                   ? (hwMonitorBtn.hw.hasCpuTemp ? (hwMonitorBtn.hw.cpuTempC + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
                                   : "--"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
                                    : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: 10
+                            font.pixelSize: topBarWin.barHwValuePx
                             font.weight: Font.Bold
                             font.features: ({ "tnum": 1 })
+                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
                     // GPU (exibe apenas quando sensor de GPU ou uso está disponível)
-                    Column {
+                    Row {
                         visible: Boolean(hwMonitorBtn.hw && (hwMonitorBtn.hw.hasGpuTemp || hwMonitorBtn.hw.hasGpuUsage))
-                        width: 28
-                        spacing: -2
+                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: "GPU"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
                                    : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: 8
-                            font.weight: Font.Bold
+                            font.pixelSize: topBarWin.barHwLabelPx
+                            font.weight: Font.DemiBold
+                            opacity: 0.85
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw
                                   ? (hwMonitorBtn.hw.hasGpuTemp ? (hwMonitorBtn.hw.gpuTempC + "°") : (hwMonitorBtn.hw.gpuUsagePercent + "%"))
                                   : "--"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
                                    ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
                                    : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: 10
+                            font.pixelSize: topBarWin.barHwValuePx
                             font.weight: Font.Bold
                             font.features: ({ "tnum": 1 })
+                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
                     // RAM
-                    Column {
-                        width: 30
-                        spacing: -2
+                    Row {
+                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: "RAM"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
-                            font.pixelSize: 8
-                            font.weight: Font.Bold
+                            font.pixelSize: topBarWin.barHwLabelPx
+                            font.weight: Font.DemiBold
+                            opacity: 0.85
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: (hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0) + "%"
                             color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
-                            font.pixelSize: 10
+                            font.pixelSize: topBarWin.barHwValuePx
                             font.weight: Font.Bold
                             font.features: ({ "tnum": 1 })
+                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
                     // NET
-                    Column {
-                        width: 48
-                        spacing: -2
+                    Row {
+                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: "NET"
                             color: hwMonitorBtn.netColor
-                            font.pixelSize: 8
-                            font.weight: Font.Bold
+                            font.pixelSize: topBarWin.barHwLabelPx
+                            font.weight: Font.DemiBold
+                            opacity: 0.85
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
                             text: hwMonitorBtn.hw ? String(hwMonitorBtn.hw.netRateText || "0B/s") : "0B/s"
                             color: hwMonitorBtn.netColor
-                            font.pixelSize: 9
+                            font.pixelSize: topBarWin.barHwNetValuePx
                             font.weight: Font.Bold
                             font.features: ({ "tnum": 1 })
+                            width: Math.max(implicitWidth, Math.round(62 * topBarWin.barScale))
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
                 }
@@ -1128,7 +1133,7 @@ Window {
             Rectangle {
                 visible: hwMonitorBtn.visible
                 implicitWidth: 1
-                implicitHeight: 12
+                implicitHeight: Math.max(12, Math.round(topBarWin.effectiveBarHeight * 0.5))
                 color: topBarWin.barBorderColor
                 Layout.leftMargin: 2
                 Layout.rightMargin: 2
@@ -1178,7 +1183,7 @@ Window {
                         }
 
                         Item {
-                            readonly property int iconDim: model.hasPixmap === true ? topBarWin.trayIconSize : Math.min(18, topBarWin.trayIconSize)
+                            readonly property int iconDim: model.hasPixmap === true ? topBarWin.trayIconSize : Math.max(16, topBarWin.barIconPx)
                             implicitWidth: iconDim
                             implicitHeight: iconDim
 
@@ -1221,7 +1226,7 @@ Window {
             Rectangle {
                 visible: dock.liveTopBarShowTray && trayListModel.count > 0
                 implicitWidth: 1
-                implicitHeight: 12
+                implicitHeight: Math.max(12, Math.round(topBarWin.effectiveBarHeight * 0.5))
                 color: topBarWin.barBorderColor
                 Layout.leftMargin: 3
                 Layout.rightMargin: 3
@@ -1236,8 +1241,8 @@ Window {
 
                 Kirigami.Icon {
                     source: "object-unlocked-symbolic"
-                    implicitWidth: 14
-                    implicitHeight: 14
+                    implicitWidth: Math.max(14, topBarWin.barIconPx - 1)
+                    implicitHeight: Math.max(14, topBarWin.barIconPx - 1)
                     isMask: true
                     color: dock.accentFocus
                 }
@@ -1250,8 +1255,8 @@ Window {
 
                 Kirigami.Icon {
                     source: topBarBackend.networkIcon
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: topBarWin.barIconPx
+                    implicitHeight: topBarWin.barIconPx
                     isMask: true
                     color: topBarBackend.networkConnected ? topBarWin.barTextPrimary : topBarWin.barTextSecondary
                 }
@@ -1278,8 +1283,8 @@ Window {
                     source: (topBarBackend.volumeMuted || topBarBackend.volumePercent === 0)
                             ? "audio-volume-muted-symbolic"
                             : (topBarBackend.volumePercent < 40 ? "audio-volume-low-symbolic" : "audio-volume-high-symbolic")
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: topBarWin.barIconPx
+                    implicitHeight: topBarWin.barIconPx
                     isMask: true
                     color: topBarBackend.volumeMuted ? topBarWin.barTextSecondary : topBarWin.barTextPrimary
                 }
@@ -1295,8 +1300,8 @@ Window {
                     spacing: 4
                     Kirigami.Icon {
                         source: topBarBackend.batteryCharging ? "battery-charging-symbolic" : "battery-good-symbolic"
-                        implicitWidth: 15
-                        implicitHeight: 15
+                        implicitWidth: topBarWin.barIconPx
+                        implicitHeight: topBarWin.barIconPx
                         isMask: true
                         color: topBarBackend.batteryPercent <= 15 && !topBarBackend.batteryCharging ? "#FF6B6B" : topBarWin.barTextPrimary
                         anchors.verticalCenter: parent.verticalCenter
@@ -1304,7 +1309,7 @@ Window {
                     Text {
                         text: topBarBackend.batteryPercent + "%"
                         color: topBarWin.barTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: topBarWin.barFontSecondaryPx
                         font.weight: Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -1322,8 +1327,8 @@ Window {
 
                 Kirigami.Icon {
                     source: "edit-find-symbolic"
-                    implicitWidth: 14
-                    implicitHeight: 14
+                    implicitWidth: Math.max(14, topBarWin.barIconPx - 1)
+                    implicitHeight: Math.max(14, topBarWin.barIconPx - 1)
                     isMask: true
                     color: topBarWin.barTextPrimary
                 }
@@ -1336,33 +1341,40 @@ Window {
                 onClicked: topBarWin.toggleControlCenter()
 
                 Item {
-                    implicitWidth: 15
-                    implicitHeight: 14
+                    implicitWidth: Math.round(15 * topBarWin.barScale)
+                    implicitHeight: Math.round(14 * topBarWin.barScale)
 
-                    // Pill superior (knob à esquerda)
-                    Rectangle {
-                        x: 0; y: 1
-                        width: 15; height: 5.5; radius: 2.75
-                        color: "transparent"
-                        border.color: topBarWin.barTextPrimary
-                        border.width: 1.2
+                    Item {
+                        anchors.centerIn: parent
+                        width: 15
+                        height: 14
+                        scale: Math.max(1.0, topBarWin.barScale)
+
+                        // Pill superior (knob à esquerda)
                         Rectangle {
-                            x: 1.2; anchors.verticalCenter: parent.verticalCenter
-                            width: 3.4; height: 3.4; radius: 1.7
-                            color: topBarWin.barTextPrimary
+                            x: 0; y: 1
+                            width: 15; height: 5.5; radius: 2.75
+                            color: "transparent"
+                            border.color: topBarWin.barTextPrimary
+                            border.width: 1.2
+                            Rectangle {
+                                x: 1.2; anchors.verticalCenter: parent.verticalCenter
+                                width: 3.4; height: 3.4; radius: 1.7
+                                color: topBarWin.barTextPrimary
+                            }
                         }
-                    }
-                    // Pill inferior (knob à direita)
-                    Rectangle {
-                        x: 0; y: 7.5
-                        width: 15; height: 5.5; radius: 2.75
-                        color: "transparent"
-                        border.color: topBarWin.barTextPrimary
-                        border.width: 1.2
+                        // Pill inferior (knob à direita)
                         Rectangle {
-                            x: parent.width - width - 1.2; anchors.verticalCenter: parent.verticalCenter
-                            width: 3.4; height: 3.4; radius: 1.7
-                            color: topBarWin.barTextPrimary
+                            x: 0; y: 7.5
+                            width: 15; height: 5.5; radius: 2.75
+                            color: "transparent"
+                            border.color: topBarWin.barTextPrimary
+                            border.width: 1.2
+                            Rectangle {
+                                x: parent.width - width - 1.2; anchors.verticalCenter: parent.verticalCenter
+                                width: 3.4; height: 3.4; radius: 1.7
+                                color: topBarWin.barTextPrimary
+                            }
                         }
                     }
                 }
@@ -1388,14 +1400,14 @@ Window {
                 }
 
                 Item {
-                    implicitWidth: 16
-                    implicitHeight: 15
+                    implicitWidth: topBarWin.barIconPx + 1
+                    implicitHeight: topBarWin.barIconPx
 
                     Kirigami.Icon {
                         anchors.centerIn: parent
                         source: topBarBackend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
-                        implicitWidth: 15
-                        implicitHeight: 15
+                        implicitWidth: topBarWin.barIconPx
+                        implicitHeight: topBarWin.barIconPx
                         isMask: true
                         color: topBarBackend.doNotDisturb
                                ? topBarWin.barTextSecondary
@@ -1406,9 +1418,9 @@ Window {
                         visible: !topBarBackend.doNotDisturb && topBarBackend.unreadNotificationCount > 0
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        width: 6
-                        height: 6
-                        radius: 3
+                        width: Math.max(6, Math.round(6 * topBarWin.barScale))
+                        height: width
+                        radius: width / 2
                         color: dock.accentFocus
                     }
                 }
@@ -1424,7 +1436,7 @@ Window {
                 Text {
                     text: topBarWin.clockText
                     color: topBarWin.barTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: topBarWin.barFontPrimaryPx
                     font.weight: Font.DemiBold
                 }
             }
@@ -1544,7 +1556,7 @@ Window {
                         width: Math.min(240, implicitWidth)
                         text: topBarWin.hoveredTipText
                         color: topBarWin.barTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: Math.max(12, Math.round(12.5 * topBarWin.barScale))
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                     }
@@ -1558,7 +1570,7 @@ Window {
         id: pill
         default property alias innerContent: innerBox.data
         property bool active: false
-        property int horizontalPadding: 8
+        property int horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
         property real maxContentWidth: 9999
         readonly property bool hovered: pillMa.containsMouse
         signal clicked()
@@ -1567,8 +1579,8 @@ Window {
         signal entered()
 
         implicitWidth: Math.min(maxContentWidth, innerBox.implicitWidth + horizontalPadding * 2)
-        implicitHeight: Math.max(18, topBarWin.effectiveBarHeight - 4)
-        radius: Math.min(7, Math.round(implicitHeight / 2))
+        implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
+        radius: Math.min(Math.round(9 * topBarWin.barScale), Math.round(implicitHeight / 2))
         color: active ? topBarWin.pillActiveColor : (pillMa.containsMouse ? topBarWin.pillHoverColor : "transparent")
         Layout.alignment: Qt.AlignVCenter
 

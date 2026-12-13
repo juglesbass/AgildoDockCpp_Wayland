@@ -20,6 +20,7 @@ class QNetworkAccessManager;
 class KModifierKeyInfo;
 class TaskBackend;
 class DockNotificationAdaptor;
+class DockStatusNotifierWatcherAdaptor;
 class DockHardwareMonitor;
 
 class DockTopBarBackend : public QObject
@@ -241,6 +242,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
                                          int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0,
                                          bool anchorBottom = false);
+    Q_INVOKABLE void positionTopBarPopupOverlay(QQuickWindow *win, int topInset = 0, int bottomInset = 0);
     Q_INVOKABLE void positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin = 104);
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win, bool enable, int x = 0, int y = 0, int w = 0, int h = 0,
                                    int radius = 0);
@@ -376,9 +378,13 @@ class DockTopBarBackend : public QObject
 
   private:
     friend class DockNotificationAdaptor;
+    friend class DockStatusNotifierWatcherAdaptor;
     void initWatchersIfNeeded();
     void syncAppMenuViewRegistration();
     void syncNotificationServerRegistration();
+    void syncSniWatcherRegistration();
+    void handleSniWatcherRegisterItem(const QString &serviceOrPath, const QString &callerService);
+    void handleSniWatcherOwnerLost(const QString &dbusName);
     void loadStaticSystemInfo();
     uint handleIncomingNotification(const QString &appName, uint replacesId, const QString &appIcon,
                                     const QString &summary, const QString &body, const QStringList &actions,
@@ -464,6 +470,10 @@ class DockTopBarBackend : public QObject
     mutable QMutex m_sniPixmapMutex;
     QHash<QString, QImage> m_sniPixmaps;
     QTimer *m_trayRebuildTimer = nullptr;
+    bool m_sniWatcherOwned = false;
+    QObject *m_sniWatcherObject = nullptr;
+    DockStatusNotifierWatcherAdaptor *m_sniWatcherAdaptor = nullptr;
+    QStringList m_ownedSniItems;
 
     // Audio / Brightness / Network / Bluetooth / MPRIS / Battery
     int m_volumePercent = 100;
@@ -613,6 +623,35 @@ class DockNotificationAdaptor : public QDBusAbstractAdaptor
   Q_SIGNALS:
     void NotificationClosed(uint id, uint reason);
     void ActionInvoked(uint id, const QString &action_key);
+
+  private:
+    DockTopBarBackend *m_backend = nullptr;
+};
+
+class DockStatusNotifierWatcherAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.StatusNotifierWatcher")
+    Q_PROPERTY(QStringList RegisteredStatusNotifierItems READ registeredStatusNotifierItems)
+    Q_PROPERTY(bool IsStatusNotifierHostRegistered READ isStatusNotifierHostRegistered)
+    Q_PROPERTY(int ProtocolVersion READ protocolVersion)
+
+  public:
+    DockStatusNotifierWatcherAdaptor(QObject *dbusObject, DockTopBarBackend *backend);
+
+    QStringList registeredStatusNotifierItems() const;
+    bool isStatusNotifierHostRegistered() const;
+    int protocolVersion() const;
+
+  public Q_SLOTS:
+    void RegisterStatusNotifierItem(const QString &service, const QDBusMessage &message);
+    void RegisterStatusNotifierHost(const QString &service);
+
+  Q_SIGNALS:
+    void StatusNotifierItemRegistered(const QString &service);
+    void StatusNotifierItemUnregistered(const QString &service);
+    void StatusNotifierHostRegistered();
+    void StatusNotifierHostUnregistered();
 
   private:
     DockTopBarBackend *m_backend = nullptr;

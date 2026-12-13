@@ -14,6 +14,7 @@
 #include <QLockFile>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QQuickWindow>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
@@ -27,6 +28,8 @@
 #include <memory>
 #include <signal.h>
 #include <vector>
+
+#include <LayerShellQt/Window>
 
 #include "dock_app_launcher.h"
 #include "dock_audio_client.h"
@@ -75,6 +78,7 @@ class TestTaskBackend : public QObject
     void parseDesktopLaunchInfoReadsMainSectionOnly();
     void deferredStartupLoadsKnownAppsAsync();
     void startDetachedInAppScopeDoubleForkAndEnv();
+    void layerShellPopupAnchorsAndFullscreenOverlay();
 };
 
 static int initAppDetails()
@@ -1331,6 +1335,53 @@ void TestTaskBackend::startDetachedInAppScopeDoubleForkAndEnv()
     }
 
     ::kill(static_cast<pid_t>(childPid), SIGTERM);
+}
+
+void TestTaskBackend::layerShellPopupAnchorsAndFullscreenOverlay()
+{
+    TaskBackend backend;
+    QCOMPARE(backend.isHyprland(), DockHyprlandHelper::isHyprlandActive());
+
+    QQuickWindow popup;
+    backend.initLayerShellPopup(&popup, QStringLiteral("agildodock-appmenu"), true);
+    auto *lw = LayerShellQt::Window::get(&popup);
+    QVERIFY(lw != nullptr);
+    QCOMPARE(lw->layer(), LayerShellQt::Window::LayerOverlay);
+    QCOMPARE(lw->exclusionZone(), -1);
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        QCOMPARE(lw->keyboardInteractivity(), LayerShellQt::Window::KeyboardInteractivityExclusive);
+        QCOMPARE(lw->anchors(), LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                                    LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                                    LayerShellQt::Window::AnchorRight);
+    } else {
+        QCOMPARE(lw->keyboardInteractivity(), LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    }
+
+    backend.repositionLayerShellPopup(&popup, 5, 12, 34);
+    QCOMPARE(lw->anchors(), LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                                LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                                LayerShellQt::Window::AnchorRight);
+    QCOMPARE(lw->margins(), QMargins(0, 0, 0, 0));
+
+    backend.repositionLayerShellPopup(&popup, 4, 0, 120);
+    QCOMPARE(lw->anchors(), LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop));
+    QCOMPARE(lw->margins(), QMargins(0, 120, 0, 0));
+
+    DockTopBarBackend topBar(&backend);
+    QQuickWindow topBarPopup;
+    topBar.initTopBarPopup(&topBarPopup, QStringLiteral("agildodock-topbar-popup"), false);
+    auto *tlw = LayerShellQt::Window::get(&topBarPopup);
+    QVERIFY(tlw != nullptr);
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        QCOMPARE(tlw->keyboardInteractivity(), LayerShellQt::Window::KeyboardInteractivityExclusive);
+    } else {
+        QCOMPARE(tlw->keyboardInteractivity(), LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    }
+    topBar.positionTopBarPopupOverlay(&topBarPopup, 26, 0);
+    QCOMPARE(tlw->anchors(), LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                                 LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                                 LayerShellQt::Window::AnchorRight);
+    QCOMPARE(tlw->margins(), QMargins(0, 26, 0, 0));
 }
 
 QTEST_MAIN(TestTaskBackend)

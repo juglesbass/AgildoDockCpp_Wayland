@@ -12,11 +12,11 @@ Item {
     required property var host
     required property var backend
 
-    readonly property real popupWidth: 340
+    readonly property real popupWidth: notifView.host.sp(340)
     readonly property real contentListH: notifView.backend.notifications.length === 0
-        ? 124
-        : Math.min(360, Math.max(96, notifListCol.implicitHeight + 4))
-    readonly property real popupHeight: Math.round(headerRow.implicitHeight + notifView.contentListH + 34)
+        ? notifView.host.sp(124)
+        : Math.min(notifView.host.sp(360), Math.max(notifView.host.sp(96), notifListCol.implicitHeight + 4))
+    readonly property real popupHeight: Math.round(headerRow.implicitHeight + notifView.contentListH + notifView.host.sp(34))
     property double nowEpochSec: Math.floor(Date.now() / 1000)
 
     function relativeTimeLabel(tsSec, fallbackText) {
@@ -48,19 +48,19 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: notifView.host.sp(12)
+        spacing: notifView.host.sp(10)
 
         // ─────── CABEÇALHO ───────
         RowLayout {
             id: headerRow
             Layout.fillWidth: true
-            spacing: 6
+            spacing: notifView.host.sp(6)
 
             Kirigami.Icon {
                 source: notifView.backend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
-                implicitWidth: 16
-                implicitHeight: 16
+                implicitWidth: notifView.host.sp(16)
+                implicitHeight: notifView.host.sp(16)
                 isMask: true
                 color: notifView.backend.doNotDisturb ? notifView.dock.themeTextSecondary : notifView.dock.accentFocus
             }
@@ -68,16 +68,16 @@ Item {
             Text {
                 text: qsTr("Notificações")
                 color: notifView.dock.themeTextPrimary
-                font.pixelSize: 13
+                font.pixelSize: notifView.host.sp(13)
                 font.weight: Font.DemiBold
                 Layout.fillWidth: true
             }
 
             // Pill Não Perturbe
             Rectangle {
-                implicitWidth: dndRow.implicitWidth + 14
-                implicitHeight: 24
-                radius: 12
+                implicitWidth: dndRow.implicitWidth + notifView.host.sp(14)
+                implicitHeight: notifView.host.sp(24)
+                radius: Math.round(implicitHeight / 2)
                 color: notifView.backend.doNotDisturb
                        ? notifView.dock.accentFocus
                        : (dndMa.containsMouse ? notifView.host.tileHoverColor : notifView.host.tileBgColor)
@@ -87,12 +87,12 @@ Item {
                 Row {
                     id: dndRow
                     anchors.centerIn: parent
-                    spacing: 4
+                    spacing: notifView.host.sp(4)
 
                     Kirigami.Icon {
                         source: notifView.backend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
-                        implicitWidth: 12
-                        implicitHeight: 12
+                        implicitWidth: notifView.host.sp(12)
+                        implicitHeight: notifView.host.sp(12)
                         isMask: true
                         color: notifView.backend.doNotDisturb ? "#12141A" : notifView.dock.themeTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
@@ -101,7 +101,7 @@ Item {
                     Text {
                         text: qsTr("Não Perturbe")
                         color: notifView.backend.doNotDisturb ? "#12141A" : notifView.dock.themeTextPrimary
-                        font.pixelSize: 11
+                        font.pixelSize: notifView.host.sp(11)
                         font.weight: notifView.backend.doNotDisturb ? Font.DemiBold : Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -124,9 +124,9 @@ Item {
             // Botão Limpar Tudo
             Rectangle {
                 visible: notifView.backend.notifications.length > 0
-                implicitWidth: 24
-                implicitHeight: 24
-                radius: 12
+                implicitWidth: notifView.host.sp(24)
+                implicitHeight: notifView.host.sp(24)
+                radius: Math.round(implicitHeight / 2)
                 color: clearMa.containsMouse ? notifView.host.tileHoverColor : notifView.host.tileBgColor
                 border.color: notifView.host.panelBorderColor
                 border.width: 1
@@ -134,8 +134,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "edit-clear-all-symbolic"
-                    implicitWidth: 13
-                    implicitHeight: 13
+                    implicitWidth: notifView.host.sp(13)
+                    implicitHeight: notifView.host.sp(13)
                     isMask: true
                     color: notifView.dock.themeTextPrimary
                 }
@@ -164,8 +164,8 @@ Item {
                 Kirigami.Icon {
                     Layout.alignment: Qt.AlignHCenter
                     source: notifView.backend.doNotDisturb ? "notifications-disabled-symbolic" : "notifications-symbolic"
-                    implicitWidth: 28
-                    implicitHeight: 28
+                    implicitWidth: notifView.host.sp(28)
+                    implicitHeight: notifView.host.sp(28)
                     isMask: true
                     color: notifView.dock.themeTextSecondary
                     opacity: 0.65
@@ -175,7 +175,7 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     text: notifView.backend.doNotDisturb ? qsTr("Não Perturbe ativado") : qsTr("Sem notificações")
                     color: notifView.dock.themeTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: notifView.host.sp(13)
                     font.weight: Font.Medium
                 }
 
@@ -187,7 +187,7 @@ Item {
                           ? qsTr("Os alertas pop-up estão silenciados.")
                           : qsTr("Novas notificações dos aplicativos aparecerão aqui.")
                     color: notifView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: notifView.host.sp(11)
                 }
             }
         }
@@ -214,8 +214,8 @@ Item {
                         required property var modelData
 
                         Layout.fillWidth: true
-                        implicitHeight: cardInner.implicitHeight + 16
-                        radius: 12
+                        implicitHeight: cardInner.implicitHeight + notifView.host.sp(16)
+                        radius: notifView.host.sp(12)
                         color: cardMa.containsMouse ? notifView.host.tileHoverColor : notifView.host.tileBgColor
                         border.color: Number(notifCard.modelData.urgency || 1) >= 2
                                       ? Qt.rgba(1.0, 0.42, 0.42, 0.55)
@@ -238,13 +238,13 @@ Item {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.margins: 8
-                            spacing: 8
+                            anchors.margins: notifView.host.sp(8)
+                            spacing: notifView.host.sp(8)
 
                             Kirigami.Icon {
                                 source: String(notifCard.modelData.iconName || "notifications-symbolic")
-                                implicitWidth: 24
-                                implicitHeight: 24
+                                implicitWidth: notifView.host.sp(24)
+                                implicitHeight: notifView.host.sp(24)
                                 smooth: true
                                 Layout.alignment: Qt.AlignTop
                             }
@@ -255,12 +255,12 @@ Item {
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    spacing: notifView.host.sp(6)
 
                                     Text {
                                         text: String(notifCard.modelData.appName || "")
                                         color: notifView.dock.themeTextSecondary
-                                        font.pixelSize: 11
+                                        font.pixelSize: notifView.host.sp(11)
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -269,20 +269,20 @@ Item {
                                     Text {
                                         text: notifView.relativeTimeLabel(notifCard.modelData.timestampSec, notifCard.modelData.timeText)
                                         color: notifView.dock.themeTextSecondary
-                                        font.pixelSize: 10
+                                        font.pixelSize: notifView.host.sp(10)
                                     }
 
                                     Rectangle {
-                                        implicitWidth: 18
-                                        implicitHeight: 18
-                                        radius: 9
+                                        implicitWidth: notifView.host.sp(18)
+                                        implicitHeight: notifView.host.sp(18)
+                                        radius: Math.round(implicitHeight / 2)
                                         color: dismissMa.containsMouse ? notifView.host.tileHoverColor : "transparent"
 
                                         Kirigami.Icon {
                                             anchors.centerIn: parent
                                             source: "window-close-symbolic"
-                                            implicitWidth: 11
-                                            implicitHeight: 11
+                                            implicitWidth: notifView.host.sp(11)
+                                            implicitHeight: notifView.host.sp(11)
                                             isMask: true
                                             color: notifView.dock.themeTextSecondary
                                         }
@@ -304,7 +304,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: String(notifCard.modelData.summary || "")
                                     color: notifView.dock.themeTextPrimary
-                                    font.pixelSize: 12
+                                    font.pixelSize: notifView.host.sp(12)
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
@@ -315,7 +315,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: String(notifCard.modelData.body || "")
                                     color: notifView.dock.themeTextSecondary
-                                    font.pixelSize: 11
+                                    font.pixelSize: notifView.host.sp(11)
                                     wrapMode: Text.WordWrap
                                     elide: Text.ElideRight
                                     maximumLineCount: 3
@@ -325,10 +325,10 @@ Item {
                                     id: otpBtn
                                     readonly property string otp: String(notifCard.modelData.otpCode || "")
                                     visible: otp.length > 0
-                                    Layout.topMargin: 4
-                                    implicitWidth: otpRow.implicitWidth + 14
-                                    implicitHeight: 22
-                                    radius: 11
+                                    Layout.topMargin: notifView.host.sp(4)
+                                    implicitWidth: otpRow.implicitWidth + notifView.host.sp(14)
+                                    implicitHeight: notifView.host.sp(22)
+                                    radius: Math.round(implicitHeight / 2)
                                     color: otpMa.containsMouse
                                            ? notifView.dock.accentFocus
                                            : Qt.rgba(notifView.dock.accentFocus.r, notifView.dock.accentFocus.g, notifView.dock.accentFocus.b, 0.20)
@@ -338,11 +338,11 @@ Item {
                                     Row {
                                         id: otpRow
                                         anchors.centerIn: parent
-                                        spacing: 5
+                                        spacing: notifView.host.sp(5)
                                         Kirigami.Icon {
                                             source: "edit-copy-symbolic"
-                                            implicitWidth: 11
-                                            implicitHeight: 11
+                                            implicitWidth: notifView.host.sp(11)
+                                            implicitHeight: notifView.host.sp(11)
                                             isMask: true
                                             color: otpMa.containsMouse ? "#12141A" : notifView.dock.accentFocus
                                             anchors.verticalCenter: parent.verticalCenter
@@ -350,7 +350,7 @@ Item {
                                         Text {
                                             text: qsTr("Copiar %1").arg(otpBtn.otp)
                                             color: otpMa.containsMouse ? "#12141A" : notifView.dock.accentFocus
-                                            font.pixelSize: 11
+                                            font.pixelSize: notifView.host.sp(11)
                                             font.weight: Font.Bold
                                             anchors.verticalCenter: parent.verticalCenter
                                         }

@@ -8,7 +8,9 @@
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -83,9 +85,67 @@ void DockTopBarBackend::suspendSystem()
 namespace
 {
 
+bool isPlasmaSession()
+{
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return false;
+    }
+    const QString desktop = QString::fromLocal8Bit(qgetenv("XDG_CURRENT_DESKTOP"));
+    const QString session = QString::fromLocal8Bit(qgetenv("XDG_SESSION_DESKTOP"));
+    if (desktop.contains(QLatin1String("KDE"), Qt::CaseInsensitive) ||
+        session.contains(QLatin1String("KDE"), Qt::CaseInsensitive) ||
+        session.contains(QLatin1String("plasma"), Qt::CaseInsensitive)) {
+        return true;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    return bus.isConnected() && bus.interface() &&
+           bus.interface()->isServiceRegistered(QStringLiteral("org.kde.plasmashell"));
+}
+
+void callLogin1PowerAction(QObject *ctx, const QString &method, const QString &systemctlArg)
+{
+    auto fallbackSystemctl = [systemctlArg]() {
+        const QString bin = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
+        if (!bin.isEmpty()) {
+            startDetachedClean(bin, {systemctlArg});
+        }
+    };
+
+    QDBusConnection sys = QDBusConnection::systemBus();
+    if (!sys.isConnected()) {
+        fallbackSystemctl();
+        return;
+    }
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+        QStringLiteral("org.freedesktop.login1.Manager"), method);
+    msg << true;
+    auto *w = new QDBusPendingCallWatcher(sys.asyncCall(msg, 5000), ctx);
+    QObject::connect(w, &QDBusPendingCallWatcher::finished, ctx, [w, method, fallbackSystemctl]() {
+        const bool err = w->isError();
+        const QString errMsg = err ? w->error().message() : QString();
+        w->deleteLater();
+        if (err) {
+            qWarning().noquote() << "AgildoDock: login1" << method << "falhou:" << errMsg;
+            fallbackSystemctl();
+        }
+    });
+}
+
 void callPlasmaPowerOrFallback(QObject *ctx, const QString &promptMethod, const QString &shutdownMethod,
                                const std::function<void()> &fallback)
 {
+    // Em sistemas com KDE Plasma instalado junto ao Hyprland (ou outro compositor),
+    // org.kde.LogoutPrompt e org.kde.Shutdown continuam ativáveis via D-Bus, mas
+    // falham silenciosamente fora de uma sessão Plasma e impedem o fallback de rodar.
+    if (!isPlasmaSession()) {
+        if (fallback) {
+            fallback();
+        }
+        return;
+    }
+
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         if (fallback) {
@@ -128,29 +188,15 @@ void callPlasmaPowerOrFallback(QObject *ctx, const QString &promptMethod, const 
 
 void DockTopBarBackend::rebootSystem()
 {
-    callPlasmaPowerOrFallback(this, QStringLiteral("promptReboot"), QStringLiteral("logoutAndReboot"), []() {
-        QDBusConnection sys = QDBusConnection::systemBus();
-        if (sys.isConnected()) {
-            QDBusMessage msg = QDBusMessage::createMethodCall(
-                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
-                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Reboot"));
-            msg << true;
-            sys.asyncCall(msg);
-        }
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptReboot"), QStringLiteral("logoutAndReboot"), [this]() {
+        callLogin1PowerAction(this, QStringLiteral("Reboot"), QStringLiteral("reboot"));
     });
 }
 
 void DockTopBarBackend::shutdownSystem()
 {
-    callPlasmaPowerOrFallback(this, QStringLiteral("promptShutDown"), QStringLiteral("logoutAndShutdown"), []() {
-        QDBusConnection sys = QDBusConnection::systemBus();
-        if (sys.isConnected()) {
-            QDBusMessage msg = QDBusMessage::createMethodCall(
-                QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
-                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("PowerOff"));
-            msg << true;
-            sys.asyncCall(msg);
-        }
+    callPlasmaPowerOrFallback(this, QStringLiteral("promptShutDown"), QStringLiteral("logoutAndShutdown"), [this]() {
+        callLogin1PowerAction(this, QStringLiteral("PowerOff"), QStringLiteral("poweroff"));
     });
 }
 
@@ -158,7 +204,11 @@ void DockTopBarBackend::logoutSession()
 {
     callPlasmaPowerOrFallback(this, QStringLiteral("promptLogout"), QStringLiteral("logout"), []() {
         if (DockHyprlandHelper::isHyprlandActive()) {
-            DockHyprlandHelper::dispatch(QStringLiteral("exit"));
+            if (DockHyprlandHelper::usesLuaIpc()) {
+                DockHyprlandHelper::runLua(QStringLiteral("hl.dispatch(hl.dsp.exit())"));
+            } else {
+                DockHyprlandHelper::dispatch(QStringLiteral("exit"));
+            }
             return;
         }
         QDBusConnection sys = QDBusConnection::systemBus();

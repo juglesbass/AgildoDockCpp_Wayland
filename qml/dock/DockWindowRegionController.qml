@@ -48,15 +48,8 @@ Item {
         }
     }
 
-    readonly property bool pointerMaskWaveExpanded: dockRoot.dockHovered || dockRoot.waveAmplitude >= 0.05
-    onPointerMaskWaveExpandedChanged: {
-        if (!dockRoot.dockRetracted && !dockRoot.dockContextMenuOpen) {
-            applyPointerInputMaskNow()
-        }
-    }
-
     function applyPointerInputMaskNow() {
-        if (dockRoot.dockRetracted || dockRoot.dockContextMenuOpen) {
+        if (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockContextMenuOpen) {
             taskBackend.setPointerInputRect(0, 0, 0, 0)
             return
         }
@@ -67,41 +60,35 @@ Item {
             return
         }
 
-        // Em repouso, a região clicável da camada LayerTop acompanha apenas a pílula visível da doca:
-        // evita que a folga transparente dos ícones ampliados (+30-40 px acima da barra) roube
-        // cliques do rodapé de janelas como Preferências ("Aplicar & Fechar") ou barras inferiores de apps.
+        // Máscara única e estável enquanto a doca está visível: cobre a largura útil com folga
+        // da onda e a altura até o pico dos ícones ampliados sem encolher durante o hover.
         const shelfSlop = (dockRoot.liveBg3dStyle === 4 && !dockRoot.dockLayoutVertical && !dockRoot.isTaskbarMode)
             ? Math.round(44 * dockRoot.liveScaleFactor)
             : 0
         const sidePad = (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + shelfSlop
-        const expanded = pointerMaskWaveExpanded
-        const activeAxisSpan = expanded
-            ? Math.ceil(dockRoot.baseRowWidth + sidePad + Math.max(88 * dockRoot.liveScaleFactor, dockRoot.maxIconsExpansion * 0.72))
-            : Math.ceil(dockRoot.baseRowWidth + sidePad + (8 * dockRoot.liveScaleFactor))
+        const activeAxisSpan = Math.ceil(dockRoot.baseRowWidth + dockRoot.maxIconsExpansion + sidePad + (64 * dockRoot.liveScaleFactor))
         const axisOffsetDepth = dockRoot.dockLayoutVertical ? Math.abs(dockRoot.liveDockOffsetX) : Math.abs(dockRoot.liveDockOffsetY)
         const visibleRestDepth = visibleRestDepthPx()
         const restReach = Math.max(
             16,
             Math.ceil(visibleRestDepth + ((dockRoot.liveDockMargin + 2) * dockRoot.liveScaleFactor) + axisOffsetDepth)
         )
-        const baseEx = Math.round(dockRoot.dockVerticalMotionSlopPx)
+        const maxIcon = Math.max(dockRoot.liveMinIconSize, dockRoot.liveMaxIconSize) * dockRoot.liveScaleFactor * dockRoot.axisFitFactor
+        const stableReach = Math.max(
+            restReach + Math.ceil(28 * dockRoot.liveScaleFactor),
+            Math.ceil(maxIcon + ((dockRoot.liveDockMargin + 36) * dockRoot.liveScaleFactor) + axisOffsetDepth)
+        )
         const axisDepth = dockRoot.dockLayoutVertical ? winW : winH
-        const minMaskBand = Math.min(axisDepth, Math.max(12, Math.min(DockConstants.pointerMaskMinMarginPx, restReach)))
-        const maxEx = Math.max(0, axisDepth - minMaskBand)
-        const ex = Math.min(maxEx, expanded ? baseEx : Math.max(baseEx, axisDepth - restReach))
+        const clampedReach = Math.min(axisDepth, Math.max(16, stableReach))
 
         if (dockRoot.dockLayoutVertical) {
             const maskH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, activeAxisSpan))
             const maskY = Math.max(0, Math.min(winH - maskH, Math.round((winH - maskH) * 0.5 + dockRoot.liveDockOffsetY)))
             let maskX = 0
-            let maskW = winW
-            if (ex > 0) {
-                if (dockRoot.liveDockEdge === 2) {
-                    maskW = Math.max(10, winW - ex)
-                } else if (dockRoot.liveDockEdge === 3) {
-                    maskX = Math.min(winW - 10, ex)
-                    maskW = winW - maskX
-                }
+            let maskW = clampedReach
+            if (dockRoot.liveDockEdge === 3) {
+                maskX = Math.max(0, winW - clampedReach)
+                maskW = winW - maskX
             }
             taskBackend.setPointerInputRect(maskX, maskY, maskW, maskH)
             return
@@ -114,14 +101,10 @@ Item {
             ? 0
             : Math.max(0, Math.min(winW - hMaskW, Math.round((winW - hMaskW) * 0.5 + dockRoot.liveDockOffsetX)))
         let hMaskY = 0
-        let hMaskH = winH
-        if (ex > 0) {
-            if (dockRoot.liveDockEdge === 1) {
-                hMaskH = Math.max(10, winH - ex)
-            } else {
-                hMaskY = Math.min(winH - 10, ex)
-                hMaskH = winH - hMaskY
-            }
+        let hMaskH = clampedReach
+        if (dockRoot.liveDockEdge !== 1) {
+            hMaskY = Math.max(0, winH - clampedReach)
+            hMaskH = winH - hMaskY
         }
         taskBackend.setPointerInputRect(hMaskX, hMaskY, hMaskW, hMaskH)
     }

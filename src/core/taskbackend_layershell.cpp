@@ -181,6 +181,11 @@ void TaskBackend::applyLayerShellScreen(const QString &screenName)
     }
 }
 
+bool TaskBackend::isHyprland() const
+{
+    return DockHyprlandHelper::isHyprlandActive();
+}
+
 void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeName, bool acceptFocus)
 {
     if (!win) {
@@ -188,18 +193,30 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     }
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (layerWindow) {
+        const bool isHypr = DockHyprlandHelper::isHyprlandActive();
+        const bool isHyprAppMenu = isHypr && scopeName == QLatin1String("agildodock-appmenu") && acceptFocus;
         const QString effectiveScope =
-            (!DockHyprlandHelper::isHyprlandActive() && scopeName == QLatin1String("agildodock-preview"))
-                ? QStringLiteral("tooltip")
-                : scopeName;
+            (!isHypr && scopeName == QLatin1String("agildodock-preview")) ? QStringLiteral("tooltip") : scopeName;
         layerWindow->setScope(effectiveScope);
         layerWindow->setLayer(LayerShellQt::Window::LayerOverlay);
-        layerWindow->setKeyboardInteractivity(acceptFocus ? LayerShellQt::Window::KeyboardInteractivityOnDemand
-                                                          : LayerShellQt::Window::KeyboardInteractivityNone);
+        // No Hyprland com input:follow_mouse=1 (padrão), um overlay OnDemand menor que a tela
+        // perde foco ao cruzar janelas entre a doca e o menu central. Cobrir o monitor inteiro
+        // com backdrop transparente + KeyboardInteractivityExclusive mantém o foco e fecha ao
+        // clicar fora ou pressionar Esc.
+        if (isHyprAppMenu) {
+            layerWindow->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+            layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                                    LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                                    LayerShellQt::Window::AnchorRight);
+            layerWindow->setMargins(QMargins(0, 0, 0, 0));
+        } else {
+            layerWindow->setKeyboardInteractivity(acceptFocus ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                                                              : LayerShellQt::Window::KeyboardInteractivityNone);
+            layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) |
+                                    LayerShellQt::Window::AnchorLeft);
+        }
         layerWindow->setCloseOnDismissed(true);
         layerWindow->setExclusiveZone(-1);
-        layerWindow->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) |
-                                LayerShellQt::Window::AnchorLeft);
         if (m_mainWindow && m_mainWindow->screen()) {
             layerWindow->setScreen(m_mainWindow->screen());
             if (win->screen() != m_mainWindow->screen()) {
@@ -229,7 +246,12 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
         LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom) | LayerShellQt::Window::AnchorLeft;
     QMargins margins(0, 0, 0, 0);
 
-    if (edge == 4) { // Centralizado horizontalmente no ecrã (estilo Spotlight / Apps macOS Tahoe)
+    if (edge == 5) { // Overlay em tela cheia (ex.: Menu de Aplicativos no Hyprland com backdrop transparente)
+        anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                  LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                  LayerShellQt::Window::AnchorRight;
+        margins = QMargins(0, 0, 0, 0);
+    } else if (edge == 4) { // Centralizado horizontalmente no ecrã (estilo Spotlight / Apps macOS Tahoe)
         anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop);
         margins = QMargins(0, qMax(0, marginY), 0, 0);
     } else if (edge == 1) { // Top
@@ -247,7 +269,16 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
     }
     layerWindow->setAnchors(anchors);
     layerWindow->setMargins(margins);
-    win->requestUpdate();
+    if (edge != 5 && win->width() > 0 && win->height() > 0) {
+        layerWindow->setDesiredSize(win->size());
+    }
+    if (win->isVisible()) {
+        if (!commitWaylandWindowInputRegion(win)) {
+            win->requestUpdate();
+        }
+    } else {
+        win->requestUpdate();
+    }
 }
 
 void TaskBackend::updateExclusiveZone(int size)
@@ -300,7 +331,8 @@ void TaskBackend::setDockFullscreenHidden(bool hidden, int restoreExclusiveZone)
         }
     } else {
         if (layerWindow) {
-            layerWindow->setLayer(LayerShellQt::Window::LayerTop);
+            layerWindow->setLayer(DockHyprlandHelper::isHyprlandActive() ? LayerShellQt::Window::LayerOverlay
+                                                                         : LayerShellQt::Window::LayerTop);
             layerWindow->setCloseOnDismissed(false);
             if (restoreExclusiveZone >= 0) {
                 if (restoreExclusiveZone > 0) {
@@ -492,6 +524,9 @@ bool TaskBackend::areaHasWindowBehind(int x, int y, int w, int h) const
 
 void TaskBackend::setBlurRegion(int x, int y, int w, int h, int radius, bool immediate, int trapezoidSlant)
 {
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
     m_pendingBlurX = x;
     m_pendingBlurY = y;
     m_pendingBlurW = w;
@@ -521,6 +556,9 @@ void TaskBackend::flushBlurRegion()
 void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
 {
     m_blurFlushPending = false;
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
     if (m_dockFullscreenHidden || !m_mainWindow || !m_mainWindow->isVisible()) {
         return;
     }
@@ -591,6 +629,9 @@ void TaskBackend::flushBlurRegionWithCommit(bool allowManualCommit)
 void TaskBackend::clearBlurRegion()
 {
     m_blurFlushPending = false;
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
     m_hasLastBlur = false;
     m_pendingBlurW = 0;
     m_pendingBlurH = 0;

@@ -161,11 +161,18 @@ Window {
     property bool isResizing: false
 
     readonly property real menuShadowPad: 24 * dock.liveScaleFactor
+    // No Hyprland (follow_mouse=1), cobre o monitor inteiro com backdrop transparente + foco
+    // exclusivo: evita que cruzar janelas entre a doca e os ícones roube foco e feche o menu.
+    readonly property bool fullScreenBackdrop: Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
 
     title: "AgildoDock App Menu"
     objectName: "agildodock-appmenu"
-    width: Math.round(userMenuWidth + (menuShadowPad * 2))
-    height: Math.round(userMenuHeight + (menuShadowPad * 2))
+    width: fullScreenBackdrop
+           ? ((appMenuWin.screen || dock.screen) ? (appMenuWin.screen || dock.screen).width : 1920)
+           : Math.round(userMenuWidth + (menuShadowPad * 2))
+    height: fullScreenBackdrop
+            ? ((appMenuWin.screen || dock.screen) ? (appMenuWin.screen || dock.screen).height : 1080)
+            : Math.round(userMenuHeight + (menuShadowPad * 2))
     // Sem Qt.Popup e com transientParent: null: usa LayerShellOverlay (evita "Cannot attach popup of unknown type").
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
@@ -354,13 +361,16 @@ Window {
             applyWindowBlur()
         } else {
             openGraceTimer.stop()
+            focusDismissTimer.stop()
             appMenuBlurSettleTimer.stop()
             menuOpen = false
         }
     }
     onActiveChanged: {
         if (!active && visible && menuOpen && !isResizing && !openGraceTimer.running) {
-            closeMenu()
+            focusDismissTimer.restart()
+        } else if (active) {
+            focusDismissTimer.stop()
         }
     }
     onUserMenuWidthChanged: applyWindowBlur()
@@ -418,8 +428,19 @@ Window {
 
     Timer {
         id: openGraceTimer
-        interval: 120
+        interval: 180
         repeat: false
+    }
+
+    Timer {
+        id: focusDismissTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (!appMenuWin.active && appMenuWin.visible && appMenuWin.menuOpen && !appMenuWin.isResizing) {
+                appMenuWin.closeMenu()
+            }
+        }
     }
 
     function openMenu(anchor, xG, yG) {
@@ -455,6 +476,7 @@ Window {
         repositionCenteredTahoe()
 
         menuOpen = true
+        focusDismissTimer.stop()
         openGraceTimer.restart()
         if (!wasAlreadyVisible) {
             appMenuWin.show()
@@ -484,6 +506,7 @@ Window {
         optionsMenuOpen = false
         keyboardIndex = -1
         openGraceTimer.stop()
+        focusDismissTimer.stop()
         appMenuBlurSettleTimer.stop()
         menuOverlays.closeAppContextMenu()
         appMenuWin.visible = false
@@ -523,12 +546,19 @@ Window {
         }
 
         var panelX = Math.round((screenWidth - userMenuWidth) * 0.5)
-        var layerTopMargin = Math.max(0, Math.round(panelY - menuShadowPad))
-        // edge = 4 (AnchorTop sem Left/Right): centralização horizontal nativa e topo 100% imóvel!
-        taskBackend.repositionLayerShellPopup(appMenuWin, 4, 0, layerTopMargin)
+        if (fullScreenBackdrop) {
+            // edge = 5: overlay em tela cheia com backdrop transparente clicável fora do painel.
+            taskBackend.repositionLayerShellPopup(appMenuWin, 5, 0, 0)
+            appMenuWin.x = Math.round(screenVirtualX)
+            appMenuWin.y = Math.round(screenVirtualY)
+        } else {
+            var layerTopMargin = Math.max(0, Math.round(panelY - menuShadowPad))
+            // edge = 4 (AnchorTop sem Left/Right): centralização horizontal nativa e topo 100% imóvel!
+            taskBackend.repositionLayerShellPopup(appMenuWin, 4, 0, layerTopMargin)
 
-        appMenuWin.x = Math.round(screenVirtualX + panelX - menuShadowPad)
-        appMenuWin.y = Math.round(screenVirtualY + panelY - menuShadowPad)
+            appMenuWin.x = Math.round(screenVirtualX + panelX - menuShadowPad)
+            appMenuWin.y = Math.round(screenVirtualY + panelY - menuShadowPad)
+        }
         if (appMenuWin.visible && appMenuWin.menuOpen) {
             applyWindowBlur()
         }
@@ -674,11 +704,29 @@ Window {
         id: menuRoot
         anchors.fill: parent
 
+        // Backdrop transparente clicável (Hyprland): fecha o menu ao clicar fora do painel.
+        MouseArea {
+            anchors.fill: parent
+            z: 0
+            visible: appMenuWin.fullScreenBackdrop
+            enabled: appMenuWin.fullScreenBackdrop && appMenuWin.menuOpen
+            acceptedButtons: Qt.AllButtons
+            onPressed: {
+                if (!openGraceTimer.running) {
+                    appMenuWin.closeMenu()
+                }
+            }
+        }
+
         // Painel Principal Liquid Glass — proporção, borda e estética idênticas ao macOS 26 Tahoe
         Rectangle {
             id: panel
-            x: appMenuWin.menuShadowPad
-            y: appMenuWin.menuShadowPad
+            x: appMenuWin.fullScreenBackdrop
+               ? Math.round((menuRoot.width - appMenuWin.userMenuWidth) * 0.5)
+               : appMenuWin.menuShadowPad
+            y: appMenuWin.fullScreenBackdrop
+               ? appMenuWin.fixedPanelTopY
+               : appMenuWin.menuShadowPad
             width: appMenuWin.userMenuWidth
             height: appMenuWin.userMenuHeight
             radius: Math.round(24 * dock.liveScaleFactor)
@@ -687,6 +735,16 @@ Window {
             border.width: 1
             clip: true
             z: 1
+
+            // Absorve cliques em áreas vazias dentro do painel para não fechá-lo pelo backdrop.
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+                visible: appMenuWin.fullScreenBackdrop
+                enabled: appMenuWin.fullScreenBackdrop
+                acceptedButtons: Qt.AllButtons
+                onPressed: (mouse) => { mouse.accepted = true }
+            }
 
             // Brilho especular sutil no topo do vidro
             Rectangle {

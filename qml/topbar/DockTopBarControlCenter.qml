@@ -16,8 +16,8 @@ Item {
     property bool networkExpanded: false
     property bool bluetoothExpanded: false
 
-    readonly property real popupWidth: 336
-    readonly property real popupHeight: Math.round(mainCol.implicitHeight + 24)
+    readonly property real popupWidth: ccView.host.sp(336)
+    readonly property real popupHeight: Math.round(mainCol.implicitHeight + ccView.host.sp(24))
 
     function onReopened() {
         ccView.audioOutputsExpanded = false
@@ -50,15 +50,15 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: ccView.host.sp(12)
+        spacing: ccView.host.sp(10)
 
         // ─────── GRELHA 2×2 DE ATALHOS RÁPIDOS ───────
         GridLayout {
             Layout.fillWidth: true
             columns: 2
-            rowSpacing: 8
-            columnSpacing: 8
+            rowSpacing: ccView.host.sp(8)
+            columnSpacing: ccView.host.sp(8)
 
             QuickTile {
                 iconName: ccView.backend.networkIcon
@@ -165,8 +165,8 @@ Item {
         Rectangle {
             visible: ccView.networkExpanded
             Layout.fillWidth: true
-            implicitHeight: Math.round(netExpCol.implicitHeight + 18)
-            radius: 13
+            implicitHeight: Math.round(netExpCol.implicitHeight + ccView.host.sp(18))
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
@@ -177,31 +177,31 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 9
-                spacing: 5
+                anchors.margins: ccView.host.sp(9)
+                spacing: ccView.host.sp(5)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: ccView.host.sp(6)
 
                     Text {
                         Layout.fillWidth: true
                         text: ccView.backend.networkDetailsBusy ? qsTr("Procurando redes…") : qsTr("Redes Wi-Fi e VPN")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.DemiBold
                     }
 
                     Rectangle {
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        radius: 6
+                        implicitWidth: ccView.host.sp(22)
+                        implicitHeight: ccView.host.sp(22)
+                        radius: ccView.host.sp(6)
                         color: netScanMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: "view-refresh-symbolic"
-                            implicitWidth: 12
-                            implicitHeight: 12
+                            implicitWidth: ccView.host.sp(12)
+                            implicitHeight: ccView.host.sp(12)
                             isMask: true
                             color: ccView.dock.themeTextSecondary
                         }
@@ -215,15 +215,15 @@ Item {
                     }
 
                     Rectangle {
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        radius: 6
+                        implicitWidth: ccView.host.sp(22)
+                        implicitHeight: ccView.host.sp(22)
+                        radius: ccView.host.sp(6)
                         color: netCfgMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: "configure"
-                            implicitWidth: 12
-                            implicitHeight: 12
+                            implicitWidth: ccView.host.sp(12)
+                            implicitHeight: ccView.host.sp(12)
                             isMask: true
                             color: ccView.dock.themeTextSecondary
                         }
@@ -248,22 +248,22 @@ Item {
                         required property var modelData
                         readonly property bool isActive: vpnRow.modelData.active === true
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: 8
+                        implicitHeight: ccView.host.sp(30)
+                        radius: ccView.host.sp(8)
                         color: vpnRow.isActive
                                ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
                                : (vpnRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 7
+                            anchors.leftMargin: ccView.host.sp(8)
+                            anchors.rightMargin: ccView.host.sp(8)
+                            spacing: ccView.host.sp(7)
 
                             Kirigami.Icon {
                                 source: "network-vpn-symbolic"
-                                implicitWidth: 14
-                                implicitHeight: 14
+                                implicitWidth: ccView.host.sp(14)
+                                implicitHeight: ccView.host.sp(14)
                                 isMask: true
                                 color: vpnRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                             }
@@ -272,7 +272,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: String(vpnRow.modelData.name || "")
                                 color: ccView.dock.themeTextPrimary
-                                font.pixelSize: 12
+                                font.pixelSize: ccView.host.sp(12)
                                 font.weight: vpnRow.isActive ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideRight
                             }
@@ -280,7 +280,7 @@ Item {
                             Text {
                                 text: vpnRow.isActive ? qsTr("VPN Ativa") : qsTr("Conectar")
                                 color: vpnRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
-                                font.pixelSize: 10
+                                font.pixelSize: ccView.host.sp(10)
                                 font.weight: Font.Medium
                             }
                         }
@@ -303,22 +303,22 @@ Item {
                         required property var modelData
                         readonly property bool isActive: wifiRow.modelData.active === true
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: 8
+                        implicitHeight: ccView.host.sp(30)
+                        radius: ccView.host.sp(8)
                         color: wifiRow.isActive
                                ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
                                : (wifiRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 7
+                            anchors.leftMargin: ccView.host.sp(8)
+                            anchors.rightMargin: ccView.host.sp(8)
+                            spacing: ccView.host.sp(7)
 
                             Kirigami.Icon {
                                 source: String(wifiRow.modelData.iconName || "network-wireless-signal-good-symbolic")
-                                implicitWidth: 14
-                                implicitHeight: 14
+                                implicitWidth: ccView.host.sp(14)
+                                implicitHeight: ccView.host.sp(14)
                                 isMask: true
                                 color: wifiRow.isActive ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                             }
@@ -327,7 +327,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: String(wifiRow.modelData.ssid || "")
                                 color: ccView.dock.themeTextPrimary
-                                font.pixelSize: 12
+                                font.pixelSize: ccView.host.sp(12)
                                 font.weight: wifiRow.isActive ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideRight
                             }
@@ -335,8 +335,8 @@ Item {
                             Kirigami.Icon {
                                 visible: wifiRow.modelData.secured === true
                                 source: "object-locked-symbolic"
-                                implicitWidth: 11
-                                implicitHeight: 11
+                                implicitWidth: ccView.host.sp(11)
+                                implicitHeight: ccView.host.sp(11)
                                 isMask: true
                                 color: ccView.dock.themeTextSecondary
                                 opacity: 0.75
@@ -345,8 +345,8 @@ Item {
                             Kirigami.Icon {
                                 visible: wifiRow.isActive
                                 source: "checkmark-symbolic"
-                                implicitWidth: 13
-                                implicitHeight: 13
+                                implicitWidth: ccView.host.sp(13)
+                                implicitHeight: ccView.host.sp(13)
                                 isMask: true
                                 color: ccView.dock.accentFocus
                             }
@@ -375,7 +375,7 @@ Item {
                           ? qsTr("Conectado via cabo Ethernet (%1).").arg(ccView.backend.networkName || qsTr("ativo"))
                           : qsTr("Nenhuma rede Wi-Fi ou VPN encontrada.")
                     color: ccView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: ccView.host.sp(11)
                     wrapMode: Text.WordWrap
                 }
             }
@@ -385,8 +385,8 @@ Item {
         Rectangle {
             visible: ccView.bluetoothExpanded && ccView.backend.bluetoothAvailable
             Layout.fillWidth: true
-            implicitHeight: Math.round(btExpCol.implicitHeight + 18)
-            radius: 13
+            implicitHeight: Math.round(btExpCol.implicitHeight + ccView.host.sp(18))
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
@@ -397,31 +397,31 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 9
-                spacing: 5
+                anchors.margins: ccView.host.sp(9)
+                spacing: ccView.host.sp(5)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: ccView.host.sp(6)
 
                     Text {
                         Layout.fillWidth: true
                         text: qsTr("Dispositivos Bluetooth")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.DemiBold
                     }
 
                     Rectangle {
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        radius: 6
+                        implicitWidth: ccView.host.sp(22)
+                        implicitHeight: ccView.host.sp(22)
+                        radius: ccView.host.sp(6)
                         color: btCfgMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: "configure"
-                            implicitWidth: 12
-                            implicitHeight: 12
+                            implicitWidth: ccView.host.sp(12)
+                            implicitHeight: ccView.host.sp(12)
                             isMask: true
                             color: ccView.dock.themeTextSecondary
                         }
@@ -446,22 +446,22 @@ Item {
                         readonly property bool isConn: btRow.modelData.connected === true
                         readonly property int batPct: Number(btRow.modelData.batteryPercent !== undefined ? btRow.modelData.batteryPercent : -1)
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: 8
+                        implicitHeight: ccView.host.sp(30)
+                        radius: ccView.host.sp(8)
                         color: btRow.isConn
                                ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
                                : (btRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 7
+                            anchors.leftMargin: ccView.host.sp(8)
+                            anchors.rightMargin: ccView.host.sp(8)
+                            spacing: ccView.host.sp(7)
 
                             Kirigami.Icon {
                                 source: String(btRow.modelData.iconName || "network-bluetooth-symbolic")
-                                implicitWidth: 14
-                                implicitHeight: 14
+                                implicitWidth: ccView.host.sp(14)
+                                implicitHeight: ccView.host.sp(14)
                                 isMask: true
                                 color: btRow.isConn ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                             }
@@ -470,7 +470,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: String(btRow.modelData.name || "")
                                 color: ccView.dock.themeTextPrimary
-                                font.pixelSize: 12
+                                font.pixelSize: ccView.host.sp(12)
                                 font.weight: btRow.isConn ? Font.DemiBold : Font.Normal
                                 elide: Text.ElideRight
                             }
@@ -479,13 +479,13 @@ Item {
                                 visible: btRow.batPct >= 0
                                 text: btRow.batPct + "%"
                                 color: ccView.dock.themeTextSecondary
-                                font.pixelSize: 10
+                                font.pixelSize: ccView.host.sp(10)
                             }
 
                             Text {
                                 text: btRow.isConn ? qsTr("Conectado") : qsTr("Conectar")
                                 color: btRow.isConn ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
-                                font.pixelSize: 10
+                                font.pixelSize: ccView.host.sp(10)
                                 font.weight: Font.Medium
                             }
                         }
@@ -505,7 +505,7 @@ Item {
                     Layout.fillWidth: true
                     text: qsTr("Nenhum dispositivo Bluetooth pareado.")
                     color: ccView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: ccView.host.sp(11)
                 }
             }
         }
@@ -515,8 +515,8 @@ Item {
             id: powerProfileCard
             visible: ccView.backend.hasPowerProfiles
             Layout.fillWidth: true
-            implicitHeight: 68
-            radius: 13
+            implicitHeight: ccView.host.sp(68)
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
@@ -529,17 +529,17 @@ Item {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 9
-                spacing: 6
+                anchors.margins: ccView.host.sp(9)
+                spacing: ccView.host.sp(6)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: ccView.host.sp(6)
 
                     Text {
                         text: qsTr("Perfil de Energia")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.DemiBold
                         Layout.fillWidth: true
                     }
@@ -547,14 +547,14 @@ Item {
                     Text {
                         text: powerProfileCard.profileLabel(ccView.backend.powerProfile)
                         color: ccView.dock.accentFocus
-                        font.pixelSize: 11
+                        font.pixelSize: ccView.host.sp(11)
                         font.weight: Font.Medium
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 5
+                    spacing: ccView.host.sp(5)
 
                     Repeater {
                         model: ccView.backend.powerProfileChoices
@@ -564,8 +564,8 @@ Item {
                             readonly property bool selected: ccView.backend.powerProfile === profBtn.modelData
 
                             Layout.fillWidth: true
-                            implicitHeight: 28
-                            radius: 8
+                            implicitHeight: ccView.host.sp(28)
+                            radius: ccView.host.sp(8)
                             color: profBtn.selected
                                    ? ccView.dock.accentFocus
                                    : (profMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.trackBgColor)
@@ -574,7 +574,7 @@ Item {
 
                             Row {
                                 anchors.centerIn: parent
-                                spacing: 4
+                                spacing: ccView.host.sp(4)
 
                                 Kirigami.Icon {
                                     source: profBtn.modelData === "power-saver"
@@ -582,8 +582,8 @@ Item {
                                             : (profBtn.modelData === "performance"
                                                ? "battery-profile-performance-symbolic"
                                                : "battery-profile-balanced-symbolic")
-                                    implicitWidth: 13
-                                    implicitHeight: 13
+                                    implicitWidth: ccView.host.sp(13)
+                                    implicitHeight: ccView.host.sp(13)
                                     isMask: true
                                     color: profBtn.selected ? "#12141A" : ccView.dock.themeTextPrimary
                                     anchors.verticalCenter: parent.verticalCenter
@@ -596,7 +596,7 @@ Item {
                                              ? qsTr("Desempenho")
                                              : qsTr("Equilibrado"))
                                     color: profBtn.selected ? "#12141A" : ccView.dock.themeTextPrimary
-                                    font.pixelSize: 11
+                                    font.pixelSize: ccView.host.sp(11)
                                     font.weight: profBtn.selected ? Font.DemiBold : Font.Medium
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -618,8 +618,8 @@ Item {
         // ─────── CARTÃO DE SOM (VOLUME + SELETOR DE SAÍDA DE ÁUDIO) ───────
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: Math.round(somCol.implicitHeight + 20)
-            radius: 13
+            implicitHeight: Math.round(somCol.implicitHeight + ccView.host.sp(20))
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
@@ -630,32 +630,32 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: ccView.host.sp(10)
+                spacing: ccView.host.sp(6)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: ccView.host.sp(6)
 
                     Text {
                         text: qsTr("Som")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.DemiBold
                     }
 
                     Rectangle {
                         visible: Boolean(ccView.backend.audioOutputs && ccView.backend.audioOutputs.length > 0)
                         Layout.fillWidth: true
-                        implicitHeight: 20
-                        radius: 6
+                        implicitHeight: ccView.host.sp(20)
+                        radius: ccView.host.sp(6)
                         color: outToggleMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 4
-                            anchors.rightMargin: 4
-                            spacing: 4
+                            anchors.leftMargin: ccView.host.sp(4)
+                            anchors.rightMargin: ccView.host.sp(4)
+                            spacing: ccView.host.sp(4)
 
                             Text {
                                 Layout.fillWidth: true
@@ -667,15 +667,15 @@ Item {
                                     return list.length > 0 ? String(list[0].label || "") : ""
                                 }
                                 color: ccView.dock.themeTextSecondary
-                                font.pixelSize: 11
+                                font.pixelSize: ccView.host.sp(11)
                                 elide: Text.ElideRight
                                 Layout.alignment: Qt.AlignVCenter
                             }
 
                             Kirigami.Icon {
                                 source: ccView.audioOutputsExpanded ? "go-up-symbolic" : "go-down-symbolic"
-                                implicitWidth: 11
-                                implicitHeight: 11
+                                implicitWidth: ccView.host.sp(11)
+                                implicitHeight: ccView.host.sp(11)
                                 isMask: true
                                 color: ccView.audioOutputsExpanded ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                                 Layout.alignment: Qt.AlignVCenter
@@ -704,20 +704,20 @@ Item {
                     Text {
                         text: ccView.backend.volumeMuted ? qsTr("Mudo") : (ccView.backend.volumePercent + "%")
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.Medium
                     }
 
                     Rectangle {
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        radius: 6
+                        implicitWidth: ccView.host.sp(22)
+                        implicitHeight: ccView.host.sp(22)
+                        radius: ccView.host.sp(6)
                         color: audioCfgMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: "configure"
-                            implicitWidth: 13
-                            implicitHeight: 13
+                            implicitWidth: ccView.host.sp(13)
+                            implicitHeight: ccView.host.sp(13)
                             isMask: true
                             color: ccView.dock.themeTextSecondary
                         }
@@ -736,20 +736,20 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: ccView.host.sp(8)
 
                     Rectangle {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        radius: 12
+                        implicitWidth: ccView.host.sp(24)
+                        implicitHeight: ccView.host.sp(24)
+                        radius: Math.round(implicitHeight / 2)
                         color: muteMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: (ccView.backend.volumeMuted || ccView.backend.volumePercent === 0)
                                     ? "audio-volume-muted-symbolic"
                                     : (ccView.backend.volumePercent < 40 ? "audio-volume-low-symbolic" : "audio-volume-high-symbolic")
-                            implicitWidth: 15
-                            implicitHeight: 15
+                            implicitWidth: ccView.host.sp(15)
+                            implicitHeight: ccView.host.sp(15)
                             isMask: true
                             color: ccView.backend.volumeMuted ? ccView.dock.themeTextSecondary : ccView.dock.accentFocus
                         }
@@ -788,7 +788,7 @@ Item {
                         Layout.topMargin: 2
                         text: qsTr("Saída de Áudio")
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: ccView.host.sp(10)
                         font.weight: Font.DemiBold
                     }
 
@@ -799,22 +799,22 @@ Item {
                             required property var modelData
                             readonly property bool isSelected: outRow.modelData.active === true
                             Layout.fillWidth: true
-                            implicitHeight: 30
-                            radius: 8
+                            implicitHeight: ccView.host.sp(30)
+                            radius: ccView.host.sp(8)
                             color: outRow.isSelected
                                    ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.16)
                                    : (outRowMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 8
+                                anchors.leftMargin: ccView.host.sp(8)
+                                anchors.rightMargin: ccView.host.sp(8)
+                                spacing: ccView.host.sp(8)
 
                                 Kirigami.Icon {
                                     source: String(outRow.modelData.iconName || "audio-speakers-symbolic")
-                                    implicitWidth: 14
-                                    implicitHeight: 14
+                                    implicitWidth: ccView.host.sp(14)
+                                    implicitHeight: ccView.host.sp(14)
                                     isMask: true
                                     color: outRow.isSelected ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                                     Layout.alignment: Qt.AlignVCenter
@@ -824,7 +824,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: String(outRow.modelData.label || outRow.modelData.name || "")
                                     color: ccView.dock.themeTextPrimary
-                                    font.pixelSize: 12
+                                    font.pixelSize: ccView.host.sp(12)
                                     font.weight: outRow.isSelected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideRight
                                     Layout.alignment: Qt.AlignVCenter
@@ -833,8 +833,8 @@ Item {
                                 Kirigami.Icon {
                                     visible: outRow.isSelected
                                     source: "checkmark-symbolic"
-                                    implicitWidth: 13
-                                    implicitHeight: 13
+                                    implicitWidth: ccView.host.sp(13)
+                                    implicitHeight: ccView.host.sp(13)
                                     isMask: true
                                     color: ccView.dock.accentFocus
                                     Layout.alignment: Qt.AlignVCenter
@@ -858,16 +858,16 @@ Item {
         Rectangle {
             visible: ccView.backend.hasBrightness
             Layout.fillWidth: true
-            implicitHeight: 60
-            radius: 13
+            implicitHeight: ccView.host.sp(60)
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: ccView.host.sp(10)
+                spacing: ccView.host.sp(6)
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -876,7 +876,7 @@ Item {
                               ? qsTr("Brilho · %1").arg(ccView.backend.brightnessDisplayLabel)
                               : qsTr("Brilho da Tela")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         Layout.fillWidth: true
@@ -884,19 +884,19 @@ Item {
                     Text {
                         text: ccView.backend.brightnessPercent + "%"
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.Medium
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: ccView.host.sp(8)
 
                     Kirigami.Icon {
                         source: "brightness-high-symbolic"
-                        implicitWidth: 15
-                        implicitHeight: 15
+                        implicitWidth: ccView.host.sp(15)
+                        implicitHeight: ccView.host.sp(15)
                         isMask: true
                         color: ccView.dock.accentFocus
                     }
@@ -915,8 +915,8 @@ Item {
         Rectangle {
             visible: ccView.backend.nightLightAvailable
             Layout.fillWidth: true
-            implicitHeight: Math.round(nightCol.implicitHeight + 18)
-            radius: 13
+            implicitHeight: Math.round(nightCol.implicitHeight + ccView.host.sp(18))
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.backend.nightLightActive
                           ? Qt.rgba(0.96, 0.62, 0.04, 0.42)
@@ -928,17 +928,17 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 9
-                spacing: 7
+                anchors.margins: ccView.host.sp(9)
+                spacing: ccView.host.sp(7)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 9
+                    spacing: ccView.host.sp(9)
 
                     Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
-                        radius: 14
+                        implicitWidth: ccView.host.sp(28)
+                        implicitHeight: ccView.host.sp(28)
+                        radius: Math.round(implicitHeight / 2)
                         color: ccView.backend.nightLightActive ? "#F59E0B" : ccView.host.trackBgColor
                         Layout.alignment: Qt.AlignVCenter
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -946,8 +946,8 @@ Item {
                         Kirigami.Icon {
                             anchors.centerIn: parent
                             source: "redshift-status-on-symbolic"
-                            implicitWidth: 14
-                            implicitHeight: 14
+                            implicitWidth: ccView.host.sp(14)
+                            implicitHeight: ccView.host.sp(14)
                             isMask: true
                             color: ccView.backend.nightLightActive ? "#12141A" : ccView.dock.themeTextPrimary
                         }
@@ -961,7 +961,7 @@ Item {
                         Text {
                             text: qsTr("Luz Noturna")
                             color: ccView.dock.themeTextPrimary
-                            font.pixelSize: 12
+                            font.pixelSize: ccView.host.sp(12)
                             font.weight: Font.DemiBold
                         }
 
@@ -970,22 +970,22 @@ Item {
                                   ? qsTr("Ativa · %1 K").arg(ccView.backend.nightLightTemperature)
                                   : qsTr("Desativada")
                             color: ccView.dock.themeTextSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: ccView.host.sp(11)
                         }
                     }
 
                     Rectangle {
-                        implicitWidth: 38
-                        implicitHeight: 22
-                        radius: 11
+                        implicitWidth: ccView.host.sp(38)
+                        implicitHeight: ccView.host.sp(22)
+                        radius: Math.round(implicitHeight / 2)
                         color: ccView.backend.nightLightActive ? "#F59E0B" : ccView.host.trackBgColor
                         Layout.alignment: Qt.AlignVCenter
                         Behavior on color { ColorAnimation { duration: 140 } }
 
                         Rectangle {
-                            width: 16
-                            height: 16
-                            radius: 8
+                            width: ccView.host.sp(16)
+                            height: ccView.host.sp(16)
+                            radius: Math.round(width / 2)
                             anchors.verticalCenter: parent.verticalCenter
                             x: ccView.backend.nightLightActive ? (parent.width - width - 3) : 3
                             color: "#FFFFFF"
@@ -1003,12 +1003,12 @@ Item {
                 RowLayout {
                     visible: ccView.backend.nightLightActive
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: ccView.host.sp(8)
 
                     Text {
                         text: qsTr("Quente")
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: ccView.host.sp(10)
                         Layout.alignment: Qt.AlignVCenter
                     }
 
@@ -1024,7 +1024,7 @@ Item {
                     Text {
                         text: qsTr("Suave")
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: ccView.host.sp(10)
                         Layout.alignment: Qt.AlignVCenter
                     }
                 }
@@ -1035,21 +1035,21 @@ Item {
         Rectangle {
             visible: ccView.backend.mediaActive
             Layout.fillWidth: true
-            implicitHeight: 68
-            radius: 13
+            implicitHeight: ccView.host.sp(68)
+            radius: ccView.host.sp(13)
             color: ccView.host.tileBgColor
             border.color: ccView.host.panelBorderColor
             border.width: 1
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 10
-                spacing: 10
+                anchors.margins: ccView.host.sp(10)
+                spacing: ccView.host.sp(10)
 
                 Rectangle {
-                    implicitWidth: 46
-                    implicitHeight: 46
-                    radius: 9
+                    implicitWidth: ccView.host.sp(46)
+                    implicitHeight: ccView.host.sp(46)
+                    radius: ccView.host.sp(9)
                     color: Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.18)
                     clip: true
 
@@ -1068,8 +1068,8 @@ Item {
                         anchors.centerIn: parent
                         visible: artImg.status !== Image.Ready
                         source: "media-playback-start-symbolic"
-                        implicitWidth: 20
-                        implicitHeight: 20
+                        implicitWidth: ccView.host.sp(20)
+                        implicitHeight: ccView.host.sp(20)
                         isMask: true
                         color: ccView.dock.accentFocus
                     }
@@ -1084,7 +1084,7 @@ Item {
                         Layout.fillWidth: true
                         text: ccView.backend.mediaTitle || ccView.backend.mediaPlayerName || qsTr("Mídia")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: ccView.host.sp(13)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -1093,7 +1093,7 @@ Item {
                         Layout.fillWidth: true
                         text: ccView.backend.mediaArtist || ccView.backend.mediaPlayerName
                         color: ccView.dock.themeTextSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: ccView.host.sp(11)
                         elide: Text.ElideRight
                     }
                 }
@@ -1122,13 +1122,13 @@ Item {
         // ─────── RODAPÉ: ATALHOS COMPACTOS + PREFERÊNCIAS ───────
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: ccView.host.sp(6)
 
             Rectangle {
                 visible: ccView.backend.bluetoothAvailable
-                implicitWidth: 32
-                implicitHeight: 32
-                radius: 9
+                implicitWidth: ccView.host.sp(32)
+                implicitHeight: ccView.host.sp(32)
+                radius: ccView.host.sp(9)
                 color: themeQuickMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
                 border.color: ccView.host.panelBorderColor
                 border.width: 1
@@ -1136,8 +1136,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: ccView.host.isLightTheme ? "weather-clear-symbolic" : "weather-clear-night-symbolic"
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: ccView.host.sp(15)
+                    implicitHeight: ccView.host.sp(15)
                     isMask: true
                     color: ccView.dock.accentFocus
                 }
@@ -1158,9 +1158,9 @@ Item {
             }
 
             Rectangle {
-                implicitWidth: 32
-                implicitHeight: 32
-                radius: 9
+                implicitWidth: ccView.host.sp(32)
+                implicitHeight: ccView.host.sp(32)
+                radius: ccView.host.sp(9)
                 color: shotQuickMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
                 border.color: ccView.host.panelBorderColor
                 border.width: 1
@@ -1168,8 +1168,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "camera-photo-symbolic"
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: ccView.host.sp(15)
+                    implicitHeight: ccView.host.sp(15)
                     isMask: true
                     color: ccView.dock.themeTextPrimary
                 }
@@ -1187,9 +1187,9 @@ Item {
             }
 
             Rectangle {
-                implicitWidth: 32
-                implicitHeight: 32
-                radius: 9
+                implicitWidth: ccView.host.sp(32)
+                implicitHeight: ccView.host.sp(32)
+                radius: ccView.host.sp(9)
                 color: styleQuickMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
                 border.color: ccView.dock.liveTopBarStyle === 1
                               ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.45)
@@ -1199,8 +1199,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "view-split-top-bottom-symbolic"
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: ccView.host.sp(15)
+                    implicitHeight: ccView.host.sp(15)
                     isMask: true
                     color: ccView.dock.liveTopBarStyle === 1 ? ccView.dock.accentFocus : ccView.dock.themeTextPrimary
                 }
@@ -1220,22 +1220,22 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 32
-                radius: 9
+                implicitHeight: ccView.host.sp(32)
+                radius: ccView.host.sp(9)
                 color: prefsMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
                 border.color: ccView.host.panelBorderColor
                 border.width: 1
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                    anchors.leftMargin: ccView.host.sp(10)
+                    anchors.rightMargin: ccView.host.sp(10)
+                    spacing: ccView.host.sp(8)
 
                     Kirigami.Icon {
                         source: "configure"
-                        implicitWidth: 15
-                        implicitHeight: 15
+                        implicitWidth: ccView.host.sp(15)
+                        implicitHeight: ccView.host.sp(15)
                         isMask: true
                         color: ccView.dock.accentIdle
                     }
@@ -1244,15 +1244,15 @@ Item {
                         Layout.fillWidth: true
                         text: qsTr("Preferências da AgildoDock…")
                         color: ccView.dock.themeTextPrimary
-                        font.pixelSize: 12
+                        font.pixelSize: ccView.host.sp(12)
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                     }
 
                     Kirigami.Icon {
                         source: "go-next-context-symbolic"
-                        implicitWidth: 12
-                        implicitHeight: 12
+                        implicitWidth: ccView.host.sp(12)
+                        implicitHeight: ccView.host.sp(12)
                         isMask: true
                         color: ccView.dock.themeTextSecondary
                     }
@@ -1284,8 +1284,8 @@ Item {
         signal expandClicked()
 
         Layout.fillWidth: true
-        implicitHeight: 54
-        radius: 13
+        implicitHeight: ccView.host.sp(54)
+        radius: ccView.host.sp(13)
         color: tileMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
         border.color: (tile.active || tile.expanded)
                       ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.36)
@@ -1304,14 +1304,14 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: tile.expandable ? 6 : 10
-            spacing: 8
+            anchors.leftMargin: ccView.host.sp(10)
+            anchors.rightMargin: tile.expandable ? ccView.host.sp(6) : ccView.host.sp(10)
+            spacing: ccView.host.sp(8)
 
             Rectangle {
-                implicitWidth: 30
-                implicitHeight: 30
-                radius: 15
+                implicitWidth: ccView.host.sp(30)
+                implicitHeight: ccView.host.sp(30)
+                radius: Math.round(implicitHeight / 2)
                 color: tile.active ? ccView.dock.accentFocus : ccView.host.trackBgColor
                 Layout.alignment: Qt.AlignVCenter
 
@@ -1320,8 +1320,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: tile.iconName
-                    implicitWidth: 15
-                    implicitHeight: 15
+                    implicitWidth: ccView.host.sp(15)
+                    implicitHeight: ccView.host.sp(15)
                     isMask: true
                     color: tile.active ? "#12141A" : ccView.dock.themeTextPrimary
                 }
@@ -1336,7 +1336,7 @@ Item {
                     Layout.fillWidth: true
                     text: tile.title
                     color: ccView.dock.themeTextPrimary
-                    font.pixelSize: 12
+                    font.pixelSize: ccView.host.sp(12)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -1346,24 +1346,24 @@ Item {
                     visible: tile.subtitle.length > 0
                     text: tile.subtitle
                     color: ccView.dock.themeTextSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: ccView.host.sp(11)
                     elide: Text.ElideRight
                 }
             }
 
             Rectangle {
                 visible: tile.expandable
-                implicitWidth: 22
-                implicitHeight: 28
-                radius: 7
+                implicitWidth: ccView.host.sp(22)
+                implicitHeight: ccView.host.sp(28)
+                radius: ccView.host.sp(7)
                 color: expMa.containsMouse ? ccView.host.tileHoverColor : "transparent"
                 Layout.alignment: Qt.AlignVCenter
 
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: tile.expanded ? "go-up-symbolic" : "go-down-symbolic"
-                    implicitWidth: 11
-                    implicitHeight: 11
+                    implicitWidth: ccView.host.sp(11)
+                    implicitHeight: ccView.host.sp(11)
                     isMask: true
                     color: tile.expanded ? ccView.dock.accentFocus : ccView.dock.themeTextSecondary
                 }
@@ -1388,9 +1388,9 @@ Item {
         property bool highlighted: false
         signal clicked()
 
-        width: 26
-        height: 26
-        radius: 13
+        width: ccView.host.sp(26)
+        height: ccView.host.sp(26)
+        radius: Math.round(width / 2)
         color: mb.highlighted
                ? (mbMa.containsMouse ? ccView.dock.accentFocus : Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.85))
                : (mbMa.containsMouse ? ccView.host.tileHoverColor : "transparent")
@@ -1398,8 +1398,8 @@ Item {
         Kirigami.Icon {
             anchors.centerIn: parent
             source: mb.iconName
-            implicitWidth: 13
-            implicitHeight: 13
+            implicitWidth: ccView.host.sp(13)
+            implicitHeight: ccView.host.sp(13)
             isMask: true
             color: mb.highlighted ? "#12141A" : ccView.dock.themeTextPrimary
         }

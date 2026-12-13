@@ -38,6 +38,7 @@ class TaskBackend : public QObject
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
+    Q_PROPERTY(bool isHyprland READ isHyprland CONSTANT)
     Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY
                    windowOverviewOnRefocusChanged)
     Q_PROPERTY(QVariantMap notificationBadges READ notificationBadges NOTIFY notificationBadgesChanged)
@@ -67,6 +68,7 @@ class TaskBackend : public QObject
     bool isDockFullscreenHidden() const { return m_dockFullscreenHidden; }
     bool windowManagementAvailable() const;
     bool screencastAvailable() const;
+    bool isHyprland() const;
     bool isPlasmaWaylandNativeActive() const;
     bool systemPrefersDark() const;
     QVariantList availableScreens() const;

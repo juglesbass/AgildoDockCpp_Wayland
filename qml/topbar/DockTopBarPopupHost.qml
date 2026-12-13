@@ -25,6 +25,27 @@ Window {
     property bool anchorToRight: false
     property bool anchorToBottom: false
     property real anchorMarginRight: 8
+    property real rawMarginLeft: 8
+    property real rawMarginTop: 30
+    property real rawMarginRight: 8
+
+    // No Hyprland, usa overlay cobrindo a área abaixo da barra com backdrop transparente clicável:
+    // clicar no papel de parede/janelas fecha o popup imediatamente, enquanto a barra superior segue
+    // clicável para alternar entre Monitor de Hardware, Calendário, Centro de Controle, etc. em 1 clique.
+    readonly property bool fullScreenBackdrop: Boolean(hostWin.task && hostWin.task.isHyprland)
+    readonly property int backdropTopInset: {
+        if (hostWin.anchorToBottom) return 0
+        if (hostWin.topBar) {
+            return Math.max(0, Math.round((hostWin.topBar.isFloating ? hostWin.topBar.floatingTopMargin : 0) + hostWin.topBar.effectiveBarHeight))
+        }
+        if (hostWin.dock && hostWin.dock.liveDockEdge === 1) {
+            return Math.max(0, Math.round(hostWin.dock.effectiveBarThickness + (hostWin.dock.liveDockMargin * hostWin.dock.liveScaleFactor)))
+        }
+        return 0
+    }
+    readonly property int backdropBottomInset: (hostWin.anchorToBottom && hostWin.dock)
+        ? Math.max(0, Math.round(hostWin.dock.effectiveBarThickness + (hostWin.dock.liveDockMargin * hostWin.dock.liveScaleFactor)))
+        : 0
 
     readonly property bool isLightTheme: hostWin.dock.liveThemeMode === 1
     readonly property bool isLiquidGlassStyle: hostWin.dock.liveBg3dStyle !== 0 && hostWin.dock.livePresetName === "Liquid Glass"
@@ -44,20 +65,33 @@ Window {
     readonly property color dangerColor: hostWin.isLightTheme ? "#DC2626" : "#FF6B6B"
     readonly property color dangerHoverBg: hostWin.isLightTheme ? Qt.rgba(0.86, 0.15, 0.15, 0.12) : Qt.rgba(1.0, 0.36, 0.36, 0.18)
 
-    readonly property real shadowPad: 10
-    readonly property real panelRadius: hostWin.activeView === "menu" ? 13 : 18
-    readonly property var currentView: viewLoader.item
-    readonly property real panelW: (hostWin.currentView && hostWin.currentView.popupWidth > 0)
-        ? Math.round(hostWin.currentView.popupWidth)
-        : 336
-    readonly property real panelH: (hostWin.currentView && hostWin.currentView.popupHeight > 0)
-        ? Math.max(48, Math.round(hostWin.currentView.popupHeight))
-        : 160
+    readonly property real popupScale: {
+        var barS = (hostWin.topBar && hostWin.topBar.barScale) ? hostWin.topBar.barScale : 1.0
+        return Math.max(1.18, Math.min(1.55, barS * 1.15))
+    }
+    function sp(px) { return Math.round(px * popupScale) }
 
-    width: Math.round(hostWin.panelW + hostWin.shadowPad * 2)
-    height: Math.round(hostWin.panelH + hostWin.shadowPad * 2)
-    minimumWidth: width
-    minimumHeight: height
+    readonly property int maxAllowedW: Math.max(240, ((hostWin.screen || hostWin.dock.screen) ? (hostWin.screen || hostWin.dock.screen).width : 1920) - 24)
+    readonly property int maxAllowedH: Math.max(160, ((hostWin.screen || hostWin.dock.screen) ? (hostWin.screen || hostWin.dock.screen).height : 1080) - hostWin.backdropTopInset - hostWin.backdropBottomInset - 24)
+
+    readonly property real shadowPad: 10
+    readonly property real panelRadius: hostWin.sp(hostWin.activeView === "menu" ? 13 : 18)
+    readonly property var currentView: viewLoader.item
+    readonly property real panelW: Math.min(hostWin.maxAllowedW, (hostWin.currentView && hostWin.currentView.popupWidth > 0)
+        ? Math.round(hostWin.currentView.popupWidth)
+        : hostWin.sp(336))
+    readonly property real panelH: Math.min(hostWin.maxAllowedH, (hostWin.currentView && hostWin.currentView.popupHeight > 0)
+        ? Math.max(48, Math.round(hostWin.currentView.popupHeight))
+        : hostWin.sp(160))
+
+    width: hostWin.fullScreenBackdrop
+           ? ((hostWin.screen || hostWin.dock.screen) ? (hostWin.screen || hostWin.dock.screen).width : 1920)
+           : Math.round(hostWin.panelW + hostWin.shadowPad * 2)
+    height: hostWin.fullScreenBackdrop
+            ? Math.max(100, ((hostWin.screen || hostWin.dock.screen) ? (hostWin.screen || hostWin.dock.screen).height : 1080) - hostWin.backdropTopInset - hostWin.backdropBottomInset)
+            : Math.round(hostWin.panelH + hostWin.shadowPad * 2)
+    minimumWidth: hostWin.fullScreenBackdrop ? 0 : width
+    minimumHeight: hostWin.fullScreenBackdrop ? 0 : height
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
@@ -78,6 +112,10 @@ Window {
 
     function syncPositionNow() {
         if (!hostWin.backend) {
+            return
+        }
+        if (hostWin.fullScreenBackdrop) {
+            hostWin.backend.positionTopBarPopupOverlay(hostWin, hostWin.backdropTopInset, hostWin.backdropBottomInset)
             return
         }
         const targetW = Math.max(60, Math.round(hostWin.panelW + hostWin.shadowPad * 2))
@@ -125,6 +163,9 @@ Window {
             hostWin.openTopMenuId = -1
         }
 
+        hostWin.rawMarginLeft = Math.max(0, Math.round(o.marginLeft || 0))
+        hostWin.rawMarginTop = Math.max(0, Math.round(o.marginTop || 30))
+        hostWin.rawMarginRight = Math.max(0, Math.round(o.marginRight || 0))
         hostWin.anchorMarginLeft = Math.max(0, Math.round((o.marginLeft || 0) - hostWin.shadowPad))
         hostWin.anchorMarginTop = Math.max(0, Math.round((o.marginTop || 30) - hostWin.shadowPad))
         hostWin.anchorToRight = o.anchorRight === true
@@ -246,12 +287,41 @@ Window {
     }
 
     Item {
+        id: backdropRoot
         anchors.fill: parent
+
+        // Backdrop transparente clicável (Hyprland): fecha o popup ao clicar na área de trabalho ou fora do painel.
+        MouseArea {
+            anchors.fill: parent
+            z: 0
+            visible: hostWin.fullScreenBackdrop
+            enabled: hostWin.fullScreenBackdrop && hostWin.visible
+            acceptedButtons: Qt.AllButtons
+            onPressed: hostWin.closeHost()
+        }
 
         Rectangle {
             id: hostPanel
-            x: hostWin.shadowPad
-            y: hostWin.shadowPad
+            z: 1
+            x: {
+                if (!hostWin.fullScreenBackdrop) {
+                    return hostWin.shadowPad
+                }
+                const targetX = hostWin.anchorToRight
+                    ? Math.round(backdropRoot.width - hostWin.panelW - hostWin.rawMarginRight)
+                    : Math.round(hostWin.rawMarginLeft)
+                return Math.max(4, Math.min(Math.max(4, backdropRoot.width - hostWin.panelW - 4), targetX))
+            }
+            y: {
+                if (!hostWin.fullScreenBackdrop) {
+                    return hostWin.shadowPad
+                }
+                if (hostWin.anchorToBottom) {
+                    const bottomGap = Math.max(4, Math.round(hostWin.rawMarginTop - hostWin.backdropBottomInset))
+                    return Math.max(4, Math.round(backdropRoot.height - hostWin.panelH - bottomGap))
+                }
+                return Math.max(2, Math.round(hostWin.rawMarginTop - hostWin.backdropTopInset))
+            }
             width: hostWin.panelW
             height: hostWin.panelH
             radius: hostWin.panelRadius
@@ -259,6 +329,16 @@ Window {
             border.color: hostWin.panelBorderColor
             border.width: 1
             clip: true
+
+            // Absorve cliques em áreas vazias dentro do painel para não fechá-lo pelo backdrop.
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+                visible: hostWin.fullScreenBackdrop
+                enabled: hostWin.fullScreenBackdrop
+                acceptedButtons: Qt.AllButtons
+                onPressed: (mouse) => { mouse.accepted = true }
+            }
 
             scale: hostWin.visible ? 1.0 : 0.95
             opacity: hostWin.visible ? 1.0 : 0.0

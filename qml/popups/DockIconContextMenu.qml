@@ -24,6 +24,8 @@ Window {
     property bool ctxIsFolderStack: false
     property real ctxSurfaceGlobalX: 0
     property real ctxSurfaceGlobalY: 0
+    property real ctxClickRootX: -1
+    property real ctxClickRootY: -1
     property bool ctxIsDynamic: false
     property bool ctxIsRunning: false
     property bool ctxIsFocused: false
@@ -247,6 +249,8 @@ Window {
         _anchorItem = anchorItem
         ctxSurfaceGlobalX = globalX
         ctxSurfaceGlobalY = globalY
+        ctxClickRootX = -1
+        ctxClickRootY = -1
         ctxCmd = ""
         ctxName = ""
         ctxIcon = ""
@@ -291,6 +295,8 @@ Window {
         ctxItemIndex = data.itemIndex !== undefined ? data.itemIndex : -1
         ctxDelegate = data.delegate || null
         ctxLogicalCenter = data.logicalCenter !== undefined ? data.logicalCenter : -1
+        ctxClickRootX = (data.clickRootX !== undefined && !isNaN(data.clickRootX)) ? data.clickRootX : -1
+        ctxClickRootY = (data.clickRootY !== undefined && !isNaN(data.clickRootY)) ? data.clickRootY : -1
         ctxCustomCommands = dock.customCommandsFor(ctxCmd)
         const rawRecent = taskBackend.recentItemsForCommand(ctxCmd, 5)
         const filteredRecent = []
@@ -322,107 +328,81 @@ Window {
         repositionTimer.restart()
     }
 
-    function repositionForSurface() {
+    function _repositionAtRootPoint(relX, relY) {
         var menuW = menuWin.width
         var menuH = menuWin.height
         var edge = menuWin.dock.liveDockEdge
-        var sc = menuWin.screen || menuWin.dock.screen
+        var sc = menuWin.dock.screen || menuWin.screen
 
         var screenVirtualX = sc ? sc.virtualX : 0
         var screenVirtualY = sc ? sc.virtualY : 0
         var screenWidth = sc ? sc.width : 1920
         var screenHeight = sc ? sc.height : 1080
 
-        var dockGlobalX = (menuWin.dock.x > 0) ? menuWin.dock.x : (screenVirtualX + Math.max(0, (screenWidth - menuWin.dock.width) / 2))
-        var dockGlobalY = (menuWin.dock.y > 0) ? menuWin.dock.y : (screenVirtualY + Math.max(0, screenHeight - menuWin.dock.height))
+        var dockLocalX = (edge === 0 || edge === 1)
+            ? Math.max(0, Math.round((screenWidth - menuWin.dock.width) * 0.5))
+            : (edge === 3 ? Math.max(0, screenWidth - menuWin.dock.width) : 0)
+        var dockLocalY = (edge === 2 || edge === 3)
+            ? Math.max(0, Math.round((screenHeight - menuWin.dock.height) * 0.5))
+            : (edge === 0 ? Math.max(0, screenHeight - menuWin.dock.height) : 0)
 
-        var clickGlobalX = dockGlobalX + ctxSurfaceGlobalX
-        var clickGlobalY = dockGlobalY + ctxSurfaceGlobalY
+        var clickLocalX = dockLocalX + relX
+        var clickLocalY = dockLocalY + relY
 
-        var targetX = 0
-        var targetY = 0
+        var barDepth = Math.round(menuWin.dock.effectiveBarThickness + (menuWin.dock.liveDockMargin * menuWin.dock.liveScaleFactor))
+        var marginX = 0
+        var marginY = 0
+        var clampedLocalX = 0
+        var clampedLocalY = 0
 
         if (edge === 2) {
-            targetX = Math.round(screenVirtualX + menuWin.dock.width + menuSideGap)
-            targetY = Math.round(clickGlobalY - menuH / 2)
+            marginX = Math.max(4, Math.round(barDepth + menuSideGap - menuShadowPad))
+            marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
+            clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, marginX))
+            clampedLocalY = marginY
         } else if (edge === 3) {
-            targetX = Math.round(screenVirtualX + screenWidth - menuWin.dock.width - menuW - menuSideGap)
-            targetY = Math.round(clickGlobalY - menuH / 2)
+            marginX = Math.max(4, Math.round(barDepth + menuSideGap - menuShadowPad))
+            marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
+            clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, screenWidth - menuW - marginX))
+            clampedLocalY = marginY
         } else if (edge === 1) {
-            targetX = Math.round(clickGlobalX - menuW / 2)
-            targetY = Math.round(screenVirtualY + menuWin.dock.height + menuFloatGap)
+            marginX = Math.max(4, Math.min(screenWidth - menuW - 4, Math.round(clickLocalX - menuW / 2)))
+            marginY = Math.max(4, Math.round(barDepth + menuFloatGap - menuShadowPad))
+            clampedLocalX = marginX
+            clampedLocalY = Math.max(4, Math.min(screenHeight - menuH - 4, marginY))
         } else {
-            targetX = Math.round(clickGlobalX - menuW / 2)
-            targetY = Math.round(screenVirtualY + screenHeight - menuWin.dock.height - menuH - menuFloatGap)
+            marginX = Math.max(4, Math.min(screenWidth - menuW - 4, Math.round(clickLocalX - menuW / 2)))
+            marginY = Math.max(4, Math.round(barDepth + menuFloatGap - menuShadowPad))
+            clampedLocalX = marginX
+            clampedLocalY = Math.max(4, Math.min(screenHeight - menuH - 4, screenHeight - menuH - marginY))
         }
 
-        var clamped = clampToScreen(sc, targetX, targetY, menuW, menuH)
-        var marginX = clamped.x
-        var marginY = Math.round((menuWin.dock.dockBarHeightPx * menuWin.dock.liveScaleFactor) + menuFloatGap)
-        if (edge === 2 || edge === 3) {
-            marginY = Math.round(clamped.y)
-            marginX = Math.round((menuWin.dock.dockBarHeightPx * menuWin.dock.liveScaleFactor) + menuSideGap)
-        }
         taskBackend.repositionLayerShellPopup(menuWin, edge, marginX, marginY)
 
-        menuWin.lastMenuScreenX = clamped.x
-        menuWin.lastMenuScreenY = clamped.y
-        menuWin.x = clamped.x
-        menuWin.y = clamped.y
+        menuWin.lastMenuScreenX = screenVirtualX + clampedLocalX
+        menuWin.lastMenuScreenY = screenVirtualY + clampedLocalY
+        menuWin.x = menuWin.lastMenuScreenX
+        menuWin.y = menuWin.lastMenuScreenY
+    }
+
+    function repositionForSurface() {
+        _repositionAtRootPoint(ctxSurfaceGlobalX, ctxSurfaceGlobalY)
     }
 
     function repositionAboveIcon() {
-        if (!_anchorItem || ctxIsSurfaceMenu) {
-            if (ctxIsSurfaceMenu) repositionForSurface()
+        if (ctxIsSurfaceMenu) {
+            repositionForSurface()
             return
         }
-        var menuW = menuWin.width
-        var menuH = menuWin.height
-        var edge = menuWin.dock.liveDockEdge
-        var sc = menuWin.screen || menuWin.dock.screen
-
-        var screenVirtualX = sc ? sc.virtualX : 0
-        var screenVirtualY = sc ? sc.virtualY : 0
-        var screenWidth = sc ? sc.width : 1920
-        var screenHeight = sc ? sc.height : 1080
-
+        if (ctxClickRootX >= 0 && ctxClickRootY >= 0) {
+            _repositionAtRootPoint(ctxClickRootX, ctxClickRootY)
+            return
+        }
+        if (!_anchorItem) {
+            return
+        }
         var gRel = _anchorItem.mapToItem(null, _anchorItem.width / 2, _anchorItem.height / 2)
-        var dockGlobalX = (menuWin.dock.x > 0) ? menuWin.dock.x : (screenVirtualX + Math.max(0, (screenWidth - menuWin.dock.width) / 2))
-        var dockGlobalY = (menuWin.dock.y > 0) ? menuWin.dock.y : (screenVirtualY + Math.max(0, screenHeight - menuWin.dock.height))
-
-        var anchorGlobalCenterX = dockGlobalX + gRel.x
-        var anchorGlobalCenterY = dockGlobalY + gRel.y
-
-        var targetX = 0
-        var targetY = 0
-
-        if (edge === 2) {
-            targetX = Math.round(screenVirtualX + menuWin.dock.width + menuSideGap)
-            targetY = Math.round(anchorGlobalCenterY - menuH / 2)
-        } else if (edge === 3) {
-            targetX = Math.round(screenVirtualX + screenWidth - menuWin.dock.width - menuW - menuSideGap)
-            targetY = Math.round(anchorGlobalCenterY - menuH / 2)
-        } else if (edge === 1) {
-            targetX = Math.round(anchorGlobalCenterX - menuW / 2)
-            targetY = Math.round(screenVirtualY + menuWin.dock.height + menuFloatGap)
-        } else {
-            targetX = Math.round(anchorGlobalCenterX - menuW / 2)
-            targetY = Math.round(screenVirtualY + screenHeight - menuWin.dock.height - menuH - menuFloatGap)
-        }
-
-        var clamped = clampToScreen(sc, targetX, targetY, menuW, menuH)
-        var marginX = clamped.x
-        var marginY = Math.round((menuWin.dock.dockBarHeightPx * menuWin.dock.liveScaleFactor) + menuFloatGap)
-        if (edge === 2 || edge === 3) {
-            marginY = Math.round(clamped.y)
-            marginX = Math.round((menuWin.dock.dockBarHeightPx * menuWin.dock.liveScaleFactor) + menuSideGap)
-        }
-        taskBackend.repositionLayerShellPopup(menuWin, edge, marginX, marginY)
-
-        menuWin.lastMenuScreenX = clamped.x
-        menuWin.lastMenuScreenY = clamped.y
-        menuWin.x = clamped.x
-        menuWin.y = clamped.y
+        _repositionAtRootPoint(gRel.x, gRel.y)
     }
 
     Timer {

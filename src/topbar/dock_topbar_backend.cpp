@@ -237,6 +237,15 @@ DockTopBarBackend::~DockTopBarBackend()
         }
         m_notificationServerOwned = false;
     }
+    if (m_sniWatcherOwned) {
+        if (bus.isConnected()) {
+            bus.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
+            if (bus.interface()) {
+                bus.interface()->unregisterService(QStringLiteral("org.kde.StatusNotifierWatcher"));
+            }
+        }
+        m_sniWatcherOwned = false;
+    }
 }
 
 void DockTopBarBackend::setEnabled(bool on)
@@ -247,6 +256,7 @@ void DockTopBarBackend::setEnabled(bool on)
     m_enabled = on;
     syncAppMenuViewRegistration();
     syncNotificationServerRegistration();
+    syncSniWatcherRegistration();
     syncHardwareMonitorState();
     syncCapsLockTimerState();
     if (m_enabled) {
@@ -351,7 +361,9 @@ void DockTopBarBackend::setGlobalMenuEnabled(bool on)
 
 void DockTopBarBackend::syncAppMenuViewRegistration()
 {
-    const bool shouldRegister = m_enabled && m_globalMenuEnabled;
+    // O Hyprland não implementa org_kde_kwin_appmenu_manager; registrar org.kde.kappmenuview
+    // lá faria apps Qt/KDE esconderem a própria barra de menu sem que a topbar possa exibi-la.
+    const bool shouldRegister = m_enabled && m_globalMenuEnabled && !DockHyprlandHelper::isHyprlandActive();
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || !bus.interface()) {
         return;

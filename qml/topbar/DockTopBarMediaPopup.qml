@@ -12,8 +12,8 @@ Item {
     required property var host
     required property var backend
 
-    readonly property real popupWidth: 344
-    readonly property real popupHeight: Math.max(156, Math.round(mediaCol.implicitHeight + 28))
+    readonly property real popupWidth: mediaView.host.sp(344)
+    readonly property real popupHeight: Math.max(mediaView.host.sp(156), Math.round(mediaCol.implicitHeight + mediaView.host.sp(28)))
 
     function onReopened() {
         if (mediaView.backend) {
@@ -78,18 +78,18 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 14
-        spacing: 12
+        anchors.margins: mediaView.host.sp(14)
+        spacing: mediaView.host.sp(12)
 
         // Cabeçalho: Capa grande + Título / Artista / Player
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: mediaView.host.sp(12)
 
             Rectangle {
-                implicitWidth: 64
-                implicitHeight: 64
-                radius: 12
+                implicitWidth: mediaView.host.sp(64)
+                implicitHeight: mediaView.host.sp(64)
+                radius: mediaView.host.sp(12)
                 color: Qt.rgba(mediaView.dock.accentFocus.r, mediaView.dock.accentFocus.g, mediaView.dock.accentFocus.b, 0.18)
                 border.color: mediaView.host.panelBorderColor
                 border.width: 1
@@ -111,8 +111,8 @@ Item {
                     anchors.centerIn: parent
                     visible: bigArt.status !== Image.Ready
                     source: "media-playback-start-symbolic"
-                    implicitWidth: 26
-                    implicitHeight: 26
+                    implicitWidth: mediaView.host.sp(26)
+                    implicitHeight: mediaView.host.sp(26)
                     isMask: true
                     color: mediaView.dock.accentFocus
                 }
@@ -120,14 +120,14 @@ Item {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: mediaView.host.sp(3)
                 Layout.alignment: Qt.AlignVCenter
 
                 Rectangle {
                     visible: mediaView.backend.mediaPlayerName.length > 0
-                    implicitWidth: playerBadgeTxt.implicitWidth + 12
-                    implicitHeight: 18
-                    radius: 9
+                    implicitWidth: playerBadgeTxt.implicitWidth + mediaView.host.sp(12)
+                    implicitHeight: mediaView.host.sp(18)
+                    radius: Math.round(implicitHeight / 2)
                     color: Qt.rgba(mediaView.dock.accentFocus.r, mediaView.dock.accentFocus.g, mediaView.dock.accentFocus.b, 0.16)
 
                     Text {
@@ -135,7 +135,7 @@ Item {
                         anchors.centerIn: parent
                         text: mediaView.backend.mediaPlayerName
                         color: mediaView.dock.accentFocus
-                        font.pixelSize: 10
+                        font.pixelSize: mediaView.host.sp(10)
                         font.weight: Font.DemiBold
                     }
                 }
@@ -144,7 +144,7 @@ Item {
                     Layout.fillWidth: true
                     text: mediaView.backend.mediaTitle || mediaView.backend.mediaPlayerName || qsTr("Tocando Agora")
                     color: mediaView.dock.themeTextPrimary
-                    font.pixelSize: 14
+                    font.pixelSize: mediaView.host.sp(14)
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                 }
@@ -154,7 +154,7 @@ Item {
                     visible: mediaView.backend.mediaArtist.length > 0
                     text: mediaView.backend.mediaArtist
                     color: mediaView.dock.themeTextSecondary
-                    font.pixelSize: 12
+                    font.pixelSize: mediaView.host.sp(12)
                     elide: Text.ElideRight
                 }
             }
@@ -221,7 +221,7 @@ Item {
                 Text {
                     text: mediaView.formatMicros(mediaView.backend.mediaPositionUs)
                     color: mediaView.dock.themeTextSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: mediaView.host.sp(10)
                     font.weight: Font.Medium
                 }
 
@@ -230,7 +230,7 @@ Item {
                 Text {
                     text: mediaView.formatMicros(mediaView.backend.mediaLengthUs)
                     color: mediaView.dock.themeTextSecondary
-                    font.pixelSize: 10
+                    font.pixelSize: mediaView.host.sp(10)
                     font.weight: Font.Medium
                 }
             }
@@ -239,20 +239,20 @@ Item {
         // Controles centrais (Anterior / Play-Pause / Próxima)
         Row {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 14
+            spacing: mediaView.host.sp(14)
 
             Rectangle {
-                width: 34
-                height: 34
-                radius: 17
+                width: mediaView.host.sp(34)
+                height: mediaView.host.sp(34)
+                radius: Math.round(width / 2)
                 anchors.verticalCenter: parent.verticalCenter
                 color: prevMa.containsMouse ? mediaView.host.tileHoverColor : mediaView.host.tileBgColor
 
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "media-skip-backward-symbolic"
-                    implicitWidth: 16
-                    implicitHeight: 16
+                    implicitWidth: mediaView.host.sp(16)
+                    implicitHeight: mediaView.host.sp(16)
                     isMask: true
                     color: mediaView.dock.themeTextPrimary
                 }
@@ -266,9 +266,9 @@ Item {
             }
 
             Rectangle {
-                width: 42
-                height: 42
-                radius: 21
+                width: mediaView.host.sp(42)
+                height: mediaView.host.sp(42)
+                radius: Math.round(width / 2)
                 anchors.verticalCenter: parent.verticalCenter
                 color: playMa.containsMouse
                        ? mediaView.dock.accentFocus
@@ -277,8 +277,8 @@ Item {
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: mediaView.backend.mediaPlaying ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
-                    implicitWidth: 18
-                    implicitHeight: 18
+                    implicitWidth: mediaView.host.sp(18)
+                    implicitHeight: mediaView.host.sp(18)
                     isMask: true
                     color: "#12141A"
                 }
@@ -292,17 +292,17 @@ Item {
             }
 
             Rectangle {
-                width: 34
-                height: 34
-                radius: 17
+                width: mediaView.host.sp(34)
+                height: mediaView.host.sp(34)
+                radius: Math.round(width / 2)
                 anchors.verticalCenter: parent.verticalCenter
                 color: nextMa.containsMouse ? mediaView.host.tileHoverColor : mediaView.host.tileBgColor
 
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     source: "media-skip-forward-symbolic"
-                    implicitWidth: 16
-                    implicitHeight: 16
+                    implicitWidth: mediaView.host.sp(16)
+                    implicitHeight: mediaView.host.sp(16)
                     isMask: true
                     color: mediaView.dock.themeTextPrimary
                 }
@@ -339,9 +339,9 @@ Item {
                         id: playerPill
                         required property var modelData
                         readonly property bool isSel: playerPill.modelData.active === true
-                        width: Math.min(148, pLbl.implicitWidth + 18)
-                        height: 24
-                        radius: 12
+                        width: Math.min(mediaView.host.sp(148), pLbl.implicitWidth + mediaView.host.sp(18))
+                        height: mediaView.host.sp(24)
+                        radius: Math.round(height / 2)
                         color: playerPill.isSel
                                ? mediaView.dock.accentFocus
                                : (pMa.containsMouse ? mediaView.host.tileHoverColor : mediaView.host.tileBgColor)
@@ -349,10 +349,10 @@ Item {
                         Text {
                             id: pLbl
                             anchors.centerIn: parent
-                            width: Math.min(implicitWidth, parent.width - 14)
+                            width: Math.min(implicitWidth, parent.width - mediaView.host.sp(14))
                             text: String(playerPill.modelData.label || "")
                             color: playerPill.isSel ? "#12141A" : mediaView.dock.themeTextPrimary
-                            font.pixelSize: 11
+                            font.pixelSize: mediaView.host.sp(11)
                             font.weight: playerPill.isSel ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
                         }

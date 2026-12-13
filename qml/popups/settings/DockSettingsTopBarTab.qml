@@ -110,7 +110,7 @@ ColumnLayout {
                     labelText: qsTr("Altura da barra")
                     valueText: Math.round(dock.liveTopBarHeight) + " px"
                     fromValue: 22
-                    toValue: 42
+                    toValue: 52
                     stepValue: 1
                     currentValue: dock.liveTopBarHeight
                     uiTextPrimary: settingsWin.uiTextPrimary

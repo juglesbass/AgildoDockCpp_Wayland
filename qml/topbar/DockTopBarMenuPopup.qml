@@ -20,11 +20,11 @@ Item {
     property int pendingNestedSubmenuId: -1
     property string pendingNestedSubmenuTitle: ""
 
-    readonly property real padW: 7
-    readonly property real padH: 7
-    readonly property real rowH: 30
-    readonly property real contentW: menuView.menuMode === "dbusmenu" ? 264 : 254
-    readonly property real maxListH: 520
+    readonly property real padW: menuView.host.sp(7)
+    readonly property real padH: menuView.host.sp(7)
+    readonly property real rowH: menuView.host.sp(30)
+    readonly property real contentW: menuView.menuMode === "dbusmenu" ? menuView.host.sp(264) : menuView.host.sp(254)
+    readonly property real maxListH: menuView.host.sp(520)
 
     readonly property var currentDbusItems: {
         if (menuView.submenuStack && menuView.submenuStack.length > 0) {
@@ -107,18 +107,18 @@ Item {
         Item {
             visible: menuView.menuMode === "system"
             width: staticColumn.width
-            height: visible ? 52 : 0
+            height: visible ? menuView.host.sp(52) : 0
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 10
+                anchors.leftMargin: menuView.host.sp(10)
+                anchors.rightMargin: menuView.host.sp(10)
+                spacing: menuView.host.sp(10)
 
                 Kirigami.Icon {
                     source: menuView.task ? menuView.task.detectDistroLogoIcon() : "start-here-kde"
-                    implicitWidth: 28
-                    implicitHeight: 28
+                    implicitWidth: menuView.host.sp(28)
+                    implicitHeight: menuView.host.sp(28)
                     smooth: true
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -132,7 +132,7 @@ Item {
                         Layout.fillWidth: true
                         text: menuView.backend.distroPrettyName
                         color: menuView.dock.themeTextPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: menuView.host.sp(13)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -141,7 +141,7 @@ Item {
                         Layout.fillWidth: true
                         text: "Linux " + menuView.backend.kernelVersion + (menuView.backend.memorySummary ? (" · " + menuView.backend.memorySummary) : "")
                         color: menuView.dock.themeTextSecondary
-                        font.pixelSize: 11
+                        font.pixelSize: menuView.host.sp(11)
                         elide: Text.ElideRight
                     }
                 }
@@ -223,23 +223,23 @@ Item {
         Item {
             visible: menuView.menuMode === "app"
             width: staticColumn.width
-            height: visible ? 32 : 0
+            height: visible ? menuView.host.sp(32) : 0
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 8
+                anchors.leftMargin: menuView.host.sp(10)
+                anchors.rightMargin: menuView.host.sp(10)
+                spacing: menuView.host.sp(8)
                 Kirigami.Icon {
                     visible: menuView.backend.activeAppIcon.length > 0
                     source: menuView.backend.activeAppIcon
-                    implicitWidth: 18
-                    implicitHeight: 18
+                    implicitWidth: menuView.host.sp(18)
+                    implicitHeight: menuView.host.sp(18)
                 }
                 Text {
                     Layout.fillWidth: true
                     text: menuView.backend.activeAppName
                     color: menuView.dock.themeTextPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: menuView.host.sp(13)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -334,7 +334,7 @@ Item {
                 visible: (menuView.currentDbusItems || []).length === 0
                 text: qsTr("A carregar menu…")
                 color: menuView.dock.themeTextSecondary
-                font.pixelSize: 12
+                font.pixelSize: menuView.host.sp(12)
             }
 
             ListView {
@@ -354,7 +354,7 @@ Item {
                     readonly property bool hasSub: dbusDelegate.modelData.hasChildren === true
                     readonly property bool hasInlineChildren: Boolean(dbusDelegate.modelData.children && dbusDelegate.modelData.children.length > 0)
                     width: dbusList.width
-                    height: dbusDelegate.isSep ? (String(dbusDelegate.modelData.label || "").length > 0 ? 22 : 9) : menuView.rowH
+                    height: dbusDelegate.isSep ? (String(dbusDelegate.modelData.label || "").length > 0 ? menuView.host.sp(22) : 9) : menuView.rowH
 
                     Rectangle {
                         visible: dbusDelegate.isSep && String(dbusDelegate.modelData.label || "").length === 0
@@ -367,11 +367,11 @@ Item {
                     Text {
                         visible: dbusDelegate.isSep && String(dbusDelegate.modelData.label || "").length > 0
                         anchors.left: parent.left
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: menuView.host.sp(10)
                         anchors.verticalCenter: parent.verticalCenter
                         text: String(dbusDelegate.modelData.label || "").toUpperCase()
                         color: menuView.dock.themeTextSecondary
-                        font.pixelSize: 10
+                        font.pixelSize: menuView.host.sp(10)
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.5
                     }
@@ -379,20 +379,20 @@ Item {
                     Rectangle {
                         visible: !dbusDelegate.isSep
                         anchors.fill: parent
-                        radius: 7
+                        radius: menuView.host.sp(7)
                         color: (dbusRowMouse.containsMouse && dbusDelegate.isEnabled) ? menuView.dock.themeMenuHover : "transparent"
                         Behavior on color { ColorAnimation { duration: 80 } }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            spacing: 8
+                            anchors.leftMargin: menuView.host.sp(10)
+                            anchors.rightMargin: menuView.host.sp(10)
+                            spacing: menuView.host.sp(8)
                             opacity: dbusDelegate.isEnabled ? 1.0 : 0.42
 
                             Item {
-                                implicitWidth: 15
-                                implicitHeight: 15
+                                implicitWidth: menuView.host.sp(15)
+                                implicitHeight: menuView.host.sp(15)
                                 visible: Boolean((dbusDelegate.modelData.toggleType && dbusDelegate.modelData.toggleType.length > 0)
                                                  || (dbusDelegate.modelData.iconName && dbusDelegate.modelData.iconName.length > 0))
                                 Layout.alignment: Qt.AlignVCenter
@@ -402,16 +402,16 @@ Item {
                                     visible: dbusDelegate.modelData.toggleType === "checkmark" && dbusDelegate.modelData.toggleState === 1
                                     text: "✓"
                                     color: menuView.dock.accentFocus
-                                    font.pixelSize: 12
+                                    font.pixelSize: menuView.host.sp(12)
                                     font.bold: true
                                 }
 
                                 Rectangle {
                                     anchors.centerIn: parent
                                     visible: dbusDelegate.modelData.toggleType === "radio" && dbusDelegate.modelData.toggleState === 1
-                                    width: 6
-                                    height: 6
-                                    radius: 3
+                                    width: menuView.host.sp(6)
+                                    height: menuView.host.sp(6)
+                                    radius: Math.round(width / 2)
                                     color: menuView.dock.accentFocus
                                 }
 
@@ -428,7 +428,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: String(dbusDelegate.modelData.label || "")
                                 color: menuView.dock.themeTextPrimary
-                                font.pixelSize: 13
+                                font.pixelSize: menuView.host.sp(13)
                                 elide: Text.ElideRight
                                 Layout.alignment: Qt.AlignVCenter
                             }
@@ -437,15 +437,15 @@ Item {
                                 visible: Boolean(dbusDelegate.modelData.shortcut && String(dbusDelegate.modelData.shortcut).length > 0 && !dbusDelegate.hasSub)
                                 text: String(dbusDelegate.modelData.shortcut || "")
                                 color: menuView.dock.themeTextSecondary
-                                font.pixelSize: 11
+                                font.pixelSize: menuView.host.sp(11)
                                 Layout.alignment: Qt.AlignVCenter
                             }
 
                             Kirigami.Icon {
                                 visible: dbusDelegate.hasSub
                                 source: "go-next-context-symbolic"
-                                implicitWidth: 12
-                                implicitHeight: 12
+                                implicitWidth: menuView.host.sp(12)
+                                implicitHeight: menuView.host.sp(12)
                                 isMask: true
                                 color: menuView.dock.themeTextSecondary
                                 Layout.alignment: Qt.AlignVCenter
@@ -504,7 +504,7 @@ Item {
         width: staticColumn.width
         height: mRow.rowVisible ? menuView.rowH : 0
         visible: mRow.rowVisible
-        radius: 7
+        radius: menuView.host.sp(7)
         color: rowMa.containsMouse
                ? (mRow.isDanger ? menuView.host.dangerHoverBg : menuView.dock.themeMenuHover)
                : "transparent"
@@ -513,15 +513,15 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 9
+            anchors.leftMargin: menuView.host.sp(10)
+            anchors.rightMargin: menuView.host.sp(10)
+            spacing: menuView.host.sp(9)
 
             Kirigami.Icon {
                 visible: mRow.iconName.length > 0
                 source: mRow.iconName
-                implicitWidth: 15
-                implicitHeight: 15
+                implicitWidth: menuView.host.sp(15)
+                implicitHeight: menuView.host.sp(15)
                 isMask: true
                 color: rowMa.containsMouse && !mRow.isDanger ? menuView.dock.themeTextPrimary : mRow.iconColor
                 Layout.alignment: Qt.AlignVCenter
@@ -531,7 +531,7 @@ Item {
                 Layout.fillWidth: true
                 text: mRow.label
                 color: mRow.isDanger ? menuView.host.dangerColor : menuView.dock.themeTextPrimary
-                font.pixelSize: 13
+                font.pixelSize: menuView.host.sp(13)
                 elide: Text.ElideRight
                 Layout.alignment: Qt.AlignVCenter
             }

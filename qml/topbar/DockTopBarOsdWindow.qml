@@ -27,9 +27,12 @@ Window {
     readonly property color pillBorderColor: osdWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.22)
     readonly property color trackColor: osdWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.18)
 
+    readonly property real popupScale: Math.max(1.18, Math.min(1.55, (Math.max(22, Math.min(52, osdWin.dock.liveTopBarHeight)) / 26.0) * 1.15))
+    function sp(px) { return Math.round(px * popupScale) }
+
     readonly property real pad: 8
-    readonly property int cardW: 236
-    readonly property int cardH: 52
+    readonly property int cardW: sp(236)
+    readonly property int cardH: sp(52)
 
     width: osdWin.cardW + osdWin.pad * 2
     height: osdWin.cardH + osdWin.pad * 2
@@ -97,7 +100,7 @@ Window {
             y: osdWin.pad
             width: osdWin.cardW
             height: osdWin.cardH
-            radius: 18
+            radius: osdWin.sp(18)
             color: osdWin.pillBgColor
             border.color: osdWin.pillBorderColor
             border.width: 1
@@ -132,14 +135,14 @@ Window {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 11
+                anchors.leftMargin: osdWin.sp(14)
+                anchors.rightMargin: osdWin.sp(14)
+                spacing: osdWin.sp(11)
 
                 Kirigami.Icon {
                     source: String(osdWin.stateData.icon || "audio-volume-high-symbolic")
-                    implicitWidth: 22
-                    implicitHeight: 22
+                    implicitWidth: osdWin.sp(22)
+                    implicitHeight: osdWin.sp(22)
                     isMask: true
                     color: osdWin.stateData.muted === true ? osdWin.dock.themeTextSecondary : osdWin.dock.accentFocus
                     Layout.alignment: Qt.AlignVCenter
@@ -147,7 +150,7 @@ Window {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 5
+                    spacing: osdWin.sp(5)
                     Layout.alignment: Qt.AlignVCenter
 
                     RowLayout {
@@ -157,7 +160,7 @@ Window {
                             Layout.fillWidth: true
                             text: String(osdWin.stateData.label || "")
                             color: osdWin.dock.themeTextPrimary
-                            font.pixelSize: 12
+                            font.pixelSize: osdWin.sp(12)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -165,15 +168,15 @@ Window {
                         Text {
                             text: String(osdWin.stateData.valueText || "")
                             color: osdWin.dock.themeTextSecondary
-                            font.pixelSize: 11
+                            font.pixelSize: osdWin.sp(11)
                             font.weight: Font.Bold
                         }
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 6
-                        radius: 3
+                        implicitHeight: osdWin.sp(6)
+                        radius: Math.round(implicitHeight / 2)
                         color: osdWin.trackColor
 
                         Rectangle {

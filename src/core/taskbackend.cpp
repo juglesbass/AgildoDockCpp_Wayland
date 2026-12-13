@@ -91,6 +91,16 @@ TaskBackend::TaskBackend(QObject *parent, bool deferStartupWork) : QObject(paren
     m_audioClient = new DockAudioClient(this);
     const bool isHypr = DockHyprlandHelper::isHyprlandActive();
 
+    // Garante tema de ícones + fallback antes de o QML instanciar Kirigami.Icon
+    // (essencial em sessões Hyprland puras sem plasma-integration ou antes de qt6ct).
+    const QString initialIconTheme = readConfiguredIconTheme();
+    if (!initialIconTheme.isEmpty() && QIcon::themeName() != initialIconTheme) {
+        QIcon::setThemeName(initialIconTheme);
+    }
+    if (QIcon::fallbackThemeName().isEmpty()) {
+        QIcon::setFallbackThemeName(QStringLiteral("breeze-dark"));
+    }
+
     if (isHypr && m_debugLogsEnabled) {
         qInfo() << "AgildoDock[hyprland]: Compositor Hyprland detectado e ativo.";
     }
@@ -571,34 +581,58 @@ void TaskBackend::openContainingFolder(const QString &pathOrUrl) const
 
 QString TaskBackend::readConfiguredIconTheme() const
 {
-    auto kdeGlobals = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
-    if (kdeGlobals) {
-        kdeGlobals->reparseConfiguration();
-        const QString kdeTheme =
-            kdeGlobals->group(QStringLiteral("Icons")).readEntry(QStringLiteral("Theme"), QString()).trimmed();
-        if (!kdeTheme.isEmpty()) {
-            return kdeTheme;
-        }
-    }
-
     const QString configRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
-    if (!configRoot.isEmpty()) {
+    const bool preferQt6ct =
+        QString::fromLocal8Bit(qgetenv("QT_QPA_PLATFORMTHEME")).contains(QLatin1String("qt6ct"), Qt::CaseInsensitive);
+
+    auto readQt6ct = [&configRoot]() -> QString {
+        if (configRoot.isEmpty()) {
+            return {};
+        }
         const QString qt6ctPath = QDir(configRoot).filePath(QStringLiteral("qt6ct/qt6ct.conf"));
-        if (QFileInfo::exists(qt6ctPath)) {
-            QSettings qt6ct(qt6ctPath, QSettings::IniFormat);
-            const QString qt6ctTheme = qt6ct.value(QStringLiteral("Appearance/icon_theme")).toString().trimmed();
-            if (!qt6ctTheme.isEmpty()) {
-                return qt6ctTheme;
-            }
+        if (!QFileInfo::exists(qt6ctPath)) {
+            return {};
+        }
+        QSettings qt6ct(qt6ctPath, QSettings::IniFormat);
+        return qt6ct.value(QStringLiteral("Appearance/icon_theme")).toString().trimmed();
+    };
+
+    auto readKdeGlobals = []() -> QString {
+        auto kdeGlobals = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+        if (!kdeGlobals) {
+            return {};
+        }
+        kdeGlobals->reparseConfiguration();
+        return kdeGlobals->group(QStringLiteral("Icons")).readEntry(QStringLiteral("Theme"), QString()).trimmed();
+    };
+
+    if (preferQt6ct) {
+        if (const QString t = readQt6ct(); !t.isEmpty()) {
+            return t;
+        }
+    }
+    if (const QString t = readKdeGlobals(); !t.isEmpty()) {
+        return t;
+    }
+    if (!preferQt6ct) {
+        if (const QString t = readQt6ct(); !t.isEmpty()) {
+            return t;
         }
     }
 
-    return QIcon::themeName().trimmed();
+    const QString current = QIcon::themeName().trimmed();
+    return current.isEmpty() ? QStringLiteral("breeze-dark") : current;
 }
 
 void TaskBackend::setupIconThemeWatcher()
 {
     m_lastAppliedIconTheme = readConfiguredIconTheme();
+    if (!m_lastAppliedIconTheme.isEmpty() && QIcon::themeName() != m_lastAppliedIconTheme) {
+        QIcon::setThemeName(m_lastAppliedIconTheme);
+    }
+    if (QIcon::fallbackThemeName().isEmpty()) {
+        QIcon::setFallbackThemeName(QStringLiteral("breeze-dark"));
+    }
 
     m_iconThemeRefreshTimer = new QTimer(this);
     m_iconThemeRefreshTimer->setSingleShot(true);

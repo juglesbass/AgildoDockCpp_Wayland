@@ -14,8 +14,8 @@ Item {
     required property var backend
 
     readonly property int startIndex: 2
-    readonly property real popupWidth: Math.max(156, trayGrid.implicitWidth + 24)
-    readonly property real popupHeight: Math.max(72, mainCol.implicitHeight + 24)
+    readonly property real popupWidth: Math.max(trayPopup.host.sp(156), trayGrid.implicitWidth + trayPopup.host.sp(24))
+    readonly property real popupHeight: Math.max(trayPopup.host.sp(72), mainCol.implicitHeight + trayPopup.host.sp(24))
 
     property bool _awaitingMenu: false
     property string hoveredTitle: ""
@@ -137,7 +137,7 @@ Item {
             elide: Text.ElideRight
             text: trayPopup.hoveredTitle.length > 0 ? trayPopup.hoveredTitle : qsTr("Ícones ocultos")
             color: trayPopup.hoveredTitle.length > 0 ? trayPopup.dock.themeTextPrimary : trayPopup.dock.themeTextSecondary
-            font.pixelSize: 11
+            font.pixelSize: trayPopup.host.sp(11)
             font.weight: Font.DemiBold
         }
 
@@ -145,7 +145,7 @@ Item {
             id: trayGrid
             Layout.alignment: Qt.AlignHCenter
             columns: Math.min(4, Math.max(1, hiddenTrayModel.count))
-            spacing: 6
+            spacing: trayPopup.host.sp(6)
 
             Repeater {
                 model: hiddenTrayModel
@@ -161,16 +161,16 @@ Item {
                     required property int pixmapRev
                     required property bool attention
 
-                    width: 36
-                    height: 36
-                    radius: 8
+                    width: trayPopup.host.sp(36)
+                    height: trayPopup.host.sp(36)
+                    radius: trayPopup.host.sp(8)
                     color: tileMa.containsMouse ? trayPopup.host.tileHoverColor : trayPopup.host.tileBgColor
                     Behavior on color { ColorAnimation { duration: 90 } }
 
                     Item {
                         anchors.centerIn: parent
-                        width: 20
-                        height: 20
+                        width: trayPopup.host.sp(20)
+                        height: trayPopup.host.sp(20)
 
                         Image {
                             id: sniPix
@@ -179,8 +179,8 @@ Item {
                             source: tile.hasPixmap
                                     ? ("image://sniicon/" + encodeURIComponent(tile.key) + "?r=" + tile.pixmapRev)
                                     : ""
-                            sourceSize: Qt.size(Math.round(20 * Screen.devicePixelRatio),
-                                                Math.round(20 * Screen.devicePixelRatio))
+                            sourceSize: Qt.size(Math.round(trayPopup.host.sp(20) * Screen.devicePixelRatio),
+                                                Math.round(trayPopup.host.sp(20) * Screen.devicePixelRatio))
                             fillMode: Image.PreserveAspectFit
                             asynchronous: false
                             smooth: true

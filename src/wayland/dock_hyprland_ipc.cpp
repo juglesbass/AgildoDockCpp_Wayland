@@ -307,18 +307,25 @@ void DockHyprlandHelper::applyDockLayerRules()
         return;
     }
 
-    // Os tres escopos LayerShell realmente usados pela doca.
+    // Escopos LayerShell com vidro translúcido usados pela doca e barra superior.
     static const QStringList scopes = {
         QStringLiteral("agildodock"),
         QStringLiteral("agildodock-appmenu"),
         QStringLiteral("agildodock-contextmenu"),
+        QStringLiteral("agildodock-topbar"),
+        QStringLiteral("agildodock-topbar-popup"),
     };
 
     if (usesLuaIpc()) {
         for (const QString &scope : scopes) {
+            const bool isAppMenu = (scope == QLatin1String("agildodock-appmenu"));
+            const bool isNoAnimLayer = (scope == QLatin1String("agildodock") || scope == QLatin1String("agildodock-topbar"));
             runLua(QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
                    QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
-                   QStringLiteral(" }, blur = true, ignore_alpha = 0.004 })"));
+                   QStringLiteral(" }, blur = true, ignore_alpha = 0.004") +
+                   (isAppMenu ? QStringLiteral(", animation = 'popin 85%'")
+                              : (isNoAnimLayer ? QStringLiteral(", no_anim = true") : QString())) +
+                   QStringLiteral(" })"));
         }
         return;
     }
@@ -326,12 +333,23 @@ void DockHyprlandHelper::applyDockLayerRules()
     const bool modern = useModernLayerRuleSyntax();
 
     for (const QString &scope : scopes) {
+        const bool isAppMenu = (scope == QLatin1String("agildodock-appmenu"));
+        const bool isNoAnimLayer = (scope == QLatin1String("agildodock") || scope == QLatin1String("agildodock-topbar"));
         if (modern) {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur on, match:namespace ") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignore_alpha 0.004, match:namespace ") + scope});
+            if (isAppMenu) {
+                applyKeyword(
+                    {QStringLiteral("layerrule"), QStringLiteral("animation popin 85%, match:namespace ") + scope});
+            } else if (isNoAnimLayer) {
+                applyKeyword({QStringLiteral("layerrule"), QStringLiteral("animation none, match:namespace ") + scope});
+            }
         } else {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur,") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignorezero,") + scope});
+            if (isAppMenu) {
+                applyKeyword({QStringLiteral("layerrule"), QStringLiteral("animation popin 85%,") + scope});
+            }
         }
     }
 }

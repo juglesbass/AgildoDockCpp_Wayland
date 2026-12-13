@@ -439,7 +439,7 @@ Item {
         dockRoot.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
         dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
-        dockRoot.liveTopBarHeight = Math.max(22, Math.min(44, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
+        dockRoot.liveTopBarHeight = Math.max(22, Math.min(52, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
         dockRoot.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dockSettings.topBarExclusiveGap !== undefined ? dockSettings.topBarExclusiveGap : 0))))
         dockRoot.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
         dockRoot.liveTopBarClockPosition = dockSettings.topBarClockPosition !== undefined ? dockSettings.topBarClockPosition : 0

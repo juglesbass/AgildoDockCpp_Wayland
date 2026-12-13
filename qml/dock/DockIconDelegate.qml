@@ -1691,7 +1691,11 @@ Item {
                 return
             }
             if (mouse.button === Qt.RightButton) {
-                dock.showIconContextMenu(appIcon, buildContextPayload())
+                var clickPt = mouseArea.mapToItem(null, mouse.x, mouse.y)
+                var payload = buildContextPayload()
+                payload.clickRootX = clickPt.x
+                payload.clickRootY = clickPt.y
+                dock.showIconContextMenu(appIcon, payload)
                 return
             }
             if (mouse.button === Qt.MiddleButton) {
@@ -1711,6 +1715,7 @@ Item {
                 return
             }
             if (isLauncherItem) {
+                ripple.play()
                 var gPos = appIcon.mapToItem(null, appIcon.width / 2, appIcon.height / 2)
                 dock.toggleAppMenu(appIcon, gPos.x, gPos.y)
                 return
@@ -1731,7 +1736,11 @@ Item {
             }
             const leftAct = dock.effectiveLeftClickAction(model.cmd)
             if (leftAct === 1) {
-                dock.showIconContextMenu(appIcon, buildContextPayload())
+                var leftClickPt = mouseArea.mapToItem(null, mouse.x, mouse.y)
+                var leftPayload = buildContextPayload()
+                leftPayload.clickRootX = leftClickPt.x
+                leftPayload.clickRootY = leftClickPt.y
+                dock.showIconContextMenu(appIcon, leftPayload)
                 return
             }
             if (leftAct === 2) {

@@ -23,6 +23,10 @@ void DockTopBarBackend::onDbusNameOwnerChanged(const QString &name, const QStrin
     } else if (name == QLatin1String("org.freedesktop.Notifications") && newOwner.isEmpty() &&
                !m_notificationServerOwned) {
         syncNotificationServerRegistration();
+    } else if (name == QLatin1String("org.kde.StatusNotifierWatcher") && newOwner.isEmpty() && !m_sniWatcherOwned) {
+        syncSniWatcherRegistration();
+    } else if (m_sniWatcherOwned && newOwner.isEmpty()) {
+        handleSniWatcherOwnerLost(name);
     }
 }
 

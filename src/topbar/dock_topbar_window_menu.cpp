@@ -294,8 +294,10 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     if (!lw) {
         return;
     }
+    const bool isHypr = DockHyprlandHelper::isHyprlandActive();
+    const bool isHyprInteractivePopup = isHypr && !nonInteractive && scopeName == QLatin1String("agildodock-topbar-popup");
     QString effectiveScope = scopeName;
-    if (!DockHyprlandHelper::isHyprlandActive()) {
+    if (!isHypr) {
         if (scopeName == QLatin1String("agildodock-topbar-toast")) {
             effectiveScope = QStringLiteral("notification");
         } else if (scopeName == QLatin1String("agildodock-topbar-tip")) {
@@ -304,12 +306,23 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     }
     lw->setScope(effectiveScope);
     lw->setLayer(LayerShellQt::Window::LayerOverlay);
-    lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
-                                                : LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    // No Hyprland não existe janela de área de trabalho para capturar foco ao clicar no papel de parede:
+    // overlay exclusivo cobrindo a área abaixo da barra fecha ao clicar fora (desktop/janelas) e mantém
+    // a barra superior livre para alternar menus em 1 clique.
+    if (isHyprInteractivePopup) {
+        lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                       LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                       LayerShellQt::Window::AnchorRight);
+        lw->setMargins(QMargins(0, 0, 0, 0));
+    } else {
+        lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
+                                                    : LayerShellQt::Window::KeyboardInteractivityOnDemand);
+        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+    }
     lw->setActivateOnShow(!nonInteractive);
     lw->setCloseOnDismissed(!nonInteractive);
     lw->setExclusiveZone(-1);
-    lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
     if (QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend)) {
         lw->setScreen(targetScreen);
         if (win->screen() != targetScreen) {
@@ -366,6 +379,52 @@ void DockTopBarBackend::positionTopBarPopup(QQuickWindow *win, int marginLeft, i
         win->resize(safeW, safeH);
     }
     lw->setDesiredSize(QSize(safeW, safeH));
+
+    if (wasVisible && !win->isVisible()) {
+        win->show();
+        if (!win->flags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
+            win->requestActivate();
+        }
+    }
+    if (win->isVisible()) {
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::positionTopBarPopupOverlay(QQuickWindow *win, int topInset, int bottomInset)
+{
+    if (!win) {
+        return;
+    }
+    LayerShellQt::Window *lw = LayerShellQt::Window::get(win);
+    if (!lw) {
+        return;
+    }
+
+    const auto targetAnchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                               LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                               LayerShellQt::Window::AnchorRight;
+    const QMargins targetMargins(0, qMax(0, topInset), 0, qMax(0, bottomInset));
+
+    QScreen *targetScreen = resolvePopupTargetScreen(m_topBarWindow, m_taskBackend);
+    const bool screenMismatch = targetScreen && (lw->screen() != targetScreen || win->screen() != targetScreen);
+    const bool wasVisible = win->isVisible();
+    if (wasVisible && screenMismatch) {
+        if (win->handle()) {
+            KWindowEffects::enableBlurBehind(win, false);
+        }
+        win->hide();
+    }
+    if (targetScreen && (!win->isVisible() || screenMismatch)) {
+        lw->setScreen(targetScreen);
+        if (win->screen() != targetScreen) {
+            win->setScreen(targetScreen);
+        }
+    }
+
+    lw->setAnchors(targetAnchors);
+    lw->setMargins(targetMargins);
+    lw->setDesiredSize(QSize(0, 0));
 
     if (wasVisible && !win->isVisible()) {
         win->show();

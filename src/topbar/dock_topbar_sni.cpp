@@ -2,6 +2,7 @@
 
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -120,6 +121,27 @@ static QString extractSniToolTipTitle(const QVariant &v)
 
 void DockTopBarBackend::refreshTrayItems()
 {
+    if (m_sniWatcherOwned) {
+        const QSet<QString> currentSet(m_ownedSniItems.cbegin(), m_ownedSniItems.cend());
+        for (int i = m_sniOrder.size() - 1; i >= 0; --i) {
+            const QString key = m_sniOrder.at(i);
+            if (!currentSet.contains(key)) {
+                m_sniOrder.removeAt(i);
+                m_sniEntries.remove(key);
+                QMutexLocker locker(&m_sniPixmapMutex);
+                m_sniPixmaps.remove(key);
+            }
+        }
+        for (const QString &item : std::as_const(m_ownedSniItems)) {
+            if (!m_sniOrder.contains(item)) {
+                m_sniOrder.append(item);
+            }
+            fetchSingleSniItem(item);
+        }
+        m_trayRebuildTimer->start();
+        return;
+    }
+
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         return;
@@ -381,6 +403,127 @@ QImage DockTopBarBackend::sniPixmapForKey(const QString &key) const
 {
     QMutexLocker locker(&m_sniPixmapMutex);
     return m_sniPixmaps.value(key);
+}
+
+// ────────────────────────── StatusNotifierWatcher embutido (sessões sem kded) ──────────────────────────
+
+void DockTopBarBackend::syncSniWatcherRegistration()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return;
+    }
+
+    if (m_enabled && !m_sniWatcherOwned) {
+        // Só registra org.kde.StatusNotifierWatcher se nenhum outro daemon (ex.: kded6 no Plasma) já for dono.
+        if (bus.interface()->isServiceRegistered(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
+            return;
+        }
+        if (!m_sniWatcherObject) {
+            m_sniWatcherObject = new QObject(this);
+            m_sniWatcherAdaptor = new DockStatusNotifierWatcherAdaptor(m_sniWatcherObject, this);
+        }
+        const auto reply = bus.interface()->registerService(QStringLiteral("org.kde.StatusNotifierWatcher"),
+                                                            QDBusConnectionInterface::DontQueueService,
+                                                            QDBusConnectionInterface::DontAllowReplacement);
+        if (reply.isValid() && reply.value() == QDBusConnectionInterface::ServiceRegistered) {
+            bus.registerObject(QStringLiteral("/StatusNotifierWatcher"), m_sniWatcherObject,
+                               QDBusConnection::ExportAdaptors);
+            m_sniWatcherOwned = true;
+            if (m_sniWatcherAdaptor) {
+                emit m_sniWatcherAdaptor->StatusNotifierHostRegistered();
+            }
+        }
+    } else if (!m_enabled && m_sniWatcherOwned) {
+        bus.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
+        bus.interface()->unregisterService(QStringLiteral("org.kde.StatusNotifierWatcher"));
+        m_sniWatcherOwned = false;
+        m_ownedSniItems.clear();
+    }
+}
+
+void DockTopBarBackend::handleSniWatcherRegisterItem(const QString &serviceOrPath, const QString &callerService)
+{
+    const QString trimmed = serviceOrPath.trimmed();
+    if (trimmed.isEmpty()) {
+        return;
+    }
+    QString service;
+    QString path;
+    if (trimmed.startsWith(QLatin1Char('/'))) {
+        service = callerService;
+        path = trimmed;
+    } else {
+        const int slash = trimmed.indexOf(QLatin1Char('/'));
+        if (slash > 0) {
+            service = trimmed.left(slash);
+            path = trimmed.mid(slash);
+        } else {
+            service = trimmed;
+            path = QStringLiteral("/StatusNotifierItem");
+        }
+    }
+    if (service.isEmpty()) {
+        return;
+    }
+    const QString fullId = service + path;
+    if (!m_ownedSniItems.contains(fullId)) {
+        m_ownedSniItems.append(fullId);
+        if (m_sniWatcherAdaptor) {
+            emit m_sniWatcherAdaptor->StatusNotifierItemRegistered(fullId);
+        }
+        onSniItemRegistered(fullId);
+    }
+}
+
+void DockTopBarBackend::handleSniWatcherOwnerLost(const QString &dbusName)
+{
+    if (!m_sniWatcherOwned || dbusName.isEmpty()) {
+        return;
+    }
+    const QString prefix = dbusName + QLatin1Char('/');
+    for (int i = m_ownedSniItems.size() - 1; i >= 0; --i) {
+        if (m_ownedSniItems.at(i).startsWith(prefix)) {
+            const QString removed = m_ownedSniItems.takeAt(i);
+            if (m_sniWatcherAdaptor) {
+                emit m_sniWatcherAdaptor->StatusNotifierItemUnregistered(removed);
+            }
+            onSniItemUnregistered(removed);
+        }
+    }
+}
+
+DockStatusNotifierWatcherAdaptor::DockStatusNotifierWatcherAdaptor(QObject *dbusObject, DockTopBarBackend *backend)
+    : QDBusAbstractAdaptor(dbusObject), m_backend(backend)
+{
+}
+
+QStringList DockStatusNotifierWatcherAdaptor::registeredStatusNotifierItems() const
+{
+    return m_backend ? m_backend->m_ownedSniItems : QStringList{};
+}
+
+bool DockStatusNotifierWatcherAdaptor::isStatusNotifierHostRegistered() const
+{
+    return true;
+}
+
+int DockStatusNotifierWatcherAdaptor::protocolVersion() const
+{
+    return 0;
+}
+
+void DockStatusNotifierWatcherAdaptor::RegisterStatusNotifierItem(const QString &service, const QDBusMessage &message)
+{
+    if (m_backend) {
+        m_backend->handleSniWatcherRegisterItem(service, message.service());
+    }
+}
+
+void DockStatusNotifierWatcherAdaptor::RegisterStatusNotifierHost(const QString &service)
+{
+    Q_UNUSED(service);
+    emit StatusNotifierHostRegistered();
 }
 
 // ────────────────────────── DockSniIconProvider ──────────────────────────
