@@ -12,7 +12,7 @@ pkgname=agildodock
 _githubuser=juglesbass
 _repo=AgildoDockCpp_Wayland # pasta ao extrair: ${_repo}-${pkgver}
 
-pkgver=2.2.6
+pkgver=2.3.0
 pkgrel=1
 
 pkgdesc="Liquid Glass dock and integrated macOS-style top bar for Wayland (KDE Plasma / Hyprland)"
@@ -53,6 +53,7 @@ optdepends=(
   "power-profiles-daemon: power profile switcher in Control Center"
   "kde-cli-tools: optional fallback for Terminal=true .desktop entries"
   "agildomonitor: quick-launch full system monitor from the top bar hardware popup"
+  "agildowin: Hyprland Game Mode, Zen Mode, and unified LIFO minimization sync"
 )
 
 install="${pkgname}.install"

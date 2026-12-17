@@ -2,6 +2,16 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.0] — 2026-12-17
+
+### Adicionado & Melhorado
+- **Tema Hyprland Notch (Doca + Barra Superior):** novo estilo de layout *Hyprland* com cantos invertidos suaves (`DockHyprlandNotchBackground.qml`, `DockTopBarNotchBackdrop.qml`, `DockTopBarGlassCapsule.qml`) e opção de puxar as cores de fundo/bordas diretamente do wallpaper atual.
+- **Integração nativa Hyprland + AgildoWin:** sincronização em tempo real de *Game Mode* e *Modo Zen* via `$XDG_RUNTIME_DIR/agildowin/state` (`QFileSystemWatcher` com rearmamento após `rename`), limpeza de estado no `configReloaded`, reconexão automática do `.socket2.sock` com re-sincronização e suporte a eventos `pin>>`, além de modo *Desviar da Janela Ativa* na Barra Superior e janelas/menus com animações nativas do Hyprland.
+- **Zero polling ocioso & wallpapers 8K:** removida a varredura periódica `/proc` de `1400 ms` em sessão Hyprland e o polling de `3000 ms` via `awww query` (substituído por leitura direta do cache binário `awww`/`swww` via `inotify`), pausa automática do Monitor de Hardware, `clockTimer`, `scheduledThemeTimer` e fallback de Caps Lock quando oculto/tela cheia/Game Mode (`0.000%` CPU ocioso), e `QImageReader::setAllocationLimit(1024)` para wallpapers 8K.
+
+### Corrigido
+- **Estabilidade no Hyprland e ícones `.desktop`:** estabilização de hover, onda, revelação e escala da Barra Superior/popups no Hyprland; validação de caminhos locais em `Icon=` via `QImageReader::canRead()` com fallback automático para o `.desktop` do sistema quando um ícone personalizado estiver ausente ou ilegível, além de invalidação imediata do cache `image://dockicon/` ao recarregar arquivos `.desktop`.
+
 ## [2.2.6] — 2026-12-09
 
 ### Corrigido & Melhorado
