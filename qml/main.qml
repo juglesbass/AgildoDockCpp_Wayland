@@ -48,11 +48,11 @@ Window {
     property bool liveMonochromeIcons: false
     property int liveIndicatorStyle: 0 // 0 ponto, 1 linha, 2 barra, 3 sublinhado, 4 pulso
     property real liveIndicatorScale: 1.0
-    property int liveBg3dStyle: 3 // 0 padrão, 3 vidro, 4 prateleira 3D (1/2 legado migrado para 3)
+    property int liveBg3dStyle: 3 // 0 padrão, 3 vidro, 4 prateleira 3D, 5 hyprland (1/2 legado migrado para 3)
 
     function normalizeBg3dStyle(style) {
-        if (style === 4)
-            return 4
+        if (style === 4 || style === 5)
+            return style
         return style === 0 ? 0 : 3
     }
     property string liveGradientColorA: "#111111"
@@ -75,6 +75,7 @@ Window {
     property real liveLaunchBounceIntensity: 1.0
     property bool liveAutoThemeByActiveApp: false
     property bool liveFollowSystemTheme: false
+    property bool liveHyprWallpaperTint: false
     property bool liveDockEditMode: false
     property int liveDockEdge: 0 // 0 baixo, 1 topo, 2 esquerda, 3 direita
     property string liveDockScreenName: "" // "" = Principal, "__active__" = Monitor ativo, ou nome do output
@@ -108,9 +109,12 @@ Window {
 
     // ── Propriedades de tema derivadas de DockTheme (singleton) ──
     readonly property var themeColors: DockTheme.themePalette(liveThemeMode)
-    readonly property var accentColors: (liveAccentMode === 5 && typeof wallpaperSource !== "undefined" && wallpaperSource)
+    readonly property var accentColors: ((liveAccentMode === 5 || (liveHyprWallpaperTint && liveBg3dStyle === 5)) && typeof wallpaperSource !== "undefined" && wallpaperSource)
                                         ? { idle: wallpaperSource.accentColor, focus: wallpaperSource.accentFocusColor }
                                         : DockTheme.accentPalette(liveAccentMode)
+    readonly property var hyprWallpaperColors: (typeof wallpaperSource !== "undefined" && wallpaperSource)
+                                               ? DockTheme.hyprlandWallpaperPalette(wallpaperSource.accentColor, wallpaperSource.accentFocusColor)
+                                               : DockTheme.hyprlandWallpaperPalette("#00E5FF", "#00FFCC")
     readonly property color accentFocus: accentColors.focus
     readonly property color accentIdle: accentColors.idle
     readonly property color accentGlow: accentFocus
@@ -304,6 +308,7 @@ Window {
     function hideWindowPreviewImmediate() { popupsHost.hideWindowPreviewImmediate() }
     function openWidgetPickerGlobal() { popupsHost.openWidgetPickerGlobal() }
     function toggleAppMenu(anchorItem, globalX, globalY) { popupsHost.toggleAppMenu(anchorItem, globalX, globalY) }
+    function toggleAppMenuGlobal() { popupsHost.toggleAppMenu(null, 0, 0) }
     function openPinnedAppPicker() { popupsHost.openPinnedAppPicker() }
     function openFolderStackPicker() { popupsHost.openFolderStackPicker() }
     function openSystemShortcutPicker() { popupsHost.openSystemShortcutPicker() }
@@ -343,7 +348,8 @@ Window {
 
     // Barra Superior Liquid Glass (integrada)
     property bool liveTopBarEnabled: true
-    property int liveTopBarStyle: 0 // 0 = Clássica (macOS Full-Width), 1 = Flutuante (Ilha)
+    property int liveTopBarStyle: 0 // 0 = Clássica (macOS Full-Width), 1 = Flutuante (Barra Única), 2 = Ilhas (Liquid Glass), 3 = Hyprland (Notch)
+    property string liveTopBarTheme: "follow_dock"
     property int liveTopBarHeight: 26
     property int liveTopBarExclusiveGap: 0
     property real liveTopBarOpacity: 0.24
@@ -356,6 +362,7 @@ Window {
     property int liveTopBarClockFormat: 0 // 0 = Automático (Sistema), 1 = 24 horas, 2 = 12 horas
     property bool liveTopBarHideInFullscreen: true
     property bool liveTopBarDodgeMaximized: true
+    property bool liveTopBarDodgeActive: false
     property bool liveTopBarAutoHide: false
     property bool liveTopBarDoNotDisturb: false
     property bool liveTopBarShowSearch: true
@@ -479,6 +486,7 @@ Window {
     onLiveBehaviorAutoHideDelayMsChanged: restartAutoHideTimer()
 
     property bool dockContextMenuOpen: false
+    property int launchingAppsCount: 0
 
     onDockRetractedChanged: {
         // Ao revelar, a superficie precisa de espaco ANTES de a doca entrar;
@@ -1087,7 +1095,7 @@ Window {
     Timer {
         id: scheduledThemeTimer
         interval: DockConstants.themeScheduleCheckIntervalMs
-        running: true
+        running: root.liveFollowSystemTheme || root.liveScheduleThemeEnabled
         repeat: true
         onTriggered: root.applyScheduledThemeByClock()
     }
@@ -1121,6 +1129,12 @@ Window {
         function onScreensChanged() {
             root.updateZone()
             Qt.callLater(root.refreshDockBlur)
+        }
+        function onMainWindowPointerLeft() {
+            root.physicsState.cancelEdgeRevealDwell()
+            if (!root.physicsState.revealGraceTimer.running) {
+                root.physicsState.clearHoverCoordinates()
+            }
         }
     }
 

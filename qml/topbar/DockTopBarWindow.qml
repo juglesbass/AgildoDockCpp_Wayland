@@ -11,12 +11,34 @@ Window {
 
     required property var dock
 
-    readonly property bool isFloating: dock.liveTopBarStyle === 1
-    readonly property bool isLightTheme: dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+    readonly property bool isSingleFloating: dock.liveTopBarStyle === 1
+    readonly property bool isSegmentedIslands: dock.liveTopBarStyle === 2
+    readonly property bool isHyprlandNotch: dock.liveTopBarStyle === 3
+    readonly property bool isFloating: isSingleFloating || isSegmentedIslands
+    readonly property var dockPresetMat: DockTheme.presetMaterial(dock.livePresetName)
+    readonly property var activeBarTheme: {
+        if (dock.liveTopBarTheme === "follow_dock" && dockPresetMat.pairedTopBarTheme && dockPresetMat.pairedTopBarTheme.length > 0) {
+            return DockTheme.topBarThemeById(dockPresetMat.pairedTopBarTheme)
+        }
+        return DockTheme.topBarThemeById(dock.liveTopBarTheme)
+    }
+    readonly property bool customBarThemeActive: Boolean(activeBarTheme && !activeBarTheme.followDock)
+    readonly property bool isLightTheme: customBarThemeActive ? (activeBarTheme.light === true) : (dock.liveThemeMode === 1)
+    readonly property bool hyprNotchWallTint: isHyprlandNotch && dock.liveHyprWallpaperTint && !isLightTheme && Boolean(dock.hyprWallpaperColors)
+    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dockPresetMat.glassLensEnabled === true
+    readonly property color barAccent: hyprNotchWallTint
+                                       ? dock.hyprWallpaperColors.topBarAccent
+                                       : (customBarThemeActive ? Qt.color(activeBarTheme.accent) : dock.accentFocus)
+    readonly property color barAccentInk: hyprNotchWallTint
+                                          ? dock.hyprWallpaperColors.topBarAccentInk
+                                          : (customBarThemeActive ? Qt.color(activeBarTheme.accentInk) : "#0D1117")
+    readonly property color barSheenColor: customBarThemeActive ? Qt.color(activeBarTheme.sheenColor) : Qt.rgba(1, 1, 1, 1.0)
+    readonly property real barSheenStrength: customBarThemeActive ? Number(activeBarTheme.sheenStrength || 1.0) : 1.0
+    readonly property bool barAmbientWash: customBarThemeActive && activeBarTheme.ambientWash === true
 
     readonly property int effectiveBarHeight: Math.max(22, Math.min(52, Math.round(dock.liveTopBarHeight)))
     readonly property real barScale: effectiveBarHeight / 26.0
+    readonly property int islandPadX: Math.max(8, Math.round(10 * barScale))
     readonly property int barFontPrimaryPx: Math.max(15, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.62)))
     readonly property int barFontSecondaryPx: Math.max(14, Math.min(effectiveBarHeight - 5, Math.round(effectiveBarHeight * 0.58)))
     readonly property int barFontWorkspacePx: Math.max(12, Math.min(effectiveBarHeight - 6, Math.round(effectiveBarHeight * 0.54)))
@@ -27,6 +49,7 @@ Window {
     readonly property int trayIconSize: Math.max(16, Math.min(effectiveBarHeight - 4, Math.round(effectiveBarHeight * 0.68)))
     readonly property int floatingTopMargin: 6
     readonly property int floatingSideMargin: 12
+    readonly property int surfaceTopInset: isFloating ? floatingTopMargin : 0
     readonly property int barCornerRadius: isFloating ? Math.min(Math.round(effectiveBarHeight / 2), Math.max(10, Math.round(dock.liveDockRadius * 0.65))) : 0
 
     readonly property var popupHost: popupHostLoader.item
@@ -34,13 +57,14 @@ Window {
 
     readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
     readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
-    readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive
+    readonly property bool dodgeActiveWindowActive: dock.liveTopBarDodgeActive && topBarBackend.activeWindowOverlapsTopBar
+    readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive || dodgeActiveWindowActive
     property bool autoHideRevealed: false
     readonly property bool barRetracted: hiddenForFullscreen || (autoRevealMode && !autoHideRevealed && !anyPopupOpen)
     property bool barSurfaceRetracted: false
-    // Faixa sensora ultra-fina (1px lógico encostado em y=0): evita acionar acidentalmente ao clicar no X / abas.
-    readonly property int topSensorHeight: 1
-    readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive
+    // Faixa sensora de 4 px lógicos encostados em y=0: ainda acima de janelas maximizadas/tiling, mas confiável em 4K @ 2.0.
+    readonly property int topSensorHeight: 4
+    readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive && !dock.liveTopBarDodgeActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
 
@@ -49,13 +73,26 @@ Window {
                                       ? wallpaperSource.topStripLuminance
                                       : 0.35
     Behavior on adaptiveTopWallLum { NumberAnimation { duration: 420; easing.type: Easing.InOutQuad } }
-    readonly property bool adaptiveDarkInk: !isLightTheme && dock.liveTopBarAdaptiveContrast
+    readonly property bool adaptiveDarkInk: !hyprNotchWallTint && !customBarThemeActive && !isLightTheme && dock.liveTopBarAdaptiveContrast
                                             && !topBarBackend.activeWindowMaximized
                                             && effectiveOpacity <= 0.45 && adaptiveTopWallLum >= 0.68
-    readonly property color barTextPrimary: adaptiveDarkInk ? "#14161A" : dock.themeTextPrimary
-    readonly property color barTextSecondary: adaptiveDarkInk ? "#3B404D" : dock.themeTextSecondary
+    readonly property color barTextPrimary: hyprNotchWallTint
+                                            ? dock.hyprWallpaperColors.topBarTextPrimary
+                                            : (customBarThemeActive
+                                               ? Qt.color(activeBarTheme.textPrimary)
+                                               : (adaptiveDarkInk ? "#14161A" : dock.themeTextPrimary))
+    readonly property color barTextSecondary: hyprNotchWallTint
+                                              ? dock.hyprWallpaperColors.topBarTextSecondary
+                                              : (customBarThemeActive
+                                                 ? Qt.color(activeBarTheme.textSecondary)
+                                                 : (adaptiveDarkInk ? "#3B404D" : dock.themeTextSecondary))
 
     readonly property color barBgTop: {
+        if (customBarThemeActive) {
+            const cTop = Qt.color(activeBarTheme.bgTop)
+            const aTop = Math.max(0.08, Math.min(0.96, effectiveOpacity + Number(activeBarTheme.alphaOffset || 0)))
+            return Qt.rgba(cTop.r, cTop.g, cTop.b, aTop)
+        }
         if (adaptiveDarkInk) {
             return Qt.rgba(0.95, 0.96, 0.99, Math.min(0.46, effectiveOpacity + 0.14))
         }
@@ -73,6 +110,11 @@ Window {
                        targetAlpha)
     }
     readonly property color barBgBottom: {
+        if (customBarThemeActive) {
+            const cBot = Qt.color(activeBarTheme.bgBottom)
+            const aBot = Math.max(0.10, Math.min(0.96, effectiveOpacity + Number(activeBarTheme.alphaOffset || 0) + 0.05))
+            return Qt.rgba(cBot.r, cBot.g, cBot.b, aBot)
+        }
         if (adaptiveDarkInk) {
             return Qt.rgba(0.91, 0.93, 0.97, Math.min(0.42, effectiveOpacity + 0.10))
         }
@@ -89,12 +131,31 @@ Window {
                        Qt.color(dock.liveGradientColorC).b,
                        targetAlpha)
     }
-    readonly property color barBorderColor: (isLightTheme || adaptiveDarkInk)
-        ? Qt.rgba(0, 0, 0, isFloating ? 0.14 : 0.11)
-        : Qt.rgba(1, 1, 1, isFloating ? Math.max(0.16, dock.liveBorderGlow * 0.55) : 0.14)
-    readonly property color pillHoverColor: (isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.13)
-    readonly property color pillActiveColor: (isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.21)
+    readonly property color barBorderColor: {
+        if (customBarThemeActive) {
+            const cB = Qt.color(activeBarTheme.borderColor)
+            return Qt.rgba(cB.r, cB.g, cB.b, Number(activeBarTheme.borderAlpha || 0.24))
+        }
+        return (isLightTheme || adaptiveDarkInk)
+            ? Qt.rgba(0, 0, 0, isFloating ? 0.14 : 0.11)
+            : Qt.rgba(1, 1, 1, isFloating ? Math.max(0.18, dock.liveBorderGlow * 0.60) : 0.14)
+    }
+    readonly property color pillBorderColor: hyprNotchWallTint
+        ? dock.hyprWallpaperColors.topBarChipBorder
+        : ((isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16))
+    readonly property color pillHoverColor: hyprNotchWallTint
+        ? dock.hyprWallpaperColors.topBarPillHover
+        : ((isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.13))
+    readonly property color pillActiveColor: hyprNotchWallTint
+        ? dock.hyprWallpaperColors.topBarPillActive
+        : ((isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.21))
+    readonly property color chipTrackBg: (isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color chipTrackBorder: hyprNotchWallTint
+        ? dock.hyprWallpaperColors.topBarChipBorder
+        : ((isLightTheme || adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.11))
 
+    property string clockDateText: ""
+    property string clockTimeText: ""
     property string clockText: ""
     property real pendingTrayPopupX: 0
     property bool _awaitingTrayMenu: false
@@ -192,7 +253,7 @@ Window {
     // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura só encolhe para 3px DEPOIS do deslize para cima.
     // A visibilidade é gerida via syncLayerShellAndBlur() para configurar LayerShell ANTES de mapear a superfície.
     width: (dock && dock.screen) ? (dock.screen.width - (isFloating ? floatingSideMargin * 2 : 0)) : 1920
-    height: (!hiddenForFullscreen && barSurfaceRetracted) ? topSensorHeight : effectiveBarHeight
+    height: (!hiddenForFullscreen && barSurfaceRetracted) ? topSensorHeight : (effectiveBarHeight + surfaceTopInset)
     visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
@@ -208,6 +269,8 @@ Window {
             ? (dock.liveTopBarShowSeconds ? "h:mm:ss AP" : "h:mm AP")
             : (dock.liveTopBarShowSeconds ? "HH:mm:ss" : "HH:mm")
         var timePart = now.toLocaleTimeString(loc, timePattern)
+        clockDateText = datePart
+        clockTimeText = timePart
         clockText = datePart + "   " + timePart
     }
 
@@ -215,20 +278,78 @@ Window {
         if (typeof topBarBackend === "undefined" || !topBarBackend || !topBarWin.visible) {
             return
         }
-        var visibleH = Math.round(effectiveBarHeight + barSurface.slideOffsetY)
-        // Mantém o blur KWin ativo na Top Bar translúcida em todos os temas/presets (inclusive Minimalista/Grafite).
-        if (!barSurfaceRetracted && effectiveOpacity < 0.99 && barSurface.width > 10 && visibleH >= 6) {
-            topBarBackend.setTopBarBlur(
-                topBarWin,
-                true,
-                0, 0,
-                Math.round(barSurface.width),
-                Math.min(Math.round(barSurface.height), visibleH),
-                barCornerRadius
-            )
-        } else {
-            topBarBackend.setTopBarBlur(topBarWin, false)
+        var topY = Math.round(surfaceTopInset + barSurface.slideOffsetY)
+        var clampedY = Math.max(0, topY)
+        var visibleH = Math.round(topY + effectiveBarHeight - clampedY)
+        if (barSurfaceRetracted || effectiveOpacity >= 0.99 || barSurface.width <= 10 || visibleH < 6) {
+            if (isSegmentedIslands) {
+                topBarBackend.setTopBarBlurRects(topBarWin, [], barCornerRadius)
+            } else {
+                topBarBackend.setTopBarBlur(topBarWin, false)
+            }
+            return
         }
+        if (isSegmentedIslands) {
+            var rects = []
+            if (leftIsland.visible && leftIsland.width >= 8) {
+                rects.push({
+                    x: Math.round(leftIsland.x),
+                    y: clampedY,
+                    width: Math.round(leftIsland.width),
+                    height: Math.min(Math.round(leftIsland.height), visibleH)
+                })
+            }
+            if (centerIsland.visible && centerIsland.width >= 8) {
+                rects.push({
+                    x: Math.round(centerIsland.x),
+                    y: clampedY,
+                    width: Math.round(centerIsland.width),
+                    height: Math.min(Math.round(centerIsland.height), visibleH)
+                })
+            }
+            if (rightIsland.visible && rightIsland.width >= 8) {
+                rects.push({
+                    x: Math.round(rightIsland.x),
+                    y: clampedY,
+                    width: Math.round(rightIsland.width),
+                    height: Math.min(Math.round(rightIsland.height), visibleH)
+                })
+            }
+            topBarBackend.setTopBarBlurRects(topBarWin, rects, barCornerRadius)
+            return
+        }
+        if (isHyprlandNotch) {
+            var nRects = []
+            var nH = Math.min(Math.round(notchBackdrop.height), visibleH)
+            if (notchBackdrop.showCenterNotch || notchBackdrop.showTwoWings) {
+                nRects.push({ x: 0, y: clampedY, width: Math.round(notchBackdrop.leftEnd), height: nH })
+                if (notchBackdrop.showCenterNotch) {
+                    nRects.push({
+                        x: Math.round(notchBackdrop.centerStart),
+                        y: clampedY,
+                        width: Math.round(notchBackdrop.centerEnd - notchBackdrop.centerStart),
+                        height: nH
+                    })
+                }
+                nRects.push({
+                    x: Math.round(notchBackdrop.rightStart),
+                    y: clampedY,
+                    width: Math.max(0, Math.round(notchBackdrop.width - notchBackdrop.rightStart)),
+                    height: nH
+                })
+                topBarBackend.setTopBarBlurRects(topBarWin, nRects, Math.round(notchBackdrop.r))
+                return
+            }
+        }
+        // Mantém o blur ativo na Top Bar translúcida em todos os temas/presets.
+        topBarBackend.setTopBarBlur(
+            topBarWin,
+            true,
+            0, clampedY,
+            Math.round(barSurface.width),
+            Math.min(Math.round(barSurface.height), visibleH),
+            barCornerRadius
+        )
     }
 
     function syncLayerShellAndBlur() {
@@ -427,7 +548,7 @@ Window {
     Timer {
         id: clockTimer
         interval: dock.liveTopBarShowSeconds ? 1000 : 15000
-        running: topBarWin.visible
+        running: topBarWin.visible && !topBarWin.barRetracted
         repeat: true
         onTriggered: topBarWin.updateClockText()
     }
@@ -445,7 +566,8 @@ Window {
         interval: Math.max(0, Math.min(500, Math.round(dock.liveTopBarRevealDelayMs)))
         repeat: false
         onTriggered: {
-            if (topBarWin.autoRevealMode && barHoverHandler.hovered && barHoverHandler.point.position.y <= 1.5) {
+            if (topBarWin.autoRevealMode && barHoverHandler.hovered
+                    && (topBarWin.barSurfaceRetracted || barHoverHandler.point.position.y <= (topBarWin.topSensorHeight + 0.5))) {
                 topBarWin.autoHideRevealed = true
             }
         }
@@ -523,6 +645,7 @@ Window {
         function onLiveBg3dStyleChanged() { blurSettleTimer.restart() }
         function onLivePresetNameChanged() { blurSettleTimer.restart() }
         function onLiveTopBarOpacityChanged() { blurSettleTimer.restart() }
+        function onLiveTopBarThemeChanged() { blurSettleTimer.restart() }
         function onLiveDockRadiusChanged() { blurSettleTimer.restart() }
     }
 
@@ -549,8 +672,21 @@ Window {
         }
     }
 
+    onVisibleChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend && dock.liveTopBarEnabled) {
+            topBarBackend.setBarSurfaceHidden(!visible || barRetracted)
+        }
+        if (visible && !barRetracted) {
+            topBarWin.updateClockText()
+        }
+    }
+
     onBarRetractedChanged: {
+        if (typeof topBarBackend !== "undefined" && topBarBackend && dock.liveTopBarEnabled) {
+            topBarBackend.setBarSurfaceHidden(!visible || barRetracted)
+        }
         if (!barRetracted) {
+            topBarWin.updateClockText()
             // Expande a superfície ANTES do deslize para baixo (estilo macOS)
             barSurfaceRetracted = false
             syncLayerShellAndBlur()
@@ -561,7 +697,7 @@ Window {
             // Limpa blur imediatamente e libera exclusiveZone antes/durante o deslize para cima
             syncLayerShellAndBlur()
             if (!visible || hiddenForFullscreen || dock.liveAnimationProfile === 3
-                    || (!topBarSlideAnim.running && barSurface.slideOffsetY <= -(effectiveBarHeight + 1))) {
+                    || (!topBarSlideAnim.running && barSurface.slideOffsetY <= -(effectiveBarHeight + surfaceTopInset + 1))) {
                 barSurfaceRetracted = !hiddenForFullscreen
                 syncLayerShellAndBlur()
             }
@@ -581,11 +717,12 @@ Window {
 
     HoverHandler {
         id: barHoverHandler
+        cursorShape: Qt.ArrowCursor
         onHoveredChanged: {
             if (hovered) {
                 autoHideLeaveTimer.stop()
                 if (topBarWin.autoRevealMode && topBarWin.barRetracted) {
-                    if (point.position.y <= 1.5) {
+                    if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.topSensorHeight + 0.5)) {
                         autoHideRevealTimer.restart()
                     }
                 }
@@ -600,7 +737,7 @@ Window {
             if (!hovered || !topBarWin.autoRevealMode || !topBarWin.barRetracted) {
                 return
             }
-            if (point.position.y <= 1.5) {
+            if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.topSensorHeight + 0.5)) {
                 if (!autoHideRevealTimer.running) {
                     autoHideRevealTimer.restart()
                 }
@@ -611,18 +748,18 @@ Window {
     }
 
     // ────────────────────────── SUPERFÍCIE VISUAL DA BARRA ──────────────────────────
-    Rectangle {
+    Item {
         id: barSurface
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: topBarWin.surfaceTopInset
+        height: topBarWin.effectiveBarHeight
         visible: !topBarWin.barSurfaceRetracted
-        readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 + (slideOffsetY / Math.max(1, topBarWin.effectiveBarHeight))))
-        opacity: Math.min(1.0, Math.pow(slideProgress, 0.55))
-        radius: topBarWin.barCornerRadius
-        border.color: topBarWin.barBorderColor
-        border.width: topBarWin.isFloating ? 1 : 0
+        readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 + (slideOffsetY / Math.max(1, topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset))))
+        opacity: Math.min(1.0, Math.pow(slideProgress, 0.32))
         clip: true
 
-        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + 2) : 0
+        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset + 2) : 0
         onSlideOffsetYChanged: {
             if (topBarWin.visible && !topBarWin.barSurfaceRetracted) {
                 topBarWin.syncTopBarBlurOnly()
@@ -635,12 +772,9 @@ Window {
                 id: topBarSlideAnim
                 readonly property bool retracting: topBarSlideBehavior.targetValue < 0
                 duration: DockTheme.slideDuration(dock.liveAnimationProfile, retracting)
-                easing.type: Easing.Bezier
-                // Entrada: easeOutQuint igual à Dock (arranca ágil e assenta como seda).
-                // Saída: curva Apple/macOS contínua [0.40, 0.0, 0.20, 1.0] que desliza suavemente do 1º ao último quadro.
-                easing.bezierCurve: retracting
-                    ? [0.40, 0.0, 0.20, 1.0, 1.0, 1.0]
-                    : DockConstants.dockSlideSmoothBezier
+                easing.type: DockTheme.slideEasingType(dock.liveAnimationProfile)
+                // Sincronizado com o easeOutQuint do Hyprland (entrada e saída em harmonia com windowsIn/Out e a doca).
+                easing.bezierCurve: DockTheme.slideBezier(retracting)
                 onRunningChanged: {
                     if (!running) {
                         topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
@@ -649,36 +783,137 @@ Window {
                 }
             }
         }
-        transform: Translate { y: barSurface.slideOffsetY }
+        transform: [
+            Scale {
+                readonly property real s: (dock.liveAnimationProfile === 3)
+                    ? 1.0
+                    : (0.95 + (0.05 * barSurface.slideProgress))
+                xScale: s
+                yScale: s
+                origin.x: barSurface.width * 0.5
+                origin.y: 0
+            },
+            Translate { y: barSurface.slideOffsetY }
+        ]
 
-        gradient: Gradient {
-            orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: topBarWin.barBgTop }
-            GradientStop { position: 1.0; color: topBarWin.barBgBottom }
+        // Fundo único para os modos Clássica (0) e Flutuante (1)
+        DockTopBarGlassCapsule {
+            id: fullBarBackdrop
+            anchors.fill: parent
+            visible: !topBarWin.isSegmentedIslands && !topBarWin.isHyprlandNotch
+            bgTop: topBarWin.barBgTop
+            bgBottom: topBarWin.barBgBottom
+            borderColor: topBarWin.barBorderColor
+            accentColor: topBarWin.barAccent
+            sheenColor: topBarWin.barSheenColor
+            sheenStrength: topBarWin.barSheenStrength
+            ambientAccentWash: topBarWin.barAmbientWash
+            cornerRadius: topBarWin.barCornerRadius
+            fullWidthMode: !topBarWin.isFloating
+            isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
         }
 
-        // Reflexo especular superior (Liquid Glass)
-        Rectangle {
-            anchors.top: parent.top
+        // Ilha Esquerda (modo Ilhas Liquid Glass = 2)
+        DockTopBarGlassCapsule {
+            id: leftIsland
+            visible: topBarWin.isSegmentedIslands
             anchors.left: parent.left
-            anchors.right: parent.right
-            height: Math.max(8, Math.round(parent.height * 0.42))
-            radius: parent.radius
-            gradient: Gradient {
-                orientation: Gradient.Vertical
-                GradientStop { position: 0.0; color: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.11) }
-                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, Math.max(40, Math.round(leftZone.implicitWidth + topBarWin.islandPadX * 2)))
+            bgTop: topBarWin.barBgTop
+            bgBottom: topBarWin.barBgBottom
+            borderColor: topBarWin.barBorderColor
+            accentColor: topBarWin.barAccent
+            sheenColor: topBarWin.barSheenColor
+            sheenStrength: topBarWin.barSheenStrength
+            ambientAccentWash: topBarWin.barAmbientWash
+            cornerRadius: topBarWin.barCornerRadius
+            fullWidthMode: false
+            isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
+
+            Behavior on width {
+                enabled: topBarWin.visible && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
             }
         }
 
-        // Borda inferior sutil de 1px no modo Clássica Full-Width
-        Rectangle {
-            visible: !topBarWin.isFloating
-            anchors.left: parent.left
-            anchors.right: parent.right
+        // Ilha Central dinâmica (modo Ilhas Liquid Glass = 2)
+        DockTopBarGlassCapsule {
+            id: centerIsland
+            visible: topBarWin.isSegmentedIslands && centerZone.visible && centerZone.hasContent
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
             anchors.bottom: parent.bottom
-            height: 1
-            color: topBarWin.barBorderColor
+            width: Math.min(centerZone.width, Math.max(40, Math.round(centerZone.contentImplicitWidth + topBarWin.islandPadX * 1.4)))
+            bgTop: topBarWin.barBgTop
+            bgBottom: topBarWin.barBgBottom
+            borderColor: topBarWin.barBorderColor
+            accentColor: topBarWin.barAccent
+            sheenColor: topBarWin.barSheenColor
+            sheenStrength: topBarWin.barSheenStrength
+            ambientAccentWash: topBarWin.barAmbientWash
+            cornerRadius: topBarWin.barCornerRadius
+            fullWidthMode: false
+            isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
+            accentHighlight: mediaPillBtn.visible && topBarBackend.mediaPlaying
+
+            Behavior on width {
+                enabled: topBarWin.visible && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+            }
+        }
+
+        // Ilha Direita (modo Ilhas Liquid Glass = 2)
+        DockTopBarGlassCapsule {
+            id: rightIsland
+            visible: topBarWin.isSegmentedIslands
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, Math.max(40, Math.round(rightZone.implicitWidth + topBarWin.islandPadX * 2)))
+            bgTop: topBarWin.barBgTop
+            bgBottom: topBarWin.barBgBottom
+            borderColor: topBarWin.barBorderColor
+            accentColor: topBarWin.barAccent
+            sheenColor: topBarWin.barSheenColor
+            sheenStrength: topBarWin.barSheenStrength
+            ambientAccentWash: topBarWin.barAmbientWash
+            cornerRadius: topBarWin.barCornerRadius
+            fullWidthMode: false
+            isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
+
+            Behavior on width {
+                enabled: topBarWin.visible && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+            }
+        }
+
+        // Fundo esculpido estilo Hyprland (Notch = 3): filete superior contínuo + 3 abas curvas
+        DockTopBarNotchBackdrop {
+            id: notchBackdrop
+            anchors.fill: parent
+            visible: topBarWin.isHyprlandNotch
+            leftContentWidth: leftZone.implicitWidth + 22
+            rightContentWidth: rightZone.implicitWidth + 22
+            hasCenterContent: centerZone.visible && centerZone.hasContent
+            centerContentWidth: centerZone.contentImplicitWidth + 24
+            bgTop: topBarWin.hyprNotchWallTint
+                   ? dock.hyprWallpaperColors.topBarTop
+                   : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? topBarWin.barBgTop : "#0B0D12")
+            bgBottom: topBarWin.hyprNotchWallTint
+                      ? dock.hyprWallpaperColors.topBarBottom
+                      : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? topBarWin.barBgBottom : "#040507")
+            surfaceOpacity: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk)
+                            ? Math.max(0.75, topBarWin.effectiveOpacity)
+                            : Math.max(0.88, Math.min(0.98, topBarWin.effectiveOpacity + 0.64))
+            rimColor: topBarWin.hyprNotchWallTint
+                      ? dock.hyprWallpaperColors.topBarRim
+                      : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk)
+                         ? Qt.rgba(0, 0, 0, 0.12)
+                         : Qt.rgba(1, 1, 1, 0.11))
+            isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
+            animateWidths: topBarWin.visible && dock.liveAnimationProfile !== 3
         }
 
         // Gestos na área vazia da barra: clique direito = menu rápido; duplo clique esquerdo = Visão Geral (Overview); scroll = trocar área de trabalho.
@@ -719,7 +954,7 @@ Window {
         RowLayout {
             id: leftZone
             anchors.left: parent.left
-            anchors.leftMargin: topBarWin.isFloating ? 10 : 8
+            anchors.leftMargin: topBarWin.isSegmentedIslands ? topBarWin.islandPadX : (topBarWin.isFloating ? 10 : 8)
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
@@ -740,11 +975,22 @@ Window {
                 }
             }
 
-            // Nome do App em Foco (Negrito, estilo macOS)
+            // Ícone + Nome do App em Foco (Negrito, estilo macOS)
             BarPillButton {
                 id: activeAppBtn
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "menu" && topBarWin.popupHost.menuMode === "app")
                 onClicked: topBarWin.openActiveAppMenu(activeAppBtn)
+
+                Kirigami.Icon {
+                    readonly property int appIconPx: Math.max(14, Math.min(topBarWin.effectiveBarHeight - 6, Math.round(16 * topBarWin.barScale)))
+                    visible: String(topBarBackend.activeAppIcon || "").length > 0
+                    source: topBarBackend.activeAppIcon
+                    implicitWidth: appIconPx
+                    implicitHeight: appIconPx
+                    smooth: true
+                    isMask: false
+                    anchors.verticalCenter: parent.verticalCenter
+                }
 
                 Text {
                     text: topBarBackend.activeAppName
@@ -753,7 +999,116 @@ Window {
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    width: Math.min(implicitWidth, Math.round(210 * topBarWin.barScale))
+                    width: Math.min(implicitWidth, Math.round(200 * topBarWin.barScale))
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Indicador reativo de submapa ativo do Hyprland (ex.: resize) — zero polling
+            BarPillButton {
+                id: hyprSubmapPill
+                visible: String(topBarBackend.hyprSubmap || "").length > 0
+                active: true
+                horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
+                onClicked: topBarBackend.resetHyprSubmap()
+
+                Kirigami.Icon {
+                    readonly property int smIconPx: Math.max(12, Math.round(13 * topBarWin.barScale))
+                    source: "input-keyboard-symbolic"
+                    implicitWidth: smIconPx
+                    implicitHeight: smIconPx
+                    isMask: true
+                    color: topBarWin.barAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: qsTr("Modo: %1 (ESC)").arg(String(topBarBackend.hyprSubmap || "").toUpperCase())
+                    color: topBarWin.barTextPrimary
+                    font.pixelSize: Math.max(10, Math.round(topBarWin.barFontPrimaryPx * 0.90))
+                    font.weight: Font.Bold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Indicador discreto de Modo Jogo ativo (1 clique para sair)
+            BarPillButton {
+                id: hyprGameModePill
+                visible: topBarBackend.hyprGameMode === true
+                active: true
+                horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
+                onClicked: topBarBackend.toggleHyprGameMode()
+
+                Kirigami.Icon {
+                    readonly property int gmIconPx: Math.max(12, Math.round(13 * topBarWin.barScale))
+                    source: "input-gaming-symbolic"
+                    implicitWidth: gmIconPx
+                    implicitHeight: gmIconPx
+                    isMask: true
+                    color: topBarWin.barAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: qsTr("Jogo")
+                    color: topBarWin.barTextPrimary
+                    font.pixelSize: Math.max(10, Math.round(topBarWin.barFontPrimaryPx * 0.90))
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Indicador discreto de Modo Zen ativo (sincronizado com AgildoWin; 1 clique para sair)
+            BarPillButton {
+                id: hyprZenModePill
+                visible: topBarBackend.hyprZenMode === true
+                active: true
+                horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
+                onClicked: topBarBackend.toggleHyprZenMode()
+
+                Kirigami.Icon {
+                    readonly property int zenIconPx: Math.max(12, Math.round(13 * topBarWin.barScale))
+                    source: "view-fullscreen-symbolic"
+                    implicitWidth: zenIconPx
+                    implicitHeight: zenIconPx
+                    isMask: true
+                    color: topBarWin.barAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: qsTr("Zen")
+                    color: topBarWin.barTextPrimary
+                    font.pixelSize: Math.max(10, Math.round(topBarWin.barFontPrimaryPx * 0.90))
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Pílula reativa quando um workspace especial (ex.: scratchpad term) está ativo
+            BarPillButton {
+                id: hyprSpecialPill
+                visible: String(topBarBackend.hyprSpecialWorkspace || "").length > 0
+                active: true
+                horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
+                onClicked: topBarBackend.toggleHyprSpecialWorkspace(topBarBackend.hyprSpecialWorkspace)
+
+                Kirigami.Icon {
+                    readonly property int spIconPx: Math.max(12, Math.round(13 * topBarWin.barScale))
+                    source: "utilities-terminal-symbolic"
+                    implicitWidth: spIconPx
+                    implicitHeight: spIconPx
+                    isMask: true
+                    color: topBarWin.barAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: qsTr("Painel: %1").arg(String(topBarBackend.hyprSpecialWorkspace || ""))
+                    color: topBarWin.barTextPrimary
+                    font.pixelSize: Math.max(10, Math.round(topBarWin.barFontPrimaryPx * 0.90))
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
@@ -790,7 +1145,7 @@ Window {
 
             // Separador sutil antes dos Workspaces
             Rectangle {
-                visible: workspacesRow.visible
+                visible: workspacesTrack.visible
                 implicitWidth: 1
                 implicitHeight: Math.max(12, Math.round(topBarWin.effectiveBarHeight * 0.5))
                 color: topBarWin.barBorderColor
@@ -798,12 +1153,18 @@ Window {
                 Layout.rightMargin: 4
             }
 
-            // Indicador de Áreas de Trabalho Virtuais (opcional, com scroll direto!)
-            Row {
-                id: workspacesRow
+            // Indicador de Áreas de Trabalho Virtuais em trilha vítrea com halo de destaque (com scroll direto!)
+            Rectangle {
+                id: workspacesTrack
                 visible: dock.liveTopBarShowWorkspaces && topBarBackend.virtualDesktops && topBarBackend.virtualDesktops.length > 1
-                spacing: 3
+                implicitHeight: Math.max(18, Math.min(topBarWin.effectiveBarHeight - 4, Math.round(22 * topBarWin.barScale)))
+                implicitWidth: workspacesRow.implicitWidth + 6
+                radius: Math.round(implicitHeight / 2)
+                color: topBarWin.chipTrackBg
+                border.color: topBarWin.chipTrackBorder
+                border.width: 1
                 Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: 2
 
                 WheelHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -821,48 +1182,103 @@ Window {
                     }
                 }
 
-                Repeater {
-                    model: workspacesRow.visible ? topBarBackend.virtualDesktops : []
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool isActive: modelData.active === true
-                        readonly property int wsDim: Math.max(18, Math.min(topBarWin.effectiveBarHeight - 4, Math.round(19 * topBarWin.barScale)))
-                        implicitWidth: isActive ? Math.max(wsDim + 2, wsTxt.implicitWidth + Math.round(10 * topBarWin.barScale)) : wsDim
-                        implicitHeight: wsDim
-                        radius: Math.round(wsDim / 2)
-                        color: isActive
-                               ? dock.accentFocus
-                               : (wsMa.containsMouse ? topBarWin.pillHoverColor : Qt.rgba(topBarWin.barTextSecondary.r, topBarWin.barTextSecondary.g, topBarWin.barTextSecondary.b, 0.16))
+                Row {
+                    id: workspacesRow
+                    anchors.centerIn: parent
+                    spacing: 3
 
-                        Behavior on implicitWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    Repeater {
+                        model: workspacesTrack.visible ? topBarBackend.virtualDesktops : []
+                        delegate: Item {
+                            id: wsDelegate
+                            required property var modelData
+                            readonly property bool isActive: modelData.active === true
+                            readonly property int wsDim: Math.max(14, workspacesTrack.implicitHeight - 4)
+                            implicitWidth: isActive ? Math.max(wsDim + 10, wsTxt.implicitWidth + Math.round(12 * topBarWin.barScale)) : wsDim
+                            implicitHeight: wsDim
 
-                        Text {
-                            id: wsTxt
-                            anchors.centerIn: parent
-                            text: String(modelData.index || "")
-                            color: isActive ? "#12141A" : topBarWin.barTextSecondary
-                            font.pixelSize: topBarWin.barFontWorkspacePx
-                            font.weight: isActive ? Font.Bold : Font.Medium
-                        }
+                            Behavior on implicitWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                        MouseArea {
-                            id: wsMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: topBarBackend.activateVirtualDesktop(String(modelData.id || ""))
+                            // Halo externo sutil no workspace ativo
+                            Rectangle {
+                                visible: wsDelegate.isActive
+                                anchors.fill: wsPill
+                                anchors.margins: -2
+                                radius: wsPill.radius + 2
+                                color: Qt.rgba(topBarWin.barAccent.r, topBarWin.barAccent.g, topBarWin.barAccent.b, 0.24)
+                            }
+
+                            Rectangle {
+                                id: wsPill
+                                anchors.fill: parent
+                                radius: Math.round(height / 2)
+                                color: wsDelegate.isActive
+                                       ? topBarWin.barAccent
+                                       : (wsMa.containsMouse ? topBarWin.pillHoverColor : "transparent")
+                                border.width: wsDelegate.isActive ? 1 : 0
+                                border.color: Qt.rgba(1, 1, 1, 0.35)
+
+                                gradient: wsDelegate.isActive ? wsActiveGrad : null
+                                Gradient {
+                                    id: wsActiveGrad
+                                    orientation: Gradient.Vertical
+                                    GradientStop { position: 0.0; color: Qt.lighter(topBarWin.barAccent, 1.15) }
+                                    GradientStop { position: 1.0; color: topBarWin.barAccent }
+                                }
+
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                Rectangle {
+                                    visible: !wsDelegate.isActive && wsDelegate.modelData.occupied === true
+                                    width: 3
+                                    height: 3
+                                    radius: 1.5
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 1
+                                    color: topBarWin.barAccent
+                                    opacity: 0.85
+                                }
+                            }
+
+                            Text {
+                                id: wsTxt
+                                anchors.centerIn: parent
+                                text: String(wsDelegate.modelData.index || "")
+                                color: wsDelegate.isActive ? topBarWin.barAccentInk : (wsMa.containsMouse ? topBarWin.barTextPrimary : topBarWin.barTextSecondary)
+                                font.pixelSize: Math.min(wsDelegate.wsDim - 2, topBarWin.barFontWorkspacePx)
+                                font.weight: wsDelegate.isActive ? Font.Bold : Font.Medium
+                            }
+
+                            MouseArea {
+                                id: wsMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: topBarBackend.activateVirtualDesktop(String(wsDelegate.modelData.id || ""))
+                            }
                         }
                     }
                 }
             }
         }
 
-        // ────────── ZONA CENTRAL: Relógio Central (se configurado) OU Pill de Mídia MPRIS2 ──────────
+        // ────────── ZONA CENTRAL: Relógio Central (se configurado) OU Dynamic Island de Mídia MPRIS2 ──────────
         Item {
+            id: centerZone
+            readonly property real leftSpan: topBarWin.isSegmentedIslands
+                ? leftIsland.width
+                : (topBarWin.isHyprlandNotch ? (leftZone.implicitWidth + 32) : (leftZone.implicitWidth + (topBarWin.isFloating ? 10 : 8)))
+            readonly property real rightSpan: topBarWin.isSegmentedIslands
+                ? rightIsland.width
+                : (topBarWin.isHyprlandNotch ? (rightZone.implicitWidth + 32) : (rightZone.implicitWidth + (topBarWin.isFloating ? 10 : 8)))
+            readonly property real maxCenteredW: Math.max(0, Math.min((barSurface.width * 0.5) - leftSpan - 16, (barSurface.width * 0.5) - rightSpan - 16) * 2)
+            readonly property bool hasContent: centerClockBtn.visible || mediaPillBtn.visible
+            readonly property real contentImplicitWidth: centerClockBtn.visible ? centerClockBtn.implicitWidth : (mediaPillBtn.visible ? mediaPillBtn.implicitWidth : 0)
+
             anchors.centerIn: parent
             height: parent.height
-            width: Math.min(Math.round(340 * topBarWin.barScale), Math.max(0, barSurface.width - leftZone.width - rightZone.width - 36))
+            width: Math.min(Math.round(380 * topBarWin.barScale), maxCenteredW)
             visible: width >= 90
 
             // Relógio no centro (modo GNOME/Hyprland)
@@ -873,21 +1289,26 @@ Window {
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
                 onClicked: topBarWin.toggleCalendar(centerClockBtn)
 
-                Text {
-                    text: topBarWin.clockText
-                    color: topBarWin.barTextPrimary
-                    font.pixelSize: topBarWin.barFontPrimaryPx
-                    font.weight: Font.DemiBold
-                }
+                TopBarClockLabel {}
             }
 
-            // Pill de Mídia ao vivo (clique abre popup "Tocando Agora"; clique do meio Play/Pause; scroll controla volume)
+            // Cápsula estilo Dynamic Island de Mídia ao vivo (clique abre popup "Tocando Agora"; clique do meio Play/Pause; scroll controla volume)
             BarPillButton {
                 id: mediaPillBtn
                 anchors.centerIn: parent
                 visible: dock.liveTopBarClockPosition === 0 && dock.liveTopBarShowMedia && topBarBackend.mediaActive
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "media")
-                maxContentWidth: parent.width - 12
+                horizontalPadding: Math.max(7, Math.round(9 * topBarWin.barScale))
+                maxContentWidth: parent.width - 8
+                idleColor: topBarWin.isSegmentedIslands
+                           ? "transparent"
+                           : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(0.05, 0.07, 0.11, 0.42))
+                idleBorderColor: topBarWin.isSegmentedIslands
+                                 ? "transparent"
+                                 : (topBarBackend.mediaPlaying
+                                    ? Qt.rgba(topBarWin.barAccent.r, topBarWin.barAccent.g, topBarWin.barAccent.b, 0.36)
+                                    : topBarWin.chipTrackBorder)
+                backdropImageUrl: String(topBarBackend.mediaArtUrl || "")
                 onClicked: topBarWin.toggleMediaPopup()
                 onMiddleClicked: topBarBackend.mediaPlayPause()
 
@@ -906,7 +1327,35 @@ Window {
                 }
 
                 Row {
-                    spacing: 6
+                    spacing: Math.max(5, Math.round(6 * topBarWin.barScale))
+
+                    // Miniatura arredondada da capa do álbum (quando disponível no MPRIS2)
+                    Rectangle {
+                        id: mediaArtFrame
+                        readonly property int artDim: Math.max(16, Math.min(topBarWin.effectiveBarHeight - 6, Math.round(19 * topBarWin.barScale)))
+                        visible: String(topBarBackend.mediaArtUrl || "").length > 0 && mediaArtThumb.status === Image.Ready
+                        implicitWidth: artDim
+                        implicitHeight: artDim
+                        radius: Math.max(4, Math.round(artDim * 0.28))
+                        color: Qt.rgba(topBarWin.barAccent.r, topBarWin.barAccent.g, topBarWin.barAccent.b, 0.18)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.22)
+                        clip: true
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Image {
+                            id: mediaArtThumb
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            source: topBarBackend.mediaArtUrl
+                            sourceSize: Qt.size(Math.round(mediaArtFrame.artDim * Screen.devicePixelRatio),
+                                                Math.round(mediaArtFrame.artDim * Screen.devicePixelRatio))
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: false
+                            smooth: true
+                        }
+                    }
 
                     // Mini equalizador animado de 3 barrinhas enquanto toca (0 ticks quando pausado/oculto)
                     Row {
@@ -916,7 +1365,7 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
 
                         Rectangle {
-                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 6
+                            width: 2; radius: 1; color: topBarWin.barAccent; anchors.bottom: parent.bottom; height: 6
                             SequentialAnimation on height {
                                 running: mediaPillBtn.eqAnimated
                                 loops: Animation.Infinite
@@ -925,7 +1374,7 @@ Window {
                             }
                         }
                         Rectangle {
-                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 10
+                            width: 2; radius: 1; color: topBarWin.barAccent; anchors.bottom: parent.bottom; height: 10
                             SequentialAnimation on height {
                                 running: mediaPillBtn.eqAnimated
                                 loops: Animation.Infinite
@@ -934,7 +1383,7 @@ Window {
                             }
                         }
                         Rectangle {
-                            width: 2; radius: 1; color: dock.accentFocus; anchors.bottom: parent.bottom; height: 7
+                            width: 2; radius: 1; color: topBarWin.barAccent; anchors.bottom: parent.bottom; height: 7
                             SequentialAnimation on height {
                                 running: mediaPillBtn.eqAnimated
                                 loops: Animation.Infinite
@@ -953,14 +1402,34 @@ Window {
                         color: topBarWin.barTextSecondary
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    Text {
-                        text: topBarBackend.mediaTitle + (topBarBackend.mediaArtist ? (" — " + topBarBackend.mediaArtist) : "")
-                        color: topBarWin.barTextPrimary
-                        font.pixelSize: topBarWin.barFontSecondaryPx
-                        font.weight: Font.Medium
-                        elide: Text.ElideRight
-                        width: Math.min(implicitWidth, Math.round(240 * topBarWin.barScale))
+
+                    Row {
+                        spacing: Math.max(4, Math.round(4 * topBarWin.barScale))
                         anchors.verticalCenter: parent.verticalCenter
+                        readonly property real textReserveW: (mediaArtFrame.visible ? (mediaArtFrame.implicitWidth + 6) : 0) + 34
+                        readonly property real availTextW: Math.max(40, Math.min(Math.round(250 * topBarWin.barScale), centerZone.width - textReserveW))
+
+                        Text {
+                            id: mediaTitleTxt
+                            text: topBarBackend.mediaTitle
+                            color: topBarWin.barTextPrimary
+                            font.pixelSize: topBarWin.barFontSecondaryPx
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            width: Math.min(implicitWidth, parent.availTextW)
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            visible: topBarBackend.mediaArtist.length > 0 && (parent.availTextW - mediaTitleTxt.width) > 48
+                            text: "· " + topBarBackend.mediaArtist
+                            color: topBarWin.barTextSecondary
+                            font.pixelSize: Math.max(12, topBarWin.barFontSecondaryPx - 1)
+                            font.weight: Font.Normal
+                            elide: Text.ElideRight
+                            width: Math.min(implicitWidth, Math.max(0, parent.availTextW - mediaTitleTxt.width - 4))
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
                 }
             }
@@ -970,7 +1439,7 @@ Window {
         RowLayout {
             id: rightZone
             anchors.right: parent.right
-            anchors.rightMargin: topBarWin.isFloating ? 10 : 8
+            anchors.rightMargin: topBarWin.isSegmentedIslands ? topBarWin.islandPadX : (topBarWin.isFloating ? 10 : 8)
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
@@ -989,11 +1458,11 @@ Window {
                     implicitWidth: Math.max(13, topBarWin.barIconPx - 2)
                     implicitHeight: Math.max(13, topBarWin.barIconPx - 2)
                     isMask: true
-                    color: dock.accentFocus
+                    color: topBarWin.barAccent
                 }
                 Text {
                     text: topBarBackend.focusTimeText
-                    color: dock.accentFocus
+                    color: topBarWin.barAccent
                     font.pixelSize: topBarWin.barFontSecondaryPx
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
@@ -1002,130 +1471,90 @@ Window {
                 }
             }
 
-            // Monitor de Hardware nativo em linha única legível (CPU, GPU, RAM, NET)
+            // Monitor de Hardware nativo em micro-chips estilizados (CPU, GPU, RAM, NET)
             BarPillButton {
                 id: hwMonitorBtn
                 readonly property var hw: topBarBackend.hardware
-                readonly property color tempCoolColor: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#0284C7" : "#38BDF8"
-                readonly property color netColor: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#16A34A" : "#4ADE80"
+                readonly property color tempCoolColor: topBarWin.hyprNotchWallTint
+                                                     ? "#38BDF8"
+                                                     : (topBarWin.customBarThemeActive
+                                                        ? Qt.color(topBarWin.activeBarTheme.hwCool)
+                                                        : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#0284C7" : "#38BDF8"))
+                readonly property color netColor: topBarWin.hyprNotchWallTint
+                                                ? "#4ADE80"
+                                                : (topBarWin.customBarThemeActive
+                                                   ? Qt.color(topBarWin.activeBarTheme.hwNet)
+                                                   : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#16A34A" : "#4ADE80"))
+                readonly property color ramNormalColor: topBarWin.hyprNotchWallTint
+                                                      ? "#94A3B8"
+                                                      : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? "#475569" : "#94A3B8")
                 function colorForTemp(c) {
                     if (c >= 85) return "#FF5C5C"
                     if (c >= 72) return "#F59E0B"
                     return tempCoolColor
                 }
                 visible: dock.liveTopBarShowHardwareMonitor && hw !== null
-                horizontalPadding: Math.max(7, Math.round(8 * topBarWin.barScale))
+                horizontalPadding: Math.max(2, Math.round(3 * topBarWin.barScale))
                 implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "hardware")
                 onClicked: topBarWin.toggleHardwarePopup(hwMonitorBtn)
                 onMiddleClicked: if (hw) hw.refreshNow()
 
                 Row {
-                    spacing: Math.max(8, Math.round(10 * topBarWin.barScale))
+                    spacing: Math.max(4, Math.round(5 * topBarWin.barScale))
 
                     // CPU
-                    Row {
-                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: "CPU"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
-                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
-                                   : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: topBarWin.barHwLabelPx
-                            font.weight: Font.DemiBold
-                            opacity: 0.85
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: hwMonitorBtn.hw
-                                  ? (hwMonitorBtn.hw.hasCpuTemp ? (hwMonitorBtn.hw.cpuTempC + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
-                                  : "--"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp
-                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.cpuTempC)
-                                   : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: topBarWin.barHwValuePx
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                    HwMetricChip {
+                        readonly property int cpuTemp: hwMonitorBtn.hw ? hwMonitorBtn.hw.cpuTempC : 0
+                        readonly property bool hasTemp: Boolean(hwMonitorBtn.hw && hwMonitorBtn.hw.hasCpuTemp)
+                        labelText: "CPU"
+                        valueText: hwMonitorBtn.hw
+                                   ? (hasTemp ? (cpuTemp + "°") : (hwMonitorBtn.hw.cpuUsagePercent + "%"))
+                                   : "--"
+                        accentColor: hasTemp ? hwMonitorBtn.colorForTemp(cpuTemp) : hwMonitorBtn.tempCoolColor
+                        valueColor: accentColor
+                        elevated: hasTemp ? (cpuTemp >= 72) : Boolean(hwMonitorBtn.hw && hwMonitorBtn.hw.cpuUsagePercent >= 80)
+                        valuePixelSize: topBarWin.barHwValuePx
+                        minValueWidth: Math.round(28 * topBarWin.barScale)
                     }
 
                     // GPU (exibe apenas quando sensor de GPU ou uso está disponível)
-                    Row {
+                    HwMetricChip {
+                        readonly property int gpuTemp: hwMonitorBtn.hw ? hwMonitorBtn.hw.gpuTempC : 0
+                        readonly property bool hasTemp: Boolean(hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp)
                         visible: Boolean(hwMonitorBtn.hw && (hwMonitorBtn.hw.hasGpuTemp || hwMonitorBtn.hw.hasGpuUsage))
-                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: "GPU"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
-                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
-                                   : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: topBarWin.barHwLabelPx
-                            font.weight: Font.DemiBold
-                            opacity: 0.85
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: hwMonitorBtn.hw
-                                  ? (hwMonitorBtn.hw.hasGpuTemp ? (hwMonitorBtn.hw.gpuTempC + "°") : (hwMonitorBtn.hw.gpuUsagePercent + "%"))
-                                  : "--"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.hasGpuTemp
-                                   ? hwMonitorBtn.colorForTemp(hwMonitorBtn.hw.gpuTempC)
-                                   : hwMonitorBtn.tempCoolColor
-                            font.pixelSize: topBarWin.barHwValuePx
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                        labelText: "GPU"
+                        valueText: hwMonitorBtn.hw
+                                   ? (hasTemp ? (gpuTemp + "°") : (hwMonitorBtn.hw.gpuUsagePercent + "%"))
+                                   : "--"
+                        accentColor: hasTemp ? hwMonitorBtn.colorForTemp(gpuTemp) : hwMonitorBtn.tempCoolColor
+                        valueColor: accentColor
+                        elevated: hasTemp ? (gpuTemp >= 72) : Boolean(hwMonitorBtn.hw && hwMonitorBtn.hw.gpuUsagePercent >= 85)
+                        valuePixelSize: topBarWin.barHwValuePx
+                        minValueWidth: Math.round(28 * topBarWin.barScale)
                     }
 
                     // RAM
-                    Row {
-                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: "RAM"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
-                            font.pixelSize: topBarWin.barHwLabelPx
-                            font.weight: Font.DemiBold
-                            opacity: 0.85
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: (hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0) + "%"
-                            color: hwMonitorBtn.hw && hwMonitorBtn.hw.ramPercent >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
-                            font.pixelSize: topBarWin.barHwValuePx
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            width: Math.max(implicitWidth, Math.round(32 * topBarWin.barScale))
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                    HwMetricChip {
+                        readonly property int ramPct: hwMonitorBtn.hw ? hwMonitorBtn.hw.ramPercent : 0
+                        labelText: "RAM"
+                        valueText: ramPct + "%"
+                        accentColor: ramPct >= 88 ? "#FF5C5C" : hwMonitorBtn.ramNormalColor
+                        valueColor: ramPct >= 88 ? "#FF5C5C" : topBarWin.barTextPrimary
+                        elevated: ramPct >= 88
+                        valuePixelSize: topBarWin.barHwValuePx
+                        minValueWidth: Math.round(28 * topBarWin.barScale)
                     }
 
                     // NET
-                    Row {
-                        spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: "NET"
-                            color: hwMonitorBtn.netColor
-                            font.pixelSize: topBarWin.barHwLabelPx
-                            font.weight: Font.DemiBold
-                            opacity: 0.85
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: hwMonitorBtn.hw ? String(hwMonitorBtn.hw.netRateText || "0B/s") : "0B/s"
-                            color: hwMonitorBtn.netColor
-                            font.pixelSize: topBarWin.barHwNetValuePx
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            width: Math.max(implicitWidth, Math.round(62 * topBarWin.barScale))
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                    HwMetricChip {
+                        labelText: "NET"
+                        valueText: hwMonitorBtn.hw ? String(hwMonitorBtn.hw.netRateText || "0B/s") : "0B/s"
+                        accentColor: hwMonitorBtn.netColor
+                        valueColor: hwMonitorBtn.netColor
+                        elevated: false
+                        valuePixelSize: topBarWin.barHwNetValuePx
+                        minValueWidth: Math.round(58 * topBarWin.barScale)
                     }
                 }
             }
@@ -1244,7 +1673,7 @@ Window {
                     implicitWidth: Math.max(14, topBarWin.barIconPx - 1)
                     implicitHeight: Math.max(14, topBarWin.barIconPx - 1)
                     isMask: true
-                    color: dock.accentFocus
+                    color: topBarWin.barAccent
                 }
             }
 
@@ -1316,13 +1745,17 @@ Window {
                 }
             }
 
-            // Lupa Spotlight (abre busca rápida KRunner / Rofi)
+            // Lupa Spotlight (abre Menu de Apps Liquid Glass no Hyprland ou KRunner no KDE)
             BarPillButton {
                 visible: dock.liveTopBarShowSearch
                 horizontalPadding: 6
                 onClicked: {
                     topBarWin.closeAllPopups()
-                    topBarBackend.openSearch()
+                    if (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) {
+                        dock.toggleAppMenuGlobal()
+                    } else {
+                        topBarBackend.openSearch()
+                    }
                 }
 
                 Kirigami.Icon {
@@ -1411,7 +1844,7 @@ Window {
                         isMask: true
                         color: topBarBackend.doNotDisturb
                                ? topBarWin.barTextSecondary
-                               : (topBarBackend.unreadNotificationCount > 0 ? dock.accentFocus : topBarWin.barTextPrimary)
+                               : (topBarBackend.unreadNotificationCount > 0 ? topBarWin.barAccent : topBarWin.barTextPrimary)
                     }
 
                     Rectangle {
@@ -1421,8 +1854,35 @@ Window {
                         width: Math.max(6, Math.round(6 * topBarWin.barScale))
                         height: width
                         radius: width / 2
-                        color: dock.accentFocus
+                        color: topBarWin.barAccent
                     }
+                }
+            }
+
+            // Chip inline discreto de clima ao vivo (quando ativado nas preferências)
+            BarPillButton {
+                id: weatherChipBtn
+                visible: dock.liveTopBarShowWeather && topBarBackend.weatherLoaded
+                horizontalPadding: Math.max(5, Math.round(6 * topBarWin.barScale))
+                active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
+                onClicked: topBarWin.toggleCalendar(dock.liveTopBarClockPosition === 0 ? rightClockBtn : weatherChipBtn)
+
+                Kirigami.Icon {
+                    source: topBarBackend.weatherIconName || "weather-clear-symbolic"
+                    implicitWidth: Math.max(14, topBarWin.barIconPx - 1)
+                    implicitHeight: Math.max(14, topBarWin.barIconPx - 1)
+                    isMask: false
+                    smooth: true
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: topBarBackend.weatherTempC + "°"
+                    color: topBarWin.barTextPrimary
+                    font.pixelSize: topBarWin.barFontSecondaryPx
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
@@ -1433,12 +1893,7 @@ Window {
                 active: Boolean(topBarWin.popupHost && topBarWin.popupHost.visible && topBarWin.popupHost.activeView === "calendar")
                 onClicked: topBarWin.toggleCalendar(rightClockBtn)
 
-                Text {
-                    text: topBarWin.clockText
-                    color: topBarWin.barTextPrimary
-                    font.pixelSize: topBarWin.barFontPrimaryPx
-                    font.weight: Font.DemiBold
-                }
+                TopBarClockLabel {}
             }
         }
     }
@@ -1565,6 +2020,109 @@ Window {
         }
     }
 
+    // Relógio formatado com data suave e hora em destaque tabular
+    component TopBarClockLabel: Row {
+        spacing: Math.max(5, Math.round(6 * topBarWin.barScale))
+
+        Text {
+            text: topBarWin.clockDateText
+            color: topBarWin.barTextSecondary
+            font.pixelSize: Math.max(12, topBarWin.barFontPrimaryPx - 2)
+            font.weight: Font.Medium
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Rectangle {
+            width: Math.max(3, Math.round(3 * topBarWin.barScale))
+            height: width
+            radius: width / 2
+            color: topBarWin.barTextSecondary
+            opacity: 0.45
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Text {
+            text: topBarWin.clockTimeText
+            color: topBarWin.barTextPrimary
+            font.pixelSize: topBarWin.barFontPrimaryPx
+            font.weight: Font.Bold
+            font.features: ({ "tnum": 1 })
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    // Micro-chip vítreo para métricas do Monitor de Hardware
+    component HwMetricChip: Rectangle {
+        id: hwChip
+        property string labelText: ""
+        property string valueText: "--"
+        property color accentColor: "#38BDF8"
+        property color valueColor: "#38BDF8"
+        property bool elevated: false
+        property int minValueWidth: 28
+        property int valuePixelSize: topBarWin.barHwValuePx
+
+        readonly property int chipPadX: Math.max(5, Math.round(6 * topBarWin.barScale))
+
+        implicitWidth: hwChipRow.implicitWidth + chipPadX * 2
+        implicitHeight: Math.max(18, Math.min(topBarWin.effectiveBarHeight - 4, Math.round(21 * topBarWin.barScale)))
+        radius: Math.round(implicitHeight / 2)
+        color: Qt.rgba(accentColor.r, accentColor.g, accentColor.b,
+                       elevated ? 0.20 : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? 0.11 : 0.12))
+        border.width: 1
+        border.color: Qt.rgba(accentColor.r, accentColor.g, accentColor.b,
+                              elevated ? 0.55 : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? 0.26 : 0.24))
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+
+        Row {
+            id: hwChipRow
+            anchors.centerIn: parent
+            spacing: Math.max(3, Math.round(4 * topBarWin.barScale))
+
+            Item {
+                readonly property int dotPx: Math.max(4, Math.round(5 * topBarWin.barScale))
+                width: dotPx
+                height: dotPx
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    visible: hwChip.elevated
+                    anchors.centerIn: parent
+                    width: parent.width + 4
+                    height: width
+                    radius: width / 2
+                    color: hwChip.accentColor
+                    opacity: 0.35
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: hwChip.accentColor
+                }
+            }
+
+            Text {
+                text: hwChip.labelText
+                color: hwChip.elevated ? hwChip.accentColor : topBarWin.barTextSecondary
+                font.pixelSize: topBarWin.barHwLabelPx
+                font.weight: Font.DemiBold
+                opacity: 0.88
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: hwChip.valueText
+                color: hwChip.valueColor
+                font.pixelSize: hwChip.valuePixelSize
+                font.weight: Font.Bold
+                font.features: ({ "tnum": 1 })
+                width: Math.max(implicitWidth, hwChip.minValueWidth)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
+
     // Botão pill reutilizável da barra superior
     component BarPillButton: Rectangle {
         id: pill
@@ -1572,6 +2130,9 @@ Window {
         property bool active: false
         property int horizontalPadding: Math.max(6, Math.round(8 * topBarWin.barScale))
         property real maxContentWidth: 9999
+        property color idleColor: "transparent"
+        property color idleBorderColor: "transparent"
+        property string backdropImageUrl: ""
         readonly property bool hovered: pillMa.containsMouse
         signal clicked()
         signal middleClicked()
@@ -1581,10 +2142,52 @@ Window {
         implicitWidth: Math.min(maxContentWidth, innerBox.implicitWidth + horizontalPadding * 2)
         implicitHeight: Math.max(20, topBarWin.effectiveBarHeight - 2)
         radius: Math.min(Math.round(9 * topBarWin.barScale), Math.round(implicitHeight / 2))
-        color: active ? topBarWin.pillActiveColor : (pillMa.containsMouse ? topBarWin.pillHoverColor : "transparent")
+        color: active ? topBarWin.pillActiveColor : (pillMa.containsMouse ? topBarWin.pillHoverColor : idleColor)
+        border.width: 1
+        border.color: active
+                      ? topBarWin.pillBorderColor
+                      : (pillMa.containsMouse
+                         ? Qt.rgba(topBarWin.pillBorderColor.r, topBarWin.pillBorderColor.g, topBarWin.pillBorderColor.b, 0.70)
+                         : idleBorderColor)
+        scale: pillMa.pressed ? 0.96 : 1.0
+        clip: true
         Layout.alignment: Qt.AlignVCenter
 
         Behavior on color { ColorAnimation { duration: 90 } }
+        Behavior on border.color { ColorAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+        // Brilho ambiente opcional de miniatura (Dynamic Island Mídia)
+        Item {
+            anchors.fill: parent
+            visible: pill.backdropImageUrl.length > 0 && pillBgImg.status === Image.Ready
+            opacity: pill.hovered || pill.active ? 0.22 : 0.14
+
+            Image {
+                id: pillBgImg
+                anchors.fill: parent
+                source: pill.backdropImageUrl
+                sourceSize: Qt.size(24, 24)
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                smooth: true
+            }
+
+            Rectangle {
+                id: pillFadeRect
+                anchors.fill: parent
+                readonly property color tintBase: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk)
+                                                  ? Qt.rgba(0.95, 0.96, 0.99, 1.0)
+                                                  : Qt.rgba(0.05, 0.06, 0.09, 1.0)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.rgba(pillFadeRect.tintBase.r, pillFadeRect.tintBase.g, pillFadeRect.tintBase.b, 0.78) }
+                    GradientStop { position: 0.35; color: Qt.rgba(pillFadeRect.tintBase.r, pillFadeRect.tintBase.g, pillFadeRect.tintBase.b, 0.25) }
+                    GradientStop { position: 1.0; color: Qt.rgba(pillFadeRect.tintBase.r, pillFadeRect.tintBase.g, pillFadeRect.tintBase.b, 0.85) }
+                }
+            }
+        }
 
         Row {
             id: innerBox

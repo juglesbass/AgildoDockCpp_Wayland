@@ -79,6 +79,7 @@ class TestTaskBackend : public QObject
     void deferredStartupLoadsKnownAppsAsync();
     void startDetachedInAppScopeDoubleForkAndEnv();
     void layerShellPopupAnchorsAndFullscreenOverlay();
+    void parseDropInfoFallsBackWhenCustomIconUnreadable();
 };
 
 static int initAppDetails()
@@ -394,6 +395,23 @@ void TestTaskBackend::fullscreenAndMaximizedGeometryHelpers()
     // Fallback seguro para geometria vazia
     QVERIFY(DockWindowManagement::windowBelongsToScreen(QRect(), primaryScreen));
     QVERIFY(!DockWindowManagement::windowGeometryCoversScreen(QRect(), primaryScreen));
+
+    // Desviar da janela ativa (tiling lado a lado e flutuantes em Hyprland)
+    const QRect hyprScreen(0, 0, 1920, 1080);
+    const QRect tiledLeft(10, 10, 945, 1060);
+    const QRect tiledRight(965, 10, 945, 1060);
+    const QRect floatingCenter(510, 180, 900, 720);
+    const QRect floatingNearBottom(510, 420, 900, 620);
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(tiledLeft, hyprScreen, 0, 88));
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(tiledRight, hyprScreen, 0, 88));
+    QVERIFY(!DockWindowManagement::windowIntersectsDockEdge(floatingCenter, hyprScreen, 0, 88));
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(floatingNearBottom, hyprScreen, 0, 88));
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(tiledLeft, hyprScreen, 2, 88));
+    QVERIFY(!DockWindowManagement::windowIntersectsDockEdge(tiledRight, hyprScreen, 2, 88));
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(tiledRight, hyprScreen, 3, 88));
+    QVERIFY(DockWindowManagement::windowIntersectsDockEdge(tiledLeft, hyprScreen, 1, 56));
+    QVERIFY(!DockWindowManagement::windowIntersectsDockEdge(floatingCenter, hyprScreen, 1, 56));
+    QVERIFY(!DockWindowManagement::windowIntersectsDockEdge(QRect(), hyprScreen, 0, 88));
 }
 
 void TestTaskBackend::hardwareMonitorParsers()
@@ -1382,6 +1400,64 @@ void TestTaskBackend::layerShellPopupAnchorsAndFullscreenOverlay()
                                  LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
                                  LayerShellQt::Window::AnchorRight);
     QCOMPARE(tlw->margins(), QMargins(0, 26, 0, 0));
+}
+
+void TestTaskBackend::parseDropInfoFallsBackWhenCustomIconUnreadable()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString fakePng = dir.filePath(QStringLiteral("fake.png"));
+    {
+        QFile img(fakePng);
+        QVERIFY(img.open(QIODevice::WriteOnly));
+        img.write("RIFF\x00\x00\x00\x00WEBP", 12);
+    }
+
+    const QString customDesktop = dir.filePath(QStringLiteral("custom_test_app.desktop"));
+    {
+        QFile f(customDesktop);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("[Desktop Entry]\nType=Application\nName=Custom Test\nExec=custom_test_app\nIcon=");
+        f.write(fakePng.toUtf8());
+        f.write("\n");
+    }
+
+    const QString validPng = dir.filePath(QStringLiteral("valid.png"));
+    QImage validImg(16, 16, QImage::Format_ARGB32);
+    validImg.fill(Qt::red);
+    QVERIFY(validImg.save(validPng, "PNG"));
+
+    const QString validDesktop = dir.filePath(QStringLiteral("valid_test_app.desktop"));
+    {
+        QFile f(validDesktop);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("[Desktop Entry]\nType=Application\nName=Valid Test\nExec=valid_test_app\nIcon=");
+        f.write(validPng.toUtf8());
+        f.write("\n");
+    }
+
+    TaskBackend backend;
+    const QVariantMap customRes = backend.parseDropInfo(QUrl::fromLocalFile(customDesktop).toString());
+    const QString resolvedFallback = customRes.value(QStringLiteral("icon")).toString();
+    QVERIFY(resolvedFallback != fakePng);
+    QCOMPARE(resolvedFallback, QStringLiteral("custom_test_app"));
+
+    const QVariantMap validRes = backend.parseDropInfo(QUrl::fromLocalFile(validDesktop).toString());
+    QCOMPARE(validRes.value(QStringLiteral("icon")).toString(), validPng);
+
+    if (QFileInfo::exists(QStringLiteral("/usr/share/applications/zen.desktop"))) {
+        const QString overrideZenDesktop = dir.filePath(QStringLiteral("zen.desktop"));
+        QFile f(overrideZenDesktop);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("[Desktop Entry]\nType=Application\nName=Zen\nExec=zen\nIcon=");
+        f.write(dir.filePath(QStringLiteral("missing.png")).toUtf8());
+        f.write("\n");
+        f.close();
+
+        const QVariantMap zenRes = backend.parseDropInfo(QUrl::fromLocalFile(overrideZenDesktop).toString());
+        QCOMPARE(zenRes.value(QStringLiteral("icon")).toString(), QStringLiteral("zen-browser"));
+    }
 }
 
 QTEST_MAIN(TestTaskBackend)

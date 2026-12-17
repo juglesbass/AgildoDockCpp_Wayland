@@ -56,7 +56,8 @@ Window {
     readonly property bool ctxIsGenericSystem: (ctxIsSystem || ctxIsLauncher) && !ctxIsTrash
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+    readonly property bool useFullScreenOverlay: Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
+    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && DockTheme.presetMaterial(dock.livePresetName).glassLensEnabled === true
 
     // Fundo de vidro translúcido para o blur nativo do KWin aparecer com nitidez.
     readonly property color panelBgColor: {
@@ -75,16 +76,22 @@ Window {
     readonly property real menuPadW: Math.round(7 * dock.liveScaleFactor)
     readonly property real menuPadH: Math.round(7 * dock.liveScaleFactor)
     readonly property real menuShadowPad: Math.round(14 * dock.liveScaleFactor)
-    readonly property real menuFloatGap: Math.round(10 * dock.liveScaleFactor)
+    readonly property real menuFloatGap: Math.round(12 * dock.liveScaleFactor)
     readonly property real menuSideGap: Math.round(12 * dock.liveScaleFactor)
     readonly property real rowHeight: Math.round(33 * dock.liveScaleFactor)
     readonly property real rowSpacing: 2
 
     readonly property real menuContentW: Math.round(256 * dock.liveScaleFactor)
     readonly property real menuContentH: Math.max(44, Math.round(column.implicitHeight + (menuPadH * 2)))
+    readonly property int overlayScreenWidth: (menuWin.dock.screen || menuWin.screen) ? (menuWin.dock.screen || menuWin.screen).width : 1920
+    readonly property int overlayScreenHeight: (menuWin.dock.screen || menuWin.screen) ? (menuWin.dock.screen || menuWin.screen).height : 1080
+    property real overlayPanelX: 0
+    property real overlayPanelY: 0
+    property real inlineSubX: 0
+    property real inlineSubY: 0
 
-    width: Math.round(menuContentW + (menuPadW * 2) + (menuShadowPad * 2))
-    height: Math.round(menuContentH + (menuShadowPad * 2))
+    width: useFullScreenOverlay ? overlayScreenWidth : Math.round(menuContentW + (menuPadW * 2) + (menuShadowPad * 2))
+    height: useFullScreenOverlay ? overlayScreenHeight : Math.round(menuContentH + (menuShadowPad * 2))
     // Sem Qt.Popup e com transientParent: null: a janela já é posicionada como superfície LayerShell,
     // evitando que o QtWayland tente criar um xdg_popup anexado à doca ("Cannot attach popup of unknown type").
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
@@ -130,7 +137,7 @@ Window {
     }
 
     onActiveChanged: {
-        if (!active && visible && !recentSubmenuWin.active && !menuOpenGraceTimer.running) {
+        if (!active && visible && (useFullScreenOverlay || !recentSubmenuWin.active) && !menuOpenGraceTimer.running) {
             focusLossDismissTimer.restart()
         } else if (active) {
             focusLossDismissTimer.stop()
@@ -142,7 +149,7 @@ Window {
         interval: 60
         repeat: false
         onTriggered: {
-            if (menuWin.visible && !menuWin.active && !recentSubmenuWin.active && !menuWin.dock.active) {
+            if (menuWin.visible && !menuWin.active && (menuWin.useFullScreenOverlay || !recentSubmenuWin.active) && !menuWin.dock.active) {
                 menuWin.closeMenu()
             }
         }
@@ -205,10 +212,25 @@ Window {
         if (!recentSubmenuAnchor || !recentSubmenuOpen) {
             return
         }
-        var subW = recentSubmenuWin.width
-        var subH = recentSubmenuWin.height
+        var subW = useFullScreenOverlay ? inlineRecentSubPanel.width : recentSubmenuWin.width
+        var subH = useFullScreenOverlay ? inlineRecentSubPanel.height : recentSubmenuWin.height
+        var gap = Math.round(6 * dock.liveScaleFactor)
+
+        if (useFullScreenOverlay) {
+            var rowInRoot = recentSubmenuAnchor.mapToItem(menuRoot, 0, 0)
+            var tx = Math.round(menuPanel.x + menuPanel.width + gap)
+            if (tx + subW > menuRoot.width - 8) {
+                tx = Math.round(menuPanel.x - subW - gap)
+            }
+            tx = Math.max(8, Math.min(Math.max(8, menuRoot.width - subW - 8), tx))
+            var ty = Math.round(rowInRoot.y - menuPadH)
+            ty = Math.max(8, Math.min(Math.max(8, menuRoot.height - subH - 8), ty))
+            menuWin.inlineSubX = tx
+            menuWin.inlineSubY = ty
+            return
+        }
+
         var rowLocal = recentSubmenuAnchor.mapToItem(null, 0, 0)
-        var gap = Math.round(4 * dock.liveScaleFactor)
         var targetX = Math.round(lastMenuScreenX + rowLocal.x + recentSubmenuAnchor.width + gap)
         var targetY = Math.round(lastMenuScreenY + rowLocal.y - menuShadowPad)
 
@@ -329,8 +351,6 @@ Window {
     }
 
     function _repositionAtRootPoint(relX, relY) {
-        var menuW = menuWin.width
-        var menuH = menuWin.height
         var edge = menuWin.dock.liveDockEdge
         var sc = menuWin.dock.screen || menuWin.screen
 
@@ -350,29 +370,62 @@ Window {
         var clickLocalY = dockLocalY + relY
 
         var barDepth = Math.round(menuWin.dock.effectiveBarThickness + (menuWin.dock.liveDockMargin * menuWin.dock.liveScaleFactor))
+        var iconPeakExtra = Math.max(0, Math.round(menuWin.dock.dockIconTopOverflowPx))
+        var dockClearance = barDepth + iconPeakExtra
+
+        if (menuWin.useFullScreenOverlay) {
+            var panelW = Math.round(menuWin.menuContentW + (menuWin.menuPadW * 2))
+            var panelH = Math.round(menuWin.menuContentH)
+            var px = 0
+            var py = 0
+            if (edge === 2) {
+                px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(dockClearance + menuSideGap)))
+                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
+            } else if (edge === 3) {
+                px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(screenWidth - dockClearance - menuSideGap - panelW)))
+                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
+            } else if (edge === 1) {
+                px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(clickLocalX - panelW * 0.5)))
+                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(dockClearance + menuFloatGap)))
+            } else {
+                px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(clickLocalX - panelW * 0.5)))
+                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(screenHeight - dockClearance - menuFloatGap - panelH)))
+            }
+            menuWin.overlayPanelX = px
+            menuWin.overlayPanelY = py
+            menuWin.lastMenuScreenX = screenVirtualX + px
+            menuWin.lastMenuScreenY = screenVirtualY + py
+            if (menuWin.recentSubmenuOpen) {
+                Qt.callLater(menuWin.repositionRecentSubmenu)
+            }
+            return
+        }
+
+        var menuW = menuWin.width
+        var menuH = menuWin.height
         var marginX = 0
         var marginY = 0
         var clampedLocalX = 0
         var clampedLocalY = 0
 
         if (edge === 2) {
-            marginX = Math.max(4, Math.round(barDepth + menuSideGap - menuShadowPad))
+            marginX = Math.max(4, Math.round(dockClearance + menuSideGap - menuShadowPad))
             marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
             clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, marginX))
             clampedLocalY = marginY
         } else if (edge === 3) {
-            marginX = Math.max(4, Math.round(barDepth + menuSideGap - menuShadowPad))
+            marginX = Math.max(4, Math.round(dockClearance + menuSideGap - menuShadowPad))
             marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
             clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, screenWidth - menuW - marginX))
             clampedLocalY = marginY
         } else if (edge === 1) {
             marginX = Math.max(4, Math.min(screenWidth - menuW - 4, Math.round(clickLocalX - menuW / 2)))
-            marginY = Math.max(4, Math.round(barDepth + menuFloatGap - menuShadowPad))
+            marginY = Math.max(4, Math.round(dockClearance + menuFloatGap - menuShadowPad))
             clampedLocalX = marginX
             clampedLocalY = Math.max(4, Math.min(screenHeight - menuH - 4, marginY))
         } else {
             marginX = Math.max(4, Math.min(screenWidth - menuW - 4, Math.round(clickLocalX - menuW / 2)))
-            marginY = Math.max(4, Math.round(barDepth + menuFloatGap - menuShadowPad))
+            marginY = Math.max(4, Math.round(dockClearance + menuFloatGap - menuShadowPad))
             clampedLocalX = marginX
             clampedLocalY = Math.max(4, Math.min(screenHeight - menuH - 4, screenHeight - menuH - marginY))
         }
@@ -422,7 +475,9 @@ Window {
             submenuHoverOpenTimer.stop()
             menuOpenGraceTimer.restart()
             dock.lockDockForContextMenu(true, ctxIsSurfaceMenu ? -1 : ctxLogicalCenter)
-            taskBackend.applyLayerShellKeyboardMode(2)
+            if (!useFullScreenOverlay) {
+                taskBackend.applyLayerShellKeyboardMode(2)
+            }
             scheduleReposition()
             applyMenuBlur()
             Qt.callLater(applyMenuBlur)
@@ -432,7 +487,9 @@ Window {
                 taskBackend.enableWindowBlur(menuWin, false)
             }
             dock.lockDockForContextMenu(false)
-            dock.applyLayerShellFromSettings()
+            if (!useFullScreenOverlay) {
+                dock.applyLayerShellFromSettings()
+            }
             recentSubmenuOpen = false
             recentSubmenuAllowed = false
             recentSubmenuAnchor = null
@@ -479,7 +536,7 @@ Window {
     Connections {
         target: menuWin.dock
         function onActiveChanged() {
-            if (menuWin.visible && !menuWin.dock.active && !menuWin.active && !recentSubmenuWin.active && !menuOpenGraceTimer.running) {
+            if (!menuWin.useFullScreenOverlay && menuWin.visible && !menuWin.dock.active && !menuWin.active && !recentSubmenuWin.active && !menuOpenGraceTimer.running) {
                 focusLossDismissTimer.restart()
             }
         }
@@ -490,12 +547,13 @@ Window {
         onActivated: menuWin.closeMenu()
     }
 
-    // Ocultar automaticamente quando o mouse sai de cima do menu de contexto
+    // Ocultar automaticamente quando o mouse sai de cima do menu de contexto (modo não-overlay)
     HoverHandler {
         id: contextMenuHover
+        enabled: !menuWin.useFullScreenOverlay
         target: menuWin.contentItem
         onHoveredChanged: {
-            if (!hovered && menuWin.visible) {
+            if (!menuWin.useFullScreenOverlay && !hovered && menuWin.visible) {
                 contextLeaveDismissTimer.restart()
             } else {
                 contextLeaveDismissTimer.stop()
@@ -508,7 +566,7 @@ Window {
         interval: 420
         repeat: false
         onTriggered: {
-            if (menuWin.visible && !contextMenuHover.hovered && !menuWin.recentSubmenuOpen) {
+            if (!menuWin.useFullScreenOverlay && menuWin.visible && !contextMenuHover.hovered && !menuWin.recentSubmenuOpen) {
                 menuWin.closeMenu()
             }
         }
@@ -518,11 +576,24 @@ Window {
         id: menuRoot
         anchors.fill: parent
 
-        // Painel Principal do Menu (Vidro translúcido integrado ao KWin Blur)
+        // Backdrop transparente clicável no Hyprland para fechar ao clicar fora sem roubar blur
+        MouseArea {
+            anchors.fill: parent
+            visible: menuWin.useFullScreenOverlay
+            enabled: menuWin.useFullScreenOverlay && menuWin.visible
+            acceptedButtons: Qt.AllButtons
+            z: 0
+            onPressed: function(mouse) {
+                mouse.accepted = true
+                menuWin.closeMenu()
+            }
+        }
+
+        // Painel Principal do Menu (Vidro translúcido integrado ao compositor)
         Rectangle {
             id: menuPanel
-            x: menuWin.menuShadowPad
-            y: menuWin.menuShadowPad
+            x: menuWin.useFullScreenOverlay ? menuWin.overlayPanelX : menuWin.menuShadowPad
+            y: menuWin.useFullScreenOverlay ? menuWin.overlayPanelY : menuWin.menuShadowPad
             width: Math.round(menuWin.menuContentW + (menuWin.menuPadW * 2))
             height: menuWin.menuContentH
             radius: Math.round(14 * menuWin.dock.liveScaleFactor)
@@ -531,6 +602,17 @@ Window {
             border.width: 1
             clip: true
             z: 2
+
+            // Impede que cliques em áreas livres dentro do painel caiam no backdrop
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+                onPressed: function(mouse) {
+                    mouse.accepted = true
+                }
+            }
 
             scale: menuWin.visible ? 1.0 : 0.95
             opacity: menuWin.visible ? 1.0 : 0.0
@@ -789,6 +871,9 @@ Window {
                     label: qsTr("Abrir")
                     rowVisible: menuWin.ctxIsAppItem && !menuWin.ctxIsRunning
                     onRowClicked: {
+                        if (menuWin.ctxDelegate && typeof menuWin.ctxDelegate.startLaunchBounce === "function") {
+                            menuWin.ctxDelegate.startLaunchBounce()
+                        }
                         taskBackend.launchApp(menuWin.ctxCmd)
                         menuWin.closeMenu()
                     }
@@ -1049,6 +1134,119 @@ Window {
                 }
             }
         }
+
+        // Submenu inline no Hyprland (mantido dentro do overlay exclusivo sem disputar foco/z-order)
+        Rectangle {
+            id: inlineRecentSubPanel
+            visible: menuWin.useFullScreenOverlay && menuWin.recentSubmenuOpen && menuWin.ctxRecentCount > 0
+            x: menuWin.inlineSubX
+            y: menuWin.inlineSubY
+            width: Math.round(Math.round(248 * menuWin.dock.liveScaleFactor) + (menuWin.menuPadW * 2))
+            height: Math.max(36, Math.round(inlineSubColumn.implicitHeight + (menuWin.menuPadH * 2)))
+            radius: Math.round(14 * menuWin.dock.liveScaleFactor)
+            color: menuWin.panelBgColor
+            border.color: menuWin.panelBorderColor
+            border.width: 1
+            clip: true
+            z: 3
+
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+                onPressed: function(mouse) {
+                    mouse.accepted = true
+                }
+            }
+
+            HoverHandler {
+                onHoveredChanged: {
+                    if (hovered) {
+                        menuWin.cancelRecentSubmenuClose()
+                    } else {
+                        menuWin.scheduleRecentSubmenuClose()
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.max(14, Math.round(parent.height * 0.28))
+                radius: parent.radius
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: menuWin.isLightTheme ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.075) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, parent.radius - 1)
+                color: "transparent"
+                border.color: menuWin.panelInnerRimColor
+                border.width: 1
+            }
+
+            Column {
+                id: inlineSubColumn
+                width: Math.round(248 * menuWin.dock.liveScaleFactor)
+                x: menuWin.menuPadW
+                y: menuWin.menuPadH
+                spacing: menuWin.rowSpacing
+
+                Repeater {
+                    model: menuWin.ctxRecentItems
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: parent.width
+                        height: menuWin.rowHeight
+                        radius: Math.round(8 * menuWin.dock.liveScaleFactor)
+                        color: inlineItemMouse.containsMouse ? menuWin.dock.themeMenuHover : "transparent"
+
+                        Behavior on color { ColorAnimation { duration: 90 } }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Kirigami.Icon {
+                                source: "document-open-data-symbolic"
+                                implicitWidth: Math.round(15 * menuWin.dock.liveScaleFactor)
+                                implicitHeight: Math.round(15 * menuWin.dock.liveScaleFactor)
+                                isMask: true
+                                color: menuWin.dock.themeTextSecondary
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                verticalAlignment: Text.AlignVCenter
+                                text: String(modelData.label || modelData.url || "")
+                                color: menuWin.dock.themeTextPrimary
+                                font.pixelSize: 12.5 * menuWin.dock.liveScaleFactor
+                                elide: Text.ElideMiddle
+                            }
+                        }
+
+                        MouseArea {
+                            id: inlineItemMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: menuWin.cancelRecentSubmenuClose()
+                            onClicked: menuWin.openRecentItem(String(modelData.url || ""))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Submenu flutuante de recentes (vidro translúcido + blur KWin)
@@ -1062,7 +1260,7 @@ Window {
 
         width: Math.round(subContentW + (subPadW * 2) + (menuWin.menuShadowPad * 2))
         height: Math.round(subContentH + (menuWin.menuShadowPad * 2))
-        visible: menuWin.recentSubmenuOpen
+        visible: !menuWin.useFullScreenOverlay && menuWin.recentSubmenuOpen
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus
         color: "transparent"
         transientParent: null

@@ -159,6 +159,16 @@ Item {
                     if (typeof ccView.dock.appSettings.sync === "function") ccView.dock.appSettings.sync()
                 }
             }
+
+            QuickTile {
+                visible: typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland
+                Layout.columnSpan: 2
+                iconName: "input-gaming-symbolic"
+                title: qsTr("Modo Jogo")
+                subtitle: ccView.backend.hyprGameMode ? qsTr("Efeitos pausados (VRAM/GPU)") : qsTr("Desativado")
+                active: ccView.backend.hyprGameMode
+                onTileClicked: ccView.backend.toggleHyprGameMode()
+            }
         }
 
         // ─────── PAINEL EXPANSÍVEL DE REDE (WI-FI & VPN) ───────
@@ -1191,7 +1201,7 @@ Item {
                 implicitHeight: ccView.host.sp(32)
                 radius: ccView.host.sp(9)
                 color: styleQuickMa.containsMouse ? ccView.host.tileHoverColor : ccView.host.tileBgColor
-                border.color: ccView.dock.liveTopBarStyle === 1
+                border.color: ccView.dock.liveTopBarStyle !== 0
                               ? Qt.rgba(ccView.dock.accentFocus.r, ccView.dock.accentFocus.g, ccView.dock.accentFocus.b, 0.45)
                               : ccView.host.panelBorderColor
                 border.width: 1
@@ -1202,7 +1212,7 @@ Item {
                     implicitWidth: ccView.host.sp(15)
                     implicitHeight: ccView.host.sp(15)
                     isMask: true
-                    color: ccView.dock.liveTopBarStyle === 1 ? ccView.dock.accentFocus : ccView.dock.themeTextPrimary
+                    color: ccView.dock.liveTopBarStyle !== 0 ? ccView.dock.accentFocus : ccView.dock.themeTextPrimary
                 }
 
                 MouseArea {
@@ -1211,7 +1221,7 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        ccView.dock.liveTopBarStyle = ccView.dock.liveTopBarStyle === 0 ? 1 : 0
+                        ccView.dock.liveTopBarStyle = (ccView.dock.liveTopBarStyle + 1) % 4
                         ccView.dock.appSettings.topBarStyle = ccView.dock.liveTopBarStyle
                         if (typeof ccView.dock.appSettings.sync === "function") ccView.dock.appSettings.sync()
                     }

@@ -49,6 +49,7 @@ Item {
         property real launchBounceIntensity: 1.0
         property bool autoThemeByActiveApp: false
         property bool followSystemTheme: false
+        property bool hyprWallpaperTint: false
         property bool dockEditMode: false
         property int dockEdge: 0
         property bool dockTaskbarMode: false
@@ -87,6 +88,7 @@ Item {
         property bool showWindowPreviews: false
         property bool topBarEnabled: true
         property int topBarStyle: 0
+        property string topBarTheme: "follow_dock"
         property int topBarHeight: 26
         property int topBarExclusiveGap: 0
         property real topBarOpacity: 0.24
@@ -99,6 +101,7 @@ Item {
         property int topBarClockFormat: 0
         property bool topBarHideInFullscreen: true
         property bool topBarDodgeMaximized: true
+        property bool topBarDodgeActive: false
         property bool topBarAutoHide: false
         property bool topBarDoNotDisturb: false
         property bool topBarShowSearch: true
@@ -139,7 +142,8 @@ Item {
             taskbarMode: dockRoot.liveDockTaskbarMode,
             offX: dockRoot.liveDockOffsetX,
             offY: dockRoot.liveDockOffsetY,
-            topBarExclusiveGap: dockRoot.liveTopBarExclusiveGap
+            topBarExclusiveGap: dockRoot.liveTopBarExclusiveGap,
+            hyprWallpaperTint: dockRoot.liveHyprWallpaperTint
         })
     }
 
@@ -190,6 +194,9 @@ Item {
             if (s.topBarExclusiveGap !== undefined) {
                 dockRoot.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(s.topBarExclusiveGap))))
             }
+            if (s.hyprWallpaperTint !== undefined) {
+                dockRoot.liveHyprWallpaperTint = s.hyprWallpaperTint === true
+            }
             dockRoot.updateZone()
         } catch (e) {
             taskBackend.debugLog("ui", "Falha ao restaurar snapshot de customização.")
@@ -221,7 +228,11 @@ Item {
             syncThemeWithSystem()
         }
         dockRoot.liveAccentMode = t.accent
-        dockRoot.liveBg3dStyle = (dockRoot.liveBg3dStyle === 4 && t.bg3d !== 0) ? 4 : t.bg3d
+        dockRoot.liveBg3dStyle = (dockRoot.liveBg3dStyle === 4 && t.bg3d === 3) ? 4 : t.bg3d
+        if (t.bg3d === 5) {
+            dockRoot.liveDockMargin = 0
+            dockRoot.liveTopBarStyle = 3
+        }
         dockRoot.liveIndicatorStyle = t.indicator
         dockRoot.liveMonochromeIcons = t.mono
         dockRoot.liveBgOpacity = t.opacity
@@ -377,6 +388,7 @@ Item {
         dockRoot.liveLaunchBounceIntensity = dockSettings.launchBounceIntensity
         dockRoot.liveAutoThemeByActiveApp = dockSettings.autoThemeByActiveApp
         dockRoot.liveFollowSystemTheme = dockSettings.followSystemTheme === true
+        dockRoot.liveHyprWallpaperTint = dockSettings.hyprWallpaperTint === true
         dockRoot.liveDockEditMode = dockSettings.dockEditMode
         dockRoot.liveDockEdge = Math.max(0, Math.min(3, dockSettings.dockEdge !== undefined ? dockSettings.dockEdge : 0))
         dockRoot.liveDockTaskbarMode = dockSettings.dockTaskbarMode === true
@@ -439,6 +451,7 @@ Item {
         dockRoot.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
         dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0
+        dockRoot.liveTopBarTheme = (dockSettings.topBarTheme && String(dockSettings.topBarTheme).length > 0) ? String(dockSettings.topBarTheme) : "follow_dock"
         dockRoot.liveTopBarHeight = Math.max(22, Math.min(52, dockSettings.topBarHeight !== undefined ? dockSettings.topBarHeight : 26))
         dockRoot.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dockSettings.topBarExclusiveGap !== undefined ? dockSettings.topBarExclusiveGap : 0))))
         dockRoot.liveTopBarOpacity = Math.max(0.08, Math.min(0.96, dockSettings.topBarOpacity !== undefined ? dockSettings.topBarOpacity : 0.24))
@@ -451,6 +464,7 @@ Item {
         dockRoot.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dockSettings.topBarClockFormat || 0))))
         dockRoot.liveTopBarHideInFullscreen = dockSettings.topBarHideInFullscreen !== undefined ? dockSettings.topBarHideInFullscreen : true
         dockRoot.liveTopBarDodgeMaximized = dockSettings.topBarDodgeMaximized !== undefined ? dockSettings.topBarDodgeMaximized : true
+        dockRoot.liveTopBarDodgeActive = dockSettings.topBarDodgeActive === true
         dockRoot.liveTopBarAutoHide = dockSettings.topBarAutoHide === true
         dockRoot.liveTopBarDoNotDisturb = dockSettings.topBarDoNotDisturb === true
         dockRoot.liveTopBarShowSearch = dockSettings.topBarShowSearch !== undefined ? dockSettings.topBarShowSearch : true

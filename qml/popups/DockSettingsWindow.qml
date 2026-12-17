@@ -10,8 +10,10 @@ Window {
 
     required property var dock
 
+    readonly property bool isHyprland: typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland
+
     visible: false
-    width: 880
+    width: 900
     height: Math.min(720, Math.max(620, Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 96 : 720))
     minimumWidth: 740
     maximumWidth: 1300
@@ -20,28 +22,18 @@ Window {
     title: qsTr("Configurações — AgildoDock")
 
     readonly property bool settingsDark: dock.liveThemeMode === 0 || dock.liveThemeMode === 2 || dock.liveThemeMode === 3
-    // Fundos translúcidos para o Hyprland borrar o que está atrás da janela.
-    // As camadas se somam: conteúdo ~78%, cabeçalho/lateral/rodapé ~84% e
-    // cards ~87% de cobertura (no tema claro, 82/87/90). Por isso o cabeçalho
-    // e os cards têm alfa próprio baixo: eles ficam por cima do fundo da
-    // janela. Formato #AARRGGBB.
-    readonly property color uiBgColor: settingsDark ? "#C716181F" : "#D1F0F2F5"
-    readonly property color uiHeaderBg: settingsDark ? "#46101218" : "#47E4E7EC"
-    readonly property color uiCardBg: settingsDark ? "#681E2129" : "#6BFFFFFF"
-    // Borda quase invisivel: o card passa a separar-se do fundo pelo contraste
-    // e pela sombra, nao por um risco duro de 1px. Ver uiCardRadius.
-    readonly property color uiCardBorder: settingsDark ? "#282C36" : "#D0D5DD"
-    readonly property color uiTextPrimary: settingsDark ? "#F3F4F6" : "#111827"
-    readonly property color uiTextSecondary: settingsDark ? "#9AA1AE" : "#6B7280"
+    readonly property color uiBgColor: settingsDark ? "#DF0B0E15" : "#EAF3F6FA"
+    readonly property color uiHeaderBg: settingsDark ? "#5207090F" : "#66E5E9F1"
+    readonly property color uiCardBg: settingsDark ? "#85141823" : "#ADFFFFFF"
+    readonly property color uiCardBorder: settingsDark ? "#1EFFFFFF" : "#22000000"
+    readonly property color uiGlassBorder: settingsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+    readonly property color uiTextPrimary: settingsDark ? "#F4F6FA" : "#111827"
+    readonly property color uiTextSecondary: settingsDark ? "#9CA4B4" : "#64748B"
 
-    // O destaque vem da MESMA paleta que a doca usa, em vez de um azul cravado.
-    // Antes o utilizador escolhia "Destaque: Roxo" e a propria janela onde fez a
-    // escolha continuava azul -- a unica peca do sistema que ignorava a opcao.
     readonly property color uiAccent: dock.accentIdle
     readonly property color uiAccentSoft: dock.accentFocus
-    // Texto sobre o destaque: as cinco cores da paleta sao claras, por isso o
-    // contraste vem de escurecer, nao de branco por cima.
-    readonly property color uiAccentActiveText: "#14161B"
+    readonly property real uiAccentLum: (0.299 * uiAccent.r) + (0.587 * uiAccent.g) + (0.114 * uiAccent.b)
+    readonly property color uiAccentActiveText: uiAccentLum > 0.52 ? "#0A0C12" : "#FFFFFF"
 
     // ---- Escala tipografica -------------------------------------------------
     // Havia 32 usos de 12px e 11 de 14px: praticamente dois niveis para titulo,
@@ -73,9 +65,19 @@ Window {
     readonly property color uiDanger: "#EF4444"
     readonly property color uiWarning: "#F59E0B"
 
-    color: uiBgColor
-    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    color: isHyprland ? "transparent" : uiBgColor
+    flags: isHyprland ? (Qt.Window | Qt.FramelessWindowHint) : (Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
     transientParent: null
+
+    palette.window: uiBgColor
+    palette.windowText: uiTextPrimary
+    palette.base: settingsDark ? "#181C26" : "#FFFFFF"
+    palette.text: uiTextPrimary
+    palette.button: settingsDark ? "#1E2432" : "#E5E7EB"
+    palette.buttonText: uiTextPrimary
+    palette.highlight: uiAccent
+    palette.highlightedText: uiAccentActiveText
+    palette.mid: uiCardBorder
 
     function syncWindowBlur() {
         if (!visible || typeof taskBackend === "undefined" || !taskBackend) {
@@ -116,6 +118,7 @@ Window {
 
     // 0: Comportamento, 1: Aparência, 2: Ajustes & Efeitos, 3: Barra Superior
     property int activeTab: 0
+    onActiveTabChanged: tabFadeAnim.restart()
     readonly property var sidebarCategories: [
         { label: qsTr("Comportamento"), icon: "settings-configure-symbolic" },
         { label: qsTr("Aparência"), icon: "draw-brush-symbolic" },
@@ -200,6 +203,7 @@ Window {
         dock.liveLaunchBounceIntensity = dock.appSettings.launchBounceIntensity
         dock.liveAutoThemeByActiveApp = dock.appSettings.autoThemeByActiveApp
         dock.liveFollowSystemTheme = dock.appSettings.followSystemTheme === true
+        dock.liveHyprWallpaperTint = dock.appSettings.hyprWallpaperTint === true
         dock.liveDockEditMode = dock.appSettings.dockEditMode
         dock.liveDockEdge = dock.appSettings.dockEdge
         dock.liveDockTaskbarMode = dock.appSettings.dockTaskbarMode === true
@@ -238,6 +242,7 @@ Window {
         dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : false
         dock.liveTopBarEnabled = dock.appSettings.topBarEnabled !== undefined ? dock.appSettings.topBarEnabled : true
         dock.liveTopBarStyle = dock.appSettings.topBarStyle !== undefined ? dock.appSettings.topBarStyle : 0
+        dock.liveTopBarTheme = (dock.appSettings.topBarTheme && String(dock.appSettings.topBarTheme).length > 0) ? String(dock.appSettings.topBarTheme) : "follow_dock"
         dock.liveTopBarHeight = dock.appSettings.topBarHeight !== undefined ? dock.appSettings.topBarHeight : 26
         dock.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(dock.appSettings.topBarExclusiveGap !== undefined ? dock.appSettings.topBarExclusiveGap : 0))))
         dock.liveTopBarOpacity = dock.appSettings.topBarOpacity !== undefined ? dock.appSettings.topBarOpacity : 0.24
@@ -250,6 +255,7 @@ Window {
         dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(dock.appSettings.topBarClockFormat || 0))))
         dock.liveTopBarHideInFullscreen = dock.appSettings.topBarHideInFullscreen !== undefined ? dock.appSettings.topBarHideInFullscreen : true
         dock.liveTopBarDodgeMaximized = dock.appSettings.topBarDodgeMaximized !== undefined ? dock.appSettings.topBarDodgeMaximized : true
+        dock.liveTopBarDodgeActive = dock.appSettings.topBarDodgeActive === true
         dock.liveTopBarAutoHide = dock.appSettings.topBarAutoHide === true
         dock.liveTopBarShowSearch = dock.appSettings.topBarShowSearch !== undefined ? dock.appSettings.topBarShowSearch : true
         dock.liveTopBarShowNotifications = dock.appSettings.topBarShowNotifications !== undefined ? dock.appSettings.topBarShowNotifications : true
@@ -306,6 +312,7 @@ Window {
             dock.appSettings.launchBounceIntensity = dock.liveLaunchBounceIntensity
             dock.appSettings.autoThemeByActiveApp = dock.liveAutoThemeByActiveApp
             dock.appSettings.followSystemTheme = dock.liveFollowSystemTheme
+            dock.appSettings.hyprWallpaperTint = dock.liveHyprWallpaperTint
             dock.appSettings.dockEditMode = dock.liveDockEditMode
             dock.appSettings.dockEdge = dock.liveDockEdge
             dock.appSettings.dockTaskbarMode = dock.liveDockTaskbarMode
@@ -344,6 +351,7 @@ Window {
             dock.appSettings.showWindowPreviews = dock.liveShowWindowPreviews
             dock.appSettings.topBarEnabled = dock.liveTopBarEnabled
             dock.appSettings.topBarStyle = dock.liveTopBarStyle
+            dock.appSettings.topBarTheme = dock.liveTopBarTheme
             dock.appSettings.topBarHeight = dock.liveTopBarHeight
             dock.appSettings.topBarExclusiveGap = Math.max(0, Math.min(24, Math.round(dock.liveTopBarExclusiveGap)))
             dock.appSettings.topBarOpacity = dock.liveTopBarOpacity
@@ -356,6 +364,7 @@ Window {
             dock.appSettings.topBarClockFormat = dock.liveTopBarClockFormat
             dock.appSettings.topBarHideInFullscreen = dock.liveTopBarHideInFullscreen
             dock.appSettings.topBarDodgeMaximized = dock.liveTopBarDodgeMaximized
+            dock.appSettings.topBarDodgeActive = dock.liveTopBarDodgeActive
             dock.appSettings.topBarAutoHide = dock.liveTopBarAutoHide
             dock.appSettings.topBarShowSearch = dock.liveTopBarShowSearch
             dock.appSettings.topBarShowNotifications = dock.liveTopBarShowNotifications
@@ -410,6 +419,7 @@ Window {
     function restaurarPadroes() {
         dock.pushCustomizationHistory()
         dock.liveFollowSystemTheme = false
+        dock.liveHyprWallpaperTint = false
         dock.liveBg3dStyle = 3
         dock.applyAppearancePreset("Dark Glass")
         dock.liveScaleFactor = 1.0
@@ -440,11 +450,13 @@ Window {
         dock.liveBehaviorPinFileManager = true
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0
+        dock.liveTopBarTheme = "follow_dock"
         dock.liveTopBarExclusiveGap = 0
         dock.liveTopBarClockPosition = 0
         dock.liveTopBarClockFormat = 0
         dock.liveTopBarHideInFullscreen = true
         dock.liveTopBarDodgeMaximized = true
+        dock.liveTopBarDodgeActive = false
         dock.liveTopBarAutoHide = false
         dock.liveMinimizedWindowsPosition = 2
         dock.liveShowWindowPreviews = false
@@ -509,6 +521,9 @@ Window {
             behaviorDodgeWindows: dock.liveBehaviorDodgeWindows,
             topBarEnabled: dock.liveTopBarEnabled,
             topBarStyle: dock.liveTopBarStyle,
+            topBarTheme: dock.liveTopBarTheme,
+            topBarDodgeActive: dock.liveTopBarDodgeActive,
+            hyprWallpaperTint: dock.liveHyprWallpaperTint,
             topBarExclusiveGap: dock.liveTopBarExclusiveGap,
             topBarClockPosition: dock.liveTopBarClockPosition,
             topBarClockFormat: dock.liveTopBarClockFormat,
@@ -561,6 +576,9 @@ Window {
             if (p.dockEdge !== undefined) dock.liveDockEdge = p.dockEdge
             if (p.topBarEnabled !== undefined) dock.liveTopBarEnabled = p.topBarEnabled === true
             if (p.topBarStyle !== undefined) dock.liveTopBarStyle = p.topBarStyle
+            if (p.topBarTheme !== undefined) dock.liveTopBarTheme = String(p.topBarTheme)
+            if (p.topBarDodgeActive !== undefined) dock.liveTopBarDodgeActive = p.topBarDodgeActive === true
+            if (p.hyprWallpaperTint !== undefined) dock.liveHyprWallpaperTint = p.hyprWallpaperTint === true
             if (p.topBarExclusiveGap !== undefined) dock.liveTopBarExclusiveGap = Math.max(0, Math.min(24, Math.round(Number(p.topBarExclusiveGap))))
             if (p.topBarClockPosition !== undefined) dock.liveTopBarClockPosition = p.topBarClockPosition
             if (p.topBarClockFormat !== undefined) dock.liveTopBarClockFormat = Math.max(0, Math.min(2, Math.round(Number(p.topBarClockFormat))))
@@ -601,6 +619,70 @@ Window {
         }
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: settingsWin.visible
+        onActivated: {
+            if (settingsWin.searching) {
+                settingsWin.searchText = ""
+                buscaField.text = ""
+            } else {
+                settingsWin.cancelarValores()
+            }
+        }
+    }
+
+    NumberAnimation {
+        id: tabFadeAnim
+        target: settingsScrollView
+        property: "opacity"
+        from: 0.72
+        to: 1.0
+        duration: 110
+        easing.type: Easing.OutQuad
+    }
+
+    Rectangle {
+        id: glassShell
+        anchors.fill: parent
+        radius: settingsWin.isHyprland ? 16 : 0
+        clip: true
+        color: settingsWin.uiBgColor
+        border.width: settingsWin.isHyprland ? 1 : 0
+        border.color: settingsWin.uiGlassBorder
+        antialiasing: true
+
+        // Realce especular sutil de 1px na borda superior da janela em modo escuro
+        Rectangle {
+            visible: settingsWin.settingsDark && settingsWin.isHyprland
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.topMargin: 1
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            height: 1
+            z: 80
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.22) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        // Alça discreta de redimensionamento no canto inferior direito (Hyprland frameless)
+        MouseArea {
+            visible: settingsWin.isHyprland
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: 16
+            height: 16
+            z: 90
+            cursorShape: Qt.SizeFDiagCursor
+            onPressed: settingsWin.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
+        }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -613,15 +695,26 @@ Window {
             z: 50
             color: settingsWin.uiHeaderBg
 
+            MouseArea {
+                anchors.fill: parent
+                z: 0
+                onPressed: {
+                    if (settingsWin.isHyprland) {
+                        settingsWin.startSystemMove()
+                    }
+                }
+            }
+
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
                 spacing: 16
+                z: 10
 
                 Item {
-                    Layout.preferredWidth: 192
-                    Layout.maximumWidth: 192
+                    Layout.preferredWidth: 204
+                    Layout.maximumWidth: 204
                     Layout.fillWidth: false
                     implicitHeight: brandRow.implicitHeight
 
@@ -631,10 +724,26 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
                         Rectangle {
-                            width: 26; height: 26; radius: 13
-                            color: "#C59B27"
-                            border.color: "#E2B845"; border.width: 1
-                            Text { anchors.centerIn: parent; text: "A"; font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsTitle; color: "#FFFFFF" }
+                            width: 28; height: 28; radius: 8
+                            color: settingsWin.settingsDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+                            border.color: settingsWin.uiCardBorder; border.width: 1
+                            Image {
+                                id: dockBrandImg
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                source: "image://dockicon/agildodock"
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                visible: status === Image.Ready
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "A"
+                                font.weight: Font.DemiBold
+                                font.pixelSize: settingsWin.fsTitle
+                                color: settingsWin.uiTextPrimary
+                                visible: dockBrandImg.status !== Image.Ready
+                            }
                         }
                         Text {
                             text: "AgildoDock"
@@ -642,6 +751,23 @@ Window {
                             font.italic: true
                             font.weight: Font.DemiBold
                             color: settingsWin.uiTextPrimary
+                        }
+                        Rectangle {
+                            visible: settingsWin.isHyprland
+                            implicitWidth: hyprBadgeTxt.implicitWidth + 10
+                            implicitHeight: 18
+                            radius: 9
+                            color: Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.18)
+                            border.width: 1
+                            border.color: Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.38)
+                            Text {
+                                id: hyprBadgeTxt
+                                anchors.centerIn: parent
+                                text: "Hyprland"
+                                font.pixelSize: 10
+                                font.weight: Font.DemiBold
+                                color: settingsWin.uiAccent
+                            }
                         }
                     }
                 }
@@ -670,6 +796,41 @@ Window {
                         Accessible.name: qsTr("Avançado")
                     }
                 }
+
+                // Botão fechar nativo para janela frameless
+                Rectangle {
+                    visible: settingsWin.isHyprland
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    radius: 14
+                    color: closeHeaderMouse.containsMouse ? "#38EF4444" : Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
+                    border.color: closeHeaderMouse.containsMouse ? "#80EF4444" : settingsWin.uiCardBorder
+                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: settingsWin.cancelarValores()
+                    Keys.onReturnPressed: settingsWin.cancelarValores()
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Fechar")
+                    Accessible.onPressAction: settingsWin.cancelarValores()
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✕"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: closeHeaderMouse.containsMouse ? "#FCA5A5" : settingsWin.uiTextSecondary
+                    }
+
+                    MouseArea {
+                        id: closeHeaderMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: settingsWin.cancelarValores()
+                    }
+                }
             }
 
             Rectangle {
@@ -691,7 +852,7 @@ Window {
             // coluna cabem quantas forem precisas, e a busca fica logo acima,
             // que e' onde se procura por ela.
             Rectangle {
-                Layout.preferredWidth: 208
+                Layout.preferredWidth: 220
                 Layout.fillHeight: true
                 color: settingsWin.uiHeaderBg
 
@@ -776,11 +937,24 @@ Window {
                             // Enquanto se procura, nenhuma categoria fica marcada:
                             // o resultado vem de todas, e destacar uma seria mentira.
                             color: isSelected
-                                   ? settingsWin.uiAccent
+                                   ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.18)
                                    : (catMouse.containsMouse
                                       ? (settingsWin.settingsDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05))
                                       : "transparent")
+                            border.width: isSelected ? 1 : 0
+                            border.color: Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.42)
                             Behavior on color { ColorAnimation { duration: 100 } }
+
+                            Rectangle {
+                                visible: catItem.isSelected
+                                width: 3
+                                height: 18
+                                radius: 1.5
+                                anchors.left: parent.left
+                                anchors.leftMargin: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: settingsWin.uiAccent
+                            }
 
                             function activate() {
                                 settingsWin.activeTab = catItem.index
@@ -808,7 +982,7 @@ Window {
                                     implicitWidth: 16
                                     implicitHeight: 16
                                     isMask: true
-                                    color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextSecondary
+                                    color: catItem.isSelected ? settingsWin.uiAccent : settingsWin.uiTextSecondary
                                 }
 
                                 Label {
@@ -816,7 +990,7 @@ Window {
                                     text: catItem.modelData.label
                                     font.pixelSize: settingsWin.fsBody
                                     font.weight: catItem.isSelected ? Font.DemiBold : Font.Normal
-                                    color: catItem.isSelected ? settingsWin.uiAccentActiveText : settingsWin.uiTextPrimary
+                                    color: settingsWin.uiTextPrimary
                                     elide: Text.ElideRight
                                 }
                             }
@@ -995,5 +1169,6 @@ Window {
                 }
             }
         }
+    }
     }
 }

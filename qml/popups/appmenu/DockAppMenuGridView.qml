@@ -125,131 +125,16 @@ GridView {
         }
     }
 
-    // Física de rolagem inercial estilo trackpad macOS (60fps VSync, 0% CPU parada)
+    // Rolagem padrão nativa do Qt/Hyprland
     cacheBuffer: Math.round(cellHeight * 1.5)
     reuseItems: true
-    flickDeceleration: 1500
-    maximumFlickVelocity: 16000
     boundsBehavior: Flickable.DragAndOvershootBounds
-    boundsMovement: Flickable.FollowBoundsBehavior
     highlightMoveDuration: 0
-    pixelAligned: false
 
-    property real scrollVelocity: 0
-    property double lastWheelTimeMs: 0
-    property real wheelBoost: 1.0
-    property bool wheelScrolling: false
-    readonly property bool isScrolling: moving || flicking || Math.abs(scrollVelocity) > 6 || wheelScrolling
-
-    Timer {
-        id: wheelScrollCooldown
-        interval: 120
-        repeat: false
-        onTriggered: macAppsGrid.wheelScrolling = false
-    }
-
-    FrameAnimation {
-        id: macInertialScrollClock
-        running: appMenuWin.visible && macAppsGrid.visible && Math.abs(macAppsGrid.scrollVelocity) > 6
-        onTriggered: {
-            var dt = Math.min(0.05, Math.max(0.001, frameTime))
-            var minY = macAppsGrid.originY
-            var lim = macAppsGrid.maxContentY()
-            if (lim <= minY) {
-                macAppsGrid.scrollVelocity = 0
-                return
-            }
-            var nextY = macAppsGrid.contentY + macAppsGrid.scrollVelocity * dt
-            if (nextY <= minY) {
-                macAppsGrid.contentY = minY
-                macAppsGrid.scrollVelocity = 0
-                return
-            }
-            if (nextY >= lim) {
-                macAppsGrid.contentY = lim
-                macAppsGrid.scrollVelocity = 0
-                return
-            }
-            macAppsGrid.contentY = nextY
-            macAppsGrid.scrollVelocity *= Math.exp(-5.4 * dt)
-            if (Math.abs(macAppsGrid.scrollVelocity) <= 6) {
-                macAppsGrid.scrollVelocity = 0
-            }
-        }
-    }
-
-    function maxContentY() {
-        return Math.max(originY, originY + contentHeight - height)
-    }
+    readonly property bool isScrolling: moving || flicking
 
     function cancelSmoothScroll() {
-        scrollVelocity = 0
-        wheelBoost = 1.0
-        wheelScrolling = false
-    }
-
-    function applyTouchMomentum(stepPx, isDiscreteWheel) {
-        var minY = originY
-        var lim = maxContentY()
-        if (lim <= minY || stepPx === 0) return
-        var now = Date.now()
-        var dtMs = now - lastWheelTimeMs
-        lastWheelTimeMs = now
-
-        if ((scrollVelocity > 0 && stepPx < 0) || (scrollVelocity < 0 && stepPx > 0)) {
-            scrollVelocity = 0
-            wheelBoost = 1.0
-        }
-
-        wheelScrolling = true
-        wheelScrollCooldown.restart()
-
-        if (isDiscreteWheel) {
-            if (dtMs > 0 && dtMs < 140) {
-                wheelBoost = Math.min(2.6, wheelBoost + 0.35)
-            } else if (dtMs > 240) {
-                wheelBoost = 1.0
-            }
-            var impulse = stepPx * 6.8 * wheelBoost
-            scrollVelocity = Math.max(-5600, Math.min(5600, scrollVelocity * 0.55 + impulse))
-        } else {
-            var instantMove = stepPx * 0.65
-            contentY = Math.max(minY, Math.min(lim, contentY + instantMove))
-            var dtSec = Math.max(0.012, Math.min(0.12, dtMs > 0 ? (dtMs / 1000.0) : 0.032))
-            var instVel = (stepPx * 1.45) / dtSec
-            var clampedVel = Math.max(-4800, Math.min(4800, instVel))
-            scrollVelocity = scrollVelocity * 0.45 + clampedVel * 0.55
-        }
-    }
-
-    onDragStarted: cancelSmoothScroll()
-    onContentHeightChanged: {
-        var lim = maxContentY()
-        if (contentY > lim) contentY = lim
-    }
-
-    WheelHandler {
-        id: gridWheelHandler
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: function(evento) {
-            if (macAppsGrid.maxContentY() <= macAppsGrid.originY) return
-            var pixels = evento.pixelDelta.y !== 0 ? evento.pixelDelta.y : evento.pixelDelta.x
-            if (pixels !== 0) {
-                macAppsGrid.applyTouchMomentum(-pixels * 1.65, false)
-                evento.accepted = true
-                return
-            }
-            var graus = evento.angleDelta.y !== 0 ? evento.angleDelta.y : evento.angleDelta.x
-            if (graus === 0) return
-            var cliques = graus / 120.0
-            if (Math.abs(graus) < 120) {
-                macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight * 2.15, false)
-                evento.accepted = true
-                return
-            }
-            macAppsGrid.applyTouchMomentum(-cliques * macAppsGrid.cellHeight, true)
-            evento.accepted = true
-        }
+        returnToBounds()
     }
 
     // Barra de rolagem fina translúcida estilo macOS Tahoe

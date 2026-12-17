@@ -223,6 +223,7 @@ class TaskBackend : public QObject
     void iconThemeRevisionChanged();
     void dockVolumeAdjusted(int deltaSteps);
     void dockBrightnessAdjusted(int deltaSteps);
+    void mainWindowPointerLeft();
 
   private slots:
     void updateTrashStatus();
@@ -243,7 +244,7 @@ class TaskBackend : public QObject
     void syncFromPlasmaWayland();
     bool applyActiveWindowHints(const QString &classLower, const QString &titleLower, const QSize &windowSize);
     void loadKnownApps();
-    void loadKnownAppsAsync();
+    void loadKnownAppsAsync(bool forceReload = false);
     void ensureKnownAppsLoaded();
 
     // Vigia as pastas de .desktop e recarrega a lista quando algo la' muda.
@@ -308,6 +309,8 @@ class TaskBackend : public QObject
     QString m_activeAppClass;
     QString m_activeAppTitle;
     bool m_activeWindowCoversWorkArea = false;
+    int m_dockEdge = 0;
+    int m_lastExclusiveZone = 0;
     bool m_activeWindowMaximized = false;
     bool m_activeWindowFullscreen = false;
     bool m_dockFullscreenHidden = false;
@@ -318,6 +321,8 @@ class TaskBackend : public QObject
     bool m_sniBadgeRefreshRunning = false;
     /// Evita releituras sobrepostas do IPC de janelas do Hyprland numa rajada de eventos.
     bool m_externalWindowRefreshRunning = false;
+    /// Garante uma nova releitura caso um evento (ex.: openwindow) chegue durante a releitura atual.
+    bool m_externalWindowRefreshQueued = false;
     /// Última região de blur aplicada — evita recomposição quando x/y/w/h não mudam.
     bool m_hasLastBlur = false;
     int m_lastBlurX = 0;
@@ -402,6 +407,7 @@ class TaskBackend : public QObject
     bool m_iconThemeRefreshForced = false;
     bool m_knownAppsLoaded = false;
     bool m_knownAppsLoading = false;
+    bool m_knownAppsReloadPending = false;
     bool m_deferredInitStarted = false;
     bool m_deferredWatchersStarted = false;
     QFuture<QHash<QString, QVariantMap>> m_knownAppsFuture;

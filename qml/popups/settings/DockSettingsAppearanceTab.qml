@@ -11,12 +11,12 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe classico 3d prateleira leopard mountain lion osx perspectiva windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
+    visible: settingsWin.searching ? settingsWin.cardMatch("aparencia layout layouts macos tahoe classico 3d prateleira leopard mountain lion osx perspectiva windows 11 taskbar tarefas bandeja relogio calendario ilha flutuante hyprland moderno centro ubuntu lateral compacta estilo estrutura presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled pro cristal visionos prisma cyber aurora boreal ambar ouro rubi titanio escovado destaque cor sistema itens tamanho absoluto zoom mouse escala comprimento maximo plano fundo espessura contorno raio opacidade lente refractar gradiente indicadores ponto linha barra sublinhado pulso geometria margem espacamento menu aplicativos apps grade lancador gaveta monocromatico")
                                    : settingsWin.activeTab === 1
     Layout.fillWidth: true
     spacing: settingsWin.spaceLg
 
-    readonly property bool glassLensAvailable: dock.liveBg3dStyle === 3 && dock.livePresetName === "Liquid Glass"
+    readonly property bool glassLensAvailable: dock.liveBg3dStyle === 3 && DockTheme.presetMaterial(dock.livePresetName).glassLensEnabled
 
     // ---- Prévia ao vivo -------------------------------------
     // Reflete fielmente espessura, escala, gradiente vertical (ou sólido),
@@ -60,16 +60,23 @@ ColumnLayout {
         Rectangle {
             id: previewBar
             readonly property bool isShelfPreview: dock.liveBg3dStyle === 4 && !dock.isTaskbarMode
+            readonly property bool isHyprNotchPreview: dock.liveBg3dStyle === 5 && !dock.isTaskbarMode
+            readonly property var mat: DockTheme.presetMaterial(dock.livePresetName)
+            readonly property bool isPremiumPreview: dock.liveBg3dStyle !== 0 && !isShelfPreview && !isHyprNotchPreview && mat.isPremium === true
+            readonly property bool isLiquidGlassPreview: dock.liveBg3dStyle === 3 && mat.glassLensEnabled === true
+            readonly property color matBorderTint: (isPremiumPreview && mat.borderTint && String(mat.borderTint).length > 0) ? Qt.color(mat.borderTint) : Qt.rgba(1, 1, 1, 1.0)
+            readonly property color matSheenColor: isPremiumPreview ? Qt.color(mat.sheenColor) : Qt.rgba(1, 1, 1, 1.0)
+            readonly property real matSheenStrength: isPremiumPreview ? Math.min(1.5, Math.max(0.3, Number(mat.sheenStrength || 1.0))) : 1.0
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: dock.isTaskbarMode ? 6 : (isShelfPreview ? 4 : 14)
-            width: dock.isTaskbarMode ? (parent.width - 16) : Math.min(parent.width - 32, previewRow.width + (isShelfPreview ? 44 : 26))
+            anchors.bottomMargin: dock.isTaskbarMode ? 6 : ((isShelfPreview || isHyprNotchPreview) ? 0 : 14)
+            width: dock.isTaskbarMode ? (parent.width - 16) : Math.min(parent.width - 32, previewRow.width + (isShelfPreview ? 44 : (isHyprNotchPreview ? 42 : 26)))
             height: Math.max(12, Math.min(96, previewCard.rawBarH * previewCard.previewFitScale))
             radius: isShelfPreview ? 0 : Math.min(height / 2, dock.liveDockRadius * dock.liveScaleFactor * previewCard.previewFitScale)
             color: "transparent"
-            border.width: isShelfPreview ? 0 : Math.max(1, Math.round(dock.liveBorderWidth))
-            border.color: Qt.rgba(1, 1, 1, dock.liveBorderGlow)
-            clip: !isShelfPreview
+            border.width: (isShelfPreview || isHyprNotchPreview) ? 0 : Math.max(1, Math.round(dock.liveBorderWidth))
+            border.color: Qt.rgba(previewBar.matBorderTint.r, previewBar.matBorderTint.g, previewBar.matBorderTint.b, dock.liveBorderGlow)
+            clip: !isShelfPreview && !isHyprNotchPreview
 
             // Fundo sólido (Modo Padrão)
             Rectangle {
@@ -85,7 +92,7 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 1
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle !== 0 && !previewBar.isShelfPreview
+                visible: dock.liveBg3dStyle !== 0 && !previewBar.isShelfPreview && !previewBar.isHyprNotchPreview
                 opacity: dock.liveBgOpacity
                 gradient: Gradient {
                     orientation: Gradient.Vertical
@@ -105,7 +112,29 @@ ColumnLayout {
                 }
             }
 
-            // Realce superior característico do Vidro Líquido
+            // Curvas côncavas acopladas na borda (estilo Hyprland)
+            Loader {
+                anchors.fill: parent
+                active: previewBar.isHyprNotchPreview
+                sourceComponent: DockHyprlandNotchBackground {
+                    dockRoot: dock
+                    flarePx: Math.max(8, Math.round(previewBar.height * 0.32))
+                    cornerRadius: previewBar.radius
+                }
+            }
+
+            // Anel interno refrativo suave no preview (exclusivo Temas Premium)
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Math.max(0, previewBar.radius - 2)
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.rgba(previewBar.matSheenColor.r, previewBar.matSheenColor.g, previewBar.matSheenColor.b, previewBar.mat.innerRimAlpha)
+                visible: previewBar.isPremiumPreview && previewBar.mat.innerRimAlpha > 0.001
+            }
+
+            // Realce superior suave (Temas Premium e Liquid Glass clássico)
             Rectangle {
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -113,12 +142,32 @@ ColumnLayout {
                 anchors.margins: 1
                 height: Math.max(4, Math.round(parent.height * 0.28))
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle === 3 && dock.livePresetName === "Liquid Glass"
+                visible: previewBar.isPremiumPreview || previewBar.isLiquidGlassPreview
                 gradient: Gradient {
                     orientation: Gradient.Vertical
-                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, dock.liveGlassLens ? (0.14 + 0.14 * dock.liveGlassLensIntensity) : 0.10) }
-                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                    GradientStop {
+                        position: 0.0
+                        color: previewBar.isPremiumPreview
+                               ? Qt.rgba(previewBar.matSheenColor.r, previewBar.matSheenColor.g, previewBar.matSheenColor.b,
+                                         Math.min(0.12, 0.065 * previewBar.matSheenStrength))
+                               : Qt.rgba(1, 1, 1, dock.liveGlassLens ? (0.14 + 0.14 * dock.liveGlassLensIntensity) : 0.10)
+                    }
+                    GradientStop { position: 1.0; color: Qt.rgba(previewBar.matSheenColor.r, previewBar.matSheenColor.g, previewBar.matSheenColor.b, 0.0) }
                 }
+            }
+
+            // Filete especular luminoso de 1px no topo do preview (exclusivo Temas Premium)
+            Rectangle {
+                anchors.top: parent.top
+                anchors.topMargin: 2
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: Math.min(Math.round(parent.width * 0.18), Math.max(6, Math.round(previewBar.radius * 0.5)))
+                anchors.rightMargin: Math.min(Math.round(parent.width * 0.18), Math.max(6, Math.round(previewBar.radius * 0.5)))
+                height: 1
+                visible: previewBar.isPremiumPreview
+                color: Qt.rgba(previewBar.matSheenColor.r, previewBar.matSheenColor.g, previewBar.matSheenColor.b,
+                               Math.min(0.36, 0.22 * previewBar.matSheenStrength))
             }
 
             // Mini prévia da bandeja e relógio à direita quando em Modo Barra de Tarefas
@@ -240,6 +289,7 @@ ColumnLayout {
                         && (!modelData.topBarEnabled || dock.liveTopBarStyle === modelData.topBarStyle)
                         && dock.liveDockTaskbarMode === (modelData.taskbarMode === true)
                         && ((modelData.bg3dStyle === 4) === (dock.liveBg3dStyle === 4))
+                        && ((modelData.bg3dStyle === 5) === (dock.liveBg3dStyle === 5))
 
                     Layout.fillWidth: true
                     Layout.columnSpan: (layoutRepeater.count % 2 === 1 && layoutBtn.index === layoutRepeater.count - 1) ? 2 : 1
@@ -282,7 +332,9 @@ ColumnLayout {
 
                             Rectangle {
                                 readonly property bool isIslandBar: layoutBtn.modelData.topBarStyle === 1
-                                visible: layoutBtn.modelData.topBarEnabled
+                                readonly property bool isSegmentedBar: layoutBtn.modelData.topBarStyle === 2
+                                readonly property bool isNotchBar: layoutBtn.modelData.topBarStyle === 3
+                                visible: layoutBtn.modelData.topBarEnabled && !isSegmentedBar && !isNotchBar
                                 anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -293,6 +345,64 @@ ColumnLayout {
                                 radius: isIslandBar ? 1.5 : 1
                                 color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
                                 opacity: 0.75
+                            }
+
+                            Shape {
+                                visible: layoutBtn.modelData.topBarEnabled && layoutBtn.modelData.topBarStyle === 3
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.topMargin: 1
+                                anchors.leftMargin: 1
+                                anchors.rightMargin: 1
+                                height: 5
+                                antialiasing: true
+
+                                ShapePath {
+                                    strokeWidth: 0
+                                    strokeColor: "transparent"
+                                    fillColor: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
+                                    startX: 0; startY: 0
+                                    PathLine { x: 0; y: 4 }
+                                    PathLine { x: 9; y: 4 }
+                                    PathCubic { x: 11.5; y: 1.2; control1X: 10.5; control1Y: 4; control2X: 10.5; control2Y: 1.2 }
+                                    PathLine { x: 13.5; y: 1.2 }
+                                    PathCubic { x: 15.5; y: 4; control1X: 14.5; control1Y: 1.2; control2X: 14.5; control2Y: 4 }
+                                    PathLine { x: 20.5; y: 4 }
+                                    PathCubic { x: 22.5; y: 1.2; control1X: 21.5; control1Y: 4; control2X: 21.5; control2Y: 1.2 }
+                                    PathLine { x: 24.5; y: 1.2 }
+                                    PathCubic { x: 27; y: 4; control1X: 25.5; control1Y: 1.2; control2X: 25.5; control2Y: 4 }
+                                    PathLine { x: 36; y: 4 }
+                                    PathLine { x: 36; y: 0 }
+                                    PathLine { x: 0; y: 0 }
+                                }
+                            }
+
+                            Row {
+                                visible: layoutBtn.modelData.topBarEnabled && layoutBtn.modelData.topBarStyle === 2
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.topMargin: 2.5
+                                anchors.leftMargin: 3
+                                anchors.rightMargin: 3
+                                spacing: 2
+
+                                Rectangle {
+                                    width: 10; height: 2.5; radius: 1.25
+                                    color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
+                                    opacity: 0.78
+                                }
+                                Rectangle {
+                                    width: 8; height: 2.5; radius: 1.25
+                                    color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
+                                    opacity: 0.78
+                                }
+                                Rectangle {
+                                    width: 10; height: 2.5; radius: 1.25
+                                    color: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextSecondary
+                                    opacity: 0.78
+                                }
                             }
 
                             Shape {
@@ -318,12 +428,37 @@ ColumnLayout {
                                 }
                             }
 
+                            Shape {
+                                visible: layoutBtn.modelData.bg3dStyle === 5
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottomMargin: 1
+                                width: 28
+                                height: 6
+                                antialiasing: true
+
+                                ShapePath {
+                                    strokeColor: layoutBtn.isCurrentMatch ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                    strokeWidth: 0.9
+                                    fillColor: layoutBtn.isCurrentMatch
+                                        ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.45)
+                                        : Qt.rgba(1, 1, 1, 0.35)
+                                    startX: 0.5; startY: 5.5
+                                    PathCubic { x: 4; y: 1.5; control1X: 2.8; control1Y: 5.5; control2X: 4; control2Y: 3.5 }
+                                    PathCubic { x: 6; y: 0.5; control1X: 4; control1Y: 0.8; control2X: 4.8; control2Y: 0.5 }
+                                    PathLine { x: 22; y: 0.5 }
+                                    PathCubic { x: 24; y: 1.5; control1X: 23.2; control1Y: 0.5; control2X: 24; control2Y: 0.8 }
+                                    PathCubic { x: 27.5; y: 5.5; control1X: 24; control1Y: 3.5; control2X: 25.2; control2Y: 5.5 }
+                                    PathLine { x: 0.5; y: 5.5 }
+                                }
+                            }
+
                             Rectangle {
                                 id: miniDockBar
                                 readonly property bool isLeft: layoutBtn.modelData.edge === 2
                                 readonly property bool isTaskbar: layoutBtn.modelData.taskbarMode === true
                                 readonly property bool fullFlush: isTaskbar || (layoutBtn.modelData.margin === 0 && !isLeft)
-                                visible: layoutBtn.modelData.bg3dStyle !== 4
+                                visible: layoutBtn.modelData.bg3dStyle !== 4 && layoutBtn.modelData.bg3dStyle !== 5
                                 x: isLeft ? 2 : (fullFlush ? 2 : (parent.width - width) * 0.5)
                                 y: isLeft ? (parent.height - height) * 0.5 : (parent.height - height - (layoutBtn.modelData.margin > 0 ? 2 : 1))
                                 width: isLeft ? 4 : (fullFlush ? parent.width - 4 : 24)
@@ -415,11 +550,171 @@ ColumnLayout {
 
     // SEÇÃO 0: ESTILOS PREDEFINIDOS (PRESETS)
     SettingsCard {
-        searchTerms: "presets temas vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled noite azul ametista tema destaque cor wallpaper sistema"
+        searchTerms: "presets temas premium vidro escuro claro liquido gelo frost neon minimalista catppuccin nord gruvbox dracula tokyo solarizado rose grafite everforest obsidiana obsidian oled pro tahoe cristal visionos prisma cyber aurora boreal ambar ouro rubi titanio escovado destaque cor wallpaper papel de parede hyprland fundo bordas sistema"
 
         SettingsSectionTitle { text: qsTr("Presets e Temas") }
 
-        // Grade uniforme de 4 colunas com amostra de cor do gradiente de cada tema.
+        Label {
+            text: qsTr("Temas Premium")
+            font.pixelSize: settingsWin.fsBody
+            font.weight: Font.DemiBold
+            color: settingsWin.uiTextPrimary
+        }
+        SettingsSectionHint {
+            text: qsTr("Acabamento em vidro multicamada com bordas temáticas, spotlight no cursor e pareamento automático com a barra superior.")
+        }
+
+        // Grade em 2 colunas de Temas Premium com prévia visual da doca
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 8
+
+            Repeater {
+                model: DockTheme.premiumAppearancePresets()
+
+                Rectangle {
+                    id: premThemeCard
+                    required property var modelData
+                    readonly property bool isSelected: dock.livePresetName === modelData.id
+
+                    Layout.fillWidth: true
+                    implicitHeight: 62
+                    radius: settingsWin.radiusMd
+                    color: isSelected
+                           ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.16)
+                           : (premThemeMa.containsMouse
+                              ? (settingsWin.settingsDark ? "#252B37" : "#E5E7EB")
+                              : (settingsWin.settingsDark ? "#181C24" : "#F3F4F6"))
+                    border.width: isSelected ? 1.5 : 1
+                    border.color: isSelected ? settingsWin.uiAccent : settingsWin.uiCardBorder
+                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: dock.applyAppearancePreset(premThemeCard.modelData.id)
+                    Keys.onReturnPressed: dock.applyAppearancePreset(premThemeCard.modelData.id)
+                    Keys.onEnterPressed: dock.applyAppearancePreset(premThemeCard.modelData.id)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 9
+                        anchors.rightMargin: 9
+                        anchors.topMargin: 6
+                        anchors.bottomMargin: 6
+                        spacing: 9
+
+                        // Mini prévia da doca com borda temática, filete especular e micro-ícones
+                        Rectangle {
+                            id: dockSwatch
+                            readonly property color gradA: Qt.color(premThemeCard.modelData.a)
+                            readonly property color gradB: Qt.color(premThemeCard.modelData.b)
+                            readonly property color gradC: Qt.color(premThemeCard.modelData.c)
+                            readonly property color borderCol: premThemeCard.modelData.borderTint ? Qt.color(premThemeCard.modelData.borderTint) : Qt.rgba(1, 1, 1, 0.45)
+                            readonly property color sheenCol: premThemeCard.modelData.sheenColor ? Qt.color(premThemeCard.modelData.sheenColor) : "#FFFFFF"
+                            readonly property color accentCol: DockTheme.accentPalette(premThemeCard.modelData.accent).focus
+
+                            implicitWidth: 64
+                            implicitHeight: 28
+                            radius: 9
+                            border.width: 1
+                            border.color: Qt.rgba(dockSwatch.borderCol.r, dockSwatch.borderCol.g, dockSwatch.borderCol.b, 0.72)
+                            clip: true
+                            Layout.alignment: Qt.AlignVCenter
+
+                            // Base neutra para swatches translúcidos (Tahoe Cristal / VisionOS Prisma)
+                            Rectangle {
+                                anchors.fill: parent
+                                color: "#151B26"
+                                z: -1
+                            }
+
+                            gradient: Gradient {
+                                orientation: Gradient.Vertical
+                                GradientStop { position: 0.0; color: dockSwatch.gradA }
+                                GradientStop { position: 0.5; color: dockSwatch.gradB }
+                                GradientStop { position: 1.0; color: dockSwatch.gradC }
+                            }
+
+                            // Filete luminoso de 1px no topo
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.topMargin: 1
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                height: 1
+                                color: Qt.rgba(dockSwatch.sheenCol.r, dockSwatch.sheenCol.g, dockSwatch.sheenCol.b, 0.65)
+                            }
+
+                            // 4 micro-ícones + pontinho indicador de foco
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 4
+
+                                Rectangle { width: 8; height: 8; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.55) }
+                                Rectangle { width: 8; height: 8; radius: 2.5; color: dockSwatch.accentCol }
+                                Rectangle { width: 8; height: 8; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.75) }
+                                Rectangle { width: 8; height: 8; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.45) }
+                            }
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 2.5
+                                width: 10
+                                height: 2
+                                radius: 1
+                                color: dockSwatch.accentCol
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: premThemeCard.modelData.nome
+                                font.pixelSize: settingsWin.fsBody
+                                font.weight: Font.DemiBold
+                                color: premThemeCard.isSelected ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: premThemeCard.modelData.desc || ""
+                                font.pixelSize: settingsWin.fsHint - 1
+                                color: settingsWin.uiTextSecondary
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                lineHeight: 1.12
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: premThemeMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dock.applyAppearancePreset(premThemeCard.modelData.id)
+                    }
+                }
+            }
+        }
+
+        Label {
+            text: qsTr("Temas Clássicos e Paletas")
+            font.pixelSize: settingsWin.fsHint
+            font.weight: Font.DemiBold
+            color: settingsWin.uiTextSecondary
+            Layout.topMargin: 4
+        }
+
+        // Grade uniforme de 4 colunas com amostra de cor do gradiente de cada tema clássico.
         GridLayout {
             Layout.fillWidth: true
             columns: 4
@@ -427,7 +722,7 @@ ColumnLayout {
             rowSpacing: 8
 
             Repeater {
-                model: DockTheme.appearancePresets()
+                model: DockTheme.classicAppearancePresets()
 
                 SettingsSegmentedButton {
                     required property var modelData
@@ -481,6 +776,42 @@ ColumnLayout {
             checked: dock.liveFollowSystemTheme
             onToggled: dock.liveFollowSystemTheme = checked
             palette.text: settingsWin.uiTextPrimary
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                CheckBox {
+                    Layout.fillWidth: true
+                    text: qsTr("Puxar cor do wallpaper no tema Hyprland (doca e barra superior)")
+                    checked: dock.liveHyprWallpaperTint
+                    onToggled: dock.liveHyprWallpaperTint = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
+
+                // Amostra ao vivo da cor obsidiana + borda extraídas do papel de parede atual
+                Rectangle {
+                    visible: dock.hyprWallpaperColors !== undefined
+                    implicitWidth: 26
+                    implicitHeight: 16
+                    radius: 5
+                    color: dock.hyprWallpaperColors ? dock.hyprWallpaperColors.dockA : "#12141A"
+                    border.width: 1.5
+                    border.color: dock.hyprWallpaperColors ? dock.hyprWallpaperColors.dockRim : Qt.rgba(1, 1, 1, 0.25)
+                    opacity: dock.liveHyprWallpaperTint ? 1.0 : 0.45
+                    antialiasing: true
+                }
+            }
+
+            SettingsSectionHint {
+                Layout.leftMargin: 28
+                text: qsTr("Desativado por padrão. Quando ligado, tinge o fundo e as bordas curvas da doca e da barra superior Hyprland com o tom do wallpaper atual.")
+            }
         }
     }
 
@@ -624,7 +955,7 @@ ColumnLayout {
             }
             SettingsSegmentedButton {
                 labelText: qsTr("Vidro")
-                selected: dock.liveBg3dStyle === 3 || (dock.liveBg3dStyle === 4 && dock.isTaskbarMode)
+                selected: dock.liveBg3dStyle === 3 || ((dock.liveBg3dStyle === 4 || dock.liveBg3dStyle === 5) && dock.isTaskbarMode)
                 onClicked: dock.liveBg3dStyle = 3
             }
             SettingsSegmentedButton {
@@ -633,6 +964,16 @@ ColumnLayout {
                 opacity: enabled ? 1.0 : 0.45
                 selected: dock.liveBg3dStyle === 4 && !dock.isTaskbarMode
                 onClicked: dock.liveBg3dStyle = 4
+            }
+            SettingsSegmentedButton {
+                labelText: qsTr("Hyprland")
+                enabled: !dock.isTaskbarMode
+                opacity: enabled ? 1.0 : 0.45
+                selected: dock.liveBg3dStyle === 5 && !dock.isTaskbarMode
+                onClicked: {
+                    dock.liveBg3dStyle = 5
+                    dock.liveDockMargin = 0
+                }
             }
         }
 

@@ -137,7 +137,6 @@ Item {
     }
 
     anchors.fill: parent
-    opacity: 0.0
 
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("AgildoDock")
@@ -169,6 +168,11 @@ Item {
 
     property real dockSlidePixels: dockRoot.dockRetracted ? dockRoot.dockRetractSlidePixels : 0
     readonly property bool slideAnimating: dockSlideAnim.running
+    readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - (dockSlidePixels / Math.max(1.0, dockRoot.dockRetractSlidePixels))))
+    property real startupOpacity: 0.0
+    opacity: startupOpacity * ((dockRoot.liveAnimationProfile === 3)
+        ? (dockRoot.dockRetracted ? 0.0 : 1.0)
+        : Math.min(1.0, Math.pow(slideProgress, 0.32)))
     Behavior on dockSlidePixels {
         id: dockSlideBehavior
         enabled: typeof settingsWin !== "undefined" && settingsWin ? !settingsWin.visible : true
@@ -205,10 +209,21 @@ Item {
             }
         }
     }
-    transform: Translate {
-        x: dockRoot.liveDockEdge === 2 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 3 ? containerRoot.dockSlidePixels : 0)
-        y: dockRoot.liveDockEdge === 1 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 0 ? containerRoot.dockSlidePixels : 0)
-    }
+    transform: [
+        Scale {
+            readonly property real s: (dockRoot.liveAnimationProfile === 3)
+                ? 1.0
+                : (0.91 + (0.09 * containerRoot.slideProgress))
+            xScale: s
+            yScale: s
+            origin.x: dockRoot.liveDockEdge === 2 ? 0 : (dockRoot.liveDockEdge === 3 ? containerRoot.width : containerRoot.width * 0.5)
+            origin.y: dockRoot.liveDockEdge === 1 ? 0 : (dockRoot.liveDockEdge === 0 ? containerRoot.height : containerRoot.height * 0.5)
+        },
+        Translate {
+            x: dockRoot.liveDockEdge === 2 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 3 ? containerRoot.dockSlidePixels : 0)
+            y: dockRoot.liveDockEdge === 1 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 0 ? containerRoot.dockSlidePixels : 0)
+        }
+    ]
 
     onDockSlidePixelsChanged: {
         if (dockSlideAnim.running) {
@@ -236,11 +251,12 @@ Item {
 
     Component.onCompleted: {
         if (dockRoot.liveAnimationProfile === 3) {
-            opacity = 1.0
+            startupOpacity = 1.0
             startupOffsetY = 0
             startupAnimating = false
             dockBg.syncBlurAfterStyleChange()
         } else {
+            startupOpacity = 0.0
             startupOffsetY = Math.round((dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 12) * dockRoot.liveScaleFactor)
             startupAnimating = true
             startupAnim.start()
@@ -258,7 +274,7 @@ Item {
         id: startupAnim
         NumberAnimation {
             target: containerRoot
-            property: "opacity"
+            property: "startupOpacity"
             from: 0.0
             to: 1.0
             duration: 240

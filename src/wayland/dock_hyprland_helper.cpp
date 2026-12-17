@@ -17,11 +17,14 @@
 #include <QTextStream>
 #include <QThread>
 
+#include <algorithm>
 #include <limits>
 #include <utility>
 
 namespace
 {
+constexpr qint64 kWarmCacheTtlMs = 250;
+
 struct CachedClients {
     qint64 timestampMs = 0;
     QList<HyprClient> clients;
@@ -34,6 +37,35 @@ struct CachedActiveWin {
     HyprClient activeWin;
 };
 static CachedActiveWin s_cachedActive;
+
+struct CachedActiveWsIds {
+    qint64 timestampMs = 0;
+    QSet<int> ids;
+};
+static CachedActiveWsIds s_cachedActiveWsIds;
+
+struct HyprWorkspaceEntry {
+    int id = -1;
+    QString name;
+    QString monitor;
+    int windows = 0;
+};
+struct CachedWorkspaces {
+    qint64 timestampMs = 0;
+    int activeId = -1;
+    QList<HyprWorkspaceEntry> list;
+};
+static CachedWorkspaces s_cachedWorkspaces;
+static QSet<QString> s_urgentAddresses;
+
+static QString normalizeAddress(const QString &address)
+{
+    QString norm = address.trimmed().toLower();
+    if (!norm.isEmpty() && !norm.startsWith(QLatin1String("0x"))) {
+        norm.prepend(QStringLiteral("0x"));
+    }
+    return norm;
+}
 
 static bool isFileManagerClass(const QString &clsLower, const QString &initialClsLower)
 {
@@ -160,7 +192,7 @@ QList<HyprClient> DockHyprlandHelper::getClients()
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     {
         QMutexLocker locker(&s_hyprMutex);
-        if (s_cachedClients.timestampMs > 0 && (nowMs - s_cachedClients.timestampMs) < 40) {
+        if (s_cachedClients.timestampMs > 0 && (nowMs - s_cachedClients.timestampMs) < kWarmCacheTtlMs) {
             return s_cachedClients.clients;
         }
     }
@@ -179,6 +211,7 @@ QList<HyprClient> DockHyprlandHelper::getClients()
     }
 
     QList<HyprClient> list;
+    QSet<QString> aliveAddresses;
     const QJsonArray arr = doc.array();
     list.reserve(arr.size());
     for (const QJsonValue &val : arr) {
@@ -202,6 +235,9 @@ QList<HyprClient> DockHyprlandHelper::getClients()
             c.geometry = QRect(at.at(0).toInt(), at.at(1).toInt(), sz.at(0).toInt(), sz.at(1).toInt());
         }
         c.workspaceId = obj.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("id")).toInt(-1);
+        if (!c.address.isEmpty()) {
+            aliveAddresses.insert(normalizeAddress(c.address));
+        }
         list.append(c);
     }
 
@@ -209,10 +245,58 @@ QList<HyprClient> DockHyprlandHelper::getClients()
         QMutexLocker locker(&s_hyprMutex);
         s_cachedClients.timestampMs = nowMs;
         s_cachedClients.clients = list;
+        for (auto it = s_urgentAddresses.begin(); it != s_urgentAddresses.end();) {
+            if (aliveAddresses.contains(*it)) {
+                ++it;
+            } else {
+                it = s_urgentAddresses.erase(it);
+            }
+        }
     }
     pruneArgvCache(list);
     return list;
 }
+
+namespace
+{
+
+// Workspaces activos por monitor (protegido por s_hyprMutex e invalidado por eventos de workspace).
+QSet<int> activeWorkspaceIds()
+{
+    const qint64 agora = QDateTime::currentMSecsSinceEpoch();
+    {
+        QMutexLocker locker(&s_hyprMutex);
+        if (s_cachedActiveWsIds.timestampMs > 0 && (agora - s_cachedActiveWsIds.timestampMs) < 2000) {
+            return s_cachedActiveWsIds.ids;
+        }
+    }
+
+    QByteArray data;
+    if (!DockHyprlandIpc::sendHyprlandCommandSync(QByteArrayLiteral("j/monitors"), &data, 120)) {
+        QMutexLocker locker(&s_hyprMutex);
+        return s_cachedActiveWsIds.ids;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (!doc.isArray()) {
+        QMutexLocker locker(&s_hyprMutex);
+        return s_cachedActiveWsIds.ids;
+    }
+
+    QSet<int> encontrados;
+    const QJsonArray arr = doc.array();
+    for (const QJsonValue &v : arr) {
+        const QJsonObject m = v.toObject();
+        encontrados.insert(m.value(QStringLiteral("activeWorkspace")).toObject().value(QStringLiteral("id")).toInt(-1));
+    }
+    {
+        QMutexLocker locker(&s_hyprMutex);
+        s_cachedActiveWsIds.ids = encontrados;
+        s_cachedActiveWsIds.timestampMs = agora;
+    }
+    return encontrados;
+}
+
+} // namespace
 
 void DockHyprlandHelper::refreshClientsCache()
 {
@@ -222,47 +306,13 @@ void DockHyprlandHelper::refreshClientsCache()
     {
         QMutexLocker locker(&s_hyprMutex);
         s_cachedClients.timestampMs = 0;
+        s_cachedActive.timestampMs = 0;
+        s_cachedActiveWsIds.timestampMs = 0;
     }
     (void)getClients();
+    (void)getActiveWindow();
+    (void)activeWorkspaceIds();
 }
-
-namespace
-{
-
-// Workspaces activos por monitor. A lente pergunta uma vez por segundo, mas
-// isto so' consulta o compositor de dois em dois: trocar de workspace muda a
-// resposta, e dois segundos de atraso num efeito que ja' desvanece em 260ms
-// nao se notam -- enquanto um processo novo a cada pergunta notava-se.
-QSet<int> activeWorkspaceIds()
-{
-    static QSet<int> cache;
-    static qint64 quando = 0;
-    const qint64 agora = QDateTime::currentMSecsSinceEpoch();
-    if (quando > 0 && (agora - quando) < 2000) {
-        return cache;
-    }
-
-    QByteArray data;
-    if (!DockHyprlandIpc::sendHyprlandCommandSync(QByteArrayLiteral("j/monitors"), &data, 120)) {
-        return cache;
-    }
-    const QJsonDocument doc = QJsonDocument::fromJson(data);
-    if (!doc.isArray()) {
-        return cache;
-    }
-
-    QSet<int> encontrados;
-    const QJsonArray arr = doc.array();
-    for (const QJsonValue &v : arr) {
-        const QJsonObject m = v.toObject();
-        encontrados.insert(m.value(QStringLiteral("activeWorkspace")).toObject().value(QStringLiteral("id")).toInt(-1));
-    }
-    cache = encontrados;
-    quando = agora;
-    return cache;
-}
-
-} // namespace
 
 bool DockHyprlandHelper::areaCoveredByWindow(const QRect &areaLogical)
 {
@@ -280,6 +330,31 @@ bool DockHyprlandHelper::areaCoveredByWindow(const QRect &areaLogical)
             continue;
         }
         if (c.geometry.intersects(areaLogical)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool DockHyprlandHelper::hasWindowIntersectingDockEdge(const QRect &screenGeom, int dockEdge, int bandPx)
+{
+    if (!isHyprlandActive() || !screenGeom.isValid() || screenGeom.isEmpty()) {
+        return false;
+    }
+
+    const QSet<int> activos = activeWorkspaceIds();
+    const QList<HyprClient> clientes = getClients();
+    for (const HyprClient &c : clientes) {
+        if (!c.mapped || !c.visible || c.hidden || c.geometry.isEmpty()) {
+            continue;
+        }
+        if (c.cls.compare(QLatin1String("org.agildosoft.agildodock"), Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+            continue;
+        }
+        if (DockWindowManagement::windowIntersectsDockEdge(c.geometry, screenGeom, dockEdge, bandPx)) {
             return true;
         }
     }
@@ -341,7 +416,7 @@ HyprClient DockHyprlandHelper::getActiveWindow()
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     {
         QMutexLocker locker(&s_hyprMutex);
-        if (s_cachedActive.timestampMs > 0 && (nowMs - s_cachedActive.timestampMs) < 40) {
+        if (s_cachedActive.timestampMs > 0 && (nowMs - s_cachedActive.timestampMs) < kWarmCacheTtlMs) {
             return s_cachedActive.activeWin;
         }
     }
@@ -378,8 +453,176 @@ HyprClient DockHyprlandHelper::getActiveWindow()
         QMutexLocker locker(&s_hyprMutex);
         s_cachedActive.timestampMs = nowMs;
         s_cachedActive.activeWin = c;
+        if (!c.address.isEmpty()) {
+            s_urgentAddresses.remove(normalizeAddress(c.address));
+        }
     }
     return c;
+}
+
+int DockHyprlandHelper::activeWorkspaceId()
+{
+    if (!isHyprlandActive()) {
+        return -1;
+    }
+    return currentWorkspaceId();
+}
+
+void DockHyprlandHelper::invalidateWorkspaceCaches()
+{
+    QMutexLocker locker(&s_hyprMutex);
+    s_cachedActiveWsIds.timestampMs = 0;
+    s_cachedWorkspaces.timestampMs = 0;
+    s_cachedActive.timestampMs = 0;
+}
+
+QVariantList DockHyprlandHelper::getVirtualDesktops(const QString &monitorName)
+{
+    QVariantList out;
+    if (!isHyprlandActive()) {
+        return out;
+    }
+
+    int activeId = -1;
+    QList<HyprWorkspaceEntry> entries;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    bool useCache = false;
+    {
+        QMutexLocker locker(&s_hyprMutex);
+        if (s_cachedWorkspaces.timestampMs > 0 && (nowMs - s_cachedWorkspaces.timestampMs) < kWarmCacheTtlMs) {
+            activeId = s_cachedWorkspaces.activeId;
+            entries = s_cachedWorkspaces.list;
+            useCache = true;
+        }
+    }
+
+    if (!useCache) {
+        QByteArray wsData;
+        if (!DockHyprlandIpc::sendHyprlandCommandSync(QByteArrayLiteral("j/workspaces"), &wsData, 120)) {
+            QMutexLocker locker(&s_hyprMutex);
+            activeId = s_cachedWorkspaces.activeId;
+            entries = s_cachedWorkspaces.list;
+        } else {
+            const QJsonDocument doc = QJsonDocument::fromJson(wsData);
+            if (doc.isArray()) {
+                const QJsonArray arr = doc.array();
+                entries.reserve(arr.size());
+                for (const QJsonValue &val : arr) {
+                    if (!val.isObject()) {
+                        continue;
+                    }
+                    const QJsonObject obj = val.toObject();
+                    const int id = obj.value(QStringLiteral("id")).toInt(-1);
+                    if (id <= 0 || id == DockHyprlandIpc::kMinimizedWorkspace) {
+                        continue;
+                    }
+                    HyprWorkspaceEntry e;
+                    e.id = id;
+                    e.name = obj.value(QStringLiteral("name")).toString();
+                    e.monitor = obj.value(QStringLiteral("monitor")).toString();
+                    e.windows = obj.value(QStringLiteral("windows")).toInt(0);
+                    entries.append(e);
+                }
+                std::sort(entries.begin(), entries.end(),
+                          [](const HyprWorkspaceEntry &a, const HyprWorkspaceEntry &b) { return a.id < b.id; });
+            }
+            activeId = currentWorkspaceId();
+            QMutexLocker locker(&s_hyprMutex);
+            s_cachedWorkspaces.timestampMs = nowMs;
+            s_cachedWorkspaces.activeId = activeId;
+            s_cachedWorkspaces.list = entries;
+        }
+    }
+
+    bool hasMonitorMatch = false;
+    if (!monitorName.isEmpty()) {
+        for (const HyprWorkspaceEntry &e : entries) {
+            if (e.monitor == monitorName) {
+                hasMonitorMatch = true;
+                break;
+            }
+        }
+    }
+
+    out.reserve(entries.size());
+    for (const HyprWorkspaceEntry &e : entries) {
+        if (hasMonitorMatch && e.monitor != monitorName) {
+            continue;
+        }
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), QString::number(e.id));
+        item.insert(QStringLiteral("name"), e.name.isEmpty() ? QString::number(e.id) : e.name);
+        item.insert(QStringLiteral("index"), e.id);
+        item.insert(QStringLiteral("active"), e.id == activeId);
+        item.insert(QStringLiteral("occupied"), e.windows > 0);
+        item.insert(QStringLiteral("windows"), e.windows);
+        out.append(item);
+    }
+    return out;
+}
+
+void DockHyprlandHelper::activateWorkspace(int workspaceId)
+{
+    if (!isHyprlandActive() || workspaceId <= 0) {
+        return;
+    }
+    if (usesLuaIpc()) {
+        runLua(QStringLiteral("hl.dispatch(hl.dsp.focus({ workspace = %1 }))").arg(workspaceId));
+    } else {
+        dispatch(QStringLiteral("workspace"), QString::number(workspaceId));
+    }
+}
+
+void DockHyprlandHelper::markWindowUrgent(const QString &address)
+{
+    const QString norm = normalizeAddress(address);
+    if (norm.isEmpty()) {
+        return;
+    }
+    QMutexLocker locker(&s_hyprMutex);
+    s_urgentAddresses.insert(norm);
+}
+
+void DockHyprlandHelper::clearWindowUrgent(const QString &address)
+{
+    const QString norm = normalizeAddress(address);
+    if (norm.isEmpty()) {
+        return;
+    }
+    QMutexLocker locker(&s_hyprMutex);
+    s_urgentAddresses.remove(norm);
+}
+
+bool DockHyprlandHelper::isAppDemandingAttention(const QString &command, const QHash<QString, QVariantMap> &knownApps)
+{
+    if (!isHyprlandActive() || command.isEmpty()) {
+        return false;
+    }
+    QSet<QString> urgentCopy;
+    {
+        QMutexLocker locker(&s_hyprMutex);
+        if (s_urgentAddresses.isEmpty()) {
+            return false;
+        }
+        urgentCopy = s_urgentAddresses;
+    }
+
+    const HyprClient active = getActiveWindow();
+    const QString activeNorm = normalizeAddress(active.address);
+    const QList<HyprClient> clients = getClients();
+    for (const HyprClient &c : clients) {
+        if (!c.mapped || c.address.isEmpty()) {
+            continue;
+        }
+        const QString norm = normalizeAddress(c.address);
+        if (norm == activeNorm || !urgentCopy.contains(norm)) {
+            continue;
+        }
+        if (clientMatchesCommand(c, command, knownApps) || clientRunsCommand(c, command)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QString &command,
@@ -479,37 +722,21 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QS
 bool DockHyprlandHelper::isAppRunning(const QString &command, const QHash<QString, QVariantMap> &knownApps,
                                       const QSet<QString> &runningCmdLines)
 {
+    Q_UNUSED(runningCmdLines);
     if (command.isEmpty()) {
         return false;
     }
 
     const QList<HyprClient> clients = getClients();
     for (const HyprClient &c : clients) {
-        if (c.mapped && clientMatchesCommand(c, command, knownApps)) {
+        if (c.mapped && (clientMatchesCommand(c, command, knownApps) || clientRunsCommand(c, command))) {
             return true;
         }
     }
 
-    // Dolphin, Thunar e LACT dependem estritamente de janelas mapeadas no Hyprland (para não acenderem juntos via /proc)
-    const QString execBase = DockProcessScanner::commandExecBasename(command);
-    if (execBase == QLatin1String("dolphin") || execBase.contains(QLatin1String("dolphin")) ||
-        command.contains(QLatin1String("dolphin"), Qt::CaseInsensitive) || execBase == QLatin1String("thunar") ||
-        execBase.contains(QLatin1String("thunar")) || command.contains(QLatin1String("thunar"), Qt::CaseInsensitive) ||
-        execBase == QLatin1String("lact") || command.contains(QLatin1String("lact"), Qt::CaseInsensitive)) {
-        return false;
-    }
-
-    // Fallback para processos sem janela mapeada (ex: apps inicializando)
-    QVariantMap appMap = knownApps.value(command);
-    if (appMap.isEmpty()) {
-        appMap.insert(QStringLiteral("cmd"), command);
-    }
-    for (const QString &r : runningCmdLines) {
-        if (DockProcessScanner::appMatchesRunningCmdLine(r, appMap)) {
-            return true;
-        }
-    }
-
+    // No Hyprland consideramos o aplicativo em execução apenas quando existe
+    // janela mapeada no compositor, evitando que fallbacks via /proc cancelem
+    // a animação de pulo antes de a janela realmente aparecer.
     return false;
 }
 
@@ -613,6 +840,7 @@ void DockHyprlandHelper::focusWindow(const QString &address)
     if (address.isEmpty()) {
         return;
     }
+    clearWindowUrgent(address);
     const int activeWs = currentWorkspaceId();
     const QString wsId = QString::number(activeWs >= 0 ? activeWs : 1);
     if (usesLuaIpc()) {

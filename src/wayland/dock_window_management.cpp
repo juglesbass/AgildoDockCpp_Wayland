@@ -389,6 +389,35 @@ bool windowGeometryCoversScreen(const QRect &windowGeom, const QRect &screenGeom
            windowGeom.right() >= screenGeom.right() - tol && windowGeom.bottom() >= screenGeom.bottom() - tol;
 }
 
+bool windowIntersectsDockEdge(const QRect &windowGeom, const QRect &screenGeom, int dockEdge, int bandPx)
+{
+    if (!windowGeom.isValid() || windowGeom.isEmpty() || !screenGeom.isValid() || screenGeom.width() < 100 ||
+        screenGeom.height() < 100) {
+        return false;
+    }
+    if (!windowBelongsToScreen(windowGeom, screenGeom)) {
+        return false;
+    }
+    const int band = qBound(24, bandPx, qMin(screenGeom.width(), screenGeom.height()) / 2);
+    QRect dockBand;
+    switch (dockEdge) {
+    case 1: // Top
+        dockBand = QRect(screenGeom.x(), screenGeom.top(), screenGeom.width(), band);
+        break;
+    case 2: // Left
+        dockBand = QRect(screenGeom.x(), screenGeom.top(), band, screenGeom.height());
+        break;
+    case 3: // Right
+        dockBand = QRect(screenGeom.right() - band + 1, screenGeom.top(), band, screenGeom.height());
+        break;
+    case 0: // Bottom
+    default:
+        dockBand = QRect(screenGeom.x(), screenGeom.bottom() - band + 1, screenGeom.width(), band);
+        break;
+    }
+    return windowGeom.intersects(dockBand);
+}
+
 bool activatePackedOrMinimize(const QString &packedWin, bool minimizeIfFocused, const QString &commandForHints,
                               QString &outActiveAppClassGuess)
 {

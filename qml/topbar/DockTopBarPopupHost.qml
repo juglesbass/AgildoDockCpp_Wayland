@@ -47,10 +47,17 @@ Window {
         ? Math.max(0, Math.round(hostWin.dock.effectiveBarThickness + (hostWin.dock.liveDockMargin * hostWin.dock.liveScaleFactor)))
         : 0
 
-    readonly property bool isLightTheme: hostWin.dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: hostWin.dock.liveBg3dStyle !== 0 && hostWin.dock.livePresetName === "Liquid Glass"
+    readonly property bool customBarThemeActive: Boolean(hostWin.topBar && hostWin.topBar.customBarThemeActive)
+    readonly property var activeBarTheme: customBarThemeActive ? hostWin.topBar.activeBarTheme : null
+    readonly property bool isLightTheme: customBarThemeActive ? (activeBarTheme.light === true) : (hostWin.dock.liveThemeMode === 1)
+    readonly property bool isLiquidGlassStyle: hostWin.dock.liveBg3dStyle !== 0
+        && DockTheme.presetMaterial(hostWin.dock.livePresetName).glassLensEnabled === true
 
     readonly property color panelBgColor: {
+        if (hostWin.customBarThemeActive && hostWin.activeBarTheme) {
+            const c = Qt.color(hostWin.activeBarTheme.popupBg)
+            return Qt.rgba(c.r, c.g, c.b, Number(hostWin.activeBarTheme.popupAlpha || 0.76))
+        }
         if (hostWin.isLiquidGlassStyle) {
             return hostWin.isLightTheme ? Qt.rgba(0.95, 0.96, 0.99, 0.74) : Qt.rgba(0.08, 0.09, 0.13, 0.66)
         }
@@ -58,7 +65,13 @@ Window {
     }
     readonly property color tileBgColor: hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.08)
     readonly property color tileHoverColor: hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.095) : Qt.rgba(1, 1, 1, 0.13)
-    readonly property color panelBorderColor: hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.18)
+    readonly property color panelBorderColor: {
+        if (hostWin.customBarThemeActive && hostWin.activeBarTheme) {
+            const b = Qt.color(hostWin.activeBarTheme.borderColor)
+            return Qt.rgba(b.r, b.g, b.b, Math.min(0.45, Math.max(0.16, Number(hostWin.activeBarTheme.borderAlpha || 0.22) * 0.85)))
+        }
+        return hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.18)
+    }
     readonly property color panelInnerRimColor: hostWin.isLightTheme ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(1, 1, 1, 0.08)
     readonly property color trackBgColor: hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16)
     readonly property color separatorColor: hostWin.isLightTheme ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.11)

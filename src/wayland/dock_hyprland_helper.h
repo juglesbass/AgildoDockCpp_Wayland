@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QByteArray>
 #include <QTimer>
+#include <QVariantList>
 
 class QLocalSocket;
 
@@ -51,9 +52,17 @@ class DockHyprlandHelper
     // Coordenadas logicas do monitor. Usa a cache de getClients(), por isso
     // pode ser chamada com frequencia sem multiplicar chamadas ao compositor.
     static bool areaCoveredByWindow(const QRect &areaLogical);
+    static bool hasWindowIntersectingDockEdge(const QRect &screenGeom, int dockEdge = 0, int bandPx = 88);
     static bool hasFullscreenWindowOnScreen(const QRect &screenGeom);
     static bool hasMaximizedWindowOnScreen(const QRect &screenGeom);
     static HyprClient getActiveWindow();
+    static int activeWorkspaceId();
+    static void invalidateWorkspaceCaches();
+    static QVariantList getVirtualDesktops(const QString &monitorName = QString());
+    static void activateWorkspace(int workspaceId);
+    static void markWindowUrgent(const QString &address);
+    static void clearWindowUrgent(const QString &address);
+    static bool isAppDemandingAttention(const QString &command, const QHash<QString, QVariantMap> &knownApps);
 
     static bool clientMatchesCommand(const HyprClient &client, const QString &command,
                                      const QHash<QString, QVariantMap> &knownApps);
@@ -141,6 +150,18 @@ class DockHyprlandEventListener : public QObject
     // O conjunto de janelas (ou o foco) mudou. Serve para a doca reagir ao
     // evento em vez de esperar pela proxima varredura periodica.
     void windowsChanged();
+
+    // Submapa de teclas ativo no compositor (vazio quando em "default").
+    void submapChanged(const QString &submapName);
+
+    // Áreas de trabalho virtuais do Hyprland (criação, remoção, troca de foco ou monitor).
+    void workspacesChanged();
+
+    // Workspace especial ativo no compositor (ex.: "term"), vazio quando fechado.
+    void specialWorkspaceChanged(const QString &specialName);
+
+    // Janela pediu atenção no compositor (urgência).
+    void urgentWindowChanged(const QString &address);
 
   private:
     void onReadyRead();

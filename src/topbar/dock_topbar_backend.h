@@ -9,6 +9,8 @@
 #include <QPointer>
 #include <QQuickImageProvider>
 #include <QQuickWindow>
+#include <QRect>
+#include <QRegion>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -16,6 +18,7 @@
 #include <QVariantMap>
 
 class QDBusMessage;
+class QFileSystemWatcher;
 class QNetworkAccessManager;
 class KModifierKeyInfo;
 class TaskBackend;
@@ -38,6 +41,7 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString activeWindowTitle READ activeWindowTitle NOTIFY activeAppChanged)
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeAppChanged)
     Q_PROPERTY(bool activeWindowMaximized READ activeWindowMaximized NOTIFY activeAppChanged)
+    Q_PROPERTY(bool activeWindowOverlapsTopBar READ activeWindowOverlapsTopBar NOTIFY activeAppChanged)
     Q_PROPERTY(bool hasGlobalMenu READ hasGlobalMenu NOTIFY globalMenuChanged)
     Q_PROPERTY(QVariantList globalMenuItems READ globalMenuItems NOTIFY globalMenuChanged)
     Q_PROPERTY(QVariantList popupMenuItems READ popupMenuItems NOTIFY popupMenuChanged)
@@ -119,6 +123,10 @@ class DockTopBarBackend : public QObject
     Q_PROPERTY(QString kernelVersion READ kernelVersion CONSTANT)
     Q_PROPERTY(QString memorySummary READ memorySummary CONSTANT)
     Q_PROPERTY(bool showDesktopSupported READ showDesktopSupported CONSTANT)
+    Q_PROPERTY(QString hyprSubmap READ hyprSubmap NOTIFY hyprSubmapChanged)
+    Q_PROPERTY(bool hyprGameMode READ hyprGameMode NOTIFY hyprGameModeChanged)
+    Q_PROPERTY(bool hyprZenMode READ hyprZenMode NOTIFY hyprZenModeChanged)
+    Q_PROPERTY(QString hyprSpecialWorkspace READ hyprSpecialWorkspace NOTIFY hyprSpecialWorkspaceChanged)
 
   public:
     explicit DockTopBarBackend(TaskBackend *taskBackend, QObject *parent = nullptr);
@@ -136,6 +144,7 @@ class DockTopBarBackend : public QObject
     QString activeWindowTitle() const { return m_activeWindowTitle; }
     bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
     bool activeWindowMaximized() const { return m_activeWindowMaximized; }
+    bool activeWindowOverlapsTopBar() const { return m_activeWindowOverlapsTopBar; }
     bool hasGlobalMenu() const { return !m_globalMenuItems.isEmpty(); }
     QVariantList globalMenuItems() const { return m_globalMenuItems; }
     QVariantList popupMenuItems() const { return m_popupMenuItems; }
@@ -215,6 +224,17 @@ class DockTopBarBackend : public QObject
     QString distroPrettyName() const { return m_distroPrettyName; }
     QString kernelVersion() const { return m_kernelVersion; }
     QString memorySummary() const { return m_memorySummary; }
+    QString hyprSubmap() const { return m_hyprSubmap; }
+    void setHyprSubmap(const QString &submap);
+    bool hyprGameMode() const { return m_hyprGameMode; }
+    bool hyprZenMode() const { return m_hyprZenMode; }
+    void setHyprGameModeState(bool active);
+    void setHyprZenModeState(bool active);
+    void initAgildoWinWatcher();
+    void syncAgildoWinState();
+    QString hyprSpecialWorkspace() const { return m_hyprSpecialWorkspace; }
+    void setHyprSpecialWorkspace(const QString &name);
+    void refreshHyprlandWorkspaces();
 
     QImage sniPixmapForKey(const QString &key) const;
 
@@ -238,6 +258,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void setTopBarMapped(QQuickWindow *win, bool mapped, bool floating, int barHeight, int topMargin,
                                      int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
                                      int exclusiveGap = 0);
+    Q_INVOKABLE void setBarSurfaceHidden(bool hidden);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
                                          int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0,
@@ -246,6 +267,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void positionOsdWindow(QQuickWindow *win, int desiredWidth, int desiredHeight, int bottomMargin = 104);
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win, bool enable, int x = 0, int y = 0, int w = 0, int h = 0,
                                    int radius = 0);
+    Q_INVOKABLE void setTopBarBlurRects(QQuickWindow *win, const QVariantList &rects, int radius = 0);
 
     // Menu Global & Janela ativa
     Q_INVOKABLE void refreshActiveWindow();
@@ -257,6 +279,14 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void minimizeActiveWindow();
     Q_INVOKABLE void closeActiveWindow();
     Q_INVOKABLE void newWindowForActiveApp();
+    Q_INVOKABLE void resetHyprSubmap();
+    Q_INVOKABLE void toggleHyprGameMode();
+    Q_INVOKABLE void toggleHyprZenMode();
+    Q_INVOKABLE void toggleHyprSpecialWorkspace(const QString &name = QString());
+    Q_INVOKABLE void toggleActiveWindowFloating();
+    Q_INVOKABLE void toggleActiveWindowPin();
+    Q_INVOKABLE void toggleActiveWindowFullscreen();
+    Q_INVOKABLE void moveActiveWindowToWorkspace(int workspaceId);
 
     // Workspaces & Gestos da Barra
     Q_INVOKABLE void activateVirtualDesktop(const QString &desktopId);
@@ -355,6 +385,10 @@ class DockTopBarBackend : public QObject
     void mediaChanged();
     void mediaPositionChanged();
     void batteryChanged();
+    void hyprSubmapChanged();
+    void hyprGameModeChanged();
+    void hyprZenModeChanged();
+    void hyprSpecialWorkspaceChanged();
 
   private Q_SLOTS:
     void onSniItemRegistered(const QString &serviceAndPath);
@@ -436,6 +470,7 @@ class DockTopBarBackend : public QObject
     QString m_activeWindowTitle;
     bool m_activeWindowFullscreen = false;
     bool m_activeWindowMaximized = false;
+    bool m_activeWindowOverlapsTopBar = false;
 
     QString m_menuService;
     QString m_menuPath;
@@ -598,10 +633,19 @@ class DockTopBarBackend : public QObject
     QString m_distroPrettyName;
     QString m_kernelVersion;
     QString m_memorySummary;
+    QString m_hyprSubmap;
+    bool m_hyprGameMode = false;
+    bool m_hyprZenMode = false;
+    QFileSystemWatcher *m_agildoWinWatcher = nullptr;
+    QString m_hyprSpecialWorkspace;
+    QStringList m_hyprShowDesktopAddresses;
+    int m_hyprShowDesktopWorkspace = -1;
 
     QString m_appliedBarScreenName;
+    bool m_barSurfaceHidden = false;
     bool m_lastTopBarBlurEnabled = false;
     QRect m_lastTopBarBlurRect;
+    QRegion m_lastTopBarBlurRegion;
     int m_lastTopBarBlurRadius = -1;
 };
 

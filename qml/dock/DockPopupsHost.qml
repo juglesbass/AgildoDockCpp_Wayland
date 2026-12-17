@@ -100,7 +100,7 @@ Item {
     }
 
     function showWindowPreview(anchorItem, cmd, name, icon) {
-        if (!dockRoot.liveShowWindowPreviews || dockRoot.dockContextMenuOpen || isAppMenuOpen) {
+        if (!dockRoot.liveShowWindowPreviews || dockRoot.dockRetracted || dockRoot.dockContextMenuOpen || isAppMenuOpen) {
             return
         }
         if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
@@ -356,7 +356,7 @@ Item {
                     popupsRoot.dockRoot.dockRetracted = false
                 } else {
                     windowPreviewUnloadTimer.restart()
-                    if (popupsRoot.dockRoot.liveBehaviorAutoHide) {
+                    if (popupsRoot.dockRoot.liveBehaviorAutoHide && !popupsRoot.dockRoot.dockHovered) {
                         popupsRoot.dockRoot.restartAutoHideTimer()
                     }
                     popupsRoot.dockRoot.applyDockRetractedState()
@@ -367,7 +367,10 @@ Item {
             if (item && popupsRoot._pendingPreviewArgs) {
                 const p = popupsRoot._pendingPreviewArgs
                 popupsRoot._pendingPreviewArgs = null
-                item.openForApp(p.anchor, p.cmd, p.name, p.icon)
+                if (popupsRoot.dockRoot.dockHovered && !popupsRoot.dockRoot.dockRetracted
+                        && popupsRoot.dockRoot.liveShowWindowPreviews) {
+                    item.openForApp(p.anchor, p.cmd, p.name, p.icon)
+                }
             }
         }
     }

@@ -32,7 +32,9 @@ TestCase {
 
     function test_appearancePresetsCatalog() {
         var presets = theme.appearancePresets()
-        compare(presets.length, 16)
+        compare(presets.length, 25)
+        compare(theme.classicAppearancePresets().length, 16)
+        compare(theme.premiumAppearancePresets().length, 9)
         var seen = {}
         for (var i = 0; i < presets.length; ++i) {
             var p = presets[i]
@@ -47,11 +49,36 @@ TestCase {
         verify(seen["Frost"] === true)
         verify(seen["Everforest"] === true)
         verify(seen["Obsidian"] === true)
+        verify(seen["Tahoe Crystal"] === true)
+        verify(seen["VisionOS Prism"] === true)
+        verify(seen["Cyber Neon"] === true)
+        verify(seen["Aurora Borealis"] === true)
+        verify(seen["Amber Gold"] === true)
+        verify(seen["Crimson Velvet"] === true)
+        verify(seen["Brushed Titanium"] === true)
+        verify(seen["Obsidian OLED Pro"] === true)
+        verify(seen["Hyprland"] === true)
+        compare(theme.presetMaterial("VisionOS Prism").prismatic, true)
+        compare(theme.presetMaterial("Tahoe Crystal").glassLensEnabled, true)
+    }
+
+    function test_topBarThemesCatalog() {
+        var themes = theme.topBarThemes()
+        compare(themes.length, 10)
+        var seen = {}
+        for (var i = 0; i < themes.length; ++i) {
+            var t = themes[i]
+            verify(t.id && t.id.length > 0)
+            verify(t.nome && t.nome.length > 0)
+            verify(!seen[t.id])
+            seen[t.id] = true
+        }
+        compare(theme.topBarThemeById("inexistente").id, "follow_dock")
     }
 
     function test_layoutPresetsCatalog() {
         var layouts = theme.layoutPresets()
-        compare(layouts.length, 6)
+        compare(layouts.length, 7)
         var seen = {}
         for (var i = 0; i < layouts.length; ++i) {
             var l = layouts[i]
@@ -88,5 +115,30 @@ TestCase {
         compare(compact.topBarEnabled, true)
         compare(compact.autoHide, true)
         compare(compact.dodgeWindows, true)
+
+        var hyprNotch = theme.layoutPresetById("hyprland-notch")
+        verify(hyprNotch !== null)
+        compare(hyprNotch.bg3dStyle, 5)
+        compare(hyprNotch.topBarStyle, 3)
+        compare(hyprNotch.preset, "Hyprland")
+        compare(hyprNotch.margin, 0)
+        compare(hyprNotch.edge, 0)
+    }
+
+    function test_hyprlandWallpaperPalette() {
+        var warm = theme.hyprlandWallpaperPalette("#db946b", "#ebb799")
+        verify(warm !== null)
+        verify(warm.dockA.r > warm.dockA.b)
+        verify(warm.topBarTop.r > warm.topBarTop.b)
+        verify(warm.dockA.hslLightness < 0.20)
+        verify(warm.dockC.hslLightness < warm.dockA.hslLightness)
+        verify(warm.topBarRim.a > 0.25)
+        verify(warm.topBarTextPrimary.hslLightness >= 0.90)
+        verify(warm.topBarAccent.r > warm.topBarAccent.b)
+
+        var neutral = theme.hyprlandWallpaperPalette("#808080", "#a0a0a0")
+        verify(neutral !== null)
+        verify(neutral.dockA.hslLightness < 0.20)
+        verify(neutral.dockRim.hslSaturation <= 0.15)
     }
 }

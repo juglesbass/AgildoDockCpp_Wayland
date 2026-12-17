@@ -13,7 +13,7 @@ Rectangle {
 
     // Posicionamento explícito em x/y sem âncoras ternárias conflitantes: evita que o dockBg
     // fique esticado ou fora de lugar ao alternar liveDockEdge (inferior ↔ topo ↔ esquerda ↔ direita).
-    readonly property real edgeMarginPx: Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+    readonly property real edgeMarginPx: bgIsHyprNotch ? 0 : Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
     x: dockRoot.isTaskbarMode
        ? 0
        : (dockRoot.liveDockEdge === 2
@@ -27,7 +27,7 @@ Rectangle {
           ? (edgeMarginPx - dockContainer.startupOffsetY + Math.round(dockRoot.liveDockOffsetY))
           : (((parent.height - height) * 0.5) + Math.round(dockRoot.liveDockOffsetY)))
 
-    readonly property real sidePad: (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + (shelfSlantPx * 2)
+    readonly property real sidePad: (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + (shelfSlantPx * 2) + (notchFlarePx * 2)
     readonly property bool contentLoaded: dockRoot.dockLayoutVertical
         ? Boolean(dockContainer.mainColumnRef)
         : Boolean(dockContainer.mainRowRef)
@@ -161,13 +161,14 @@ Rectangle {
         return dockBg.mapToItem(null, 0, 0).y
     }
 
-    // A leitura do wallpaper ativa para a lente Liquid Glass, cor de destaque dinâmica ou contraste adaptativo da barra superior.
+    // A leitura do wallpaper ativa para a lente Liquid Glass, cor de destaque dinâmica, contraste adaptativo da barra superior ou tingimento do tema Hyprland.
     Binding {
         target: wallpaperSource
         property: "active"
-        value: (dockBg.bgIsGlass && dockRoot.liveGlassLens && dockRoot.livePresetName === "Liquid Glass")
+        value: (dockBg.isLiquidGlass && dockRoot.liveGlassLens)
                || dockRoot.liveAccentMode === 5
                || (dockRoot.liveTopBarEnabled && dockRoot.liveTopBarAdaptiveContrast)
+               || (dockRoot.liveHyprWallpaperTint && (dockRoot.liveBg3dStyle === 5 || (dockRoot.liveTopBarEnabled && dockRoot.liveTopBarStyle === 3)))
     }
     Binding {
         target: wallpaperSource
@@ -175,12 +176,23 @@ Rectangle {
         value: Screen.name
     }
 
+    readonly property var mat: DockTheme.presetMaterial(dockRoot.livePresetName)
     readonly property bool bgIsFlat: dockRoot.liveBg3dStyle === 0
     readonly property bool bgIsShelf3d: dockRoot.liveBg3dStyle === 4 && !dockRoot.isTaskbarMode
-    readonly property bool bgIsGlass: dockRoot.liveBg3dStyle !== 0 && !bgIsShelf3d
-    readonly property bool isLiquidGlass: bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+    readonly property bool bgIsHyprNotch: dockRoot.liveBg3dStyle === 5 && !dockRoot.isTaskbarMode
+    readonly property bool bgIsGlass: dockRoot.liveBg3dStyle !== 0 && !bgIsShelf3d && !bgIsHyprNotch
+    readonly property bool isPremiumTheme: bgIsGlass && (mat.isPremium === true)
+    readonly property bool isLiquidGlass: bgIsGlass && (mat.glassLensEnabled === true)
+    readonly property color matBorderTint: (isPremiumTheme && mat.borderTint && String(mat.borderTint).length > 0) ? Qt.color(mat.borderTint) : Qt.rgba(1, 1, 1, 1.0)
+    readonly property color matSheenColor: isPremiumTheme ? Qt.color(mat.sheenColor) : Qt.rgba(1, 1, 1, 1.0)
+    readonly property color matSpotlightColor: isPremiumTheme ? Qt.color(mat.spotlightColor) : Qt.rgba(1, 1, 1, 1.0)
+    readonly property real matSheenStrength: isPremiumTheme ? Math.min(1.5, Math.max(0.3, Number(mat.sheenStrength || 1.0))) : 1.0
+    readonly property real matSpotlightStrength: isPremiumTheme ? Math.min(1.5, Math.max(0.0, Number(mat.spotlightStrength || 1.0))) : 1.0
     readonly property real shelfSlantPx: (bgIsShelf3d && !dockRoot.dockLayoutVertical)
         ? Math.max(12, Math.min(Math.round(barThickness * 0.65), Math.round(22 * dockRoot.liveScaleFactor)))
+        : 0
+    readonly property real notchFlarePx: bgIsHyprNotch
+        ? Math.max(12, Math.min(Math.round(barThickness * 0.36), Math.round(18 * dockRoot.liveScaleFactor)))
         : 0
 
     // Contraste adaptativo estilo macOS Tahoe baseado na luminosidade real da faixa do wallpaper.
@@ -208,8 +220,8 @@ Rectangle {
                             1.0 - (0.72 * brightBgFactor),
                             1.0 - (0.70 * brightBgFactor),
                             Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
-                  : Qt.rgba(1, 1, 1, dockRoot.liveBorderGlow)
-    border.width: (flushTaskbarEdge || bgIsShelf3d) ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
+                  : Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, dockRoot.liveBorderGlow)
+    border.width: (flushTaskbarEdge || bgIsShelf3d || bgIsHyprNotch) ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
     antialiasing: true
     clip: true
 
@@ -283,7 +295,9 @@ Rectangle {
     onHeightChanged: scheduleBlurSync()
     onRadiusChanged: scheduleBlurSync()
     onBgIsShelf3dChanged: syncBlurAfterStyleChange()
+    onBgIsHyprNotchChanged: syncBlurAfterStyleChange()
     onShelfSlantPxChanged: scheduleBlurSync()
+    onNotchFlarePxChanged: scheduleBlurSync()
 
     Component.onCompleted: syncBlurAfterStyleChange()
 
@@ -363,6 +377,16 @@ Rectangle {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: dockBg.bgIsHyprNotch
+        sourceComponent: DockHyprlandNotchBackground {
+            dockRoot: dockBg.dockRoot
+            flarePx: dockBg.notchFlarePx
+            cornerRadius: dockBg.radius
+        }
+    }
+
     // Linha divisória sutil no topo da barra quando em modo Windows 11 encostado na borda (margin/radius = 0)
     Rectangle {
         visible: dockBg.flushTaskbarEdge
@@ -375,29 +399,76 @@ Rectangle {
         z: 5
     }
 
-    // Vidro refractado: o wallpaper visto atraves da doca.
-    //
-    // So' no Liquid Glass, como as outras camadas deste preset. Ficou um tempo
-    // ligada em qualquer estilo de vidro e estava errado: o Vidro Escuro, o
-    // Catppuccin e os outros sao foscos por definicao -- a graca deles e' o
-    // fundo desaparecer atras do desfoque, nao atravessar a barra.
+    // Vidro refractado: o wallpaper visto atraves da doca (Liquid Glass, Tahoe Cristal e VisionOS Prisma).
     DockGlassLens {
         anchors.fill: parent
         anchors.margins: dockBg.innerMargin
-        visible: dockBg.bgIsGlass && dockRoot.liveGlassLens
-                 && dockRoot.livePresetName === "Liquid Glass"
+        visible: dockBg.isLiquidGlass && dockRoot.liveGlassLens
         dockRoot: dockBg.dockRoot
         dockBg: dockBg
         intensity: dockRoot.liveGlassLensIntensity
     }
 
-    // Brilho da face superior.
-    //
-    // Era uma faixa larga -- 42% da altura a 12% de branco -- e fazia sentido
-    // antes da lente, quando o vidro nao tinha outro relevo. Com o fundo a
-    // atravessar a barra passou a atrapalhar: branco chapado por cima de vidro
-    // le'-se como embaciado, nao como brilho. Encurtada e enfraquecida, fica
-    // perto da quina, que e' onde o vidro realmente apanha a luz.
+    // Aura horizontal prismática (exclusivo Temas Premium)
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
+        visible: dockBg.isPremiumTheme && dockBg.mat.prismatic === true
+        antialiasing: true
+        gradient: Gradient {
+            orientation: dockRoot.dockLayoutVertical ? Gradient.Vertical : Gradient.Horizontal
+            GradientStop { position: 0.00; color: Qt.rgba(0.35, 0.84, 1.00, 0.055) }
+            GradientStop { position: 0.34; color: Qt.rgba(0.76, 0.62, 1.00, 0.055) }
+            GradientStop { position: 0.68; color: Qt.rgba(1.00, 1.00, 1.00, 0.040) }
+            GradientStop { position: 1.00; color: Qt.rgba(0.35, 0.84, 1.00, 0.045) }
+        }
+    }
+
+    // Textura sutil metálica escovada (exclusivo Temas Premium)
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
+        visible: dockBg.isPremiumTheme && dockBg.mat.metallic === true
+        antialiasing: true
+        gradient: Gradient {
+            orientation: dockRoot.dockLayoutVertical ? Gradient.Vertical : Gradient.Horizontal
+            GradientStop { position: 0.00; color: Qt.rgba(1.0, 1.0, 1.0, 0.060) }
+            GradientStop { position: 0.32; color: Qt.rgba(1.0, 1.0, 1.0, 0.015) }
+            GradientStop { position: 0.66; color: Qt.rgba(1.0, 1.0, 1.0, 0.050) }
+            GradientStop { position: 1.00; color: Qt.rgba(1.0, 1.0, 1.0, 0.010) }
+        }
+    }
+
+    // Aura horizontal temática suave (exclusivo Temas Premium)
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: dockBg.innerMargin
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
+        visible: dockBg.isPremiumTheme && dockBg.mat.ambientWash === true && !dockBg.mat.prismatic && !dockBg.mat.metallic
+        antialiasing: true
+        gradient: Gradient {
+            orientation: dockRoot.dockLayoutVertical ? Gradient.Vertical : Gradient.Horizontal
+            GradientStop { position: 0.00; color: Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, 0.070) }
+            GradientStop { position: 0.50; color: Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, 0.025) }
+            GradientStop { position: 1.00; color: Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, 0.060) }
+        }
+    }
+
+    // Anel interno refrativo de 1px dosado (exclusivo Temas Premium)
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: dockBg.innerMargin + 1
+        radius: Math.max(0, dockBg.radius - dockBg.innerMargin - 1)
+        color: "transparent"
+        border.width: 1
+        border.color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, dockBg.mat.innerRimAlpha)
+        visible: dockBg.isPremiumTheme && !dockBg.flushTaskbarEdge && dockBg.mat.innerRimAlpha > 0.001
+        antialiasing: true
+    }
+
+    // Brilho suave da face superior (Temas Premium + Liquid Glass clássico)
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
@@ -405,33 +476,57 @@ Rectangle {
         height: Math.max(1, Math.round(parent.height * 0.24))
         anchors.margins: dockBg.innerMargin
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+        visible: !dockRoot.dockLayoutVertical && (dockBg.isPremiumTheme || dockBg.isLiquidGlass) && !dockBg.flushTaskbarEdge
         antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.055 * (1.0 - (0.35 * dockBg.brightBgFactor))) }
-            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.012 * (1.0 - (0.35 * dockBg.brightBgFactor))) }
-            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+            GradientStop {
+                position: 0.0
+                color: dockBg.isPremiumTheme
+                       ? Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b,
+                                 Math.min(0.10, 0.052 * dockBg.matSheenStrength * (1.0 - (0.35 * dockBg.brightBgFactor))))
+                       : Qt.rgba(1, 1, 1, 0.055 * (1.0 - (0.35 * dockBg.brightBgFactor)))
+            }
+            GradientStop {
+                position: 0.50
+                color: dockBg.isPremiumTheme
+                       ? Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b,
+                                 Math.min(0.03, 0.014 * dockBg.matSheenStrength * (1.0 - (0.35 * dockBg.brightBgFactor))))
+                       : Qt.rgba(1, 1, 1, 0.012 * (1.0 - (0.35 * dockBg.brightBgFactor)))
+            }
+            GradientStop { position: 1.0; color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, 0.0) }
         }
     }
 
-    // ---- Vidro Liquido: realce especular que acompanha o cursor -------------
-    //
-    // O que distingue o Liquid Glass do Tahoe de um simples fosco nao e' a
-    // transparencia -- e' o vidro REAGIR. A luz desloca-se com o olhar, a borda
-    // acende onde a atencao esta'. A camada estatica acima ja' dava o brilho
-    // superior; faltava o movimento, que e' o que o olho le' como vidro grosso.
-    //
-    // Nota honesta sobre o limite: refractar o WALLPAPER por tras e' impossivel
-    // daqui. A doca e' uma superficie LayerShell e nunca recebe os pixels que o
-    // compositor desenha atras dela -- o blur que se ve' e' o Hyprland, nao o
-    // app. Isto simula a resposta do material, nao a refraccao do fundo.
+    // Filete especular luminoso de 1px no topo dosado (exclusivo Temas Premium)
+    Rectangle {
+        id: dockTopRim
+        readonly property int rimInset: dockBg.innerMargin + Math.min(Math.round(parent.width * 0.18), Math.max(8, Math.round(dockBg.radius * 0.55)))
+        readonly property real rimAlpha: Math.min(0.36, 0.22 * dockBg.matSheenStrength * (1.0 - (0.30 * dockBg.brightBgFactor)))
+        anchors.top: parent.top
+        anchors.topMargin: dockBg.innerMargin + 1
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: rimInset
+        anchors.rightMargin: rimInset
+        height: 1
+        visible: !dockRoot.dockLayoutVertical && dockBg.isPremiumTheme && !dockBg.flushTaskbarEdge
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, 0.0) }
+            GradientStop { position: 0.25; color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, dockTopRim.rimAlpha) }
+            GradientStop { position: 0.75; color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, dockTopRim.rimAlpha) }
+            GradientStop { position: 1.0; color: Qt.rgba(dockBg.matSheenColor.r, dockBg.matSheenColor.g, dockBg.matSheenColor.b, 0.0) }
+        }
+    }
+
+    // ---- Realce especular de superfície que acompanha o cursor (Temas Premium + Liquid Glass) ---
     Rectangle {
         id: specular
         anchors.fill: parent
         anchors.margins: dockBg.innerMargin
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+        visible: dockBg.isPremiumTheme || dockBg.isLiquidGlass
         antialiasing: true
 
         // Posicao do cursor ao longo da barra, em 0..1.
@@ -441,35 +536,66 @@ Rectangle {
             return Math.max(0.0, Math.min(1.0, dockRoot.logicalMouseX / w))
         }
         // Metade da largura do realce. Segue o raio da onda para o brilho e a
-        // ampliacao dos icones crescerem juntos, em vez de parecerem dois
-        // efeitos independentes sobrepostos.
+        // ampliacao dos icones crescerem juntos.
         readonly property real halo: Math.max(0.10, Math.min(0.32,
                                      0.16 * dockRoot.liveWaveRadiusFactor / 3.0))
 
-        // So' acende quando o rato esta' sobre a doca; a waveAmplitude ja' faz
-        // essa transicao suavemente, por isso reaproveita-se em vez de criar
-        // outra animacao com tempo proprio.
         opacity: dockRoot.waveAmplitude
 
         gradient: Gradient {
             orientation: dockRoot.dockLayoutVertical ? Gradient.Vertical : Gradient.Horizontal
             GradientStop {
                 position: Math.max(0.0, specular.px - specular.halo)
-                color: Qt.rgba(1, 1, 1, 0.0)
+                color: Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b, 0.0)
             }
             GradientStop {
                 position: specular.px
-                color: Qt.rgba(1, 1, 1, 0.14)
+                color: dockBg.isPremiumTheme
+                       ? Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b,
+                                 Math.min(0.18, 0.105 * dockBg.matSpotlightStrength))
+                       : Qt.rgba(1, 1, 1, 0.14)
             }
             GradientStop {
                 position: Math.min(1.0, specular.px + specular.halo)
-                color: Qt.rgba(1, 1, 1, 0.0)
+                color: Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b, 0.0)
             }
         }
     }
 
-    // Sombra interna no rodape: da' espessura ao material. Sem ela o vidro
-    // parece uma folha pintada em vez de um bloco com profundidade.
+    // ---- Edge Spotlight fino de 1px na borda superior acompanhando o cursor (exclusivo Temas Premium) ---
+    Rectangle {
+        id: edgeSpotlight
+        readonly property int edgeInset: dockBg.innerMargin + Math.min(Math.round(parent.width * 0.14), Math.max(6, Math.round(dockBg.radius * 0.45)))
+        readonly property real edgePx: specular.px
+        readonly property real edgeHalo: Math.max(0.08, specular.halo * 0.75)
+        anchors.top: parent.top
+        anchors.topMargin: dockBg.innerMargin
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: edgeInset
+        anchors.rightMargin: edgeInset
+        height: 1
+        visible: !dockRoot.dockLayoutVertical && dockBg.isPremiumTheme && !dockBg.flushTaskbarEdge && dockBg.matSpotlightStrength > 0.01
+        opacity: dockRoot.waveAmplitude
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop {
+                position: Math.max(0.0, edgeSpotlight.edgePx - edgeSpotlight.edgeHalo)
+                color: Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b, 0.0)
+            }
+            GradientStop {
+                position: edgeSpotlight.edgePx
+                color: Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b,
+                               Math.min(0.50, 0.34 * dockBg.matSpotlightStrength))
+            }
+            GradientStop {
+                position: Math.min(1.0, edgeSpotlight.edgePx + edgeSpotlight.edgeHalo)
+                color: Qt.rgba(dockBg.matSpotlightColor.r, dockBg.matSpotlightColor.g, dockBg.matSpotlightColor.b, 0.0)
+            }
+        }
+    }
+
+    // Sombra interna no rodape: da' espessura ao material em vidro.
     Rectangle {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
@@ -477,12 +603,12 @@ Rectangle {
         anchors.margins: dockBg.innerMargin
         height: Math.max(1, Math.round(parent.height * 0.30))
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: !dockRoot.dockLayoutVertical && dockBg.bgIsGlass && dockRoot.livePresetName === "Liquid Glass"
+        visible: !dockRoot.dockLayoutVertical && (dockBg.isPremiumTheme || dockBg.isLiquidGlass)
         antialiasing: true
         gradient: Gradient {
             orientation: Gradient.Vertical
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.18 + (0.10 * dockBg.brightBgFactor)) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.16 + (0.10 * dockBg.brightBgFactor)) }
         }
     }
 

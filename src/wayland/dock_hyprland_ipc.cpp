@@ -308,47 +308,71 @@ void DockHyprlandHelper::applyDockLayerRules()
     }
 
     // Escopos LayerShell com vidro translúcido usados pela doca e barra superior.
-    static const QStringList scopes = {
-        QStringLiteral("agildodock"),
-        QStringLiteral("agildodock-appmenu"),
-        QStringLiteral("agildodock-contextmenu"),
-        QStringLiteral("agildodock-topbar"),
-        QStringLiteral("agildodock-topbar-popup"),
+    struct LayerScopeRule {
+        QLatin1String scope;
+        bool noAnim;
+        const char *animation;
+    };
+    static const LayerScopeRule rules[] = {
+        {QLatin1String("agildodock"), true, nullptr},
+        {QLatin1String("agildodock-topbar"), true, nullptr},
+        {QLatin1String("agildodock-topbar-tip"), true, nullptr},
+        {QLatin1String("agildodock-appmenu"), false, "popin 85%"},
+        {QLatin1String("agildodock-stack"), false, "popin 88%"},
+        {QLatin1String("agildodock-contextmenu"), false, "popin 90%"},
+        {QLatin1String("agildodock-contextmenu-sub"), false, "popin 90%"},
+        {QLatin1String("agildodock-preview"), false, "popin 90%"},
+        {QLatin1String("agildodock-topbar-popup"), false, "popin 90%"},
+        {QLatin1String("agildodock-topbar-osd"), false, "popin 90%"},
+        {QLatin1String("agildodock-topbar-toast"), false, "popin 90%"},
     };
 
     if (usesLuaIpc()) {
-        for (const QString &scope : scopes) {
-            const bool isAppMenu = (scope == QLatin1String("agildodock-appmenu"));
-            const bool isNoAnimLayer = (scope == QLatin1String("agildodock") || scope == QLatin1String("agildodock-topbar"));
-            runLua(QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
-                   QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
-                   QStringLiteral(" }, blur = true, ignore_alpha = 0.004") +
-                   (isAppMenu ? QStringLiteral(", animation = 'popin 85%'")
-                              : (isNoAnimLayer ? QStringLiteral(", no_anim = true") : QString())) +
-                   QStringLiteral(" })"));
+        QStringList stmts;
+        stmts.reserve(sizeof(rules) / sizeof(rules[0]));
+        for (const LayerScopeRule &r : rules) {
+            const QString scope(r.scope);
+            QString stmt = QStringLiteral("hl.layer_rule({ name = ") +
+                           luaString(QStringLiteral("agildodock-blur-") + scope) +
+                           QStringLiteral(", match = { namespace = ") +
+                           luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
+                           QStringLiteral(" }, blur = true, ignore_alpha = 0.004");
+            if (r.noAnim) {
+                stmt += QStringLiteral(", no_anim = true");
+            } else if (r.animation) {
+                stmt += QStringLiteral(", animation = ") + luaString(QString::fromLatin1(r.animation));
+            }
+            stmt += QStringLiteral(" })");
+            stmts.append(stmt);
         }
+        stmts.append(QStringLiteral(
+            "hl.window_rule({ name = 'agildodock-config-runtime', match = { class = '^org\\\\.agildosoft\\\\.agildodock$' }, "
+            "float = true, center = true, size = '900 720', animation = 'popin 88%', rounding = 16, border_size = 0 })"));
+        runLua(stmts.join(QStringLiteral("; ")));
         return;
     }
 
     const bool modern = useModernLayerRuleSyntax();
 
-    for (const QString &scope : scopes) {
-        const bool isAppMenu = (scope == QLatin1String("agildodock-appmenu"));
-        const bool isNoAnimLayer = (scope == QLatin1String("agildodock") || scope == QLatin1String("agildodock-topbar"));
+    for (const LayerScopeRule &r : rules) {
+        const QString scope(r.scope);
         if (modern) {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur on, match:namespace ") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignore_alpha 0.004, match:namespace ") + scope});
-            if (isAppMenu) {
-                applyKeyword(
-                    {QStringLiteral("layerrule"), QStringLiteral("animation popin 85%, match:namespace ") + scope});
-            } else if (isNoAnimLayer) {
+            if (r.noAnim) {
                 applyKeyword({QStringLiteral("layerrule"), QStringLiteral("animation none, match:namespace ") + scope});
+            } else if (r.animation) {
+                applyKeyword({QStringLiteral("layerrule"), QString::fromLatin1("animation ") +
+                                                               QString::fromLatin1(r.animation) +
+                                                               QStringLiteral(", match:namespace ") + scope});
             }
         } else {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur,") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignorezero,") + scope});
-            if (isAppMenu) {
-                applyKeyword({QStringLiteral("layerrule"), QStringLiteral("animation popin 85%,") + scope});
+            if (r.animation) {
+                applyKeyword({QStringLiteral("layerrule"),
+                              QString::fromLatin1("animation ") + QString::fromLatin1(r.animation) + QLatin1Char(',') +
+                                  scope});
             }
         }
     }
@@ -402,7 +426,14 @@ bool DockHyprlandEventListener::connectToSocket()
 
     m_socket = new QLocalSocket(this);
     connect(m_socket, &QLocalSocket::readyRead, this, &DockHyprlandEventListener::onReadyRead);
-    connect(m_socket, &QLocalSocket::connected, this, [this]() { m_reconnectDelayMs = 0; });
+    connect(m_socket, &QLocalSocket::connected, this, [this]() {
+        const bool wasReconnect = m_reconnectDelayMs > 0;
+        m_reconnectDelayMs = 0;
+        if (wasReconnect) {
+            Q_EMIT workspacesChanged();
+            Q_EMIT windowsChanged();
+        }
+    });
     connect(m_socket, &QLocalSocket::disconnected, this, &DockHyprlandEventListener::scheduleReconnect);
     connect(m_socket, &QLocalSocket::errorOccurred, this,
             [this](QLocalSocket::LocalSocketError) { scheduleReconnect(); });
@@ -425,10 +456,62 @@ void DockHyprlandEventListener::onReadyRead()
             Q_EMIT configReloaded();
             continue;
         }
+        if (line.startsWith("submap>>")) {
+            const QString name = QString::fromUtf8(line.mid(8)).trimmed();
+            Q_EMIT submapChanged(name.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0 ? QString() : name);
+            continue;
+        }
+        if (line.startsWith("activespecialv2>>") || line.startsWith("activespecial>>")) {
+            const int sep = line.indexOf(">>");
+            const QString payload = QString::fromUtf8(line.mid(sep + 2));
+            const QStringList parts = payload.split(QLatin1Char(','));
+            // activespecialv2>><id>,<wsname>,<mon>  |  activespecial>><wsname>,<mon>
+            QString wsName = line.startsWith("activespecialv2>>")
+                                 ? (parts.size() >= 2 ? parts.at(1).trimmed() : QString())
+                                 : (!parts.isEmpty() ? parts.at(0).trimmed() : QString());
+            if (wsName.startsWith(QLatin1String("special:"), Qt::CaseInsensitive)) {
+                wsName = wsName.mid(8);
+            }
+            Q_EMIT specialWorkspaceChanged(wsName);
+            Q_EMIT windowsChanged();
+            continue;
+        }
+        if (line.startsWith("urgent>>")) {
+            QString addr = QString::fromUtf8(line.mid(8)).trimmed().toLower();
+            if (!addr.isEmpty() && !addr.startsWith(QLatin1String("0x"))) {
+                addr.prepend(QStringLiteral("0x"));
+            }
+            if (!addr.isEmpty()) {
+                Q_EMIT urgentWindowChanged(addr);
+                Q_EMIT windowsChanged();
+            }
+            continue;
+        }
+        static const QList<QByteArray> kWorkspaceEvents = {
+            QByteArrayLiteral("workspacev2>>"),     QByteArrayLiteral("workspace>>"),
+            QByteArrayLiteral("createworkspacev2>>"), QByteArrayLiteral("createworkspace>>"),
+            QByteArrayLiteral("destroyworkspacev2>>"), QByteArrayLiteral("destroyworkspace>>"),
+            QByteArrayLiteral("moveworkspacev2>>"), QByteArrayLiteral("moveworkspace>>"),
+            QByteArrayLiteral("focusedmonv2>>"),    QByteArrayLiteral("focusedmon>>"),
+        };
+        bool handledWs = false;
+        for (const QByteArray &ev : kWorkspaceEvents) {
+            if (line.startsWith(ev)) {
+                Q_EMIT workspacesChanged();
+                Q_EMIT windowsChanged();
+                handledWs = true;
+                break;
+            }
+        }
+        if (handledWs) {
+            continue;
+        }
         static const QList<QByteArray> kWindowEvents = {
             QByteArrayLiteral("openwindow"), QByteArrayLiteral("closewindow"),
             QByteArrayLiteral("movewindow"), QByteArrayLiteral("activewindow"),
             QByteArrayLiteral("fullscreen"), QByteArrayLiteral("changefloatingmode"),
+            QByteArrayLiteral("pin>>"),      QByteArrayLiteral("windowtitlev2>>"),
+            QByteArrayLiteral("windowtitle>>"),
         };
         for (const QByteArray &ev : kWindowEvents) {
             if (line.startsWith(ev)) {

@@ -20,6 +20,20 @@ Item {
     readonly property bool isPermanentPinned: isPinned && dock.isPermanentPinnedIndex(itemIndex)
     property int itemIndex: index
     property bool isLaunching: false
+    property bool _launchCounted: false
+    readonly property bool launchBounceBusy: isLaunching || launchAnim.running || launchNextHopAnim.running || launchSettleAnim.running
+    onLaunchBounceBusyChanged: {
+        if (!dock) {
+            return
+        }
+        if (launchBounceBusy && !_launchCounted) {
+            _launchCounted = true
+            dock.launchingAppsCount += 1
+        } else if (!launchBounceBusy && _launchCounted) {
+            _launchCounted = false
+            dock.launchingAppsCount = Math.max(0, dock.launchingAppsCount - 1)
+        }
+    }
     property int windowCount: 0
     property bool isValid: model.name !== undefined && model.icon !== ""
     property bool scheduledRemove: model.removing === true
@@ -300,7 +314,7 @@ Item {
 
     Timer {
         id: launchTimeoutTimer
-        interval: 12000
+        interval: 20000
         running: delegateRoot.isLaunching
         onTriggered: {
             delegateRoot.isLaunching = false
@@ -386,6 +400,10 @@ Item {
             _slotAnimCounted = false
             dock.endMinimizedSlotAnim()
         }
+        if (_launchCounted && dock) {
+            _launchCounted = false
+            dock.launchingAppsCount = Math.max(0, dock.launchingAppsCount - 1)
+        }
         if (delegateRoot.reorderDragging && dock) {
             dock.draggingPinnedIndex = -1
             dock.draggingTargetIndex = -1
@@ -405,6 +423,23 @@ Item {
                 var pt = delegateRoot.mapToItem(null, 0, 0)
                 taskBackend.reportIconGeometry(model.cmd, Math.round(pt.x), Math.round(pt.y), Math.round(delegateRoot.width), Math.round(delegateRoot.height))
             }
+        }
+    }
+
+    function startLaunchBounce() {
+        if (delegateRoot.isSystemItem || delegateRoot.isLauncherItem || delegateRoot.isRunning) {
+            return
+        }
+        ripple.play()
+        delegateRoot.isLaunching = true
+        if (dock.liveAnimationProfile !== 3 && dock.liveLaunchBounceIntensity > 0.01) {
+            launchNextHopAnim.stop()
+            launchSettleAnim.stop()
+            stopLaunchAnim.stop()
+            singleJumpAnim.stop()
+            attentionBounceAnim.stop()
+            bounceSquash.bounceStretch = 1.045
+            launchAnim.restart()
         }
     }
 
@@ -687,6 +722,30 @@ Item {
             y: dock.dockLayoutVertical
                ? ((parent.height - maxVisualSize) * 0.5)
                : (dock.liveDockEdge === 1 ? Math.round(10 * dock.liveScaleFactor) : Math.round(parent.height - maxVisualSize - 10 * dock.liveScaleFactor))
+
+            // Bloco squircle discreto atrás de cada ícone no estilo Hyprland (z: -2, sem interceptar cliques)
+            Rectangle {
+                id: hyprIconTile
+                z: -2
+                visible: dock.liveBg3dStyle === 5 && !dock.isTaskbarMode && !delegateRoot.isGhost
+                anchors.centerIn: parent
+                width: Math.round(parent.width * 1.12)
+                height: Math.round(parent.height * 1.12)
+                radius: Math.max(8, Math.round(width * 0.24))
+                readonly property bool wallTint: dock.liveHyprWallpaperTint && Boolean(dock.hyprWallpaperColors)
+                color: wallTint
+                       ? (delegateRoot.isFocused
+                          ? dock.hyprWallpaperColors.tileFocus
+                          : (delegateRoot.isHovered ? dock.hyprWallpaperColors.tileHover : dock.hyprWallpaperColors.tileFill))
+                       : (delegateRoot.isFocused
+                          ? Qt.rgba(1, 1, 1, 0.10)
+                          : (delegateRoot.isHovered ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(1, 1, 1, 0.045)))
+                border.width: 1
+                border.color: wallTint
+                              ? (delegateRoot.isFocused ? dock.hyprWallpaperColors.tileBorderFocus : dock.hyprWallpaperColors.tileBorder)
+                              : (delegateRoot.isFocused ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(1, 1, 1, 0.05))
+                antialiasing: true
+            }
 
             // Sombra de contato macOS (sutil em repouso sobre o vidro, aprofunda ao arrastar e suaviza no pulo).
             Item {
@@ -1257,6 +1316,8 @@ Item {
             property real pulseScale: 1.0
             property real pulseAlpha: 1.0
             readonly property bool pulseActive: dock.liveIndicatorStyle === 4
+                                                && dock.visible
+                                                && !dock.dockRetracted
                                                 && delegateRoot.isRunning
                                                 && delegateRoot.isFocused
                                                 && !delegateRoot.isDemandingAttention
@@ -1753,17 +1814,7 @@ Item {
                 && !willShowOverviewNow && (dock.isTaskbarMode || dock.liveMinimizedWindowsPosition === 0)
 
             if (!delegateRoot.isRunning) {
-                ripple.play()
-                delegateRoot.isLaunching = true
-                if (dock.liveAnimationProfile !== 3 && dock.liveLaunchBounceIntensity > 0.01) {
-                    launchNextHopAnim.stop()
-                    launchSettleAnim.stop()
-                    stopLaunchAnim.stop()
-                    singleJumpAnim.stop()
-                    attentionBounceAnim.stop()
-                    bounceSquash.bounceStretch = 1.045
-                    launchAnim.restart()
-                }
+                delegateRoot.startLaunchBounce()
             } else {
                 if (dock.liveMinimizedWindowsPosition !== 0 && !dock.isTaskbarMode) {
                     dock.syncMinimizedZoneGeometry(true)

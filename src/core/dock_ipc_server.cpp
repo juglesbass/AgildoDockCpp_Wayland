@@ -17,6 +17,7 @@ namespace
 {
 const char *kCmdOpenSettings = "open-settings";
 const char *kCmdToggleDock = "toggle-dock";
+const char *kCmdToggleAppMenu = "toggle-app-menu";
 constexpr qsizetype kMaxSocketPathBytes = 100;
 constexpr qint64 kMaxLineBytes = 256;
 constexpr qint64 kMaxBufferBytes = 1024;
@@ -207,6 +208,8 @@ void DockIpcServer::onNewConnection()
                     Q_EMIT openSettingsRequested();
                 } else if (line == kCmdToggleDock) {
                     Q_EMIT toggleDockRequested();
+                } else if (line == kCmdToggleAppMenu) {
+                    Q_EMIT toggleAppMenuRequested();
                 }
             }
             if (client->bytesAvailable() >= kMaxLineBytes) {

@@ -22,10 +22,8 @@ Item {
         var dodgingMaximized = dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
             && typeof taskBackend !== "undefined" && taskBackend !== null
             && taskBackend.activeWindowMaximized
-        var dodgingActive = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-            && typeof taskBackend !== "undefined" && taskBackend !== null
-            && taskBackend.activeWindowCoversWorkArea
-        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgingActive) {
+        var dodgeActiveWindowMode = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
+        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgeActiveWindowMode) {
             return 0
         }
         var extraGap = Math.max(0, Math.min(24, Math.round(dockRoot.liveDockExclusiveGap)))
@@ -62,7 +60,7 @@ Item {
 
         // Máscara única e estável enquanto a doca está visível: cobre a largura útil com folga
         // da onda e a altura até o pico dos ícones ampliados sem encolher durante o hover.
-        const shelfSlop = (dockRoot.liveBg3dStyle === 4 && !dockRoot.dockLayoutVertical && !dockRoot.isTaskbarMode)
+        const shelfSlop = ((dockRoot.liveBg3dStyle === 4 && !dockRoot.dockLayoutVertical) || dockRoot.liveBg3dStyle === 5) && !dockRoot.isTaskbarMode
             ? Math.round(44 * dockRoot.liveScaleFactor)
             : 0
         const sidePad = (24 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor) + shelfSlop

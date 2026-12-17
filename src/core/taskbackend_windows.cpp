@@ -2,6 +2,7 @@
 #include "dock_app_launcher.h"
 #include "dock_browser_utils.h"
 #include "dock_hyprland_helper.h"
+#include "dock_hyprland_ipc_p.h"
 #include "dock_process_scanner.h"
 #include "dock_window_management.h"
 #include "plasma_wayland_manager.h"
@@ -87,8 +88,10 @@ void TaskBackend::notifyExternalWindowsChanged()
     // movewindow). Uma releitura de cada vez basta: as seguintes encontrariam
     // o mesmo estado.
     if (m_externalWindowRefreshRunning) {
+        m_externalWindowRefreshQueued = true;
         return;
     }
+    m_externalWindowRefreshQueued = false;
     m_externalWindowRefreshRunning = true;
 
     QPointer<TaskBackend> guard = this;
@@ -104,8 +107,13 @@ void TaskBackend::notifyExternalWindowsChanged()
                 return;
             }
             alvo->m_externalWindowRefreshRunning = false;
+            const bool rerun = alvo->m_externalWindowRefreshQueued;
+            alvo->m_externalWindowRefreshQueued = false;
             alvo->pollActiveForegroundHints();
             alvo->emitWindowsUpdatedCoalesced();
+            if (rerun) {
+                alvo->notifyExternalWindowsChanged();
+            }
         });
     });
 }
@@ -237,7 +245,11 @@ void TaskBackend::pollActiveForegroundHints()
             m_activeWindowMaximized = maximized;
             emit activeWindowMaximizedChanged();
         }
-        const bool covers = maximized;
+        bool covers = maximized;
+        if (!covers) {
+            const int bandPx = qMax(88, m_lastExclusiveZone + 28);
+            covers = DockHyprlandHelper::hasWindowIntersectingDockEdge(screenGeom, m_dockEdge, bandPx);
+        }
         if (covers != m_activeWindowCoversWorkArea) {
             m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();
@@ -250,6 +262,10 @@ void TaskBackend::pollActiveForegroundHints()
                 m_activeAppTitle = titleLower;
                 emitWindowsUpdatedCoalesced();
             }
+        } else if (!isOwnDockSurfaceActive() && (!m_activeAppClass.isEmpty() || !m_activeAppTitle.isEmpty())) {
+            m_activeAppClass.clear();
+            m_activeAppTitle.clear();
+            emitWindowsUpdatedCoalesced();
         }
         return;
     }
@@ -352,7 +368,7 @@ void TaskBackend::updateSystemState()
                     return;
                 }
                 alvo->m_procScanRunning = false;
-                if (alvo->m_runningCmdLines != next || DockHyprlandHelper::isHyprlandActive()) {
+                if (alvo->m_runningCmdLines != next) {
                     alvo->m_runningCmdLines = next;
                     alvo->emitWindowsUpdatedCoalesced();
                 }
@@ -501,6 +517,9 @@ bool TaskBackend::isAppDemandingAttention(const QString &command) const
     if (isPlasmaWaylandNativeActive()) {
         return m_waylandManager->commandDemandsAttention(command, knownApps);
     }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return DockHyprlandHelper::isAppDemandingAttention(command, knownApps);
+    }
     return false;
 }
 
@@ -520,6 +539,7 @@ QVariantList TaskBackend::openWindowsForCommand(const QString &command) const
             entry.insert(QStringLiteral("title"), w.title.trimmed().isEmpty() ? w.appId : w.title.trimmed());
             entry.insert(QStringLiteral("isActive"), w.isActive());
             entry.insert(QStringLiteral("isMinimized"), w.isMinimized());
+            entry.insert(QStringLiteral("workspaceName"), QString());
             result.append(entry);
         }
         return result;
@@ -537,11 +557,14 @@ QVariantList TaskBackend::openWindowsForCommand(const QString &command) const
             if (!addrSet.contains(c.address)) {
                 continue;
             }
+            const bool isMin = c.hidden || (c.workspaceId == DockHyprlandIpc::kMinimizedWorkspace);
+            const QString wsName = (!isMin && c.workspaceId > 0) ? QString::number(c.workspaceId) : QString();
             QVariantMap entry;
             entry.insert(QStringLiteral("uuid"), c.address);
             entry.insert(QStringLiteral("title"), c.title.trimmed().isEmpty() ? c.cls : c.title.trimmed());
             entry.insert(QStringLiteral("isActive"), !activeAddr.isEmpty() && c.address == activeAddr);
-            entry.insert(QStringLiteral("isMinimized"), c.hidden);
+            entry.insert(QStringLiteral("isMinimized"), isMin);
+            entry.insert(QStringLiteral("workspaceName"), wsName);
             result.append(entry);
         }
         return result;

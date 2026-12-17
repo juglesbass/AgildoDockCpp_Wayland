@@ -397,7 +397,8 @@ void DockTopBarBackend::syncCapsLockTimerState()
     if (!m_capsLockTimer) {
         return;
     }
-    if (m_enabled && m_osdEnabled) {
+    const bool pausedForFullscreenOrGame = m_activeWindowFullscreen || m_hyprGameMode;
+    if (m_enabled && m_osdEnabled && !pausedForFullscreenOrGame) {
         if (!m_modifierKeyInfo && QGuiApplication::platformName() != QLatin1String("offscreen")) {
             m_modifierKeyInfo = new KModifierKeyInfo(this);
             connect(m_modifierKeyInfo, &KModifierKeyInfo::keyLocked, this, [this](Qt::Key key, bool locked) {

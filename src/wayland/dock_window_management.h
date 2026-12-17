@@ -61,6 +61,10 @@ bool windowBelongsToScreen(const QRect &windowGeom, const QRect &screenGeom);
 // Verifica se a geometria cobre integralmente o monitor (tela cheia sem borda / borderless fullscreen).
 bool windowGeometryCoversScreen(const QRect &windowGeom, const QRect &screenGeom, int tolerancePx = 2);
 
+// Verifica se a geometria de uma janela invade a faixa da borda ocupada pela doca
+// (dockEdge: 0 = baixo, 1 = topo, 2 = esquerda, 3 = direita) no monitor dado.
+bool windowIntersectsDockEdge(const QRect &windowGeom, const QRect &screenGeom, int dockEdge = 0, int bandPx = 88);
+
 // Operações quando o identificador for x11:…
 bool activatePackedOrMinimize(const QString &packedWin, bool minimizeIfFocused, const QString &commandForHints,
                               QString &outActiveAppClassGuess);

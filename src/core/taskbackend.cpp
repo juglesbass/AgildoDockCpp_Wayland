@@ -223,6 +223,9 @@ TaskBackend::TaskBackend(QObject *parent, bool deferStartupWork) : QObject(paren
             emit windowStreamClosed(uuid);
         });
         syncFromPlasmaWayland();
+    } else if (DockHyprlandHelper::isHyprlandActive()) {
+        // No Hyprland eventos chegam por .socket2.sock; apenas aquecemos o cache inicial uma vez.
+        QTimer::singleShot(250, this, &TaskBackend::updateSystemState);
     } else {
         auto *timer = new QTimer(this);
         connect(timer, &QTimer::timeout, this, &TaskBackend::updateSystemState);
@@ -396,8 +399,15 @@ QString TaskBackend::detectDistroLogoIcon() const
 
 void TaskBackend::setMainWindow(QWindow *win)
 {
+    if (m_mainWindow == win) {
+        return;
+    }
+    if (m_mainWindow) {
+        m_mainWindow->removeEventFilter(this);
+    }
     m_mainWindow = win;
     if (win) {
+        win->installEventFilter(this);
         connect(win, &QWindow::widthChanged, this, [this] { m_hasLastBlur = false; });
         connect(win, &QWindow::heightChanged, this, [this] { m_hasLastBlur = false; });
     }
@@ -702,6 +712,8 @@ bool TaskBackend::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == qGuiApp && event && event->type() == QEvent::ThemeChange) {
         scheduleIconThemeRefresh(true);
+    } else if (watched == m_mainWindow && event && event->type() == QEvent::Leave) {
+        Q_EMIT mainWindowPointerLeft();
     }
     return QObject::eventFilter(watched, event);
 }

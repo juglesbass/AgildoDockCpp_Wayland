@@ -13,6 +13,7 @@
 #include <QDBusVariant>
 #include <QGuiApplication>
 #include <QPainterPath>
+#include <QScopeGuard>
 #include <QScreen>
 
 #include <KWindowEffects>
@@ -174,22 +175,24 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
         return;
     }
 
-    lw->setScope(DockHyprlandHelper::isHyprlandActive() ? QStringLiteral("agildodock-topbar") : QStringLiteral("dock"));
-    lw->setLayer(LayerShellQt::Window::LayerTop);
+    const bool isHypr = DockHyprlandHelper::isHyprlandActive();
+    lw->setScope(isHypr ? QStringLiteral("agildodock-topbar") : QStringLiteral("dock"));
+    lw->setLayer(isHypr ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
     lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     lw->setActivateOnShow(false);
     lw->setCloseOnDismissed(false);
 
     const LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
                                                   LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight;
-    const int safeHeight = qBound(22, barHeight, 48);
-    // Quando recolhida na faixa sensora (auto-ocultar / maximizada), encosta no topo real (y = 0) mesmo no estilo Flutuante.
-    const int safeTop = (floating && !retractedSensorStrip) ? qBound(2, topMargin, 24) : 0;
+    const int safeHeight = qBound(22, barHeight, 52);
+    // A margem superior visual flutuante é aplicada dentro da janela em DockTopBarWindow.qml
+    // para que y=0..floatingTopMargin nunca vire um buraco morto que solta o hover na borda.
+    const int safeTopReserve = (floating && !retractedSensorStrip) ? qBound(2, topMargin, 24) : 0;
     const int safeSide = (floating && !retractedSensorStrip) ? qBound(4, sideMargin, 64) : 0;
-    const QMargins nextMargins(safeSide, safeTop, safeSide, 0);
+    const QMargins nextMargins(safeSide, 0, safeSide, 0);
 
     const int safeExclusiveGap = qBound(0, exclusiveGap, 24);
-    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTop + safeExclusiveGap);
+    const int exZone = (!reserveSpace || autoHide) ? 0 : (safeHeight + safeTopReserve + safeExclusiveGap);
     const bool edgeChanged = (exZone > 0 && lw->exclusiveEdge() != LayerShellQt::Window::AnchorTop);
     const bool zoneOrMarginsChanged =
         (lw->anchors() != anchors) || (lw->margins() != nextMargins) || (lw->exclusionZone() != exZone) || edgeChanged;
@@ -477,6 +480,9 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     if (!win || !win->isVisible() || !win->handle()) {
         return;
     }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
     const bool isMainBar = (win == m_topBarWindow);
     if (!enable) {
         if (isMainBar && !m_lastTopBarBlurEnabled) {
@@ -485,6 +491,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
         if (isMainBar) {
             m_lastTopBarBlurEnabled = false;
             m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRegion = QRegion();
             m_lastTopBarBlurRadius = -1;
         }
         KWindowEffects::enableBlurBehind(win, false);
@@ -498,6 +505,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
         if (isMainBar && m_lastTopBarBlurEnabled) {
             m_lastTopBarBlurEnabled = false;
             m_lastTopBarBlurRect = QRect();
+            m_lastTopBarBlurRegion = QRegion();
             m_lastTopBarBlurRadius = -1;
             KWindowEffects::enableBlurBehind(win, false);
             commitTopBarWaylandSurface(win);
@@ -514,6 +522,7 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     if (isMainBar) {
         m_lastTopBarBlurEnabled = true;
         m_lastTopBarBlurRect = targetRect;
+        m_lastTopBarBlurRegion = QRegion();
         m_lastTopBarBlurRadius = clampedRadius;
     }
     if (clampedRadius > 0) {
@@ -526,6 +535,61 @@ void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int
     } else {
         KWindowEffects::enableBlurBehind(win, true, QRegion(targetRect));
     }
+    if (win->isVisible()) {
+        commitTopBarWaylandSurface(win);
+        win->requestUpdate();
+    }
+}
+
+void DockTopBarBackend::setTopBarBlurRects(QQuickWindow *win, const QVariantList &rects, int radius)
+{
+    if (!win || !win->isVisible() || !win->handle()) {
+        return;
+    }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
+
+    QRegion combined;
+    for (const QVariant &entry : rects) {
+        const QVariantMap r = entry.toMap();
+        const int rx = qRound(r.value(QStringLiteral("x")).toDouble());
+        const int ry = qRound(r.value(QStringLiteral("y")).toDouble());
+        const int rw = qRound(r.value(QStringLiteral("width")).toDouble());
+        const int rh = qRound(r.value(QStringLiteral("height")).toDouble());
+        if (rw < 8 || rh < 4) {
+            continue;
+        }
+        const int clampedRadius = qBound(0, radius, qMin(rw, rh) / 2);
+        if (clampedRadius > 0) {
+            QPainterPath path;
+            path.addRoundedRect(QRectF(rx, ry, rw, rh), clampedRadius, clampedRadius);
+            const QPolygon poly = path.toFillPolygon().toPolygon();
+            if (!poly.isEmpty()) {
+                combined = combined.united(QRegion(poly));
+                continue;
+            }
+        }
+        combined = combined.united(QRegion(rx, ry, rw, rh));
+    }
+
+    const bool enable = !combined.isEmpty();
+    const bool isMainBar = (win == m_topBarWindow);
+    if (isMainBar) {
+        if (!enable && !m_lastTopBarBlurEnabled) {
+            return;
+        }
+        if (enable && m_lastTopBarBlurEnabled && m_lastTopBarBlurRegion == combined &&
+            m_lastTopBarBlurRadius == radius) {
+            return;
+        }
+        m_lastTopBarBlurEnabled = enable;
+        m_lastTopBarBlurRect = QRect();
+        m_lastTopBarBlurRegion = combined;
+        m_lastTopBarBlurRadius = enable ? radius : -1;
+    }
+
+    KWindowEffects::enableBlurBehind(win, enable, combined);
     if (win->isVisible()) {
         commitTopBarWaylandSurface(win);
         win->requestUpdate();
@@ -549,6 +613,14 @@ void DockTopBarBackend::refreshActiveWindow()
         return;
     }
 
+    const bool prevFullscreen = m_activeWindowFullscreen;
+    const auto syncFullscreenGuards = qScopeGuard([this, prevFullscreen]() {
+        if (m_activeWindowFullscreen != prevFullscreen) {
+            syncHardwareMonitorState();
+            syncCapsLockTimerState();
+        }
+    });
+
     QScreen *targetScreen =
         (m_topBarWindow && m_topBarWindow->screen()) ? m_topBarWindow->screen() : QGuiApplication::primaryScreen();
     const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
@@ -566,6 +638,10 @@ void DockTopBarBackend::refreshActiveWindow()
         const bool nextFull =
             wm->hasFullscreenWindowOnScreen(screenGeom) || (!active.uuid.isEmpty() && active.isFullscreen());
         const bool nextMax = nextFull || wm->hasMaximizedWindowOnScreen(screenGeom);
+        bool nextOverlapsTop = nextMax;
+        if (!nextOverlapsTop && !active.uuid.isEmpty() && active.geometry.isValid()) {
+            nextOverlapsTop = DockWindowManagement::windowIntersectsDockEdge(active.geometry, screenGeom, 1, 56);
+        }
 
         if (!active.uuid.isEmpty()) {
             QVariantMap meta;
@@ -581,7 +657,8 @@ void DockTopBarBackend::refreshActiveWindow()
 
             if (m_activeAppName != nextName || m_activeAppIcon != nextIcon || m_activeAppCmd != nextCmd ||
                 m_activeWindowUuid != active.uuid || m_activeWindowTitle != active.title ||
-                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
+                m_activeWindowOverlapsTopBar != nextOverlapsTop) {
                 m_activeAppName = nextName;
                 m_activeAppIcon = nextIcon;
                 m_activeAppCmd = nextCmd;
@@ -589,6 +666,7 @@ void DockTopBarBackend::refreshActiveWindow()
                 m_activeWindowTitle = active.title;
                 m_activeWindowFullscreen = nextFull;
                 m_activeWindowMaximized = nextMax;
+                m_activeWindowOverlapsTopBar = nextOverlapsTop;
                 emit activeAppChanged();
             }
 
@@ -607,8 +685,9 @@ void DockTopBarBackend::refreshActiveWindow()
         const bool ownPopupOrSurfaceActive =
             (m_activePopupMenuId >= 0) || m_topBarPopupOpen || (QGuiApplication::focusWindow() != nullptr);
         if (ownPopupOrSurfaceActive && !nextFull) {
-            if (m_activeWindowMaximized != nextMax) {
+            if (m_activeWindowMaximized != nextMax || m_activeWindowOverlapsTopBar != nextOverlapsTop) {
                 m_activeWindowMaximized = nextMax;
+                m_activeWindowOverlapsTopBar = nextOverlapsTop;
                 emit activeAppChanged();
             }
             return;
@@ -616,7 +695,8 @@ void DockTopBarBackend::refreshActiveWindow()
 
         const QString desktopLabel = tr("Área de Trabalho");
         if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
-            !m_activeWindowUuid.isEmpty() || m_activeAppName != desktopLabel) {
+            m_activeWindowOverlapsTopBar != nextOverlapsTop || !m_activeWindowUuid.isEmpty() ||
+            m_activeAppName != desktopLabel) {
             m_activeAppName = desktopLabel;
             m_activeAppIcon = QStringLiteral("user-desktop");
             m_activeAppCmd.clear();
@@ -624,6 +704,7 @@ void DockTopBarBackend::refreshActiveWindow()
             m_activeWindowTitle.clear();
             m_activeWindowFullscreen = nextFull;
             m_activeWindowMaximized = nextMax;
+            m_activeWindowOverlapsTopBar = nextOverlapsTop;
             emit activeAppChanged();
         }
         bindActiveAppMenu(QString(), QString());
@@ -631,9 +712,15 @@ void DockTopBarBackend::refreshActiveWindow()
     }
 
     if (DockHyprlandHelper::isHyprlandActive()) {
+        refreshHyprlandWorkspaces();
+
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
         const bool nextFull = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
         const bool nextMax = nextFull || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
+        bool nextOverlapsTop = nextMax;
+        if (!nextOverlapsTop) {
+            nextOverlapsTop = DockHyprlandHelper::hasWindowIntersectingDockEdge(screenGeom, 1, 56);
+        }
         if (!active.address.isEmpty()) {
             QVariantMap meta;
             if (m_taskBackend) {
@@ -647,7 +734,8 @@ void DockTopBarBackend::refreshActiveWindow()
             const QString nextCmd = meta.value(QStringLiteral("cmd")).toString();
             if (m_activeAppName != nextName || m_activeAppIcon != nextIcon || m_activeAppCmd != nextCmd ||
                 m_activeWindowUuid != active.address || m_activeWindowTitle != active.title ||
-                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+                m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
+                m_activeWindowOverlapsTopBar != nextOverlapsTop) {
                 m_activeAppName = nextName;
                 m_activeAppIcon = nextIcon;
                 m_activeAppCmd = nextCmd;
@@ -655,13 +743,52 @@ void DockTopBarBackend::refreshActiveWindow()
                 m_activeWindowTitle = active.title;
                 m_activeWindowFullscreen = nextFull;
                 m_activeWindowMaximized = nextMax;
+                m_activeWindowOverlapsTopBar = nextOverlapsTop;
                 emit activeAppChanged();
             }
-        } else if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax) {
+            return;
+        }
+
+        const bool ownPopupOrSurfaceActive =
+            (m_activePopupMenuId >= 0) || m_topBarPopupOpen || (QGuiApplication::focusWindow() != nullptr);
+        if (ownPopupOrSurfaceActive && !nextFull) {
+            if (m_activeWindowMaximized != nextMax || m_activeWindowOverlapsTopBar != nextOverlapsTop) {
+                m_activeWindowMaximized = nextMax;
+                m_activeWindowOverlapsTopBar = nextOverlapsTop;
+                emit activeAppChanged();
+            }
+            return;
+        }
+
+        const QString desktopLabel = tr("Área de Trabalho");
+        if (m_activeWindowFullscreen != nextFull || m_activeWindowMaximized != nextMax ||
+            m_activeWindowOverlapsTopBar != nextOverlapsTop || !m_activeWindowUuid.isEmpty() ||
+            m_activeAppName != desktopLabel) {
+            m_activeAppName = desktopLabel;
+            m_activeAppIcon = QStringLiteral("user-desktop");
+            m_activeAppCmd.clear();
+            m_activeWindowUuid.clear();
+            m_activeWindowTitle.clear();
             m_activeWindowFullscreen = nextFull;
             m_activeWindowMaximized = nextMax;
+            m_activeWindowOverlapsTopBar = nextOverlapsTop;
             emit activeAppChanged();
         }
+    }
+}
+
+void DockTopBarBackend::refreshHyprlandWorkspaces()
+{
+    if (!m_enabled || !DockHyprlandHelper::isHyprlandActive()) {
+        return;
+    }
+    QScreen *targetScreen =
+        (m_topBarWindow && m_topBarWindow->screen()) ? m_topBarWindow->screen() : QGuiApplication::primaryScreen();
+    const QString screenName = targetScreen ? targetScreen->name() : QString();
+    const QVariantList nextDesks = DockHyprlandHelper::getVirtualDesktops(screenName);
+    if (nextDesks != m_virtualDesktops) {
+        m_virtualDesktops = nextDesks;
+        emit virtualDesktopsChanged();
     }
 }
 

@@ -171,7 +171,7 @@ Item {
         }
         MenuRow {
             rowVisible: menuView.menuMode === "system"
-            iconName: "utilities-system-monitor-symbolic"
+            iconName: "speedometer-symbolic"
             label: qsTr("Monitor do Sistema")
             onRowClicked: { menuView.backend.openSystemMonitor(); menuView.host.closeHost() }
         }
@@ -258,6 +258,93 @@ Item {
             label: qsTr("Minimizar janela")
             onRowClicked: { menuView.backend.minimizeActiveWindow(); menuView.host.closeHost() }
         }
+        MenuSep {
+            rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0
+                        && Boolean(menuView.task && menuView.task.isHyprland)
+        }
+        MenuRow {
+            rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0
+                        && Boolean(menuView.task && menuView.task.isHyprland)
+            iconName: "window-restore-symbolic"
+            label: qsTr("Alternar flutuante")
+            onRowClicked: { menuView.backend.toggleActiveWindowFloating(); menuView.host.closeHost() }
+        }
+        MenuRow {
+            rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0
+                        && Boolean(menuView.task && menuView.task.isHyprland)
+            iconName: "window-pin-symbolic"
+            label: qsTr("Fixar em todas as áreas")
+            onRowClicked: { menuView.backend.toggleActiveWindowPin(); menuView.host.closeHost() }
+        }
+        MenuRow {
+            rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0
+                        && Boolean(menuView.task && menuView.task.isHyprland)
+            iconName: "view-fullscreen-symbolic"
+            label: qsTr("Tela cheia")
+            onRowClicked: { menuView.backend.toggleActiveWindowFullscreen(); menuView.host.closeHost() }
+        }
+        Item {
+            readonly property bool wsRowVisible: menuView.menuMode === "app"
+                && menuView.backend.activeWindowUuid.length > 0
+                && Boolean(menuView.task && menuView.task.isHyprland)
+            visible: wsRowVisible
+            width: staticColumn.width
+            height: wsRowVisible ? menuView.rowH : 0
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: menuView.host.sp(10)
+                anchors.rightMargin: menuView.host.sp(10)
+                spacing: menuView.host.sp(6)
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Mover p/ área")
+                    color: menuView.dock.themeTextSecondary
+                    font.pixelSize: menuView.host.sp(12)
+                    elide: Text.ElideRight
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Row {
+                    spacing: menuView.host.sp(4)
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Repeater {
+                        model: [1, 2, 3, 4, 5]
+                        delegate: Rectangle {
+                            id: wsMoveBtn
+                            required property int modelData
+                            implicitWidth: menuView.host.sp(22)
+                            implicitHeight: menuView.host.sp(22)
+                            radius: menuView.host.sp(6)
+                            color: wsMoveMa.containsMouse
+                                   ? menuView.dock.accentFocus
+                                   : (menuView.host.isLightTheme ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.11))
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: String(wsMoveBtn.modelData)
+                                color: wsMoveMa.containsMouse ? "#12141A" : menuView.dock.themeTextPrimary
+                                font.pixelSize: menuView.host.sp(11)
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: wsMoveMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    menuView.backend.moveActiveWindowToWorkspace(wsMoveBtn.modelData)
+                                    menuView.host.closeHost()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         MenuSep { rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0 }
         MenuRow {
             rowVisible: menuView.menuMode === "app" && menuView.backend.activeWindowUuid.length > 0
@@ -284,9 +371,15 @@ Item {
         MenuRow {
             rowVisible: menuView.menuMode === "bar"
             iconName: "view-split-top-bottom-symbolic"
-            label: menuView.dock.liveTopBarStyle === 0 ? qsTr("Mudar para estilo Flutuante (Ilha)") : qsTr("Mudar para estilo Clássica (macOS)")
+            label: menuView.dock.liveTopBarStyle === 0
+                   ? qsTr("Mudar para estilo Flutuante (Barra Única)")
+                   : (menuView.dock.liveTopBarStyle === 1
+                      ? qsTr("Mudar para estilo Ilhas (Liquid Glass)")
+                      : (menuView.dock.liveTopBarStyle === 2
+                         ? qsTr("Mudar para estilo Hyprland (Notch)")
+                         : qsTr("Mudar para estilo Clássica (macOS)")))
             onRowClicked: {
-                menuView.dock.liveTopBarStyle = menuView.dock.liveTopBarStyle === 0 ? 1 : 0
+                menuView.dock.liveTopBarStyle = (menuView.dock.liveTopBarStyle + 1) % 4
                 menuView.dock.appSettings.topBarStyle = menuView.dock.liveTopBarStyle
                 if (typeof menuView.dock.appSettings.sync === "function") menuView.dock.appSettings.sync()
                 menuView.host.closeHost()

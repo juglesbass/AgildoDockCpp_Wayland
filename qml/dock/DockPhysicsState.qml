@@ -178,7 +178,6 @@ QtObject {
             dockAutoHideLatched = false
             autoHideDockTimer.stop()
             dodgeLeaveTimer.stop()
-            revealGraceTimer.stop()
             if (dockRetracted) {
                 dockRetracted = false
                 dockRoot.updateZone()
@@ -221,13 +220,15 @@ QtObject {
     // Período de graça após revelar pela borda: garante duração superior à animação de entrada
     // evitando que um wl_pointer.leave transitório recolha a doca durante a expansão.
     property var revealGraceTimer: Timer {
-        interval: Math.max(450, DockTheme.slideDuration(dockRoot.liveAnimationProfile, false) + 180)
+        interval: Math.max(360, DockTheme.slideDuration(dockRoot.liveAnimationProfile, false) + 80)
         repeat: false
         onTriggered: {
             if (globalHover.hovered) {
                 physicsRoot.dockMouseX = globalHover.point.position.x
                 physicsRoot.dockMouseY = globalHover.point.position.y
                 physicsRoot.updateDockHovered()
+            } else {
+                physicsRoot.clearHoverCoordinates()
             }
             physicsRoot.applyDockRetractedState()
         }
@@ -248,7 +249,7 @@ QtObject {
         onTriggered: {
             if (!physicsRoot.pureAutoHideMode) return
             if (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible) return
-            if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
+            if (dockRoot.dockContextMenuOpen || dockRoot.launchingAppsCount > 0 || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) return
             if (physicsRoot.dockHovered) return
 
             physicsRoot.dockAutoHideLatched = true
@@ -289,6 +290,22 @@ QtObject {
                 physicsRoot.applyDockRetractedState()
             }
         }
+        function onLaunchingAppsCountChanged() {
+            if (dockRoot.launchingAppsCount > 0) {
+                physicsRoot.dockAutoHideLatched = false
+                autoHideDockTimer.stop()
+                dodgeLeaveTimer.stop()
+                revealGraceTimer.stop()
+                physicsRoot.applyDockRetractedState()
+            } else {
+                if (physicsRoot.pureAutoHideMode && !physicsRoot.dockHovered) {
+                    physicsRoot.restartAutoHideTimer()
+                } else if (dockRoot.liveBehaviorDodgeWindows && !physicsRoot.dockHovered) {
+                    dodgeLeaveTimer.restart()
+                }
+                physicsRoot.applyDockRetractedState()
+            }
+        }
         function onIsTaskbarPopupOpenChanged() {
             if (dockRoot.isTaskbarPopupOpen) {
                 physicsRoot.dockAutoHideLatched = false
@@ -307,9 +324,18 @@ QtObject {
     }
 
     function clearHoverCoordinates() {
+        var wasHovered = dockHovered
         dockMouseX = -1000
         dockMouseY = -1000
         updateDockHovered()
+        if (!wasHovered && !dockHovered) {
+            if (pureAutoHideMode && !dockRetracted) {
+                restartAutoHideTimer()
+            } else if (dockRoot.liveBehaviorDodgeWindows && !dockRetracted) {
+                dodgeLeaveTimer.restart()
+            }
+            applyDockRetractedState()
+        }
     }
 
     function _computeLogicalTarget() {
@@ -424,7 +450,7 @@ QtObject {
             dockAutoHideLatched = false
             return
         }
-        if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.dockContextMenuOpen || dockRoot.launchingAppsCount > 0 || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             autoHideDockTimer.stop()
             dockAutoHideLatched = false
             return
@@ -456,7 +482,7 @@ QtObject {
             dockRoot.updateZone()
             return
         }
-        if (dockRoot.dockContextMenuOpen || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
+        if (dockRoot.dockContextMenuOpen || dockRoot.launchingAppsCount > 0 || dockRoot.isAppMenuOpen || dockRoot.isWidgetPickerOpen || dockRoot.isWindowPreviewOpen || dockRoot.isTaskbarPopupOpen || dockRoot.taskbarTrayHovered || (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isPlasmaEditMode)) {
             dockRetracted = false
             dockAutoHideLatched = false
             dodgeLeaveTimer.stop()
@@ -481,12 +507,9 @@ QtObject {
             dockRoot.updateZone()
             return
         }
-        var edgePeek = dockRevealEdgeHovered()
-        if (edgePeek) {
-            dockRetracted = false
-            dockAutoHideLatched = false
-            dockRoot.updateZone()
-            return
+
+        if (pureAutoHideMode && !dockRetracted && !dockAutoHideLatched && !autoHideDockTimer.running) {
+            restartAutoHideTimer()
         }
 
         var maxHide = dodgeMaximizedMode && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowMaximized)

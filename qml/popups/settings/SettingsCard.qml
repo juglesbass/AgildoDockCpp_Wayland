@@ -15,10 +15,11 @@ Rectangle {
 
     Layout.fillWidth: true
     implicitHeight: cardBody.implicitHeight + 2 * (_w ? _w.cardPadding : 12)
-    color: _w ? _w.uiCardBg : "#681E2129"
+    readonly property color cardAccent: _w ? _w.uiAccent : "#3B82F6"
+    color: _w ? _w.uiCardBg : "#85141823"
     radius: _w ? _w.uiCardRadius : 14
     border.width: 1
-    border.color: advanced ? (_w ? _w.uiAccent : "#3B82F6") : (_w ? _w.uiCardBorder : "#282C36")
+    border.color: advanced ? Qt.rgba(cardAccent.r, cardAccent.g, cardAccent.b, 0.55) : (_w ? _w.uiCardBorder : "#1EFFFFFF")
     visible: (!_w || !advanced || _w.advancedMode) && (!_w || _w.cardMatch(searchTerms))
 
     ColumnLayout {

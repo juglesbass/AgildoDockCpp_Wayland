@@ -4,7 +4,7 @@
 <context>
     <name>DockAppLauncher</name>
     <message>
-        <location filename="../src/core/dock_app_launcher.cpp" line="+103"/>
+        <location filename="../src/core/dock_app_launcher.cpp" line="+218"/>
         <source>Comando personalizado vazio.</source>
         <translation>Comando personalizado vazio.</translation>
     </message>
@@ -113,7 +113,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+558"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+592"/>
         <source>Utilitários</source>
         <translation>Utilitários</translation>
     </message>
@@ -123,12 +123,12 @@
         <translation>Outros</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+226"/>
         <source>Nenhum aplicativo oculto</source>
         <translation>Nenhum aplicativo oculto</translation>
     </message>
     <message>
-        <location line="-204"/>
+        <location line="-232"/>
         <source>Produtividade e Finanças</source>
         <translation>Produtividade e Finanças</translation>
     </message>
@@ -153,7 +153,7 @@
         <translation>Redes Sociais</translation>
     </message>
     <message>
-        <location line="+200"/>
+        <location line="+228"/>
         <source>Nenhum aplicativo encontrado</source>
         <translation>Nenhum aplicativo encontrado</translation>
     </message>
@@ -249,7 +249,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+143"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+142"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -344,7 +344,7 @@
 <context>
     <name>DockIconContextMenu</name>
     <message>
-        <location filename="../qml/popups/DockIconContextMenu.qml" line="+470"/>
+        <location filename="../qml/popups/DockIconContextMenu.qml" line="+507"/>
         <source>Atalhos de aplicação (*.desktop)</source>
         <translation>Atalhos de aplicativo (*.desktop)</translation>
     </message>
@@ -354,7 +354,7 @@
         <translation>Todos os arquivos (*)</translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="+209"/>
         <source>Ativo</source>
         <translation>Ativo</translation>
     </message>
@@ -375,19 +375,19 @@
     </message>
     <message>
         <location line="+64"/>
-        <location line="+75"/>
+        <location line="+78"/>
         <location line="+16"/>
         <source>Nova janela</source>
         <translation>Nova janela</translation>
     </message>
     <message>
-        <location line="-76"/>
+        <location line="-79"/>
         <source>Ficheiros recentes</source>
         <translation>Arquivos recentes</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+137"/>
+        <location line="+140"/>
         <source>Abrir</source>
         <translation>Abrir</translation>
     </message>
@@ -524,7 +524,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+180"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+194"/>
         <source>Lançador na doca</source>
         <translation>Lançador na dock</translation>
     </message>
@@ -544,7 +544,7 @@
         <translation>Aplicativo fixado na dock</translation>
     </message>
     <message>
-        <location line="+262"/>
+        <location line="+283"/>
         <source>Em foco</source>
         <translation>Em foco</translation>
     </message>
@@ -564,7 +564,7 @@
         <translation>Baixando… %1%</translation>
     </message>
     <message>
-        <location line="+914"/>
+        <location line="+940"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -595,7 +595,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+486"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+503"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração restaurada do backup local de segurança.</translation>
     </message>
@@ -623,7 +623,7 @@
 <context>
     <name>DockPopupsHost</name>
     <message>
-        <location filename="../qml/dock/DockPopupsHost.qml" line="+516"/>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+519"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Escolher aplicativo para fixar na doca</translation>
     </message>
@@ -653,17 +653,17 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+208"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+257"/>
         <source>Prévia</source>
         <translation>Prévia</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+298"/>
         <source>Presets e Temas</source>
         <translation>Presets e Temas</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+199"/>
         <source>Escuro</source>
         <translation>Escuro</translation>
     </message>
@@ -723,7 +723,7 @@
         <translation>Seguir tema do sistema (Claro/Escuro automaticamente)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+47"/>
         <source>Itens</source>
         <translation>Itens</translation>
     </message>
@@ -773,7 +773,7 @@
         <translation>Tamanho dos ícones</translation>
     </message>
     <message>
-        <location line="-284"/>
+        <location line="-566"/>
         <source>Estilos de Layout</source>
         <translation>Estilos de Layout</translation>
     </message>
@@ -783,17 +783,42 @@
         <translation>Muda posição, altura, contorno, onda e barra superior num clique (Clique em Aplicar para manter).</translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+264"/>
         <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
         <translation>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+26"/>
+        <source>Temas Premium</source>
+        <translation>Temas Premium</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Acabamento em vidro multicamada com bordas temáticas, spotlight no cursor e pareamento automático com a barra superior.</source>
+        <translation>Acabamento em vidro multicamada com bordas temáticas, spotlight no cursor e pareamento automático com a barra superior.</translation>
+    </message>
+    <message>
+        <location line="+146"/>
+        <source>Temas Clássicos e Paletas</source>
+        <translation>Temas Clássicos e Paletas</translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>Modo (Claro/Escuro)</source>
         <translation>Modo (Claro/Escuro)</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+43"/>
+        <source>Puxar cor do wallpaper no tema Hyprland (doca e barra superior)</source>
+        <translation>Puxar cor do wallpaper no tema Hyprland (doca e barra superior)</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Desativado por padrão. Quando ligado, tinge o fundo e as bordas curvas da doca e da barra superior Hyprland com o tom do wallpaper atual.</source>
+        <translation>Desativado por padrão. Quando ligado, tinge o fundo e as bordas curvas da doca e da barra superior Hyprland com o tom do wallpaper atual.</translation>
+    </message>
+    <message>
+        <location line="+84"/>
         <source>Ícones do menu</source>
         <translation>Ícones do menu</translation>
     </message>
@@ -823,7 +848,12 @@
         <translation>Plano de fundo</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+24"/>
+        <source>Hyprland</source>
+        <translation>Hyprland</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Espessura</source>
         <translation>Espessura</translation>
     </message>
@@ -1220,17 +1250,42 @@
         <translation>Formato da barra</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Clássica (macOS Full-Width)</source>
         <translation>Clássica (macOS Full-Width)</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Flutuante (Ilha)</source>
-        <translation>Flutuante (Ilha)</translation>
+        <source>Flutuante (Barra Única)</source>
+        <translation>Flutuante (Barra Única)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Ilhas (Liquid Glass)</source>
+        <translation>Ilhas (Liquid Glass)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Hyprland (Notch)</source>
+        <translation>Hyprland (Notch)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Puxar cor do wallpaper no fundo e bordas do estilo Hyprland (doca e barra superior)</source>
+        <translation>Puxar cor do wallpaper no fundo e bordas do estilo Hyprland (doca e barra superior)</translation>
     </message>
     <message>
         <location line="+7"/>
+        <source>Tema visual da barra superior</source>
+        <translation>Tema visual da barra superior</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Escolha uma paleta própria para a barra superior e seus popups, ou acompanhe automaticamente o tema da doca.</source>
+        <translation>Escolha uma paleta própria para a barra superior e seus popups, ou acompanhe automaticamente o tema da doca.</translation>
+    </message>
+    <message>
+        <location line="+154"/>
         <source>Posição do relógio</source>
         <translation>Posição do relógio</translation>
     </message>
@@ -1396,6 +1451,11 @@
     </message>
     <message>
         <location line="+7"/>
+        <source>Desviar da janela ativa (recolhe quando uma janela encosta no topo)</source>
+        <translation>Desviar da janela ativa (recolhe quando uma janela encosta no topo)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Auto-ocultar barra superior (revela ao encostar no topo)</source>
         <translation>Auto-ocultar barra superior (revela ao encostar no topo)</translation>
     </message>
@@ -1503,12 +1563,12 @@
         <translation>Vidro</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+12"/>
         <source>Ícones monocromáticos</source>
         <translation>Ícones monocromáticos</translation>
     </message>
     <message>
-        <location line="-97"/>
+        <location line="-102"/>
         <source>Intensidade da onda</source>
         <translation>Intensidade da onda</translation>
     </message>
@@ -1523,7 +1583,12 @@
         <translation>Prateleira 3D</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+0"/>
+        <source>Hyprland</source>
+        <translation>Hyprland</translation>
+    </message>
+    <message>
+        <location line="+33"/>
         <source>Brilho da borda</source>
         <translation>Brilho da borda</translation>
     </message>
@@ -1778,27 +1843,27 @@
 <context>
     <name>DockSettingsWindow</name>
     <message>
-        <location filename="../qml/popups/DockSettingsWindow.qml" line="+20"/>
+        <location filename="../qml/popups/DockSettingsWindow.qml" line="+22"/>
         <source>Configurações — AgildoDock</source>
         <translation>Configurações — AgildoDock</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+101"/>
         <source>Comportamento</source>
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+804"/>
+        <location line="+981"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-803"/>
+        <location line="-980"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+860"/>
+        <location line="+1037"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1808,7 +1873,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-841"/>
+        <location line="-1018"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1843,7 +1908,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+483"/>
+        <location line="+612"/>
         <source>Resultados da busca</source>
         <translation>Resultados da busca</translation>
     </message>
@@ -1854,7 +1919,12 @@
         <translation>Avançado</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+19"/>
+        <source>Fechar</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <location line="+73"/>
         <source>Procurar…</source>
         <translation>Procurar…</translation>
     </message>
@@ -1869,7 +1939,7 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="-619"/>
+        <location line="-783"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
@@ -1879,7 +1949,7 @@
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+843"/>
+        <location line="+1020"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1892,7 +1962,7 @@
 <context>
     <name>DockTaskbarRightZone</name>
     <message>
-        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+411"/>
+        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+425"/>
         <source>Ícones ocultos</source>
         <translation>Ícones ocultos</translation>
     </message>
@@ -1920,17 +1990,17 @@
         <translation>Gelo</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Vidro Líquido</source>
         <translation>Vidro Líquido</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Neon</source>
         <translation>Neon</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Minimalista</source>
         <translation>Minimalista</translation>
     </message>
@@ -1940,7 +2010,7 @@
         <translation>Catppuccin</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Nord</source>
         <translation>Nord</translation>
     </message>
@@ -1956,11 +2026,12 @@
     </message>
     <message>
         <location line="+5"/>
+        <location line="+365"/>
         <source>Tokyo Night</source>
         <translation>Tokyo Night</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-359"/>
         <source>Solarizado</source>
         <translation>Solarizado</translation>
     </message>
@@ -1985,7 +2056,73 @@
         <translation>Obsidiana</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+8"/>
+        <source>Vidro líquido ultra-límpido com lente refrativa e brilho azul-gelo</source>
+        <translation>Vidro líquido ultra-límpido com lente refrativa e brilho azul-gelo</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>VisionOS Prisma</source>
+        <translation>VisionOS Prisma</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vidro translúcido estilo Vision Pro com reflexo prismático no cursor</source>
+        <translation>Vidro translúcido estilo Vision Pro com reflexo prismático no cursor</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Azul meia-noite com borda luminosa ciano-neon e spotlight elétrico</source>
+        <translation>Azul meia-noite com borda luminosa ciano-neon e spotlight elétrico</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Vidro esmeralda e índigo com aura nórdica e borda turquesa</source>
+        <translation>Vidro esmeralda e índigo com aura nórdica e borda turquesa</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Carvão aveludado com filete dourado e brilho âmbar luxuoso</source>
+        <translation>Carvão aveludado com filete dourado e brilho âmbar luxuoso</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Grafite vinho acetinado com borda e spotlight carmesim</source>
+        <translation>Grafite vinho acetinado com borda e spotlight carmesim</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Titânio Escovado</source>
+        <translation>Titânio Escovado</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Acabamento industrial metálico escuro com borda dupla platina</source>
+        <translation>Acabamento industrial metálico escuro com borda dupla platina</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Obsidiana OLED Pro</source>
+        <translation>Obsidiana OLED Pro</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Preto abissal de alto contraste com anel platina e spotlight prata</source>
+        <translation>Preto abissal de alto contraste com anel platina e spotlight prata</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+131"/>
+        <source>Hyprland</source>
+        <translation>Hyprland</translation>
+    </message>
+    <message>
+        <location line="-130"/>
+        <source>Doca acoplada à borda com curvas côncavas suaves e acabamento grafite fosco</source>
+        <translation>Doca acoplada à borda com curvas côncavas suaves e acabamento grafite fosco</translation>
+    </message>
+    <message>
+        <location line="+67"/>
         <source>macOS Tahoe</source>
         <translation>macOS Tahoe</translation>
     </message>
@@ -2044,13 +2181,119 @@
         <source>Barra superior em ilha com relógio ao centro e doca flutuante</source>
         <translation>Barra superior em ilha com relógio ao centro e doca flutuante</translation>
     </message>
+    <message>
+        <location line="+44"/>
+        <source>Seguir Doca</source>
+        <translation>Seguir Doca</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Acompanha o tema e o contraste adaptativo da doca</source>
+        <translation>Acompanha o tema e o contraste adaptativo da doca</translation>
+    </message>
+    <message>
+        <location line="-247"/>
+        <location line="+260"/>
+        <source>Tahoe Cristal</source>
+        <translation>Tahoe Cristal</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vidro líquido ultra-límpido com brilho azul-gelo</source>
+        <translation>Vidro líquido ultra-límpido com brilho azul-gelo</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Obsidiana OLED</source>
+        <translation>Obsidiana OLED</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Preto profundo com filete platina e alto contraste</source>
+        <translation>Preto profundo com filete platina e alto contraste</translation>
+    </message>
+    <message>
+        <location line="-255"/>
+        <location line="+268"/>
+        <source>Cyber Neon</source>
+        <translation>Cyber Neon</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Azul meia-noite com borda luminosa ciano-neon</source>
+        <translation>Azul meia-noite com borda luminosa ciano-neon</translation>
+    </message>
+    <message>
+        <location line="-259"/>
+        <location line="+272"/>
+        <source>Aurora Boreal</source>
+        <translation>Aurora Boreal</translation>
+    </message>
+    <message>
+        <location line="-90"/>
+        <source>Doca e barra superior acopladas com cantos invertidos suaves e acabamento preto</source>
+        <translation>Doca e barra superior acopladas com cantos invertidos suaves e acabamento preto</translation>
+    </message>
+    <message>
+        <location line="+91"/>
+        <source>Vidro esmeralda e índigo com aura nórdica</source>
+        <translation>Vidro esmeralda e índigo com aura nórdica</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Catppuccin Mocha</source>
+        <translation>Catppuccin Mocha</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paleta pastel lavanda e malva sobre base Mocha</source>
+        <translation>Paleta pastel lavanda e malva sobre base Mocha</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Azul noturno elétrico de alto equilíbrio visual</source>
+        <translation>Azul noturno elétrico de alto equilíbrio visual</translation>
+    </message>
+    <message>
+        <location line="-291"/>
+        <location line="+304"/>
+        <source>Âmbar &amp; Ouro</source>
+        <translation>Âmbar &amp; Ouro</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Carvão quente com filete dourado e brilho âmbar</source>
+        <translation>Carvão quente com filete dourado e brilho âmbar</translation>
+    </message>
+    <message>
+        <location line="-295"/>
+        <location line="+308"/>
+        <source>Rubi Noturno</source>
+        <translation>Rubi Noturno</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Grafite vinho escuro com realce carmesim vibrante</source>
+        <translation>Grafite vinho escuro com realce carmesim vibrante</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Gelo Claro</source>
+        <translation>Gelo Claro</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vidro fosco luminoso com contraste nítido diurno</source>
+        <translation>Vidro fosco luminoso com contraste nítido diurno</translation>
+    </message>
 </context>
 <context>
     <name>DockTopBarBackend</name>
     <message>
         <location filename="../src/topbar/dock_topbar_backend.cpp" line="+122"/>
-        <location filename="../src/topbar/dock_topbar_window_menu.cpp" line="+508"/>
-        <location line="+40"/>
+        <location filename="../src/topbar/dock_topbar_window_menu.cpp" line="+653"/>
+        <location line="+43"/>
+        <location line="+67"/>
         <source>Área de Trabalho</source>
         <translation>Área de Trabalho</translation>
     </message>
@@ -2137,12 +2380,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+419"/>
+        <location line="+429"/>
         <source>Conectado</source>
         <translation>Conectado</translation>
     </message>
     <message>
-        <location line="-418"/>
+        <location line="-428"/>
         <source>Desconectado</source>
         <translation>Desconectado</translation>
     </message>
@@ -2192,7 +2435,17 @@
         <translation>Ativado</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+35"/>
+        <source>Modo Jogo</source>
+        <translation>Modo Jogo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Efeitos pausados (VRAM/GPU)</source>
+        <translation>Efeitos pausados (VRAM/GPU)</translation>
+    </message>
+    <message>
+        <location line="+31"/>
         <source>Procurando redes…</source>
         <translation>Procurando redes…</translation>
     </message>
@@ -2261,13 +2514,14 @@
         <translation>Perfil de Energia</translation>
     </message>
     <message>
-        <location line="-443"/>
+        <location line="-453"/>
         <location line="+23"/>
+        <location line="+48"/>
         <source>Desativado</source>
         <translation>Desativado</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="-17"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
@@ -2282,7 +2536,7 @@
         <translation>Escuro</translation>
     </message>
     <message>
-        <location line="+489"/>
+        <location line="+499"/>
         <source>Som</source>
         <translation>Som</translation>
     </message>
@@ -2481,7 +2735,27 @@
         <translation>Minimizar janela</translation>
     </message>
     <message>
+        <location line="+11"/>
+        <source>Alternar flutuante</source>
+        <translation>Alternar flutuante</translation>
+    </message>
+    <message>
         <location line="+7"/>
+        <source>Fixar em todas as áreas</source>
+        <translation>Fixar em todas as áreas</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Tela cheia</source>
+        <translation>Tela cheia</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Mover p/ área</source>
+        <translation>Mover p/ área</translation>
+    </message>
+    <message>
+        <location line="+50"/>
         <source>Fechar janela</source>
         <translation>Fechar janela</translation>
     </message>
@@ -2496,12 +2770,22 @@
         <translation>Configurar Barra Superior…</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Mudar para estilo Flutuante (Ilha)</source>
-        <translation>Mudar para estilo Flutuante (Ilha)</translation>
+        <location line="+7"/>
+        <source>Mudar para estilo Flutuante (Barra Única)</source>
+        <translation>Mudar para estilo Flutuante (Barra Única)</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+2"/>
+        <source>Mudar para estilo Ilhas (Liquid Glass)</source>
+        <translation>Mudar para estilo Ilhas (Liquid Glass)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Mudar para estilo Hyprland (Notch)</source>
+        <translation>Mudar para estilo Hyprland (Notch)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Mudar para estilo Clássica (macOS)</source>
         <translation>Mudar para estilo Clássica (macOS)</translation>
     </message>
@@ -2524,7 +2808,7 @@
 <context>
     <name>DockTopBarNotificationToast</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+263"/>
+        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+269"/>
         <source>Copiar %1</source>
         <translation>Copiar %1</translation>
     </message>
@@ -2598,6 +2882,29 @@
         <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+138"/>
         <source>Ícones ocultos</source>
         <translation>Ícones ocultos</translation>
+    </message>
+</context>
+<context>
+    <name>DockTopBarWindow</name>
+    <message>
+        <location filename="../qml/topbar/DockTopBarWindow.qml" line="+1026"/>
+        <source>Modo: %1 (ESC)</source>
+        <translation>Modo: %1 (ESC)</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Jogo</source>
+        <translation>Jogo</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Zen</source>
+        <translation>Zen</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Painel: %1</source>
+        <translation>Painel: %1</translation>
     </message>
 </context>
 <context>
@@ -2765,7 +3072,12 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+534"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+461"/>
+        <source>Min</source>
+        <translation>Min</translation>
+    </message>
+    <message>
+        <location line="+269"/>
         <source>Janela minimizada</source>
         <translation>Janela minimizada</translation>
     </message>
@@ -2804,7 +3116,7 @@
 <context>
     <name>TaskBackend</name>
     <message>
-        <location filename="../src/core/taskbackend_windows.cpp" line="+638"/>
+        <location filename="../src/core/taskbackend_windows.cpp" line="+662"/>
         <location line="+35"/>
         <source>Janela</source>
         <translation>Janela</translation>
@@ -2813,7 +3125,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+894"/>
+        <location filename="../qml/main.qml" line="+905"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Encerrando a dock; salvando a lista de aplicativos.</translation>
     </message>

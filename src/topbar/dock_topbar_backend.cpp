@@ -216,6 +216,8 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
             triggerOsd(icon, QStringLiteral("Volume"), qMin(100, est), QString::number(est) + QLatin1Char('%'), muted);
         });
     }
+
+    initAgildoWinWatcher();
 }
 
 DockTopBarBackend::~DockTopBarBackend()
@@ -294,10 +296,26 @@ void DockTopBarBackend::setHardwareMonitorEnabled(bool on)
     emit hardwareMonitorEnabledChanged();
 }
 
+void DockTopBarBackend::setBarSurfaceHidden(bool hidden)
+{
+    if (m_barSurfaceHidden == hidden) {
+        return;
+    }
+    m_barSurfaceHidden = hidden;
+    syncHardwareMonitorState();
+    syncCapsLockTimerState();
+}
+
 void DockTopBarBackend::syncHardwareMonitorState()
 {
-    if (m_hardware) {
-        m_hardware->setActive(m_enabled && m_hardwareMonitorEnabled);
+    if (!m_hardware) {
+        return;
+    }
+    const bool wantActive = m_enabled && m_hardwareMonitorEnabled && !m_barSurfaceHidden;
+    const bool wasActive = m_hardware->active();
+    m_hardware->setActive(wantActive);
+    if (!wasActive && wantActive) {
+        m_hardware->refreshNow();
     }
 }
 
@@ -553,6 +571,10 @@ void DockTopBarBackend::minimizeActiveWindow()
     if (m_activeWindowUuid.isEmpty()) {
         return;
     }
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        DockHyprlandHelper::minimizeWindow(m_activeWindowUuid);
+        return;
+    }
     if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance(); wm && wm->isAvailable()) {
         wm->minimizeWindow(m_activeWindowUuid);
     }
@@ -577,6 +599,14 @@ void DockTopBarBackend::newWindowForActiveApp()
 
 void DockTopBarBackend::activateVirtualDesktop(const QString &desktopId)
 {
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        bool ok = false;
+        const int wsId = desktopId.toInt(&ok);
+        if (ok && wsId > 0) {
+            DockHyprlandHelper::activateWorkspace(wsId);
+        }
+        return;
+    }
     if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance(); wm && wm->isAvailable()) {
         wm->activateVirtualDesktop(desktopId);
     }

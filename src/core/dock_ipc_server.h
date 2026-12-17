@@ -17,7 +17,8 @@ class QLockFile;
  * agildodock --toggle-dock`. Cada pressao arranca um processo novo, que precisa
  * de falar com a doca que JA' esta' a correr em vez de subir uma segunda doca.
  *
- * Protocolo: uma linha de texto por comando ("toggle-dock" ou "open-settings").
+ * Protocolo: uma linha de texto por comando ("toggle-dock", "open-settings" ou
+ * "toggle-app-menu").
  */
 class DockIpcServer : public QObject
 {
@@ -72,6 +73,7 @@ class DockIpcServer : public QObject
   Q_SIGNALS:
     void openSettingsRequested();
     void toggleDockRequested();
+    void toggleAppMenuRequested();
 
   private:
     void onNewConnection();

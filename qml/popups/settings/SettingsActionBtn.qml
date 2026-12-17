@@ -15,10 +15,10 @@ Rectangle {
 
     implicitWidth: Math.max(92, btnText.implicitWidth + 24)
     implicitHeight: 34
-    radius: _w ? _w.radiusSm : 6
+    radius: _w ? _w.radiusMd : 8
     color: highlighted ? (btnMouse.pressed ? Qt.darker(accentCol, 1.2) : accentCol)
                        : (btnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06))
-    border.color: highlighted ? accentCol : (btnMouse.containsMouse ? accentCol : (_w ? _w.uiCardBorder : "#282C36"))
+    border.color: highlighted ? accentCol : (btnMouse.containsMouse ? accentCol : (_w ? _w.uiCardBorder : "#1EFFFFFF"))
     border.width: 1
 
     activeFocusOnTab: true

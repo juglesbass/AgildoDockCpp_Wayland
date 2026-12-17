@@ -27,40 +27,20 @@ QtObject {
     readonly property int waveAmpFastDurationMs: 120
     readonly property int waveAmpSmoothDurationMs: 200
     readonly property int waveAmpButteryDurationMs: 280
-    // Deslize do auto-ocultar. 280 ms fica proximo do dock do macOS: rapido o
-    // bastante para nao parecer arrastado, longo o bastante para a curva de
-    // desaceleracao ser percebida.
-    readonly property int dockSlideAnimDurationMs: 280
+    // Deslize + popin sincronizados com o Hyprland:
+    // entrada ágil e sedosa em easeOutQuint (340 ms); saída suave e contínua (380 ms) sem corte seco.
+    readonly property int dockSlideAnimDurationMs: 340
     // Usado apenas pelo perfil "elastico" (animationProfile 2).
-    readonly property real dockSlideEasingOvershoot: 1.15
-    // Curva de desaceleracao no estilo macOS: arranca depressa e assenta sem
-    // ultrapassar o alvo. E' o oposto do OutBack, que ultrapassava e voltava --
-    // origem do "pulo" na entrada e saida da doca.
-    // Formato do Easing.Bezier: pontos de controlo terminando em 1,1.
-    // Curva easeOutQuint: arranca depressa e assenta sem ultrapassar o alvo.
-    //
-    // A versao anterior usava [0.32, 0.72, 0.0, 1.0]: o x do segundo ponto de
-    // controlo (0.0) era MENOR que o do primeiro (0.32), o que torna o
-    // mapeamento nao-monotonico em x -- a curva dobra sobre si mesma. Dava um
-    // ressalto reproduzivel de 2px no fim da subida (207 -> 205 -> 207).
-    // Aqui os x sao crescentes (0.22 -> 0.36), como uma funcao de easing exige.
-    readonly property var dockSlideSmoothBezier: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
+    readonly property real dockSlideEasingOvershoot: 1.0
+    // Curva easeOutQuint idêntica ao hyprland.lua: [0.23, 1.0, 0.32, 1.0].
+    // Arranca com resposta imediata e desacelera como seda sem ressalto ou glitch de blur.
+    readonly property var dockSlideSmoothBezier: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
 
-    // Curva de SAIDA: easeInCubic -- arranca devagar e acelera a sair de campo.
-    //
-    // Antes a saida usava a mesma curva da entrada (easeOutQuint), que comeca
-    // depressa: medido em video a 60fps, a doca percorria 67% do caminho nos
-    // primeiros 56ms e desaparecia em 2-3 quadros. Dava a sensacao de corte
-    // seco em vez de movimento.
-    //
-    // A regra de sempre em animacao de interface: o que ENTRA desacelera (o
-    // olho precisa de o apanhar e ver assentar), o que SAI acelera (basta
-    // perceber a direccao em que se foi).
-    readonly property var dockSlideExitBezier: [0.32, 0.0, 0.67, 0.0, 1.0, 1.0]
+    // Curva de saída contínua (ease-in-out suave): começa a mover sem solavanco nem sumiço brusco.
+    readonly property var dockSlideExitBezier: [0.40, 0.0, 0.20, 1.0, 1.0, 1.0]
 
-    // A saida e' ligeiramente mais longa que a entrada: com arranque suave,
-    // 280ms ainda lia como abrupto.
-    readonly property int dockSlideExitDurationMs: 340
+    // Saída mais cadenciada para acompanhar o recolhimento com clareza do 1º ao último quadro.
+    readonly property int dockSlideExitDurationMs: 380
     // Abertura/fecho de espaço na barra para miniaturas minimizadas (estilo macOS):
     // mesma curva sedosa e duração equilibrada tanto ao abrir quanto ao fechar.
     readonly property var dockSlotOpenBezier: [0.22, 0.35, 0.30, 1.0, 1.0, 1.0]

@@ -50,7 +50,8 @@ CachedWallpaperMeta loadCachedWallpaperMeta(const QString &path, qint64 fileSize
         return out;
     }
     const QJsonObject obj = doc.object();
-    if (obj.value(QStringLiteral("path")).toString() != path ||
+    if (obj.value(QStringLiteral("metaVersion")).toInt(0) != 2 ||
+        obj.value(QStringLiteral("path")).toString() != path ||
         obj.value(QStringLiteral("fileSize")).toInteger(-1) != fileSize ||
         obj.value(QStringLiteral("mtimeMs")).toInteger(-1) != mtimeMs) {
         return out;
@@ -88,6 +89,7 @@ void saveCachedWallpaperMeta(const CachedWallpaperMeta &meta)
     QDir().mkpath(dirPath);
 
     QJsonObject obj;
+    obj.insert(QStringLiteral("metaVersion"), 2);
     obj.insert(QStringLiteral("path"), meta.path);
     obj.insert(QStringLiteral("fileSize"), meta.fileSize);
     obj.insert(QStringLiteral("mtimeMs"), meta.mtimeMs);
@@ -227,6 +229,9 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
         return out;
     }
 
+    if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 1024) {
+        QImageReader::setAllocationLimit(1024);
+    }
     QImageReader reader(path);
     reader.setAutoTransform(true);
     const QSize nat = reader.size();
@@ -326,6 +331,10 @@ WallpaperAnalysisResult computeWallpaperAnalysis(const QString &path)
             out.accentIdle = idle;
             out.accentFocus = focus;
         }
+    } else {
+        // Wallpaper monocromático/acinzentado: usa prata/grafite neutro em vez de cair no ciano padrão.
+        out.accentIdle = QColor(QStringLiteral("#B4BCC8"));
+        out.accentFocus = QColor(QStringLiteral("#E2E7EE"));
     }
 
     out.valid = true;
@@ -384,6 +393,9 @@ QImage DockWallpaperProvider::requestImage(const QString &id, QSize *size, const
         return cached;
     }
 
+    if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 1024) {
+        QImageReader::setAllocationLimit(1024);
+    }
     QImageReader reader(path);
     reader.setAutoTransform(true);
     const QSize nat = reader.size();

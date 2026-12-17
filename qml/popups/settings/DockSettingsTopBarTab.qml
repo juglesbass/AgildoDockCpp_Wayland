@@ -13,7 +13,7 @@ ColumnLayout {
         }
     }
     visible: settingsWin.searching
-             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro zona exclusiva folga respiro espaco")
+             ? settingsWin.cardMatch("barra superior topbar menu global appmenu bandeja tray relogio calendario midia workspaces classica flutuante ilha ilhas hyprland notch wallpaper cor fundo bordas altura opacidade tela cheia fullscreen maximizada maximizar ocultar painel kde busca spotlight krunner sino notificacoes contraste adaptativo papel de parede atraso topo gestos captura tela luz noturna hardware monitor thermo cpu gpu ram rede temperatura osd volume brilho clima tempo previsao foco pomodoro zona exclusiva folga respiro espaco tema temas paleta tahoe cristal obsidiana oled cyber neon aurora boreal catppuccin tokyo night ambar ouro rubi gelo claro")
              : settingsWin.activeTab === 3
     Layout.fillWidth: true
     spacing: 16
@@ -22,7 +22,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: tbStyleCol.implicitHeight + 24
-        visible: settingsWin.cardMatch("barra superior topbar formato classica flutuante ilha relogio altura opacidade vidro ativar zona exclusiva folga respiro espaco")
+        visible: settingsWin.cardMatch("barra superior topbar formato classica flutuante ilha ilhas hyprland notch wallpaper cor papel de parede fundo bordas relogio altura opacidade vidro ativar zona exclusiva folga respiro espaco tema temas paleta tahoe cristal obsidiana oled cyber neon aurora boreal catppuccin tokyo night ambar ouro rubi gelo claro")
         color: settingsWin.uiCardBg
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
@@ -67,9 +67,11 @@ ColumnLayout {
                     color: settingsWin.uiTextPrimary
                 }
 
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 8
 
                     SettingsSegmentedButton {
                         labelText: qsTr("Clássica (macOS Full-Width)")
@@ -77,9 +79,188 @@ ColumnLayout {
                         onClicked: dock.liveTopBarStyle = 0
                     }
                     SettingsSegmentedButton {
-                        labelText: qsTr("Flutuante (Ilha)")
+                        labelText: qsTr("Flutuante (Barra Única)")
                         selected: dock.liveTopBarStyle === 1
                         onClicked: dock.liveTopBarStyle = 1
+                    }
+                    SettingsSegmentedButton {
+                        labelText: qsTr("Ilhas (Liquid Glass)")
+                        selected: dock.liveTopBarStyle === 2
+                        onClicked: dock.liveTopBarStyle = 2
+                    }
+                    SettingsSegmentedButton {
+                        labelText: qsTr("Hyprland (Notch)")
+                        selected: dock.liveTopBarStyle === 3
+                        onClicked: dock.liveTopBarStyle = 3
+                    }
+                }
+
+                CheckBox {
+                    visible: dock.liveTopBarStyle === 3
+                    text: qsTr("Puxar cor do wallpaper no fundo e bordas do estilo Hyprland (doca e barra superior)")
+                    checked: dock.liveHyprWallpaperTint
+                    onToggled: dock.liveHyprWallpaperTint = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
+
+                Label {
+                    text: qsTr("Tema visual da barra superior")
+                    font.weight: Font.DemiBold
+                    font.pixelSize: settingsWin.fsBody
+                    color: settingsWin.uiTextPrimary
+                    Layout.topMargin: 2
+                }
+                SettingsSectionHint {
+                    text: qsTr("Escolha uma paleta própria para a barra superior e seus popups, ou acompanhe automaticamente o tema da doca.")
+                }
+
+                GridLayout {
+                    id: tbThemeGrid
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 8
+
+                    Repeater {
+                        model: DockTheme.topBarThemes()
+
+                        Rectangle {
+                            id: tbThemeCard
+                            required property var modelData
+                            readonly property bool isSelected: dock.liveTopBarTheme === modelData.id
+
+                            Layout.fillWidth: true
+                            implicitHeight: 58
+                            radius: settingsWin.radiusMd
+                            color: isSelected
+                                   ? Qt.rgba(settingsWin.uiAccent.r, settingsWin.uiAccent.g, settingsWin.uiAccent.b, 0.16)
+                                   : (tbThemeMa.containsMouse
+                                      ? (settingsWin.settingsDark ? "#252B37" : "#E5E7EB")
+                                      : (settingsWin.settingsDark ? "#181C24" : "#F3F4F6"))
+                            border.width: isSelected ? 1.5 : 1
+                            border.color: isSelected ? settingsWin.uiAccent : settingsWin.uiCardBorder
+                            Behavior on color { ColorAnimation { duration: 110 } }
+
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: dock.liveTopBarTheme = tbThemeCard.modelData.id
+                            Keys.onReturnPressed: dock.liveTopBarTheme = tbThemeCard.modelData.id
+                            Keys.onEnterPressed: dock.liveTopBarTheme = tbThemeCard.modelData.id
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 9
+                                anchors.rightMargin: 9
+                                anchors.topMargin: 6
+                                anchors.bottomMargin: 6
+                                spacing: 9
+
+                                // Mini prévia da barra superior com gradiente, brilho e acento do tema
+                                Rectangle {
+                                    id: tbSwatch
+                                    readonly property bool followDock: tbThemeCard.modelData.followDock === true
+                                    readonly property string pairedId: followDock ? DockTheme.presetMaterial(dock.livePresetName).pairedTopBarTheme : ""
+                                    readonly property var effTheme: (followDock && pairedId.length > 0) ? DockTheme.topBarThemeById(pairedId) : tbThemeCard.modelData
+                                    readonly property bool useCustomPalette: effTheme.followDock !== true
+                                    readonly property color bgTopCol: useCustomPalette ? Qt.color(effTheme.bgTop) : Qt.color(dock.liveGradientColorA)
+                                    readonly property color bgBotCol: useCustomPalette ? Qt.color(effTheme.bgBottom) : Qt.color(dock.liveGradientColorC)
+                                    readonly property color borderCol: useCustomPalette ? Qt.color(effTheme.borderColor) : Qt.rgba(1, 1, 1, 0.25)
+                                    readonly property color sheenCol: useCustomPalette ? Qt.color(effTheme.sheenColor) : Qt.rgba(1, 1, 1, 0.9)
+                                    readonly property color accentCol: useCustomPalette ? Qt.color(effTheme.accent) : dock.accentFocus
+                                    readonly property color inkCol: useCustomPalette ? Qt.color(effTheme.textPrimary) : dock.themeTextPrimary
+
+                                    implicitWidth: 62
+                                    implicitHeight: 24
+                                    radius: 8
+                                    border.width: 1
+                                    border.color: Qt.rgba(borderCol.r, borderCol.g, borderCol.b, useCustomPalette ? Math.min(0.75, Number(effTheme.borderAlpha || 0.30) + 0.15) : 0.28)
+                                    clip: true
+                                    Layout.alignment: Qt.AlignVCenter
+
+                                    gradient: Gradient {
+                                        orientation: Gradient.Vertical
+                                        GradientStop { position: 0.0; color: tbSwatch.bgTopCol }
+                                        GradientStop { position: 1.0; color: tbSwatch.bgBotCol }
+                                    }
+
+                                    // Filete especular superior na miniatura
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        anchors.topMargin: 1
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 5
+                                        anchors.rightMargin: 5
+                                        height: 1
+                                        color: Qt.rgba(tbSwatch.sheenCol.r, tbSwatch.sheenCol.g, tbSwatch.sheenCol.b, 0.55)
+                                    }
+
+                                    // Micro-elementos simulando workspace ativo + texto/relógio
+                                    Row {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 4
+
+                                        Rectangle {
+                                            width: 12
+                                            height: 6
+                                            radius: 3
+                                            color: tbSwatch.accentCol
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                        Rectangle {
+                                            width: 5
+                                            height: 5
+                                            radius: 2.5
+                                            color: Qt.rgba(tbSwatch.inkCol.r, tbSwatch.inkCol.g, tbSwatch.inkCol.b, 0.40)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                        Item { width: 10; height: 1 }
+                                        Rectangle {
+                                            width: 14
+                                            height: 4
+                                            radius: 2
+                                            color: Qt.rgba(tbSwatch.inkCol.r, tbSwatch.inkCol.g, tbSwatch.inkCol.b, 0.85)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: tbThemeCard.modelData.nome
+                                        font.pixelSize: settingsWin.fsBody
+                                        font.weight: Font.DemiBold
+                                        color: tbThemeCard.isSelected ? settingsWin.uiAccent : settingsWin.uiTextPrimary
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: tbThemeCard.modelData.desc
+                                        font.pixelSize: settingsWin.fsHint - 1
+                                        color: settingsWin.uiTextSecondary
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        lineHeight: 1.12
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: tbThemeMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: dock.liveTopBarTheme = tbThemeCard.modelData.id
+                            }
+                        }
                     }
                 }
 
@@ -142,7 +323,7 @@ ColumnLayout {
                     uiTextPrimary: settingsWin.uiTextPrimary
                     uiAccent: settingsWin.uiAccent
                     settingsDark: settingsWin.settingsDark
-                    enabled: dock.liveTopBarEnabled && !dock.liveTopBarAutoHide
+                    enabled: dock.liveTopBarEnabled && !dock.liveTopBarAutoHide && !dock.liveTopBarDodgeActive
                     opacity: enabled ? 1.0 : 0.48
                     onMoved: (val) => dock.liveTopBarExclusiveGap = Math.round(val)
                 }
@@ -363,6 +544,13 @@ ColumnLayout {
                 }
 
                 CheckBox {
+                    text: qsTr("Desviar da janela ativa (recolhe quando uma janela encosta no topo)")
+                    checked: dock.liveTopBarDodgeActive
+                    onToggled: dock.liveTopBarDodgeActive = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
+
+                CheckBox {
                     text: qsTr("Auto-ocultar barra superior (revela ao encostar no topo)")
                     checked: dock.liveTopBarAutoHide
                     onToggled: dock.liveTopBarAutoHide = checked
@@ -370,7 +558,7 @@ ColumnLayout {
                 }
 
                 LatteSliderRow {
-                    visible: dock.liveTopBarAutoHide || dock.liveTopBarDodgeMaximized
+                    visible: dock.liveTopBarAutoHide || dock.liveTopBarDodgeMaximized || dock.liveTopBarDodgeActive
                     labelText: qsTr("Atraso ao encostar no topo")
                     valueText: Math.round(dock.liveTopBarRevealDelayMs) + " ms"
                     fromValue: 0

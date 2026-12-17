@@ -42,6 +42,81 @@ QStringList ficheirosDeEstado()
     };
 }
 
+QStringList swwwCacheDirs()
+{
+    const QString cacheHome =
+        qEnvironmentVariable("XDG_CACHE_HOME", QDir::homePath() + QStringLiteral("/.cache"));
+    QStringList dirs;
+    const QString awwwRoot = cacheHome + QStringLiteral("/awww");
+    if (QFileInfo::exists(awwwRoot)) {
+        dirs << awwwRoot;
+        const QStringList subdirs = QDir(awwwRoot).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString &sub : subdirs) {
+            dirs << (awwwRoot + QLatin1Char('/') + sub);
+        }
+    }
+    const QString swwwRoot = cacheHome + QStringLiteral("/swww");
+    if (QFileInfo::exists(swwwRoot)) {
+        dirs << swwwRoot;
+    }
+    return dirs;
+}
+
+QString parseSwwwCacheFile(const QString &filePath)
+{
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    const QByteArray raw = f.read(16384);
+    const QList<QByteArray> parts = raw.split('\0');
+    for (int i = parts.size() - 1; i >= 0; --i) {
+        const QString candidate = QString::fromUtf8(parts.at(i)).trimmed();
+        if (candidate.startsWith(QLatin1Char('/')) && QFileInfo::exists(candidate)) {
+            return candidate;
+        }
+    }
+    return QString();
+}
+
+QString readSwwwCacheWallpaper(const QString &outputName)
+{
+    const QStringList dirs = swwwCacheDirs();
+    qint64 bestOutputMtime = -1;
+    QString bestOutputWall;
+    qint64 bestFallbackMtime = -1;
+    QString bestFallbackWall;
+
+    for (const QString &dirPath : dirs) {
+        QDir dir(dirPath);
+        if (!outputName.isEmpty()) {
+            const QString direct = dir.filePath(outputName);
+            const QFileInfo directInfo(direct);
+            if (directInfo.exists() && directInfo.isFile()) {
+                const QString found = parseSwwwCacheFile(direct);
+                const qint64 mtime = directInfo.lastModified().toMSecsSinceEpoch();
+                if (!found.isEmpty() && (bestOutputWall.isEmpty() || mtime > bestOutputMtime)) {
+                    bestOutputMtime = mtime;
+                    bestOutputWall = found;
+                }
+            }
+        }
+        const QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Time);
+        for (const QFileInfo &fi : entries) {
+            const QString found = parseSwwwCacheFile(fi.filePath());
+            if (!found.isEmpty()) {
+                const qint64 mtime = fi.lastModified().toMSecsSinceEpoch();
+                if (bestFallbackWall.isEmpty() || mtime > bestFallbackMtime) {
+                    bestFallbackMtime = mtime;
+                    bestFallbackWall = found;
+                }
+                break;
+            }
+        }
+    }
+    return !bestOutputWall.isEmpty() ? bestOutputWall : bestFallbackWall;
+}
+
 bool isKdePlasmaSession()
 {
     if (DockHyprlandHelper::isHyprlandActive()) {
@@ -188,11 +263,13 @@ void DockWallpaperSource::setActive(bool on)
     }
 
     m_watcher = new QFileSystemWatcher(this);
-    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
+    auto onWatchTriggered = [this]() {
         m_debounce->start();
         // Re-armar tarde: quem escreveu pode ainda estar a substituir o ficheiro.
         QTimer::singleShot(400, this, &DockWallpaperSource::rearmWatcher);
-    });
+    };
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, onWatchTriggered);
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, onWatchTriggered);
     if (isKdePlasmaSession() && !m_plasmaDbusConnected) {
         m_plasmaDbusConnected = QDBusConnection::sessionBus().connect(
             QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
@@ -200,8 +277,16 @@ void DockWallpaperSource::setActive(bool on)
             SLOT(onPlasmaWallpaperChanged(uint)));
     }
     rearmWatcher();
-    m_safetyNet->setInterval(m_plasmaDbusConnected ? 60000 : 3000);
-    m_safetyNet->start();
+    const bool hasInotifyTargets = !m_watcher->files().isEmpty() || !m_watcher->directories().isEmpty();
+    if (m_plasmaDbusConnected) {
+        m_safetyNet->setInterval(60000);
+        m_safetyNet->start();
+    } else if (hasInotifyTargets) {
+        m_safetyNet->stop();
+    } else {
+        m_safetyNet->setInterval(3000);
+        m_safetyNet->start();
+    }
 
     // Pré-carrega imediatamente o caminho salvo em disco (appletsrc / hyprpaper / waypaper)
     // antes do roundtrip D-Bus/swww: com o cache de faixa da lente, o vidro líquido já nasce
@@ -221,10 +306,21 @@ void DockWallpaperSource::rearmWatcher()
         return;
     }
     for (const QString &f : ficheirosDeEstado()) {
-        if (!QFile::exists(f) || m_watcher->files().contains(f)) {
-            continue;
+        if (QFile::exists(f) && !m_watcher->files().contains(f)) {
+            m_watcher->addPath(f);
         }
-        m_watcher->addPath(f);
+    }
+    for (const QString &dirPath : swwwCacheDirs()) {
+        if (!m_watcher->directories().contains(dirPath)) {
+            m_watcher->addPath(dirPath);
+        }
+        const QStringList entries = QDir(dirPath).entryList(QDir::Files | QDir::NoDotAndDotDot);
+        for (const QString &name : entries) {
+            const QString fp = QDir(dirPath).filePath(name);
+            if (QFile::exists(fp) && !m_watcher->files().contains(fp)) {
+                m_watcher->addPath(fp);
+            }
+        }
     }
 }
 
@@ -246,7 +342,16 @@ void DockWallpaperSource::refresh()
 
 void DockWallpaperSource::querySwww()
 {
-    const QString exe = QStandardPaths::findExecutable(QStringLiteral("swww"));
+    const QString cachedWall = readSwwwCacheWallpaper(m_outputName);
+    if (!cachedWall.isEmpty()) {
+        applyPath(cachedWall);
+        return;
+    }
+
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("awww"));
+    if (exe.isEmpty()) {
+        exe = QStandardPaths::findExecutable(QStringLiteral("swww"));
+    }
     if (exe.isEmpty()) {
         applyPath(fallbackFromFiles());
         return;
@@ -452,6 +557,11 @@ QString DockWallpaperSource::fallbackFromFiles() const
         if (!plasmaWall.isEmpty()) {
             return plasmaWall;
         }
+    } else {
+        const QString swwwCached = readSwwwCacheWallpaper(m_outputName);
+        if (!swwwCached.isEmpty()) {
+            return swwwCached;
+        }
     }
 
     // 1. Estado do caelestia: uma linha, so' o caminho.
@@ -545,6 +655,9 @@ void DockWallpaperSource::applyPath(const QString &path)
             m_accentColor = cached.accentIdle;
             m_accentFocusColor = cached.accentFocus;
         } else {
+            if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 1024) {
+                QImageReader::setAllocationLimit(1024);
+            }
             QImageReader leitor(limpo);
             leitor.setAutoTransform(true);
             m_imageSize = leitor.size();

@@ -181,9 +181,10 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("AgildoDock");
     QCoreApplication::setApplicationVersion(QStringLiteral(AGILDO_DOCK_VERSION));
 
-    // Comando pedido na linha de comandos (--toggle-dock / --open-settings).
+    // Comando pedido na linha de comandos (--toggle-dock / --open-settings / --toggle-app-menu).
     // Vazio quando a doca foi arrancada normalmente.
     QString pendingCommand;
+    bool ipcOnly = false;
 
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--version") == 0 || qstrcmp(argv[i], "-v") == 0) {
@@ -197,6 +198,10 @@ int main(int argc, char *argv[])
             pendingCommand = QStringLiteral("open-settings");
         } else if (qstrcmp(argv[i], "--toggle-dock") == 0) {
             pendingCommand = QStringLiteral("toggle-dock");
+        } else if (qstrcmp(argv[i], "--toggle-app-menu") == 0) {
+            pendingCommand = QStringLiteral("toggle-app-menu");
+        } else if (qstrcmp(argv[i], "--ipc-only") == 0) {
+            ipcOnly = true;
         }
     }
 
@@ -210,15 +215,16 @@ int main(int argc, char *argv[])
         const auto lockResult = DockIpcServer::tryAcquireInstanceLock(instanceLock);
         if (lockResult == DockIpcServer::InstanceLockResult::AlreadyRunning) {
             if (!pendingCommand.isEmpty()) {
-                if (!DockIpcServer::sendToRunningInstanceWithRetry(pendingCommand)) {
+                const bool delivered = DockIpcServer::sendToRunningInstanceWithRetry(pendingCommand);
+                if (!delivered) {
                     qWarning() << "AgildoDock: outra instancia detem o lock da sessao, mas nao respondeu ao comando:"
                                << pendingCommand;
                 }
-            } else {
-                QTextStream(stderr) << QCoreApplication::applicationName()
-                                    << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+                return ipcOnly ? (delivered ? 0 : 1) : 0;
             }
-            return 0;
+            QTextStream(stderr) << QCoreApplication::applicationName()
+                                << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
+            return ipcOnly ? 1 : 0;
         }
         if (lockResult == DockIpcServer::InstanceLockResult::Error) {
             if (!pendingCommand.isEmpty()) {
@@ -228,8 +234,12 @@ int main(int argc, char *argv[])
             } else if (DockIpcServer::isAnotherInstanceRunning()) {
                 QTextStream(stderr) << QCoreApplication::applicationName()
                                     << ": ja' existe uma doca em execucao nesta sessao." << Qt::endl;
-                return 0;
+                return ipcOnly ? 1 : 0;
             }
+        }
+        if (ipcOnly) {
+            instanceLock.reset();
+            return 1;
         }
     }
 
@@ -271,7 +281,7 @@ int main(int argc, char *argv[])
             return 0;
         }
         qWarning() << "AgildoDock: canal IPC indisponivel (" << DockIpcServer::socketName()
-                   << "); atalhos globais via CLI (--toggle-dock / --open-settings) nao funcionarao nesta sessao.";
+                   << "); atalhos globais via CLI (--toggle-dock / --open-settings / --toggle-app-menu) nao funcionarao nesta sessao.";
     }
 
     auto rootObjectRef = std::make_shared<QPointer<QObject>>();
@@ -287,6 +297,13 @@ int main(int argc, char *argv[])
             QMetaObject::invokeMethod(rootObjectRef->data(), "toggleDockGlobal");
         } else {
             pendingCommand = QStringLiteral("toggle-dock");
+        }
+    });
+    QObject::connect(ipcServer, &DockIpcServer::toggleAppMenuRequested, ipcServer, [rootObjectRef, &pendingCommand]() {
+        if (rootObjectRef && *rootObjectRef) {
+            QMetaObject::invokeMethod(rootObjectRef->data(), "toggleAppMenuGlobal");
+        } else {
+            pendingCommand = QStringLiteral("toggle-app-menu");
         }
     });
 
@@ -378,10 +395,32 @@ int main(int argc, char *argv[])
     // limpa as layerrule e os binds acima. Este listener ouve só o evento
     // `configreloaded` e volta a aplicá-los.
     auto *hyprEvents = new DockHyprlandEventListener(&app);
-    QObject::connect(hyprEvents, &DockHyprlandEventListener::configReloaded, globalShortcuts, [globalShortcuts]() {
-        DockHyprlandHelper::applyDockLayerRules();
-        globalShortcuts->reapplyHyprlandBinds();
-    });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::configReloaded, globalShortcuts,
+                     [globalShortcuts, topBarBackend]() {
+                         DockHyprlandHelper::applyDockLayerRules();
+                         globalShortcuts->reapplyHyprlandBinds();
+                         topBarBackend->setHyprGameModeState(false);
+                         topBarBackend->setHyprZenModeState(false);
+                         topBarBackend->setHyprSubmap(QString());
+                         topBarBackend->setHyprSpecialWorkspace(QString());
+                         DockHyprlandHelper::invalidateWorkspaceCaches();
+                         topBarBackend->refreshHyprlandWorkspaces();
+                     });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::submapChanged, topBarBackend,
+                     [topBarBackend](const QString &submap) { topBarBackend->setHyprSubmap(submap); });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::specialWorkspaceChanged, topBarBackend,
+                     [topBarBackend](const QString &name) { topBarBackend->setHyprSpecialWorkspace(name); });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::workspacesChanged, topBarBackend,
+                     [taskBackend, topBarBackend]() {
+                         DockHyprlandHelper::invalidateWorkspaceCaches();
+                         taskBackend->notifyExternalWindowsChanged();
+                         topBarBackend->refreshHyprlandWorkspaces();
+                     });
+    QObject::connect(hyprEvents, &DockHyprlandEventListener::urgentWindowChanged, taskBackend,
+                     [taskBackend](const QString &addr) {
+                         DockHyprlandHelper::markWindowUrgent(addr);
+                         taskBackend->notifyExternalWindowsChanged();
+                     });
 
     // Abrir, fechar ou focar uma janela chega aqui pelo socket de eventos do
     // Hyprland. Antes a doca so' notava na varredura seguinte; agora reage ao
@@ -407,7 +446,12 @@ int main(int argc, char *argv[])
     // Arrancámos por causa de um atalho e não havia doca a correr: honrar o
     // pedido agora que o QML existe.
     if (!pendingCommand.isEmpty()) {
-        const char *slot = pendingCommand == QLatin1String("open-settings") ? "openSettingsGlobal" : "toggleDockGlobal";
+        const char *slot = "toggleDockGlobal";
+        if (pendingCommand == QLatin1String("open-settings")) {
+            slot = "openSettingsGlobal";
+        } else if (pendingCommand == QLatin1String("toggle-app-menu")) {
+            slot = "toggleAppMenuGlobal";
+        }
         QMetaObject::invokeMethod(rootObject, slot, Qt::QueuedConnection);
     }
 

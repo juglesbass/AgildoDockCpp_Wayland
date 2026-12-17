@@ -193,6 +193,9 @@ Window {
             appMenuWin._suggestedDirty = true
             if (appMenuWin.visible || appMenuWin.menuOpen) {
                 appMenuWin.allAppsList = taskBackend.getAllInstalledApps()
+                appMenuWin.rebuildSuggestedApps()
+                appMenuWin._suggestedDirty = false
+                appMenuWin.updateFilteredModel()
             } else {
                 appMenuWin.allAppsList = []
                 filteredAppsModel.clear()
@@ -463,6 +466,7 @@ Window {
             _suggestedDirty = false
         }
         macAppsGrid.cancelSmoothScroll()
+        tahoeAppsList.cancelSmoothScroll()
         tahoeAppsList.contentY = 0
         searchText = ""
         selectedCategory = "all"

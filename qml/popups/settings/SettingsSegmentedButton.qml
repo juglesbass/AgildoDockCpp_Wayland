@@ -22,10 +22,15 @@ Rectangle {
     implicitHeight: 32
     implicitWidth: Math.max(92, segLabel.implicitWidth + (showSwatch ? 44 : 28))
     Layout.fillWidth: true
-    radius: _w ? _w.radiusSm : 6
-    color: selected ? accentCol : (mouseArea.containsMouse ? (isDark ? "#2E3646" : "#E5E7EB") : "transparent")
-    border.color: selected ? accentCol : (isDark ? "#3A4559" : "#D1D5DB")
-    border.width: selected ? 0 : 1
+    radius: _w ? _w.radiusMd : 8
+    color: selected
+           ? Qt.rgba(accentCol.r, accentCol.g, accentCol.b, isDark ? 0.22 : 0.18)
+           : (isDark ? Qt.rgba(1, 1, 1, mouseArea.containsMouse ? 0.09 : 0.03)
+                     : Qt.rgba(0, 0, 0, mouseArea.containsMouse ? 0.07 : 0.02))
+    border.color: selected
+                  ? Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.78)
+                  : (isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.12))
+    border.width: 1
 
     activeFocusOnTab: true
     Keys.onSpacePressed: segBtn.clicked()
@@ -73,8 +78,7 @@ Rectangle {
             horizontalAlignment: segBtn.showSwatch ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight
             text: segBtn.labelText
-            color: segBtn.selected ? (_w ? _w.uiAccentActiveText : "#14161B")
-                                   : (_w ? _w.uiTextPrimary : "#F3F4F6")
+            color: _w ? _w.uiTextPrimary : "#F4F6FA"
             font.pixelSize: _w ? _w.fsHint : 12
             font.weight: segBtn.selected ? Font.DemiBold : Font.Normal
         }

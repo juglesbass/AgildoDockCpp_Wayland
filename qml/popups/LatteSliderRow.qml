@@ -50,7 +50,7 @@ RowLayout {
             width: innerSlider.availableWidth
             height: implicitHeight
             radius: 2.5
-            color: sliderRow.settingsDark ? "#374151" : "#D1D5DB"
+            color: sliderRow.settingsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
 
             Rectangle {
                 width: innerSlider.visualPosition * parent.width
@@ -63,12 +63,12 @@ RowLayout {
         handle: Rectangle {
             x: innerSlider.leftPadding + innerSlider.visualPosition * (innerSlider.availableWidth - width)
             y: innerSlider.topPadding + innerSlider.availableHeight / 2 - height / 2
-            implicitWidth: 18
-            implicitHeight: 18
-            radius: 9
-            color: innerSlider.pressed ? "#60A5FA" : (innerSlider.hovered ? "#4B5563" : "#374151")
-            border.color: "#9CA3AF"
-            border.width: 1.5
+            implicitWidth: 16
+            implicitHeight: 16
+            radius: 8
+            color: sliderRow.settingsDark ? "#F8FAFC" : "#FFFFFF"
+            border.color: (innerSlider.pressed || innerSlider.hovered) ? sliderRow.uiAccent : Qt.rgba(0, 0, 0, 0.25)
+            border.width: (innerSlider.pressed || innerSlider.hovered) ? 2 : 1
         }
     }
 

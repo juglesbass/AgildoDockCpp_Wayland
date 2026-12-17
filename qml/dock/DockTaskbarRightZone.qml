@@ -238,7 +238,7 @@ Item {
     Timer {
         id: clockTimer
         interval: dock.liveTopBarShowSeconds ? 1000 : 15000
-        running: rightZoneRoot.visible
+        running: rightZoneRoot.visible && !dock.dockRetracted
         repeat: true
         onTriggered: rightZoneRoot.updateClockText()
     }
@@ -282,6 +282,20 @@ Item {
         }
         function onLiveTopBarClockFormatChanged() {
             rightZoneRoot.updateClockText()
+        }
+        function onDockRetractedChanged() {
+            if (!dock.dockRetracted) {
+                rightZoneRoot.updateClockText()
+            }
+            if (!dock.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.setBarSurfaceHidden(!rightZoneRoot.visible || dock.dockRetracted)
+            }
+        }
+    }
+
+    onVisibleChanged: {
+        if (!dock.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend) {
+            topBarBackend.setBarSurfaceHidden(!visible || dock.dockRetracted)
         }
     }
 

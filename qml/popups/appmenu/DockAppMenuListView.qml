@@ -19,6 +19,11 @@ ListView {
     spacing: Math.round(2 * dock.liveScaleFactor)
     reuseItems: true
     clip: true
+    boundsBehavior: Flickable.DragAndOvershootBounds
+
+    function cancelSmoothScroll() {
+        returnToBounds()
+    }
 
     ScrollBar.vertical: ScrollBar {
         policy: ScrollBar.AsNeeded

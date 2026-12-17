@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QMimeDatabase>
 #include <QMimeType>
 #include <QPointer>
@@ -65,6 +66,69 @@ static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString
         }
     }
     return false;
+}
+
+static bool isReadableLocalIconPath(const QString &rawIcon)
+{
+    const QString trimmed = rawIcon.trimmed();
+    if (trimmed.isEmpty()) {
+        return false;
+    }
+    QString localPath;
+    if (trimmed.startsWith(QLatin1String("file://"))) {
+        localPath = QUrl(trimmed).toLocalFile();
+    } else if (trimmed.startsWith(QLatin1Char('/'))) {
+        localPath = trimmed;
+    } else {
+        return true;
+    }
+    const QFileInfo fi(localPath);
+    return fi.exists() && fi.isFile() && QImageReader(localPath).canRead();
+}
+
+static QString readSystemDesktopFallbackIcon(const QString &desktopPath)
+{
+    const QString fileName = QFileInfo(desktopPath).fileName();
+    if (fileName.isEmpty()) {
+        return {};
+    }
+    const QString canonicalSelf = QFileInfo(desktopPath).canonicalFilePath();
+    static const QStringList systemDirs = {
+        QStringLiteral("/usr/share/applications"),
+        QStringLiteral("/usr/local/share/applications"),
+        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
+    };
+    for (const QString &dir : systemDirs) {
+        const QString candidate = dir + QLatin1Char('/') + fileName;
+        const QFileInfo candInfo(candidate);
+        if (!candInfo.exists() || (!canonicalSelf.isEmpty() && candInfo.canonicalFilePath() == canonicalSelf)) {
+            continue;
+        }
+        QFile f(candidate);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            continue;
+        }
+        QTextStream in(&f);
+        bool inMainSection = false;
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+                if (inMainSection) {
+                    break;
+                }
+                inMainSection = (line == QLatin1String("[Desktop Entry]"));
+                continue;
+            }
+            if (inMainSection && line.startsWith(QStringLiteral("Icon="))) {
+                const QString sysIcon = line.mid(5).trimmed();
+                if (!sysIcon.isEmpty() && isReadableLocalIconPath(sysIcon)) {
+                    return sysIcon;
+                }
+                break;
+            }
+        }
+    }
+    return {};
 }
 } // namespace
 
@@ -326,6 +390,14 @@ static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
                 }
             }
             file.close();
+            if (foundIcon && !isReadableLocalIconPath(map.value(QStringLiteral("icon")).toString())) {
+                QString fallback = readSystemDesktopFallbackIcon(path);
+                if (fallback.isEmpty()) {
+                    const QString base = QFileInfo(path).completeBaseName();
+                    fallback = !base.isEmpty() ? base : QStringLiteral("application-x-executable");
+                }
+                map[QStringLiteral("icon")] = fallback;
+            }
         }
     } else {
         QFileInfo fi(path);
@@ -355,13 +427,22 @@ static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
     return map;
 }
 
+static QStringList applicationDesktopDirs()
+{
+    const QString home = QDir::homePath();
+    return {
+        home + QStringLiteral("/.local/share/applications"),
+        home + QStringLiteral("/.local/share/flatpak/exports/share/applications"),
+        QStringLiteral("/usr/share/applications"),
+        QStringLiteral("/usr/local/share/applications"),
+        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
+    };
+}
+
 static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
 {
     QHash<QString, QVariantMap> scanned;
-    const QString homePath = QProcessEnvironment::systemEnvironment().value(QStringLiteral("HOME")) +
-                             QStringLiteral("/.local/share/applications");
-    const QStringList sysPaths = {homePath, QStringLiteral("/usr/share/applications"),
-                                  QStringLiteral("/usr/local/share/applications")};
+    const QStringList sysPaths = applicationDesktopDirs();
 
     const QStringList blacklist = {QStringLiteral("discord"),       QStringLiteral("telegram-desktop"),
                                    QStringLiteral("obsidian"),      QStringLiteral("kded5"),
@@ -435,15 +516,20 @@ void TaskBackend::ensureKnownAppsLoaded()
     loadKnownApps();
 }
 
-void TaskBackend::loadKnownAppsAsync()
+void TaskBackend::loadKnownAppsAsync(bool forceReload)
 {
-    if (m_knownAppsLoading || m_knownAppsLoaded) {
+    if (!forceReload && (m_knownAppsLoading || m_knownAppsLoaded)) {
+        return;
+    }
+    if (m_knownAppsLoading) {
+        m_knownAppsReloadPending = true;
         return;
     }
     m_knownAppsLoading = true;
+    m_knownAppsReloadPending = false;
     m_knownAppsFuture = QtConcurrent::run([]() -> QHash<QString, QVariantMap> { return scanKnownAppsFromDisk(); });
-    m_knownAppsFuture.then(this, [this](const QHash<QString, QVariantMap> &scanned) {
-        if (m_knownAppsLoaded) {
+    m_knownAppsFuture.then(this, [this, forceReload](const QHash<QString, QVariantMap> &scanned) {
+        if (!forceReload && m_knownAppsLoaded) {
             m_knownAppsLoading = false;
             return;
         }
@@ -452,8 +538,16 @@ void TaskBackend::loadKnownAppsAsync()
         m_knownAppsLoading = false;
         rebuildExecIndex();
         reapplyActiveDownloadMetadata();
+        if (forceReload) {
+            ++m_iconThemeRevision;
+            Q_EMIT iconThemeRevisionChanged();
+        }
         emitWindowsUpdatedCoalesced();
         Q_EMIT installedAppsChanged();
+        if (m_knownAppsReloadPending) {
+            m_knownAppsReloadPending = false;
+            loadKnownAppsAsync(true);
+        }
     });
 }
 
@@ -934,12 +1028,8 @@ void TaskBackend::setupApplicationsWatcher()
     // reboot) o mostrava.
     m_appsWatcher = new QFileSystemWatcher(this);
 
-    // As mesmas tres pastas que o loadKnownApps() percorre.
-    const QStringList dirs = {
-        QDir::homePath() + QStringLiteral("/.local/share/applications"),
-        QStringLiteral("/usr/share/applications"),
-        QStringLiteral("/usr/local/share/applications"),
-    };
+    // As mesmas pastas que o loadKnownApps() percorre (inclui Flatpak).
+    const QStringList dirs = applicationDesktopDirs();
     for (const QString &d : dirs) {
         if (QDir(d).exists()) {
             m_appsWatcher->addPath(d);
@@ -947,22 +1037,18 @@ void TaskBackend::setupApplicationsWatcher()
     }
 
     // Debounce. Instalar um pacote escreve varios ficheiros de seguida, e cada
-    // um dispara o watcher; sem isto, a varredura das tres pastas correria uma
+    // um dispara o watcher; sem isto, a varredura das pastas correria uma
     // dezena de vezes por instalacao. 1500 ms chega para o pacman terminar.
     m_appsReloadTimer = new QTimer(this);
     m_appsReloadTimer->setSingleShot(true);
     m_appsReloadTimer->setInterval(1500);
     connect(m_appsReloadTimer, &QTimer::timeout, this, [this]() {
-        loadKnownAppsAsync();
+        loadKnownAppsAsync(true);
 
         // O QFileSystemWatcher larga um caminho quando o diretorio e'
         // substituido em vez de alterado -- coisa que gestores de pacotes
         // fazem. Sem voltar a adicionar, o watcher ia-se calando com o tempo.
-        const QStringList watchDirs = {
-            QDir::homePath() + QStringLiteral("/.local/share/applications"),
-            QStringLiteral("/usr/share/applications"),
-            QStringLiteral("/usr/local/share/applications"),
-        };
+        const QStringList watchDirs = applicationDesktopDirs();
         const QStringList watched = m_appsWatcher->directories();
         for (const QString &d : watchDirs) {
             if (!watched.contains(d) && QDir(d).exists()) {

@@ -164,6 +164,7 @@ set(AGILDO_DOCK_QML_FILES
     qml/dock/DockContainer.qml
     qml/dock/DockBlurBackground.qml
     qml/dock/DockShelf3dBackground.qml
+    qml/dock/DockHyprlandNotchBackground.qml
     qml/dock/DockGlassLens.qml
     qml/dock/DockOverlayLayer.qml
     qml/dock/DockIconDelegate.qml
@@ -195,6 +196,8 @@ set(AGILDO_DOCK_QML_FILES
     qml/popups/DockWindowPreviewTooltip.qml
     qml/popups/DockWidgetPickerWindow.qml
     qml/topbar/DockTopBarWindow.qml
+    qml/topbar/DockTopBarGlassCapsule.qml
+    qml/topbar/DockTopBarNotchBackdrop.qml
     qml/topbar/DockTopBarPopupHost.qml
     qml/topbar/DockTopBarControlCenter.qml
     qml/topbar/DockTopBarCalendarPopup.qml
@@ -248,6 +251,7 @@ set(AGILDO_DOCK_QML_I18N_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockAppRules.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockBlurBackground.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockShelf3dBackground.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockHyprlandNotchBackground.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockContainer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockIconDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/dock/DockMinimizedItemDelegate.qml"

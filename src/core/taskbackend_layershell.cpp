@@ -61,6 +61,7 @@ void TaskBackend::setLayerShellActivateOnShow(bool activate)
 
 void TaskBackend::applyLayerShellEdge(int edge)
 {
+    m_dockEdge = qBound(0, edge, 3);
     if (!m_mainWindow) {
         return;
     }
@@ -194,7 +195,11 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (layerWindow) {
         const bool isHypr = DockHyprlandHelper::isHyprlandActive();
-        const bool isHyprAppMenu = isHypr && scopeName == QLatin1String("agildodock-appmenu") && acceptFocus;
+        const bool isHyprAppMenu =
+            isHypr &&
+            (scopeName == QLatin1String("agildodock-appmenu") ||
+             scopeName == QLatin1String("agildodock-contextmenu")) &&
+            acceptFocus;
         const QString effectiveScope =
             (!isHypr && scopeName == QLatin1String("agildodock-preview")) ? QStringLiteral("tooltip") : scopeName;
         layerWindow->setScope(effectiveScope);
@@ -288,6 +293,7 @@ void TaskBackend::updateExclusiveZone(int size)
     }
 
     const int effectiveSize = m_dockFullscreenHidden ? 0 : qMax(0, size);
+    m_lastExclusiveZone = effectiveSize;
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(m_mainWindow);
     if (layerWindow) {
         const LayerShellQt::Window::Anchor edge = singleAnchorEdge(layerWindow->anchors());
