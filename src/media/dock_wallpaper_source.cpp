@@ -44,8 +44,7 @@ QStringList ficheirosDeEstado()
 
 QStringList swwwCacheDirs()
 {
-    const QString cacheHome =
-        qEnvironmentVariable("XDG_CACHE_HOME", QDir::homePath() + QStringLiteral("/.cache"));
+    const QString cacheHome = qEnvironmentVariable("XDG_CACHE_HOME", QDir::homePath() + QStringLiteral("/.cache"));
     QStringList dirs;
     const QString awwwRoot = cacheHome + QStringLiteral("/awww");
     if (QFileInfo::exists(awwwRoot)) {

@@ -145,9 +145,9 @@ void callLogin1PowerAction(QObject *ctx, const QString &method, const QString &s
         return;
     }
 
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
-        QStringLiteral("org.freedesktop.login1.Manager"), method);
+    QDBusMessage msg = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"),
+                                                      QStringLiteral("/org/freedesktop/login1"),
+                                                      QStringLiteral("org.freedesktop.login1.Manager"), method);
     msg << true;
     auto *w = new QDBusPendingCallWatcher(sys.asyncCall(msg, 5000), ctx);
     QObject::connect(w, &QDBusPendingCallWatcher::finished, ctx, [w, method, fallbackSystemctl]() {
@@ -268,7 +268,8 @@ void DockTopBarBackend::openSystemSettings(const QString &module)
             return;
         }
         if (!QStandardPaths::findExecutable(QStringLiteral("systemsettings")).isEmpty()) {
-            startDetachedClean(QStringLiteral("systemsettings"), module.isEmpty() ? QStringList{} : QStringList{module});
+            startDetachedClean(QStringLiteral("systemsettings"),
+                               module.isEmpty() ? QStringList{} : QStringList{module});
             return;
         }
     }
@@ -304,7 +305,8 @@ void DockTopBarBackend::openAboutSystem()
         startDetachedClean(findAppExecutable(QStringLiteral("agildospecs")), {QStringLiteral("--mostrar")});
         return;
     }
-    if (launchFirstAvailable({QStringLiteral("cpu-x"), QStringLiteral("cachyos-hello"), QStringLiteral("kinfocenter")})) {
+    if (launchFirstAvailable(
+            {QStringLiteral("cpu-x"), QStringLiteral("cachyos-hello"), QStringLiteral("kinfocenter")})) {
         return;
     }
     openSystemSettings(QStringLiteral("kcm_about-distro"));
@@ -312,8 +314,8 @@ void DockTopBarBackend::openAboutSystem()
 
 void DockTopBarBackend::openSystemMonitor()
 {
-    if (launchFirstAvailable({QStringLiteral("agildomonitor"), QStringLiteral("plasma-systemmonitor"),
-                              QStringLiteral("ksysguard")})) {
+    if (launchFirstAvailable(
+            {QStringLiteral("agildomonitor"), QStringLiteral("plasma-systemmonitor"), QStringLiteral("ksysguard")})) {
         return;
     }
     if (!findAppExecutable(QStringLiteral("btop")).isEmpty()) {
@@ -396,9 +398,9 @@ void DockTopBarBackend::toggleShowDesktop()
                 QStringList stmts;
                 stmts.reserve(activeAddrs.size());
                 for (const QString &addr : activeAddrs) {
-                    stmts.append(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = 99, follow = false, window = ") +
-                                 DockHyprlandHelper::luaString(QStringLiteral("address:") + addr) +
-                                 QStringLiteral(" }))"));
+                    stmts.append(
+                        QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = 99, follow = false, window = ") +
+                        DockHyprlandHelper::luaString(QStringLiteral("address:") + addr) + QStringLiteral(" }))"));
                 }
                 DockHyprlandHelper::runLua(stmts.join(QStringLiteral("; ")));
             } else {
@@ -431,10 +433,10 @@ void DockTopBarBackend::toggleShowDesktop()
                 QStringList stmts;
                 stmts.reserve(restoreAddrs.size());
                 for (const QString &addr : restoreAddrs) {
-                    stmts.append(QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = %1, follow = false, window = ")
-                                     .arg(targetWs) +
-                                 DockHyprlandHelper::luaString(QStringLiteral("address:") + addr) +
-                                 QStringLiteral(" }))"));
+                    stmts.append(
+                        QStringLiteral("hl.dispatch(hl.dsp.window.move({ workspace = %1, follow = false, window = ")
+                            .arg(targetWs) +
+                        DockHyprlandHelper::luaString(QStringLiteral("address:") + addr) + QStringLiteral(" }))"));
                 }
                 DockHyprlandHelper::runLua(stmts.join(QStringLiteral("; ")));
             } else {
@@ -496,7 +498,8 @@ void DockTopBarBackend::takeScreenshot(const QString &mode)
     const QString m = mode.trimmed().toLower();
     // Pequeno atraso para que popups/menus da barra fechem completamente antes de congelar a tela.
     QTimer::singleShot(180, this, [m]() {
-        if (DockHyprlandHelper::isHyprlandActive() && !QStandardPaths::findExecutable(QStringLiteral("grim")).isEmpty()) {
+        if (DockHyprlandHelper::isHyprlandActive() &&
+            !QStandardPaths::findExecutable(QStringLiteral("grim")).isEmpty()) {
             const QString outFile = QDir::homePath() + QStringLiteral("/Pictures/Screenshots/Screenshot_") +
                                     QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")) +
                                     QStringLiteral(".png");
@@ -507,9 +510,10 @@ void DockTopBarBackend::takeScreenshot(const QString &mode)
                 startDetachedClean(
                     QStringLiteral("sh"),
                     {QStringLiteral("-c"),
-                     QStringLiteral("geom=$(slurp) || exit 0; grim -g \"$geom\" \"$1\" || exit 1; "
-                                    "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
-                                    "command -v notify-send >/dev/null 2>&1 && notify-send -i \"$1\" \"Captura salva\" \"$1\""),
+                     QStringLiteral(
+                         "geom=$(slurp) || exit 0; grim -g \"$geom\" \"$1\" || exit 1; "
+                         "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
+                         "command -v notify-send >/dev/null 2>&1 && notify-send -i \"$1\" \"Captura salva\" \"$1\""),
                      QStringLiteral("agildodock-screenshot"), outFile});
                 return;
             }
@@ -521,22 +525,23 @@ void DockTopBarBackend::takeScreenshot(const QString &mode)
                                              .arg(active.geometry.y())
                                              .arg(active.geometry.width())
                                              .arg(active.geometry.height());
-                    startDetachedClean(
-                        QStringLiteral("sh"),
-                        {QStringLiteral("-c"),
-                         QStringLiteral("grim -g \"$2\" \"$1\" || exit 1; "
-                                        "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
-                                        "command -v notify-send >/dev/null 2>&1 && notify-send -i \"$1\" \"Captura salva\" \"$1\""),
-                         QStringLiteral("agildodock-screenshot"), outFile, geom});
+                    startDetachedClean(QStringLiteral("sh"),
+                                       {QStringLiteral("-c"),
+                                        QStringLiteral("grim -g \"$2\" \"$1\" || exit 1; "
+                                                       "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
+                                                       "command -v notify-send >/dev/null 2>&1 && notify-send -i "
+                                                       "\"$1\" \"Captura salva\" \"$1\""),
+                                        QStringLiteral("agildodock-screenshot"), outFile, geom});
                     return;
                 }
             }
             startDetachedClean(
                 QStringLiteral("sh"),
                 {QStringLiteral("-c"),
-                 QStringLiteral("grim \"$1\" || exit 1; "
-                                "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
-                                "command -v notify-send >/dev/null 2>&1 && notify-send -i \"$1\" \"Captura salva\" \"$1\""),
+                 QStringLiteral(
+                     "grim \"$1\" || exit 1; "
+                     "command -v wl-copy >/dev/null 2>&1 && wl-copy < \"$1\"; "
+                     "command -v notify-send >/dev/null 2>&1 && notify-send -i \"$1\" \"Captura salva\" \"$1\""),
                  QStringLiteral("agildodock-screenshot"), outFile});
             return;
         }
@@ -750,10 +755,9 @@ void DockTopBarBackend::toggleActiveWindowPin()
         return;
     }
     if (DockHyprlandHelper::usesLuaIpc()) {
-        DockHyprlandHelper::runLua(
-            QStringLiteral("local w = hl.get_active_window(); if w then if not w.floating then "
-                           "hl.dispatch(hl.dsp.window.float({ action = 'toggle' })) end; "
-                           "hl.dispatch(hl.dsp.window.pin()) end"));
+        DockHyprlandHelper::runLua(QStringLiteral("local w = hl.get_active_window(); if w then if not w.floating then "
+                                                  "hl.dispatch(hl.dsp.window.float({ action = 'toggle' })) end; "
+                                                  "hl.dispatch(hl.dsp.window.pin()) end"));
     } else {
         DockHyprlandHelper::dispatch(QStringLiteral("pin"));
     }

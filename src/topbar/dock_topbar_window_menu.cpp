@@ -298,7 +298,8 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
         return;
     }
     const bool isHypr = DockHyprlandHelper::isHyprlandActive();
-    const bool isHyprInteractivePopup = isHypr && !nonInteractive && scopeName == QLatin1String("agildodock-topbar-popup");
+    const bool isHyprInteractivePopup =
+        isHypr && !nonInteractive && scopeName == QLatin1String("agildodock-topbar-popup");
     QString effectiveScope = scopeName;
     if (!isHypr) {
         if (scopeName == QLatin1String("agildodock-topbar-toast")) {
@@ -321,7 +322,8 @@ void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeN
     } else {
         lw->setKeyboardInteractivity(nonInteractive ? LayerShellQt::Window::KeyboardInteractivityNone
                                                     : LayerShellQt::Window::KeyboardInteractivityOnDemand);
-        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorLeft);
+        lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                       LayerShellQt::Window::AnchorLeft);
     }
     lw->setActivateOnShow(!nonInteractive);
     lw->setCloseOnDismissed(!nonInteractive);

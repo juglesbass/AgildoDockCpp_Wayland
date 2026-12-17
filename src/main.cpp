@@ -281,7 +281,8 @@ int main(int argc, char *argv[])
             return 0;
         }
         qWarning() << "AgildoDock: canal IPC indisponivel (" << DockIpcServer::socketName()
-                   << "); atalhos globais via CLI (--toggle-dock / --open-settings / --toggle-app-menu) nao funcionarao nesta sessao.";
+                   << "); atalhos globais via CLI (--toggle-dock / --open-settings / --toggle-app-menu) nao "
+                      "funcionarao nesta sessao.";
     }
 
     auto rootObjectRef = std::make_shared<QPointer<QObject>>();

@@ -195,11 +195,10 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (layerWindow) {
         const bool isHypr = DockHyprlandHelper::isHyprlandActive();
-        const bool isHyprAppMenu =
-            isHypr &&
-            (scopeName == QLatin1String("agildodock-appmenu") ||
-             scopeName == QLatin1String("agildodock-contextmenu")) &&
-            acceptFocus;
+        const bool isHyprAppMenu = isHypr &&
+                                   (scopeName == QLatin1String("agildodock-appmenu") ||
+                                    scopeName == QLatin1String("agildodock-contextmenu")) &&
+                                   acceptFocus;
         const QString effectiveScope =
             (!isHypr && scopeName == QLatin1String("agildodock-preview")) ? QStringLiteral("tooltip") : scopeName;
         layerWindow->setScope(effectiveScope);
@@ -252,9 +251,8 @@ void TaskBackend::repositionLayerShellPopup(QQuickWindow *win, int edge, int mar
     QMargins margins(0, 0, 0, 0);
 
     if (edge == 5) { // Overlay em tela cheia (ex.: Menu de Aplicativos no Hyprland com backdrop transparente)
-        anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
-                  LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
-                  LayerShellQt::Window::AnchorRight;
+        anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorBottom |
+                  LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight;
         margins = QMargins(0, 0, 0, 0);
     } else if (edge == 4) { // Centralizado horizontalmente no ecrã (estilo Spotlight / Apps macOS Tahoe)
         anchors = LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop);

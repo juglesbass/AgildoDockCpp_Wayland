@@ -466,8 +466,8 @@ void DockAppLauncher::forceLaunchApp(const QString &rawCommand)
          trimmedCmd.startsWith(QLatin1String("dolphin "), Qt::CaseInsensitive)) &&
         QStandardPaths::findExecutable(QStringLiteral("dolphin")).isEmpty()) {
         QString fallbackFm;
-        static const QStringList candidates = {QStringLiteral("thunar"), QStringLiteral("nautilus"),
-                                               QStringLiteral("nemo"),   QStringLiteral("pcmanfm-qt"),
+        static const QStringList candidates = {QStringLiteral("thunar"),  QStringLiteral("nautilus"),
+                                               QStringLiteral("nemo"),    QStringLiteral("pcmanfm-qt"),
                                                QStringLiteral("pcmanfm"), QStringLiteral("caja"),
                                                QStringLiteral("xdg-open")};
         for (const QString &cand : candidates) {
@@ -497,8 +497,9 @@ void DockAppLauncher::forceLaunchApp(const QString &rawCommand)
     // Fallback quando o comando salvo é o app_id / desktop-id reverso (ex.: "com.mitchellh.ghostty")
     // em vez do executável do campo Exec=.
     if (desktopPath.isEmpty() && !command.contains(QLatin1Char(' ')) && !command.contains(QLatin1Char('/'))) {
-        const QString desktopName =
-            command.endsWith(QLatin1String(".desktop"), Qt::CaseInsensitive) ? command : (command + QStringLiteral(".desktop"));
+        const QString desktopName = command.endsWith(QLatin1String(".desktop"), Qt::CaseInsensitive)
+                                        ? command
+                                        : (command + QStringLiteral(".desktop"));
         const QString found = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopName);
         if (!found.isEmpty() && QFileInfo::exists(found)) {
             desktopPath = found;

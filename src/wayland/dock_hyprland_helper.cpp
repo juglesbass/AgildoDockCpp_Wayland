@@ -69,8 +69,8 @@ static QString normalizeAddress(const QString &address)
 
 static bool isFileManagerClass(const QString &clsLower, const QString &initialClsLower)
 {
-    static const QStringList fms = {QStringLiteral("dolphin"),  QStringLiteral("thunar"),  QStringLiteral("nautilus"),
-                                    QStringLiteral("nemo"),     QStringLiteral("pcmanfm"), QStringLiteral("caja")};
+    static const QStringList fms = {QStringLiteral("dolphin"), QStringLiteral("thunar"),  QStringLiteral("nautilus"),
+                                    QStringLiteral("nemo"),    QStringLiteral("pcmanfm"), QStringLiteral("caja")};
     for (const QString &fm : fms) {
         if (clsLower.contains(fm) || initialClsLower.contains(fm)) {
             return true;
@@ -659,10 +659,10 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QS
         }
 
         // Gerenciador principal (não scoped): casa apenas a própria classe e exclui Downloads/Lixeira.
-        const bool matchesOwnFm =
-            isDolphinCmd
-                ? (clientClsLower.contains(QStringLiteral("dolphin")) || initialClsLower.contains(QStringLiteral("dolphin")))
-                : (clientClsLower.contains(QStringLiteral("thunar")) || initialClsLower.contains(QStringLiteral("thunar")));
+        const bool matchesOwnFm = isDolphinCmd ? (clientClsLower.contains(QStringLiteral("dolphin")) ||
+                                                  initialClsLower.contains(QStringLiteral("dolphin")))
+                                               : (clientClsLower.contains(QStringLiteral("thunar")) ||
+                                                  initialClsLower.contains(QStringLiteral("thunar")));
         if (!matchesOwnFm) {
             return false;
         }

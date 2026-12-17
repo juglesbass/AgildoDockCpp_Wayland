@@ -332,11 +332,10 @@ void DockHyprlandHelper::applyDockLayerRules()
         stmts.reserve(sizeof(rules) / sizeof(rules[0]));
         for (const LayerScopeRule &r : rules) {
             const QString scope(r.scope);
-            QString stmt = QStringLiteral("hl.layer_rule({ name = ") +
-                           luaString(QStringLiteral("agildodock-blur-") + scope) +
-                           QStringLiteral(", match = { namespace = ") +
-                           luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
-                           QStringLiteral(" }, blur = true, ignore_alpha = 0.004");
+            QString stmt =
+                QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
+                QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
+                QStringLiteral(" }, blur = true, ignore_alpha = 0.004");
             if (r.noAnim) {
                 stmt += QStringLiteral(", no_anim = true");
             } else if (r.animation) {
@@ -345,9 +344,10 @@ void DockHyprlandHelper::applyDockLayerRules()
             stmt += QStringLiteral(" })");
             stmts.append(stmt);
         }
-        stmts.append(QStringLiteral(
-            "hl.window_rule({ name = 'agildodock-config-runtime', match = { class = '^org\\\\.agildosoft\\\\.agildodock$' }, "
-            "float = true, center = true, size = '900 720', animation = 'popin 88%', rounding = 16, border_size = 0 })"));
+        stmts.append(QStringLiteral("hl.window_rule({ name = 'agildodock-config-runtime', match = { class = "
+                                    "'^org\\\\.agildosoft\\\\.agildodock$' }, "
+                                    "float = true, center = true, size = '900 720', animation = 'popin 88%', rounding "
+                                    "= 16, border_size = 0 })"));
         runLua(stmts.join(QStringLiteral("; ")));
         return;
     }
@@ -370,9 +370,9 @@ void DockHyprlandHelper::applyDockLayerRules()
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur,") + scope});
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignorezero,") + scope});
             if (r.animation) {
-                applyKeyword({QStringLiteral("layerrule"),
-                              QString::fromLatin1("animation ") + QString::fromLatin1(r.animation) + QLatin1Char(',') +
-                                  scope});
+                applyKeyword(
+                    {QStringLiteral("layerrule"),
+                     QString::fromLatin1("animation ") + QString::fromLatin1(r.animation) + QLatin1Char(',') + scope});
             }
         }
     }
@@ -488,11 +488,11 @@ void DockHyprlandEventListener::onReadyRead()
             continue;
         }
         static const QList<QByteArray> kWorkspaceEvents = {
-            QByteArrayLiteral("workspacev2>>"),     QByteArrayLiteral("workspace>>"),
-            QByteArrayLiteral("createworkspacev2>>"), QByteArrayLiteral("createworkspace>>"),
+            QByteArrayLiteral("workspacev2>>"),        QByteArrayLiteral("workspace>>"),
+            QByteArrayLiteral("createworkspacev2>>"),  QByteArrayLiteral("createworkspace>>"),
             QByteArrayLiteral("destroyworkspacev2>>"), QByteArrayLiteral("destroyworkspace>>"),
-            QByteArrayLiteral("moveworkspacev2>>"), QByteArrayLiteral("moveworkspace>>"),
-            QByteArrayLiteral("focusedmonv2>>"),    QByteArrayLiteral("focusedmon>>"),
+            QByteArrayLiteral("moveworkspacev2>>"),    QByteArrayLiteral("moveworkspace>>"),
+            QByteArrayLiteral("focusedmonv2>>"),       QByteArrayLiteral("focusedmon>>"),
         };
         bool handledWs = false;
         for (const QByteArray &ev : kWorkspaceEvents) {
@@ -507,10 +507,10 @@ void DockHyprlandEventListener::onReadyRead()
             continue;
         }
         static const QList<QByteArray> kWindowEvents = {
-            QByteArrayLiteral("openwindow"), QByteArrayLiteral("closewindow"),
-            QByteArrayLiteral("movewindow"), QByteArrayLiteral("activewindow"),
-            QByteArrayLiteral("fullscreen"), QByteArrayLiteral("changefloatingmode"),
-            QByteArrayLiteral("pin>>"),      QByteArrayLiteral("windowtitlev2>>"),
+            QByteArrayLiteral("openwindow"),    QByteArrayLiteral("closewindow"),
+            QByteArrayLiteral("movewindow"),    QByteArrayLiteral("activewindow"),
+            QByteArrayLiteral("fullscreen"),    QByteArrayLiteral("changefloatingmode"),
+            QByteArrayLiteral("pin>>"),         QByteArrayLiteral("windowtitlev2>>"),
             QByteArrayLiteral("windowtitle>>"),
         };
         for (const QByteArray &ev : kWindowEvents) {
