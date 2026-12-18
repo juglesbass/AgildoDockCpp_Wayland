@@ -2,6 +2,15 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.1] — 2026-12-18
+
+### Melhorado & Corrigido
+- **Curvas analíticas na GPU (`Shape.CurveRenderer`):** todos os fundos vetoriais da Doca (*Hyprland Notch*, *Prateleira 3D*), da Barra Superior (*Hyprland Notch*) e das prévias de layout passam a usar `Shape.CurveRenderer` com `RoundJoin`/`RoundCap` e deslocamento interno de `0.5 px` no contorno, eliminando serrilhado nas curvas arredondadas e o corte da borda superior.
+- **Blur limpo no Hyprland (`ignore_alpha` dinâmico):** calibração automática de `ignore_alpha` proporcional à opacidade real da superfície (`0.36` no *Hyprland Notch*, `0.20` em popups/Menu de Aplicativos e `0.03` sobre piso `0.045` em *Liquid Glass*/*Prateleira 3D*), removendo o halo serrilhado do blur nos cantos curvos sem abrir buracos em temas translúcidos.
+- **Animações sincronizadas & zero trabalho extra no Hyprland:** tempos de deslize refinados para `300 ms / 280 ms` em sintonia com o compositor e retorno imediato em `syncTopBarBlurOnly()` no Hyprland (eliminando alocações JS por quadro durante o deslize da barra).
+- **Menu de Aplicativos uniforme em HiDPI/4K:** dimensionamento consistente e padronizado de ícones na grade, lista e overlays (`dock_icon_provider.cpp` e `DockAppMenu*.qml`).
+- **Desviar de janelas ativas no Hyprland:** correção na detecção de sobreposição logo na abertura de aplicativos não fixados na doca.
+
 ## [2.3.0] — 2026-12-17
 
 ### Adicionado & Melhorado

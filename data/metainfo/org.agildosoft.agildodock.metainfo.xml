@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.3.1" date="2026-12-18">
+      <description>
+        <p>Renderização analítica de curvas na GPU (Shape.CurveRenderer) com contorno interno de 0.5 px na doca e Barra Superior, calibração dinâmica de ignore_alpha do blur no Hyprland para eliminar halos serrilhados nos cantos arredondados sem afetar temas translúcidos, animações de deslize refinadas (300/280 ms) com retorno antecipado no Hyprland, ícones uniformes no Menu de Aplicativos em 4K e correção do modo Desviar de Janelas Ativas ao abrir apps não fixados.</p>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-17">
       <description>
         <p>Novo estilo Hyprland Notch integrado na doca e na Barra Superior com coloração opcional extraída do wallpaper, modo Desviar da Janela Ativa na Barra Superior, sincronização nativa de Game Mode e Modo Zen com o AgildoWin via QFileSystemWatcher, animações e menus 100% integrados ao Hyprland, leitura direta do cache awww/swww via inotify com suporte a wallpapers 8K, eliminação de polling ocioso (0% CPU em repouso/tela cheia) e fallback automático para ícones .desktop locais ilegíveis.</p>
