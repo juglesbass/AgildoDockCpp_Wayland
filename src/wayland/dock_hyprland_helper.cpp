@@ -336,6 +336,50 @@ bool DockHyprlandHelper::areaCoveredByWindow(const QRect &areaLogical)
     return false;
 }
 
+namespace
+{
+bool isClientRelevantOnActiveWorkspace(const HyprClient &c, const QSet<int> &activos, const QString &activeAddr)
+{
+    if (!c.mapped || c.hidden) {
+        return false;
+    }
+    if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+        return false;
+    }
+    // No Hyprland 0.57+ com layout scrolling, janelas recém-abertas chegam em openwindow>>
+    // com visible=false durante o 1º quadro (~16-30 ms) antes do compositor pintar o frame.
+    // A janela ativa no workspace atual não deve ser ignorada nessa janela de transição.
+    if (!c.visible && (activeAddr.isEmpty() || normalizeAddress(c.address) != activeAddr)) {
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool DockHyprlandHelper::hasUnsettledActiveWorkspaceClient()
+{
+    if (!isHyprlandActive()) {
+        return false;
+    }
+    const QSet<int> activos = activeWorkspaceIds();
+    const QList<HyprClient> clientes = getClients();
+    for (const HyprClient &c : clientes) {
+        if (!c.mapped || c.hidden) {
+            continue;
+        }
+        if (c.cls.compare(QLatin1String("org.agildosoft.agildodock"), Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+            continue;
+        }
+        if (!c.visible || c.geometry.isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool DockHyprlandHelper::hasWindowIntersectingDockEdge(const QRect &screenGeom, int dockEdge, int bandPx)
 {
     if (!isHyprlandActive() || !screenGeom.isValid() || screenGeom.isEmpty()) {
@@ -343,15 +387,13 @@ bool DockHyprlandHelper::hasWindowIntersectingDockEdge(const QRect &screenGeom, 
     }
 
     const QSet<int> activos = activeWorkspaceIds();
+    const QString activeAddr = normalizeAddress(getActiveWindow().address);
     const QList<HyprClient> clientes = getClients();
     for (const HyprClient &c : clientes) {
-        if (!c.mapped || !c.visible || c.hidden || c.geometry.isEmpty()) {
+        if (c.geometry.isEmpty() || !isClientRelevantOnActiveWorkspace(c, activos, activeAddr)) {
             continue;
         }
         if (c.cls.compare(QLatin1String("org.agildosoft.agildodock"), Qt::CaseInsensitive) == 0) {
-            continue;
-        }
-        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
             continue;
         }
         if (DockWindowManagement::windowIntersectsDockEdge(c.geometry, screenGeom, dockEdge, bandPx)) {
@@ -367,12 +409,10 @@ bool DockHyprlandHelper::hasFullscreenWindowOnScreen(const QRect &screenGeom)
         return false;
     }
     const QSet<int> activos = activeWorkspaceIds();
+    const QString activeAddr = normalizeAddress(getActiveWindow().address);
     const QList<HyprClient> clientes = getClients();
     for (const HyprClient &c : clientes) {
-        if (!c.mapped || !c.visible || c.hidden) {
-            continue;
-        }
-        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+        if (!isClientRelevantOnActiveWorkspace(c, activos, activeAddr)) {
             continue;
         }
         if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {
@@ -391,12 +431,10 @@ bool DockHyprlandHelper::hasMaximizedWindowOnScreen(const QRect &screenGeom)
         return false;
     }
     const QSet<int> activos = activeWorkspaceIds();
+    const QString activeAddr = normalizeAddress(getActiveWindow().address);
     const QList<HyprClient> clientes = getClients();
     for (const HyprClient &c : clientes) {
-        if (!c.mapped || !c.visible || c.hidden) {
-            continue;
-        }
-        if (!activos.isEmpty() && !activos.contains(c.workspaceId)) {
+        if (!isClientRelevantOnActiveWorkspace(c, activos, activeAddr)) {
             continue;
         }
         if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {

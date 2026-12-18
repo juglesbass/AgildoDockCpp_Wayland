@@ -55,6 +55,7 @@ class DockHyprlandHelper
     static bool hasWindowIntersectingDockEdge(const QRect &screenGeom, int dockEdge = 0, int bandPx = 88);
     static bool hasFullscreenWindowOnScreen(const QRect &screenGeom);
     static bool hasMaximizedWindowOnScreen(const QRect &screenGeom);
+    static bool hasUnsettledActiveWorkspaceClient();
     static HyprClient getActiveWindow();
     static int activeWorkspaceId();
     static void invalidateWorkspaceCaches();
@@ -113,9 +114,10 @@ class DockHyprlandHelper
     static void rebindExec(const QString &combo, const QString &command);
     static void unbind(const QString &combo);
 
-    // Injeta as layerrule de blur para os tres escopos LayerShell da doca.
+    // Injeta as layerrule de blur para os escopos LayerShell da doca e barra superior.
     // Idempotente: pode ser chamada quantas vezes for preciso.
     static void applyDockLayerRules();
+    static void updateBarBlurIgnoreAlpha(bool isTopBar, double surfaceAlpha);
 
     static bool anyDolphinWindowExists();
     static bool anyDolphinWindowMatchesScopedTarget(const QString &commandLower);

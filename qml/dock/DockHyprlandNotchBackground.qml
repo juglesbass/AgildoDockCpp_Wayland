@@ -142,10 +142,14 @@ Item {
     Behavior on stopBColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Behavior on stopCColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
+    readonly property real strokeOx: edge === 2 ? -0.5 : (edge === 3 ? 0.5 : 0.0)
+    readonly property real strokeOy: edge === 0 ? 0.5 : (edge === 1 ? -0.5 : 0.0)
+
     Shape {
         id: notchShape
         anchors.fill: parent
         visible: notchRoot.w > 16 && notchRoot.h > 10
+        preferredRendererType: Shape.CurveRenderer
         antialiasing: true
         smooth: true
 
@@ -190,7 +194,7 @@ Item {
             PathLine { x: notchRoot.pts.p0x; y: notchRoot.pts.p0y }
         }
 
-        // 2. Contorno fino apenas nas arestas expostas (aberto junto à moldura da tela)
+        // 2. Contorno fino 0.5 px para dentro da borda exposta (evita corte pelo clip do retângulo pai)
         ShapePath {
             fillColor: "transparent"
             strokeColor: notchRoot.rimAlpha > 0.005
@@ -198,6 +202,7 @@ Item {
                 : "transparent"
             strokeWidth: 1.0
             capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
 
             startX: notchRoot.pts.p0x; startY: notchRoot.pts.p0y
             PathCubic {
@@ -205,17 +210,17 @@ Item {
                 control1X: notchRoot.pts.f1c1x; control1Y: notchRoot.pts.f1c1y
                 control2X: notchRoot.pts.f1c2x; control2Y: notchRoot.pts.f1c2y
             }
-            PathLine { x: notchRoot.pts.p2x; y: notchRoot.pts.p2y }
+            PathLine { x: notchRoot.pts.p2x + notchRoot.strokeOx; y: notchRoot.pts.p2y + notchRoot.strokeOy }
             PathCubic {
-                x: notchRoot.pts.p3x; y: notchRoot.pts.p3y
-                control1X: notchRoot.pts.r1c1x; control1Y: notchRoot.pts.r1c1y
-                control2X: notchRoot.pts.r1c2x; control2Y: notchRoot.pts.r1c2y
+                x: notchRoot.pts.p3x + notchRoot.strokeOx; y: notchRoot.pts.p3y + notchRoot.strokeOy
+                control1X: notchRoot.pts.r1c1x + notchRoot.strokeOx; control1Y: notchRoot.pts.r1c1y + notchRoot.strokeOy
+                control2X: notchRoot.pts.r1c2x + notchRoot.strokeOx; control2Y: notchRoot.pts.r1c2y + notchRoot.strokeOy
             }
-            PathLine { x: notchRoot.pts.p4x; y: notchRoot.pts.p4y }
+            PathLine { x: notchRoot.pts.p4x + notchRoot.strokeOx; y: notchRoot.pts.p4y + notchRoot.strokeOy }
             PathCubic {
-                x: notchRoot.pts.p5x; y: notchRoot.pts.p5y
-                control1X: notchRoot.pts.r2c1x; control1Y: notchRoot.pts.r2c1y
-                control2X: notchRoot.pts.r2c2x; control2Y: notchRoot.pts.r2c2y
+                x: notchRoot.pts.p5x + notchRoot.strokeOx; y: notchRoot.pts.p5y + notchRoot.strokeOy
+                control1X: notchRoot.pts.r2c1x + notchRoot.strokeOx; control1Y: notchRoot.pts.r2c1y + notchRoot.strokeOy
+                control2X: notchRoot.pts.r2c2x + notchRoot.strokeOx; control2Y: notchRoot.pts.r2c2y + notchRoot.strokeOy
             }
             PathLine { x: notchRoot.pts.p6x; y: notchRoot.pts.p6y }
             PathCubic {

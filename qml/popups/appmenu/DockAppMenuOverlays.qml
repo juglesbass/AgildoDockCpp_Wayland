@@ -273,10 +273,29 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8 * dock.liveScaleFactor
 
-                Kirigami.Icon {
-                    source: appContextMenu.targetApp ? (appContextMenu.targetApp.icon || "application-x-executable") : ""
-                    implicitWidth: 19 * dock.liveScaleFactor
-                    implicitHeight: 19 * dock.liveScaleFactor
+                Item {
+                    readonly property int ctxIconPx: Math.round(19 * dock.liveScaleFactor)
+                    readonly property real iconDpr: Math.round(Math.max(1.0, (appMenuWin && appMenuWin.screen) ? appMenuWin.screen.devicePixelRatio : 1.0) * 100) / 100
+                    readonly property int reqPx: Math.max(32, Math.min(128, Math.ceil(ctxIconPx * iconDpr)))
+                    implicitWidth: ctxIconPx
+                    implicitHeight: ctxIconPx
+
+                    Image {
+                        readonly property string rawIcon: appContextMenu.targetApp ? String(appContextMenu.targetApp.icon || "application-x-executable") : ""
+                        source: rawIcon.length > 0
+                                ? ("image://dockicon/" + encodeURIComponent(rawIcon)
+                                   + "?v=" + taskBackend.iconThemeRevision
+                                   + "&dpr=" + parent.iconDpr)
+                                : ""
+                        anchors.centerIn: parent
+                        width: parent.ctxIconPx
+                        height: parent.ctxIconPx
+                        sourceSize: Qt.size(parent.reqPx, parent.reqPx)
+                        fillMode: Image.PreserveAspectFit
+                        mipmap: true
+                        smooth: true
+                        cache: true
+                    }
                 }
 
                 Text {

@@ -59,6 +59,11 @@ void TaskBackend::setLayerShellActivateOnShow(bool activate)
     m_mainWindow->requestUpdate();
 }
 
+void TaskBackend::syncHyprBlurIgnoreAlpha(qreal surfaceAlpha)
+{
+    DockHyprlandHelper::updateBarBlurIgnoreAlpha(false, surfaceAlpha);
+}
+
 void TaskBackend::applyLayerShellEdge(int edge)
 {
     m_dockEdge = qBound(0, edge, 3);

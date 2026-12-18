@@ -299,7 +299,39 @@ Rectangle {
     onShelfSlantPxChanged: scheduleBlurSync()
     onNotchFlarePxChanged: scheduleBlurSync()
 
-    Component.onCompleted: syncBlurAfterStyleChange()
+    // Opacidade efetiva mínima no interior da superfície da doca para calibrar o ignore_alpha do Hyprland:
+    // corta halos serrilhados nas curvas de temas opacos (ex.: Hyprland Notch 0.88 → 0.36) sem abrir
+    // buracos no vidro translúcido (piso 0.045 → ignore_alpha 0.03).
+    readonly property real effectiveHyprSurfaceAlpha: {
+        if (bgIsHyprNotch) {
+            return Math.max(0.04, dockRoot.liveBgOpacity)
+        }
+        if (bgIsFlat) {
+            return Math.max(0.045, dockRoot.liveBgOpacity)
+        }
+        if (bgIsShelf3d) {
+            return 0.045
+        }
+        const minGradA = Math.min(
+            Qt.color(dockRoot.liveGradientColorA).a,
+            Qt.color(dockRoot.liveGradientColorB).a,
+            Qt.color(dockRoot.liveGradientColorC).a
+        )
+        return Math.max(0.045, minGradA * dockRoot.liveBgOpacity)
+    }
+
+    function syncHyprBlurAlpha() {
+        if (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) {
+            taskBackend.syncHyprBlurIgnoreAlpha(effectiveHyprSurfaceAlpha)
+        }
+    }
+
+    onEffectiveHyprSurfaceAlphaChanged: syncHyprBlurAlpha()
+
+    Component.onCompleted: {
+        syncBlurAfterStyleChange()
+        syncHyprBlurAlpha()
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -332,8 +364,8 @@ Rectangle {
         visible: dockBg.bgIsGlass || (dockBg.bgIsFlat && dockRoot.liveBgOpacity < 0.05)
         antialiasing: true
         color: dockBg.brightBgFactor > 0.02
-               ? Qt.rgba(0.04, 0.05, 0.08, 0.03 + (0.14 * dockBg.brightBgFactor))
-               : Qt.rgba(1, 1, 1, 0.03)
+               ? Qt.rgba(0.04, 0.05, 0.08, 0.045 + (0.14 * dockBg.brightBgFactor))
+               : Qt.rgba(1, 1, 1, 0.045)
     }
 
     Rectangle {

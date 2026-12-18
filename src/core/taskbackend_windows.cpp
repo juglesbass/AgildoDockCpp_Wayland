@@ -84,6 +84,11 @@ static bool activeDolphinMatchesScopedTarget(const QString &commandLower, QStrin
  */
 void TaskBackend::notifyExternalWindowsChanged()
 {
+    runExternalWindowsRefresh(false);
+}
+
+void TaskBackend::runExternalWindowsRefresh(bool isSettleRetry)
+{
     // Rajadas sao normais (abrir uma app dispara openwindow + activewindow +
     // movewindow). Uma releitura de cada vez basta: as seguintes encontrariam
     // o mesmo estado.
@@ -95,13 +100,13 @@ void TaskBackend::notifyExternalWindowsChanged()
     m_externalWindowRefreshRunning = true;
 
     QPointer<TaskBackend> guard = this;
-    (void)QtConcurrent::run([guard]() {
+    (void)QtConcurrent::run([guard, isSettleRetry]() {
         DockHyprlandHelper::refreshClientsCache();
         TaskBackend *self = guard.data();
         if (!self) {
             return;
         }
-        QMetaObject::invokeMethod(self, [guard]() {
+        QMetaObject::invokeMethod(self, [guard, isSettleRetry]() {
             TaskBackend *alvo = guard.data();
             if (!alvo) {
                 return;
@@ -112,7 +117,16 @@ void TaskBackend::notifyExternalWindowsChanged()
             alvo->pollActiveForegroundHints();
             alvo->emitWindowsUpdatedCoalesced();
             if (rerun) {
-                alvo->notifyExternalWindowsChanged();
+                alvo->runExternalWindowsRefresh(false);
+            } else if (!isSettleRetry && !alvo->m_externalWindowSettlePending &&
+                       DockHyprlandHelper::hasUnsettledActiveWorkspaceClient()) {
+                alvo->m_externalWindowSettlePending = true;
+                QTimer::singleShot(120, alvo, [guard]() {
+                    if (TaskBackend *retry = guard.data()) {
+                        retry->m_externalWindowSettlePending = false;
+                        retry->runExternalWindowsRefresh(true);
+                    }
+                });
             }
         });
     });

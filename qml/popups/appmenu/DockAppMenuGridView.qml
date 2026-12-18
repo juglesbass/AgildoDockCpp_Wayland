@@ -20,6 +20,8 @@ GridView {
     readonly property int dynamicCols: 7
     cellWidth: Math.floor(width / dynamicCols)
     readonly property int iconPx: Math.max(32, Math.min(Math.floor(cellWidth - Math.round(12 * dock.liveScaleFactor)), appMenuWin.requestedGridIconPx))
+    readonly property real iconDpr: Math.round(Math.max(1.0, (appMenuWin && appMenuWin.screen) ? appMenuWin.screen.devicePixelRatio : 1.0) * 100) / 100
+    readonly property int iconReqPx: Math.max(32, Math.min(256, Math.ceil(iconPx * iconDpr)))
     cellHeight: iconPx + Math.round(32 * dock.liveScaleFactor)
     model: macAppsGrid.filteredModel
 
@@ -61,16 +63,29 @@ GridView {
                         anchors.rightMargin: Math.round(4 * dock.liveScaleFactor)
                         spacing: Math.round(4 * dock.liveScaleFactor)
 
-                        Kirigami.Icon {
-                            source: sugDelegate.modelData.icon || "application-x-executable"
+                        Item {
                             Layout.alignment: Qt.AlignHCenter
                             implicitWidth: macAppsGrid.iconPx
                             implicitHeight: macAppsGrid.iconPx
-                            roundToIconSize: false
-                            smooth: true
-                            scale: sugMa.containsMouse ? 1.06 : 1.0
-                            Behavior on scale {
-                                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+
+                            Image {
+                                readonly property string rawIcon: String(sugDelegate.modelData.icon || "application-x-executable")
+                                source: "image://dockicon/" + encodeURIComponent(rawIcon)
+                                        + "?v=" + taskBackend.iconThemeRevision
+                                        + "&dpr=" + macAppsGrid.iconDpr
+                                anchors.centerIn: parent
+                                width: macAppsGrid.iconPx
+                                height: macAppsGrid.iconPx
+                                sourceSize: Qt.size(macAppsGrid.iconReqPx, macAppsGrid.iconReqPx)
+                                fillMode: Image.PreserveAspectFit
+                                mipmap: true
+                                smooth: true
+                                antialiasing: true
+                                cache: true
+                                scale: sugMa.containsMouse ? 1.06 : 1.0
+                                Behavior on scale {
+                                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                                }
                             }
                         }
 
@@ -215,14 +230,21 @@ GridView {
                 implicitWidth: macAppsGrid.iconPx
                 implicitHeight: macAppsGrid.iconPx
 
-                Kirigami.Icon {
+                Image {
                     id: appIcon
-                    source: model.icon
+                    readonly property string rawIcon: String(model.icon || "application-x-executable")
+                    source: "image://dockicon/" + encodeURIComponent(rawIcon)
+                            + "?v=" + taskBackend.iconThemeRevision
+                            + "&dpr=" + macAppsGrid.iconDpr
                     anchors.centerIn: parent
-                    implicitWidth: macAppsGrid.iconPx
-                    implicitHeight: macAppsGrid.iconPx
-                    roundToIconSize: false
+                    width: macAppsGrid.iconPx
+                    height: macAppsGrid.iconPx
+                    sourceSize: Qt.size(macAppsGrid.iconReqPx, macAppsGrid.iconReqPx)
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
                     smooth: true
+                    antialiasing: true
+                    cache: true
                     scale: appDelegate.itemHighlighted ? 1.06 : 1.0
                     Behavior on scale {
                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }

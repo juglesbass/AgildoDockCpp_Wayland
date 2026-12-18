@@ -275,6 +275,9 @@ Window {
     }
 
     function syncTopBarBlurOnly() {
+        if (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) {
+            return
+        }
         if (typeof topBarBackend === "undefined" || !topBarBackend || !topBarWin.visible) {
             return
         }
@@ -707,12 +710,27 @@ Window {
     onWidthChanged: if (visible) blurSettleTimer.restart()
     onHeightChanged: if (visible) blurSettleTimer.restart()
 
+    readonly property real notchSurfaceOpacity: (isLightTheme || adaptiveDarkInk)
+        ? Math.max(0.75, effectiveOpacity)
+        : Math.max(0.88, Math.min(0.98, effectiveOpacity + 0.64))
+    readonly property real effectiveHyprBarAlpha: isHyprlandNotch ? notchSurfaceOpacity : effectiveOpacity
+
+    function syncHyprTopBarBlurAlpha() {
+        if (typeof topBarBackend !== "undefined" && topBarBackend
+                && typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) {
+            topBarBackend.syncHyprBlurIgnoreAlpha(effectiveHyprBarAlpha)
+        }
+    }
+
+    onEffectiveHyprBarAlphaChanged: syncHyprTopBarBlurAlpha()
+
     Component.onCompleted: {
         updateClockText()
         syncTrayListModel()
         // Configura âncoras LayerShellQt ANTES de mapear a superfície Wayland!
         layerReady = true
         syncLayerShellAndBlur()
+        syncHyprTopBarBlurAlpha()
     }
 
     HoverHandler {
@@ -904,9 +922,7 @@ Window {
             bgBottom: topBarWin.hyprNotchWallTint
                       ? dock.hyprWallpaperColors.topBarBottom
                       : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk) ? topBarWin.barBgBottom : "#040507")
-            surfaceOpacity: (topBarWin.isLightTheme || topBarWin.adaptiveDarkInk)
-                            ? Math.max(0.75, topBarWin.effectiveOpacity)
-                            : Math.max(0.88, Math.min(0.98, topBarWin.effectiveOpacity + 0.64))
+            surfaceOpacity: topBarWin.notchSurfaceOpacity
             rimColor: topBarWin.hyprNotchWallTint
                       ? dock.hyprWallpaperColors.topBarRim
                       : ((topBarWin.isLightTheme || topBarWin.adaptiveDarkInk)

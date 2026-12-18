@@ -477,6 +477,11 @@ void DockTopBarBackend::positionOsdWindow(QQuickWindow *win, int desiredWidth, i
     }
 }
 
+void DockTopBarBackend::syncHyprBlurIgnoreAlpha(qreal surfaceAlpha)
+{
+    DockHyprlandHelper::updateBarBlurIgnoreAlpha(true, surfaceAlpha);
+}
+
 void DockTopBarBackend::setTopBarBlur(QQuickWindow *win, bool enable, int x, int y, int w, int h, int radius)
 {
     if (!win || !win->isVisible() || !win->handle()) {

@@ -26,10 +26,12 @@ Guia curto para manter arquitetura, desempenho e consistência em alterações n
   ```bash
   python3 scripts/check_version_sync.py
   ```
-- **Checar logs ao vivo após instalar `/home/agildo/.local/bin/agildodock` e reiniciar o serviço systemd:**
+- **Local único de instalação (igual ao AUR — `/usr/bin/agildodock`):**
+  - Nunca criar cópia paralela em `~/.local/bin/agildodock` nem sobrescrita em `~/.config/systemd/user/agildodock.service` (o sistema deve usar sempre `/usr/bin/agildodock` e `/usr/lib/systemd/user/agildodock.service`).
+  - Ao testar alterações locais, sobrescrever diretamente `/usr/bin/agildodock` (via `sudo cmake --install build` ou `sudo install -m 755 build/agildodock /usr/bin/agildodock`), reiniciar `agildodock.service` e checar logs ao vivo:
   ```bash
-  systemctl --user is-active app-org.agildosoft.agildodock@autostart.service
-  journalctl --user -u app-org.agildosoft.agildodock@autostart.service -n 40 --no-pager
+  systemctl --user is-active agildodock.service
+  journalctl --user -u agildodock.service -n 40 --no-pager
   ```
 
 ## Disciplina arquitetural

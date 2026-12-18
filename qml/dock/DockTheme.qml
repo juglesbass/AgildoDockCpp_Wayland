@@ -628,9 +628,12 @@ QtObject {
     }
 
     function slideDuration(profile, retracting) {
-        return animationDuration(retracting ? DockConstants.dockSlideExitDurationMs
-                                            : DockConstants.dockSlideAnimDurationMs,
-                                 profile)
+        var baseMs = retracting ? DockConstants.dockSlideExitDurationMs
+                                : DockConstants.dockSlideAnimDurationMs
+        if (profile === 3) return 0
+        if (profile === 1) return Math.max(DockConstants.minAnimationDurationMs, Math.round(baseMs * DockConstants.fastProfileDurationFactor))
+        // Perfil 0 (Suave) e 2 (Elástico) mantêm cadência sincronizada com o Hyprland (~300/280 ms).
+        return baseMs
     }
 
     function slideEasingOvershoot(profile) {

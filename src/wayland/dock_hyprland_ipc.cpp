@@ -301,6 +301,48 @@ void DockHyprlandHelper::unbind(const QString &combo)
     applyKeyword({QStringLiteral("unbind"), combo});
 }
 
+namespace
+{
+double s_dockBlurIgnoreAlpha = 0.035;
+double s_topBarBlurIgnoreAlpha = 0.035;
+
+double computeBlurIgnoreAlpha(double surfaceAlpha)
+{
+    // Limita o corte de blur a ~42% da opacidade efetiva da superfície (em passos de 0.02):
+    // em temas opacos como Hyprland Notch (0.88 → 0.36) corta o halo serrilhado do antialiasing
+    // sem jamais abrir buracos no meio de temas Liquid Glass translúcidos (0.03).
+    const double quantized = qRound(surfaceAlpha * 0.42 * 50.0) / 50.0;
+    return qBound(0.03, quantized, 0.42);
+}
+} // namespace
+
+void DockHyprlandHelper::updateBarBlurIgnoreAlpha(bool isTopBar, double surfaceAlpha)
+{
+    if (!isHyprlandActive()) {
+        return;
+    }
+    const double next = computeBlurIgnoreAlpha(surfaceAlpha);
+    double &slot = isTopBar ? s_topBarBlurIgnoreAlpha : s_dockBlurIgnoreAlpha;
+    if (qAbs(slot - next) < 0.005) {
+        return;
+    }
+    slot = next;
+    const QString scope = isTopBar ? QStringLiteral("agildodock-topbar") : QStringLiteral("agildodock");
+    const QString alphaStr = QString::number(next, 'f', 3);
+    if (usesLuaIpc()) {
+        const QString stmt =
+            QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
+            QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
+            QStringLiteral(" }, blur = true, ignore_alpha = ") + alphaStr + QStringLiteral(", no_anim = true })");
+        runLua(stmt);
+        return;
+    }
+    if (useModernLayerRuleSyntax()) {
+        applyKeyword({QStringLiteral("layerrule"),
+                      QStringLiteral("ignore_alpha ") + alphaStr + QStringLiteral(", match:namespace ") + scope});
+    }
+}
+
 void DockHyprlandHelper::applyDockLayerRules()
 {
     if (!isHyprlandActive()) {
@@ -312,19 +354,30 @@ void DockHyprlandHelper::applyDockLayerRules()
         QLatin1String scope;
         bool noAnim;
         const char *animation;
+        double ignoreAlpha; // <= 0 usa s_dockBlurIgnoreAlpha / s_topBarBlurIgnoreAlpha
     };
     static const LayerScopeRule rules[] = {
-        {QLatin1String("agildodock"), true, nullptr},
-        {QLatin1String("agildodock-topbar"), true, nullptr},
-        {QLatin1String("agildodock-topbar-tip"), true, nullptr},
-        {QLatin1String("agildodock-appmenu"), false, "popin 85%"},
-        {QLatin1String("agildodock-stack"), false, "popin 88%"},
-        {QLatin1String("agildodock-contextmenu"), false, "popin 90%"},
-        {QLatin1String("agildodock-contextmenu-sub"), false, "popin 90%"},
-        {QLatin1String("agildodock-preview"), false, "popin 90%"},
-        {QLatin1String("agildodock-topbar-popup"), false, "popin 90%"},
-        {QLatin1String("agildodock-topbar-osd"), false, "popin 90%"},
-        {QLatin1String("agildodock-topbar-toast"), false, "popin 90%"},
+        {QLatin1String("agildodock"), true, nullptr, -1.0},
+        {QLatin1String("agildodock-topbar"), true, nullptr, -2.0},
+        {QLatin1String("agildodock-topbar-tip"), true, nullptr, 0.20},
+        {QLatin1String("agildodock-appmenu"), false, "popin 85%", 0.20},
+        {QLatin1String("agildodock-stack"), false, "popin 88%", 0.20},
+        {QLatin1String("agildodock-contextmenu"), false, "popin 90%", 0.20},
+        {QLatin1String("agildodock-contextmenu-sub"), false, "popin 90%", 0.20},
+        {QLatin1String("agildodock-preview"), false, "popin 90%", 0.20},
+        {QLatin1String("agildodock-topbar-popup"), false, "popin 90%", 0.20},
+        {QLatin1String("agildodock-topbar-osd"), false, "popin 90%", 0.20},
+        {QLatin1String("agildodock-topbar-toast"), false, "popin 90%", 0.20},
+    };
+
+    auto resolvedAlpha = [](double raw) {
+        if (raw == -1.0) {
+            return s_dockBlurIgnoreAlpha;
+        }
+        if (raw == -2.0) {
+            return s_topBarBlurIgnoreAlpha;
+        }
+        return raw;
     };
 
     if (usesLuaIpc()) {
@@ -332,10 +385,11 @@ void DockHyprlandHelper::applyDockLayerRules()
         stmts.reserve(sizeof(rules) / sizeof(rules[0]));
         for (const LayerScopeRule &r : rules) {
             const QString scope(r.scope);
+            const QString alphaStr = QString::number(resolvedAlpha(r.ignoreAlpha), 'f', 3);
             QString stmt =
                 QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
                 QStringLiteral(", match = { namespace = ") + luaString(QLatin1Char('^') + scope + QLatin1Char('$')) +
-                QStringLiteral(" }, blur = true, ignore_alpha = 0.004");
+                QStringLiteral(" }, blur = true, ignore_alpha = ") + alphaStr;
             if (r.noAnim) {
                 stmt += QStringLiteral(", no_anim = true");
             } else if (r.animation) {
@@ -356,9 +410,11 @@ void DockHyprlandHelper::applyDockLayerRules()
 
     for (const LayerScopeRule &r : rules) {
         const QString scope(r.scope);
+        const QString alphaStr = QString::number(resolvedAlpha(r.ignoreAlpha), 'f', 3);
         if (modern) {
             applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur on, match:namespace ") + scope});
-            applyKeyword({QStringLiteral("layerrule"), QStringLiteral("ignore_alpha 0.004, match:namespace ") + scope});
+            applyKeyword({QStringLiteral("layerrule"),
+                          QStringLiteral("ignore_alpha ") + alphaStr + QStringLiteral(", match:namespace ") + scope});
             if (r.noAnim) {
                 applyKeyword({QStringLiteral("layerrule"), QStringLiteral("animation none, match:namespace ") + scope});
             } else if (r.animation) {

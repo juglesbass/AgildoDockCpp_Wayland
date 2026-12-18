@@ -83,6 +83,7 @@ Item {
         id: threeNotchShape
         anchors.fill: parent
         visible: notchBar.showCenterNotch && notchBar.w > 40 && notchBar.h > 12
+        preferredRendererType: Shape.CurveRenderer
         antialiasing: true
         smooth: true
 
@@ -160,54 +161,56 @@ Item {
             fillColor: "transparent"
             strokeColor: notchBar.rimColor
             strokeWidth: 1.0
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
 
             startX: 0; startY: notchBar.h - 0.5
             PathLine { x: notchBar.leftEnd - notchBar.r; y: notchBar.h - 0.5 }
             PathCubic {
-                x: notchBar.leftEnd; y: notchBar.h - notchBar.r
+                x: notchBar.leftEnd - 0.5; y: notchBar.h - notchBar.r
                 control1X: notchBar.leftEnd - (notchBar.k2 * notchBar.r); control1Y: notchBar.h - 0.5
-                control2X: notchBar.leftEnd; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control2X: notchBar.leftEnd - 0.5; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.leftEnd; y: notchBar.topRailH + notchBar.r }
+            PathLine { x: notchBar.leftEnd - 0.5; y: notchBar.topRailH - 0.5 + notchBar.r }
             PathCubic {
-                x: notchBar.leftEnd + notchBar.r; y: notchBar.topRailH
-                control1X: notchBar.leftEnd; control1Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
-                control2X: notchBar.leftEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH
+                x: notchBar.leftEnd + notchBar.r; y: notchBar.topRailH - 0.5
+                control1X: notchBar.leftEnd - 0.5; control1Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
+                control2X: notchBar.leftEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH - 0.5
             }
-            PathLine { x: notchBar.centerStart - notchBar.r; y: notchBar.topRailH }
+            PathLine { x: notchBar.centerStart - notchBar.r; y: notchBar.topRailH - 0.5 }
             PathCubic {
-                x: notchBar.centerStart; y: notchBar.topRailH + notchBar.r
-                control1X: notchBar.centerStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH
-                control2X: notchBar.centerStart; control2Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
+                x: notchBar.centerStart + 0.5; y: notchBar.topRailH - 0.5 + notchBar.r
+                control1X: notchBar.centerStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH - 0.5
+                control2X: notchBar.centerStart + 0.5; control2Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.centerStart; y: notchBar.h - notchBar.r }
+            PathLine { x: notchBar.centerStart + 0.5; y: notchBar.h - notchBar.r }
             PathCubic {
                 x: notchBar.centerStart + notchBar.r; y: notchBar.h - 0.5
-                control1X: notchBar.centerStart; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control1X: notchBar.centerStart + 0.5; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
                 control2X: notchBar.centerStart + (notchBar.k2 * notchBar.r); control2Y: notchBar.h - 0.5
             }
             PathLine { x: notchBar.centerEnd - notchBar.r; y: notchBar.h - 0.5 }
             PathCubic {
-                x: notchBar.centerEnd; y: notchBar.h - notchBar.r
+                x: notchBar.centerEnd - 0.5; y: notchBar.h - notchBar.r
                 control1X: notchBar.centerEnd - (notchBar.k2 * notchBar.r); control1Y: notchBar.h - 0.5
-                control2X: notchBar.centerEnd; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control2X: notchBar.centerEnd - 0.5; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.centerEnd; y: notchBar.topRailH + notchBar.r }
+            PathLine { x: notchBar.centerEnd - 0.5; y: notchBar.topRailH - 0.5 + notchBar.r }
             PathCubic {
-                x: notchBar.centerEnd + notchBar.r; y: notchBar.topRailH
-                control1X: notchBar.centerEnd; control1Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
-                control2X: notchBar.centerEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH
+                x: notchBar.centerEnd + notchBar.r; y: notchBar.topRailH - 0.5
+                control1X: notchBar.centerEnd - 0.5; control1Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
+                control2X: notchBar.centerEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH - 0.5
             }
-            PathLine { x: notchBar.rightStart - notchBar.r; y: notchBar.topRailH }
+            PathLine { x: notchBar.rightStart - notchBar.r; y: notchBar.topRailH - 0.5 }
             PathCubic {
-                x: notchBar.rightStart; y: notchBar.topRailH + notchBar.r
-                control1X: notchBar.rightStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH
-                control2X: notchBar.rightStart; control2Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
+                x: notchBar.rightStart + 0.5; y: notchBar.topRailH - 0.5 + notchBar.r
+                control1X: notchBar.rightStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH - 0.5
+                control2X: notchBar.rightStart + 0.5; control2Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.rightStart; y: notchBar.h - notchBar.r }
+            PathLine { x: notchBar.rightStart + 0.5; y: notchBar.h - notchBar.r }
             PathCubic {
                 x: notchBar.rightStart + notchBar.r; y: notchBar.h - 0.5
-                control1X: notchBar.rightStart; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control1X: notchBar.rightStart + 0.5; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
                 control2X: notchBar.rightStart + (notchBar.k2 * notchBar.r); control2Y: notchBar.h - 0.5
             }
             PathLine { x: notchBar.w; y: notchBar.h - 0.5 }
@@ -219,6 +222,7 @@ Item {
         id: twoWingShape
         anchors.fill: parent
         visible: notchBar.showTwoWings && notchBar.w > 40 && notchBar.h > 12
+        preferredRendererType: Shape.CurveRenderer
         antialiasing: true
         smooth: true
 
@@ -267,30 +271,32 @@ Item {
             fillColor: "transparent"
             strokeColor: notchBar.rimColor
             strokeWidth: 1.0
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
 
             startX: 0; startY: notchBar.h - 0.5
             PathLine { x: notchBar.leftEnd - notchBar.r; y: notchBar.h - 0.5 }
             PathCubic {
-                x: notchBar.leftEnd; y: notchBar.h - notchBar.r
+                x: notchBar.leftEnd - 0.5; y: notchBar.h - notchBar.r
                 control1X: notchBar.leftEnd - (notchBar.k2 * notchBar.r); control1Y: notchBar.h - 0.5
-                control2X: notchBar.leftEnd; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control2X: notchBar.leftEnd - 0.5; control2Y: notchBar.h - (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.leftEnd; y: notchBar.topRailH + notchBar.r }
+            PathLine { x: notchBar.leftEnd - 0.5; y: notchBar.topRailH - 0.5 + notchBar.r }
             PathCubic {
-                x: notchBar.leftEnd + notchBar.r; y: notchBar.topRailH
-                control1X: notchBar.leftEnd; control1Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
-                control2X: notchBar.leftEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH
+                x: notchBar.leftEnd + notchBar.r; y: notchBar.topRailH - 0.5
+                control1X: notchBar.leftEnd - 0.5; control1Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
+                control2X: notchBar.leftEnd + (notchBar.k2 * notchBar.r); control2Y: notchBar.topRailH - 0.5
             }
-            PathLine { x: notchBar.rightStart - notchBar.r; y: notchBar.topRailH }
+            PathLine { x: notchBar.rightStart - notchBar.r; y: notchBar.topRailH - 0.5 }
             PathCubic {
-                x: notchBar.rightStart; y: notchBar.topRailH + notchBar.r
-                control1X: notchBar.rightStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH
-                control2X: notchBar.rightStart; control2Y: notchBar.topRailH + (notchBar.k2 * notchBar.r)
+                x: notchBar.rightStart + 0.5; y: notchBar.topRailH - 0.5 + notchBar.r
+                control1X: notchBar.rightStart - (notchBar.k2 * notchBar.r); control1Y: notchBar.topRailH - 0.5
+                control2X: notchBar.rightStart + 0.5; control2Y: notchBar.topRailH - 0.5 + (notchBar.k2 * notchBar.r)
             }
-            PathLine { x: notchBar.rightStart; y: notchBar.h - notchBar.r }
+            PathLine { x: notchBar.rightStart + 0.5; y: notchBar.h - notchBar.r }
             PathCubic {
                 x: notchBar.rightStart + notchBar.r; y: notchBar.h - 0.5
-                control1X: notchBar.rightStart; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
+                control1X: notchBar.rightStart + 0.5; control1Y: notchBar.h - (notchBar.k2 * notchBar.r)
                 control2X: notchBar.rightStart + (notchBar.k2 * notchBar.r); control2Y: notchBar.h - 0.5
             }
             PathLine { x: notchBar.w; y: notchBar.h - 0.5 }

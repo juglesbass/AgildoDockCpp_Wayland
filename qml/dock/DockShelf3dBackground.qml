@@ -29,19 +29,20 @@ Item {
         id: shelfShape
         anchors.fill: parent
         visible: !shelfRoot.isVertical && shelfRoot.width > 16 && shelfRoot.height > 10
+        preferredRendererType: Shape.CurveRenderer
         antialiasing: true
         smooth: true
 
-        // 1. Interior em vidro cristalino com reflexo dividido (mantém >= 0.03 para blur contínuo)
+        // 1. Interior em vidro cristalino com reflexo dividido (mantém >= 0.045 para blur contínuo)
         ShapePath {
             strokeColor: "transparent"
             strokeWidth: 0
             fillGradient: LinearGradient {
                 x1: 0; y1: shelfRoot.backY
                 x2: 0; y2: shelfRoot.creaseY
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.03) }
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.045) }
                 GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.09) }
-                GradientStop { position: 0.50; color: Qt.rgba(1, 1, 1, 0.03) }
+                GradientStop { position: 0.50; color: Qt.rgba(1, 1, 1, 0.045) }
                 GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.10) }
             }
 

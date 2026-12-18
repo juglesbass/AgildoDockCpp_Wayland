@@ -15,6 +15,7 @@ ListView {
     anchors.rightMargin: Math.round(16 * dock.liveScaleFactor)
     anchors.bottomMargin: Math.round(6 * dock.liveScaleFactor)
     visible: appMenuWin.viewMode === "list"
+    readonly property real iconDpr: Math.round(Math.max(1.0, (appMenuWin && appMenuWin.screen) ? appMenuWin.screen.devicePixelRatio : 1.0) * 100) / 100
     model: tahoeAppsList.filteredModel
     spacing: Math.round(2 * dock.liveScaleFactor)
     reuseItems: true
@@ -82,12 +83,26 @@ ListView {
             anchors.rightMargin: 10 * dock.liveScaleFactor
             spacing: 11 * dock.liveScaleFactor
 
-            Kirigami.Icon {
-                source: model.icon
+            Item {
                 implicitWidth: listRow.listIconPx
                 implicitHeight: listRow.listIconPx
-                roundToIconSize: false
-                smooth: true
+
+                Image {
+                    readonly property string rawIcon: String(model.icon || "application-x-executable")
+                    readonly property int reqPx: Math.max(32, Math.min(256, Math.ceil(listRow.listIconPx * tahoeAppsList.iconDpr)))
+                    source: "image://dockicon/" + encodeURIComponent(rawIcon)
+                            + "?v=" + taskBackend.iconThemeRevision
+                            + "&dpr=" + tahoeAppsList.iconDpr
+                    anchors.centerIn: parent
+                    width: listRow.listIconPx
+                    height: listRow.listIconPx
+                    sourceSize: Qt.size(reqPx, reqPx)
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                    smooth: true
+                    antialiasing: true
+                    cache: true
+                }
             }
 
             ColumnLayout {

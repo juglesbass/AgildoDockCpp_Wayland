@@ -131,8 +131,11 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
         if (result.isNull() && !themeIcon.isNull()) {
             const int logicalPx = qMax(16, qRound(targetPx / effectiveDpr));
             QPixmap pm = themeIcon.pixmap(QSize(logicalPx, logicalPx), effectiveDpr);
-            if (pm.isNull()) {
-                pm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
+            if (pm.isNull() || (pm.width() < targetPx && pm.height() < targetPx)) {
+                const QPixmap hiPm = themeIcon.pixmap(QSize(targetPx, targetPx), 1.0);
+                if (!hiPm.isNull() && (pm.isNull() || hiPm.width() > pm.width() || hiPm.height() > pm.height())) {
+                    pm = hiPm;
+                }
             }
             if (!pm.isNull()) {
                 QImage themeImg = pm.toImage();

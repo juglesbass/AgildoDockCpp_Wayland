@@ -268,6 +268,7 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void setTopBarBlur(QQuickWindow *win, bool enable, int x = 0, int y = 0, int w = 0, int h = 0,
                                    int radius = 0);
     Q_INVOKABLE void setTopBarBlurRects(QQuickWindow *win, const QVariantList &rects, int radius = 0);
+    Q_INVOKABLE void syncHyprBlurIgnoreAlpha(qreal surfaceAlpha);
 
     // Menu Global & Janela ativa
     Q_INVOKABLE void refreshActiveWindow();

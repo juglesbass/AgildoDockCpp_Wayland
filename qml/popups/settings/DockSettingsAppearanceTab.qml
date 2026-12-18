@@ -356,6 +356,7 @@ ColumnLayout {
                                 anchors.leftMargin: 1
                                 anchors.rightMargin: 1
                                 height: 5
+                                preferredRendererType: Shape.CurveRenderer
                                 antialiasing: true
 
                                 ShapePath {
@@ -412,6 +413,7 @@ ColumnLayout {
                                 anchors.bottomMargin: 1
                                 width: 26
                                 height: 5
+                                preferredRendererType: Shape.CurveRenderer
                                 antialiasing: true
 
                                 ShapePath {
@@ -435,6 +437,7 @@ ColumnLayout {
                                 anchors.bottomMargin: 1
                                 width: 28
                                 height: 6
+                                preferredRendererType: Shape.CurveRenderer
                                 antialiasing: true
 
                                 ShapePath {

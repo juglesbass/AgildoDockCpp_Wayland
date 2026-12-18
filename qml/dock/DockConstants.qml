@@ -29,7 +29,7 @@ QtObject {
     readonly property int waveAmpButteryDurationMs: 280
     // Deslize + popin sincronizados com o Hyprland:
     // entrada ágil e sedosa em easeOutQuint (340 ms); saída suave e contínua (380 ms) sem corte seco.
-    readonly property int dockSlideAnimDurationMs: 340
+    readonly property int dockSlideAnimDurationMs: 300
     // Usado apenas pelo perfil "elastico" (animationProfile 2).
     readonly property real dockSlideEasingOvershoot: 1.0
     // Curva easeOutQuint idêntica ao hyprland.lua: [0.23, 1.0, 0.32, 1.0].
@@ -40,7 +40,7 @@ QtObject {
     readonly property var dockSlideExitBezier: [0.40, 0.0, 0.20, 1.0, 1.0, 1.0]
 
     // Saída mais cadenciada para acompanhar o recolhimento com clareza do 1º ao último quadro.
-    readonly property int dockSlideExitDurationMs: 380
+    readonly property int dockSlideExitDurationMs: 280
     // Abertura/fecho de espaço na barra para miniaturas minimizadas (estilo macOS):
     // mesma curva sedosa e duração equilibrada tanto ao abrir quanto ao fechar.
     readonly property var dockSlotOpenBezier: [0.22, 0.35, 0.30, 1.0, 1.0, 1.0]

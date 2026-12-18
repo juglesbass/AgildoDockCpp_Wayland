@@ -102,6 +102,7 @@ class TaskBackend : public QObject
     Q_INVOKABLE void repositionLayerShellPopup(QQuickWindow *win, int edge, int marginX, int marginY);
     Q_INVOKABLE void setBlurRegion(int x, int y, int w, int h, int radius, bool immediate = false,
                                    int trapezoidSlant = 0);
+    Q_INVOKABLE void syncHyprBlurIgnoreAlpha(qreal surfaceAlpha);
 
     // Ha' janela por tras deste rectangulo (coordenadas logicas do ecra')?
     // A lente de vidro usa isto para se apagar: so' consegue refractar o
@@ -323,6 +324,9 @@ class TaskBackend : public QObject
     bool m_externalWindowRefreshRunning = false;
     /// Garante uma nova releitura caso um evento (ex.: openwindow) chegue durante a releitura atual.
     bool m_externalWindowRefreshQueued = false;
+    /// Garante no máximo uma releitura única de assentamento (120 ms) quando openwindow chega antes do 1º frame.
+    bool m_externalWindowSettlePending = false;
+    void runExternalWindowsRefresh(bool isSettleRetry);
     /// Última região de blur aplicada — evita recomposição quando x/y/w/h não mudam.
     bool m_hasLastBlur = false;
     int m_lastBlurX = 0;
