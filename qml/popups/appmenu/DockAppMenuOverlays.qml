@@ -339,6 +339,7 @@ Item {
                 }
                 onClicked: {
                     if (appContextMenu.targetApp && appContextMenu.targetApp.cmd) {
+                        appMenuWin._suggestedDirty = true
                         taskBackend.launchApp(appContextMenu.targetApp.cmd)
                         appMenuWin.closeMenu()
                     }
@@ -377,8 +378,10 @@ Item {
                     if (appContextMenu.targetApp && appContextMenu.targetApp.cmd) {
                         var cmd = appContextMenu.targetApp.cmd
                         if (pinItemDelegate.isPinned) {
+                            var targetCanon = dock.normalizeAppCommandKey(cmd)
                             for (var i = 0; i < dock.appModel.count; ++i) {
-                                if (dock.appModel.get(i).cmd === cmd) {
+                                var pinnedCmd = dock.appModel.get(i).cmd
+                                if (pinnedCmd === cmd || (targetCanon.length > 0 && dock.normalizeAppCommandKey(pinnedCmd) === targetCanon)) {
                                     dock.unpinApp(i)
                                     break
                                 }

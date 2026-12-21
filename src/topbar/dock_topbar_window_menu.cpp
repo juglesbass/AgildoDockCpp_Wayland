@@ -118,26 +118,35 @@ static QVariantList extractDbusMenuChildren(const QDBusMessage &reply)
 static QScreen *resolveScreenByName(const QString &screenName)
 {
     const QString desired = screenName.trimmed();
+    const QList<QScreen *> screens = QGuiApplication::screens();
     if (!desired.isEmpty() && desired != QLatin1String("__active__")) {
-        const QList<QScreen *> screens = QGuiApplication::screens();
         for (QScreen *sc : screens) {
-            if (sc && sc->name() == desired) {
+            if (TaskBackend::isUsableWaylandScreen(sc) && sc->name() == desired) {
                 return sc;
             }
         }
     }
-    return QGuiApplication::primaryScreen();
+    if (QScreen *primary = QGuiApplication::primaryScreen(); TaskBackend::isUsableWaylandScreen(primary)) {
+        return primary;
+    }
+    for (QScreen *sc : screens) {
+        if (TaskBackend::isUsableWaylandScreen(sc)) {
+            return sc;
+        }
+    }
+    return nullptr;
 }
 
 static QScreen *resolvePopupTargetScreen(QQuickWindow *topBarWindow, TaskBackend *taskBackend)
 {
-    if (topBarWindow && topBarWindow->screen()) {
+    if (topBarWindow && TaskBackend::isUsableWaylandScreen(topBarWindow->screen())) {
         return topBarWindow->screen();
     }
-    if (taskBackend && taskBackend->mainWindow() && taskBackend->mainWindow()->screen()) {
+    if (taskBackend && taskBackend->mainWindow() &&
+        TaskBackend::isUsableWaylandScreen(taskBackend->mainWindow()->screen())) {
         return taskBackend->mainWindow()->screen();
     }
-    return QGuiApplication::primaryScreen();
+    return resolveScreenByName(QString());
 }
 
 static void commitTopBarWaylandSurface(QQuickWindow *win)
@@ -204,9 +213,25 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
     lw->setMargins(nextMargins);
     lw->setExclusiveZone(exZone);
 
-    // Sincroniza monitor alvo com o da doca
+    // Sincroniza monitor alvo com o da doca (nunca mapeia em tela placeholder durante DPMS/hotplug)
     const QString desired = screenName.trimmed();
     const bool wantActive = (desired == QLatin1String("__active__"));
+    QScreen *usableTarget = resolveScreenByName(wantActive ? QString() : desired);
+    if (!usableTarget) {
+        if (win->isVisible()) {
+            if (win->handle()) {
+                KWindowEffects::enableBlurBehind(win, false);
+            }
+            win->hide();
+        }
+        m_lastTopBarBlurEnabled = false;
+        m_lastTopBarBlurRect = QRect();
+        m_lastTopBarBlurRadius = -1;
+        m_hasTopBarSensorMask = false;
+        m_appliedBarScreenName.clear();
+        return;
+    }
+
     if (wantActive) {
         if (m_appliedBarScreenName != desired || !lw->wantsToBeOnActiveScreen()) {
             const bool wasVis = win->isVisible();
@@ -215,6 +240,7 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
                 m_lastTopBarBlurEnabled = false;
                 m_lastTopBarBlurRect = QRect();
                 m_lastTopBarBlurRadius = -1;
+                m_hasTopBarSensorMask = false;
             }
             lw->setWantsToBeOnActiveScreen(true);
             m_appliedBarScreenName = desired;
@@ -222,25 +248,23 @@ void DockTopBarBackend::configureTopBarWindow(QQuickWindow *win, bool floating, 
                 win->show();
         }
     } else {
-        QScreen *target = resolveScreenByName(desired);
-        if (target) {
-            const QString resolved = target->name();
-            if (lw->wantsToBeOnActiveScreen() || lw->screen() != target || win->screen() != target ||
-                m_appliedBarScreenName != resolved) {
-                const bool wasVis = win->isVisible();
-                if (wasVis) {
-                    win->hide();
-                    m_lastTopBarBlurEnabled = false;
-                    m_lastTopBarBlurRect = QRect();
-                    m_lastTopBarBlurRadius = -1;
-                }
-                lw->setWantsToBeOnActiveScreen(false);
-                lw->setScreen(target);
-                win->setScreen(target);
-                m_appliedBarScreenName = resolved;
-                if (wasVis)
-                    win->show();
+        const QString resolved = usableTarget->name();
+        if (lw->wantsToBeOnActiveScreen() || lw->screen() != usableTarget || win->screen() != usableTarget ||
+            m_appliedBarScreenName != resolved) {
+            const bool wasVis = win->isVisible();
+            if (wasVis) {
+                win->hide();
+                m_lastTopBarBlurEnabled = false;
+                m_lastTopBarBlurRect = QRect();
+                m_lastTopBarBlurRadius = -1;
+                m_hasTopBarSensorMask = false;
             }
+            lw->setWantsToBeOnActiveScreen(false);
+            lw->setScreen(usableTarget);
+            win->setScreen(usableTarget);
+            m_appliedBarScreenName = resolved;
+            if (wasVis)
+                win->show();
         }
     }
 
@@ -276,16 +300,67 @@ void DockTopBarBackend::setTopBarMapped(QQuickWindow *win, bool mapped, bool flo
         return;
     }
 
+    // Não mapeia a Barra Superior em tela placeholder durante DPMS/hotplug de monitor.
+    if (!resolveScreenByName(screenName)) {
+        m_lastTopBarBlurEnabled = false;
+        m_lastTopBarBlurRect = QRect();
+        m_lastTopBarBlurRadius = -1;
+        m_hasTopBarSensorMask = false;
+        if (win->isVisible()) {
+            win->hide();
+        }
+        return;
+    }
+
     // Configura LayerShell (âncoras, camada, monitor e exclusiveZone) ANTES de mapear a superfície Wayland!
     configureTopBarWindow(win, floating, barHeight, topMargin, sideMargin, screenName, autoHide, reserveSpace, false,
                           exclusiveGap);
     m_lastTopBarBlurEnabled = false;
     m_lastTopBarBlurRect = QRect();
     m_lastTopBarBlurRadius = -1;
+    m_hasTopBarSensorMask = false;
     if (!win->isVisible()) {
         win->show();
     }
     win->requestUpdate();
+}
+
+void DockTopBarBackend::setTopBarSensorMask(QQuickWindow *win, bool sensorOnly, int sensorHeight, bool deferCommit)
+{
+    if (!win || !QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
+        return;
+    }
+    const int winW = win->width();
+    const int winH = win->height();
+    const QSize curSize(winW, winH);
+    const int safeSensorH = (sensorOnly && winW > 10 && winH > 4) ? qBound(2, sensorHeight, winH) : 0;
+    const bool effectiveSensorOnly = (safeSensorH > 0 && safeSensorH < winH);
+
+    if (m_hasTopBarSensorMask && m_lastTopBarSensorOnly == effectiveSensorOnly && m_lastTopBarSensorH == safeSensorH &&
+        m_lastTopBarMaskWinSize == curSize) {
+        return;
+    }
+
+    if (effectiveSensorOnly) {
+        win->setMask(QRegion(0, 0, winW, safeSensorH));
+    } else {
+        win->setMask(QRegion());
+    }
+
+    m_hasTopBarSensorMask = true;
+    m_lastTopBarSensorOnly = effectiveSensorOnly;
+    m_lastTopBarSensorH = safeSensorH;
+    m_lastTopBarMaskWinSize = curSize;
+
+    if (!win->isVisible()) {
+        return;
+    }
+    if (deferCommit) {
+        win->requestUpdate();
+    } else {
+        commitTopBarWaylandSurface(win);
+        win->requestUpdate();
+    }
 }
 
 void DockTopBarBackend::initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive)
@@ -616,6 +691,16 @@ void DockTopBarBackend::setTopBarPopupOpen(bool open)
 
 void DockTopBarBackend::refreshActiveWindow()
 {
+    refreshActiveWindowInternal(true);
+}
+
+void DockTopBarBackend::syncForegroundWindowHints()
+{
+    refreshActiveWindowInternal(false);
+}
+
+void DockTopBarBackend::refreshActiveWindowInternal(bool refreshWorkspaces)
+{
     if (!m_enabled) {
         return;
     }
@@ -719,7 +804,9 @@ void DockTopBarBackend::refreshActiveWindow()
     }
 
     if (DockHyprlandHelper::isHyprlandActive()) {
-        refreshHyprlandWorkspaces();
+        if (refreshWorkspaces) {
+            refreshHyprlandWorkspaces();
+        }
 
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
         const bool nextFull = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
@@ -894,9 +981,14 @@ void DockTopBarBackend::requestDbusMenuPopup(const QString &service, const QStri
         return;
     }
 
+    const bool isTray = (service != m_menuService || menuPath != m_menuPath);
     m_activePopupService = service;
     m_activePopupPath = menuPath;
-    m_activePopupMenuId = parentId;
+    // Só marca m_activePopupMenuId para menus globais (cujo host já está aberto).
+    // Para menus da bandeja SNI, evita envenenar ownPopupOrSurfaceActive caso o app
+    // retorne erro, timeout ou lista vazia; quando o popup da bandeja abrir de fato,
+    // m_topBarPopupOpen protege o estado ativo normalmente.
+    m_activePopupMenuId = isTray ? -1 : parentId;
 
     // Notifica AboutToShow para apps que populam submenus sob demanda (Qt/KDE/GTK).
     QDBusMessage aboutMsg = QDBusMessage::createMethodCall(service, menuPath, QStringLiteral("com.canonical.dbusmenu"),
@@ -904,7 +996,6 @@ void DockTopBarBackend::requestDbusMenuPopup(const QString &service, const QStri
     aboutMsg << parentId;
 
     const quint64 seq = ++m_popupFetchSeq;
-    const bool isTray = (service != m_menuService || menuPath != m_menuPath);
     auto *aboutWatcher = new QDBusPendingCallWatcher(bus.asyncCall(aboutMsg, 600), this);
     connect(aboutWatcher, &QDBusPendingCallWatcher::finished, this,
             [this, aboutWatcher, seq, service, menuPath, parentId, isTray]() {

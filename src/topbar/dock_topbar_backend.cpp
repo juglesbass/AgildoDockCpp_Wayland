@@ -213,7 +213,8 @@ DockTopBarBackend::DockTopBarBackend(TaskBackend *taskBackend, QObject *parent)
             const QString icon = (muted || est == 0) ? QStringLiteral("audio-volume-muted-symbolic")
                                                      : (est < 40 ? QStringLiteral("audio-volume-low-symbolic")
                                                                  : QStringLiteral("audio-volume-high-symbolic"));
-            triggerOsd(icon, QStringLiteral("Volume"), qMin(100, est), QString::number(est) + QLatin1Char('%'), muted);
+            triggerOsd(icon, tr("Volume"), qMin(100, est),
+                       muted ? tr("Mudo") : (QString::number(est) + QLatin1Char('%')), muted);
         });
     }
 
@@ -248,6 +249,7 @@ DockTopBarBackend::~DockTopBarBackend()
         }
         m_sniWatcherOwned = false;
     }
+    unregisterExternalSniHost();
 }
 
 void DockTopBarBackend::setEnabled(bool on)
@@ -261,6 +263,7 @@ void DockTopBarBackend::setEnabled(bool on)
     syncSniWatcherRegistration();
     syncHardwareMonitorState();
     syncCapsLockTimerState();
+    syncWeatherTimerState();
     if (m_enabled) {
         m_osdHydrated = false;
         QTimer::singleShot(2200, this, [this]() { m_osdHydrated = true; });
@@ -315,7 +318,13 @@ void DockTopBarBackend::syncHardwareMonitorState()
     const bool wasActive = m_hardware->active();
     m_hardware->setActive(wantActive);
     if (!wasActive && wantActive) {
-        m_hardware->refreshNow();
+        QPointer<DockHardwareMonitor> hwGuard(m_hardware);
+        // Aguarda a animação de revelação (~320 ms) concluir para não ler /proc e /sys no quadro 1 da GUI.
+        QTimer::singleShot(400, m_hardware, [hwGuard]() {
+            if (hwGuard && hwGuard->active()) {
+                hwGuard->refreshNow();
+            }
+        });
     }
 }
 
@@ -349,12 +358,30 @@ void DockTopBarBackend::setWeatherManualCity(const QString &city)
     }
 }
 
+void DockTopBarBackend::syncWeatherTimerState()
+{
+    const bool want = m_enabled && m_weatherEnabled;
+    if (want) {
+        if (!m_weatherRefreshTimer) {
+            m_weatherRefreshTimer = new QTimer(this);
+            m_weatherRefreshTimer->setInterval(35 * 60 * 1000);
+            connect(m_weatherRefreshTimer, &QTimer::timeout, this, [this]() { refreshWeather(false); });
+        }
+        if (!m_weatherRefreshTimer->isActive()) {
+            m_weatherRefreshTimer->start();
+        }
+    } else if (m_weatherRefreshTimer && m_weatherRefreshTimer->isActive()) {
+        m_weatherRefreshTimer->stop();
+    }
+}
+
 void DockTopBarBackend::setWeatherEnabled(bool on)
 {
     if (m_weatherEnabled == on) {
         return;
     }
     m_weatherEnabled = on;
+    syncWeatherTimerState();
     emit weatherChanged();
     if (m_enabled && m_weatherEnabled) {
         refreshWeather(false);
@@ -450,6 +477,8 @@ void DockTopBarBackend::initWatchersIfNeeded()
     m_watchersInitialized = true;
 
     if (m_taskBackend) {
+        connect(m_taskBackend, &TaskBackend::foregroundWindowHintsChanged, this,
+                &DockTopBarBackend::syncForegroundWindowHints);
         connect(m_taskBackend, &TaskBackend::windowsUpdated, this, &DockTopBarBackend::refreshActiveWindow);
     }
     if (PlasmaWaylandManager *wm = PlasmaWaylandManager::instance()) {

@@ -18,11 +18,38 @@ ListView {
     readonly property real iconDpr: Math.round(Math.max(1.0, (appMenuWin && appMenuWin.screen) ? appMenuWin.screen.devicePixelRatio : 1.0) * 100) / 100
     model: tahoeAppsList.filteredModel
     spacing: Math.round(2 * dock.liveScaleFactor)
+    cacheBuffer: Math.max(height * 2, Math.round(900 * dock.liveScaleFactor))
     reuseItems: true
     clip: true
-    boundsBehavior: Flickable.DragAndOvershootBounds
+    boundsBehavior: Flickable.StopAtBounds
+    maximumFlickVelocity: 6000
+    flickDeceleration: 2400
+
+    Timer {
+        id: listWheelCooldown
+        interval: 90
+        repeat: false
+    }
+    onContentYChanged: {
+        if (visible && appMenuWin.visible) {
+            listWheelCooldown.restart()
+        }
+    }
+
+    readonly property bool isScrolling: moving || flicking || listWheelCooldown.running
+
+    Kirigami.WheelHandler {
+        id: listWheelHandler
+        target: tahoeAppsList
+        verticalStepSize: Math.max(88, Math.round(128 * dock.liveScaleFactor))
+        filterMouseEvents: true
+        keyNavigationEnabled: false
+        scrollFlickableTarget: true
+        blockTargetWheel: true
+    }
 
     function cancelSmoothScroll() {
+        listWheelCooldown.stop()
         returnToBounds()
     }
 
@@ -45,14 +72,16 @@ ListView {
         height: listIconPx + Math.round(14 * dock.liveScaleFactor)
         radius: Math.round(11 * dock.liveScaleFactor)
 
-        readonly property bool isHidden: appMenuWin.isAppHiddenFields(model.name, model.cmd)
+        readonly property string itemName: String(model.name || "")
+        readonly property string itemCmd: String(model.cmd || "")
+        readonly property bool isHidden: appMenuWin.isAppHiddenFields(itemName, itemCmd)
         readonly property bool isKeyboardSelected: appMenuWin.keyboardIndex === index
-        readonly property bool rowHovered: listRowHover.hovered || listHideHover.hovered
+        readonly property bool rowHovered: listRowHover.hovered && !tahoeAppsList.isScrolling
 
         color: isKeyboardSelected
                ? Qt.rgba(dock.accentIdle.r, dock.accentIdle.g, dock.accentIdle.b, appMenuWin.isLightTheme ? 0.20 : 0.26)
                : (rowHovered ? appMenuWin.menuPillBg : "transparent")
-        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on color { enabled: !tahoeAppsList.isScrolling; ColorAnimation { duration: 110 } }
 
         HoverHandler { id: listRowHover }
 
@@ -71,6 +100,7 @@ ListView {
                         isHidden: listRow.isHidden
                     })
                 } else {
+                    appMenuWin._suggestedDirty = true
                     taskBackend.launchApp(model.cmd)
                     appMenuWin.closeMenu()
                 }
@@ -98,7 +128,7 @@ ListView {
                     height: listRow.listIconPx
                     sourceSize: Qt.size(reqPx, reqPx)
                     fillMode: Image.PreserveAspectFit
-                    mipmap: true
+                    mipmap: false
                     smooth: true
                     antialiasing: true
                     cache: true
@@ -128,30 +158,34 @@ ListView {
                 }
             }
 
-            Rectangle {
-                width: Math.round(20 * dock.liveScaleFactor)
-                height: width
-                radius: width / 2
-                visible: listRow.rowHovered
-                color: listRow.isHidden
-                       ? (listHideHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.85) : Qt.rgba(0.2, 0.7, 0.4, 0.55))
-                       : (listHideHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.85) : appMenuWin.menuPillBg)
+            Loader {
+                active: listRow.rowHovered
+                Layout.preferredWidth: Math.round(20 * dock.liveScaleFactor)
+                Layout.preferredHeight: Layout.preferredWidth
 
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    implicitWidth: Math.round(11 * dock.liveScaleFactor)
-                    implicitHeight: implicitWidth
-                    source: listRow.isHidden ? "view-refresh" : "edit-delete"
-                    color: "#FFFFFF"
-                }
+                sourceComponent: Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: listRow.isHidden
+                           ? (listHideHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.85) : Qt.rgba(0.2, 0.7, 0.4, 0.55))
+                           : (listHideHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.85) : appMenuWin.menuPillBg)
 
-                HoverHandler { id: listHideHover }
-                TapHandler {
-                    onTapped: {
-                        if (listRow.isHidden) {
-                            appMenuWin.unhideApp({ name: model.name, cmd: model.cmd })
-                        } else {
-                            appMenuWin.hideApp({ name: model.name, cmd: model.cmd })
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        implicitWidth: Math.round(11 * dock.liveScaleFactor)
+                        implicitHeight: implicitWidth
+                        source: listRow.isHidden ? "view-refresh" : "edit-delete"
+                        color: "#FFFFFF"
+                    }
+
+                    HoverHandler { id: listHideHover }
+                    TapHandler {
+                        onTapped: {
+                            if (listRow.isHidden) {
+                                appMenuWin.unhideApp({ name: listRow.itemName, cmd: listRow.itemCmd })
+                            } else {
+                                appMenuWin.hideApp({ name: listRow.itemName, cmd: listRow.itemCmd })
+                            }
                         }
                     }
                 }

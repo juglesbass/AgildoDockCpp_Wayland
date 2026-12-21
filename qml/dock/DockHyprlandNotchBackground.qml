@@ -3,6 +3,9 @@ import QtQuick.Shapes
 import "."
 
 // Fundo estilo Hyprland com cantos invertidos côncavos acoplados à borda da tela.
+// Arquitetura em 3 peças (2 abas curvas de tamanho fixo + retângulo central esticável na GPU):
+// as abas Shape.CurveRenderer são tesseladas 1 única vez e nunca retrianguladas durante a onda
+// (0,00 ms de CPU por quadro enquanto a largura da doca varia a 60 fps).
 Item {
     id: notchRoot
 
@@ -26,83 +29,9 @@ Item {
         ? Math.max(4, Math.min(cornerRadius, Math.max(4, w - f), Math.max(4, (h - (2 * f)) * 0.45)))
         : Math.max(4, Math.min(cornerRadius, Math.max(4, h - f), Math.max(4, (w - (2 * f)) * 0.45)))
 
-    // Pontos normalizados ao longo das 4 bordas (mapeados abaixo para edge 0..3):
-    // Borda inferior (edge 0) é a geometria canônica; top espelha Y; left gira; right espelha X.
-    readonly property var pts: {
-        const W = w
-        const H = h
-        const F = f
-        const R = r
-        const K1 = k1
-        const K2 = k2
-
-        if (edge === 1) {
-            // Topo (espelho vertical da base)
-            return {
-                p0x: 0,           p0y: 0,
-                p1x: F,           p1y: F,
-                f1c1x: K1 * F,    f1c1y: 0,          f1c2x: F,            f1c2y: K2 * F,
-                p2x: F,           p2y: H - R,
-                p3x: F + R,       p3y: H,
-                r1c1x: F,         r1c1y: H - K2 * R, r1c2x: F + K2 * R,   r1c2y: H,
-                p4x: W - F - R,   p4y: H,
-                p5x: W - F,       p5y: H - R,
-                r2c1x: W - F - K2 * R, r2c1y: H,     r2c2x: W - F,        r2c2y: H - K2 * R,
-                p6x: W - F,       p6y: F,
-                p7x: W,           p7y: 0,
-                f2c1x: W - F,     f2c1y: K2 * F,     f2c2x: W - K1 * F,   f2c2y: 0
-            }
-        }
-        if (edge === 2) {
-            // Esquerda
-            return {
-                p0x: 0,           p0y: 0,
-                p1x: F,           p1y: F,
-                f1c1x: 0,         f1c1y: K1 * F,     f1c2x: K2 * F,       f1c2y: F,
-                p2x: W - R,       p2y: F,
-                p3x: W,           p3y: F + R,
-                r1c1x: W - K2 * R, r1c1y: F,         r1c2x: W,            r1c2y: F + K2 * R,
-                p4x: W,           p4y: H - F - R,
-                p5x: W - R,       p5y: H - F,
-                r2c1x: W,         r2c1y: H - F - K2 * R, r2c2x: W - K2 * R, r2c2y: H - F,
-                p6x: F,           p6y: H - F,
-                p7x: 0,           p7y: H,
-                f2c1x: K2 * F,    f2c1y: H - F,      f2c2x: 0,            f2c2y: H - K1 * F
-            }
-        }
-        if (edge === 3) {
-            // Direita (espelho horizontal da esquerda)
-            return {
-                p0x: W,           p0y: 0,
-                p1x: W - F,       p1y: F,
-                f1c1x: W,         f1c1y: K1 * F,     f1c2x: W - K2 * F,   f1c2y: F,
-                p2x: R,           p2y: F,
-                p3x: 0,           p3y: F + R,
-                r1c1x: K2 * R,    r1c1y: F,          r1c2x: 0,            r1c2y: F + K2 * R,
-                p4x: 0,           p4y: H - F - R,
-                p5x: R,           p5y: H - F,
-                r2c1x: 0,         r2c1y: H - F - K2 * R, r2c2x: K2 * R,   r2c2y: H - F,
-                p6x: W - F,       p6y: H - F,
-                p7x: W,           p7y: H,
-                f2c1x: W - K2 * F, f2c1y: H - F,     f2c2x: W,            f2c2y: H - K1 * F
-            }
-        }
-        // Padrão: Borda inferior (edge 0)
-        return {
-            p0x: 0,           p0y: H,
-            p1x: F,           p1y: H - F,
-            f1c1x: K1 * F,    f1c1y: H,              f1c2x: F,            f1c2y: H - K2 * F,
-            p2x: F,           p2y: R,
-            p3x: F + R,       p3y: 0,
-            r1c1x: F,         r1c1y: K2 * R,         r1c2x: F + K2 * R,   r1c2y: 0,
-            p4x: W - F - R,   p4y: 0,
-            p5x: W - F,       p5y: R,
-            r2c1x: W - F - K2 * R, r2c1y: 0,         r2c2x: W - F,        r2c2y: K2 * R,
-            p6x: W - F,       p6y: H - F,
-            p7x: W,           p7y: H,
-            f2c1x: W - F,     f2c1y: H - K2 * F,     f2c2x: W - K1 * F,   f2c2y: H
-        }
-    }
+    // Largura/altura inteira fixa de cada aba curva (constante durante toda a animação da onda).
+    readonly property int wingSpan: Math.max(8, Math.ceil(f + r))
+    readonly property real centerSpan: Math.max(0, (isVertical ? h : w) - (2 * wingSpan))
 
     readonly property var mat: dockRoot ? DockTheme.presetMaterial(dockRoot.livePresetName) : ({})
     readonly property var wallPal: (dockRoot && dockRoot.hyprWallpaperColors) ? dockRoot.hyprWallpaperColors : null
@@ -130,103 +59,348 @@ Item {
         const c = (useWallpaperTint && wallPal) ? wallPal.dockC : (dockRoot ? Qt.color(dockRoot.liveGradientColorC) : Qt.color("#060709"))
         return Qt.rgba(c.r, c.g, c.b, fillAlpha)
     }
-    readonly property bool animateColors: notchRoot.visible && (!dockRoot || dockRoot.liveAnimationProfile !== 3)
+    readonly property bool animateColors: notchRoot.visible
+        && (!dockRoot || (dockRoot.liveAnimationProfile !== 3 && !dockRoot.dockSlideAnimating))
 
     property color rimBaseColor: targetRimBaseColor
     property color stopAColor: targetStopAColor
     property color stopBColor: targetStopBColor
     property color stopCColor: targetStopCColor
 
+    readonly property color rimStrokeColor: rimAlpha > 0.005
+        ? Qt.rgba(rimBaseColor.r, rimBaseColor.g, rimBaseColor.b, rimAlpha)
+        : "transparent"
+
     Behavior on rimBaseColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Behavior on stopAColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Behavior on stopBColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Behavior on stopCColor { enabled: notchRoot.animateColors; ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-    readonly property real strokeOx: edge === 2 ? -0.5 : (edge === 3 ? 0.5 : 0.0)
-    readonly property real strokeOy: edge === 0 ? 0.5 : (edge === 1 ? -0.5 : 0.0)
-
-    Shape {
-        id: notchShape
+    // ── Modo Horizontal (borda inferior = 0, superior = 1) ──────────────────
+    Loader {
         anchors.fill: parent
-        visible: notchRoot.w > 16 && notchRoot.h > 10
-        preferredRendererType: Shape.CurveRenderer
-        antialiasing: true
-        smooth: true
+        active: !notchRoot.isVertical && notchRoot.w > 16 && notchRoot.h > 10
 
-        // 1. Preenchimento sólido/gradiente exatamente dentro da silhueta curva (alfa >= 0.04 para blur contínuo)
-        ShapePath {
-            strokeColor: "transparent"
-            strokeWidth: 0
-            fillGradient: LinearGradient {
-                x1: notchRoot.edge === 2 ? 0 : (notchRoot.edge === 3 ? notchRoot.w : 0)
-                y1: notchRoot.edge === 1 ? notchRoot.h : 0
-                x2: notchRoot.edge === 2 ? notchRoot.w : 0
-                y2: notchRoot.edge === 1 ? 0 : (notchRoot.isVertical ? 0 : notchRoot.h)
-                GradientStop { position: 0.0; color: notchRoot.stopAColor }
-                GradientStop { position: 0.5; color: notchRoot.stopBColor }
-                GradientStop { position: 1.0; color: notchRoot.stopCColor }
+        sourceComponent: Item {
+            id: hNotch
+            readonly property bool isTop: notchRoot.edge === 1
+            readonly property real barH: notchRoot.h
+            readonly property real flare: notchRoot.f
+            readonly property real rad: notchRoot.r
+            readonly property real wingW: notchRoot.wingSpan
+            readonly property real c1: notchRoot.k1
+            readonly property real c2: notchRoot.k2
+            readonly property real rimOy: isTop ? -0.5 : 0.5
+
+            // Corpo central esticável 100% na GPU (sem antialiasing na junção interna para evitar fresta)
+            Rectangle {
+                x: hNotch.wingW
+                y: 0
+                width: notchRoot.centerSpan
+                height: hNotch.barH
+                visible: width > 0
+                antialiasing: false
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: hNotch.isTop ? notchRoot.stopCColor : notchRoot.stopAColor }
+                    GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                    GradientStop { position: 1.0; color: hNotch.isTop ? notchRoot.stopAColor : notchRoot.stopCColor }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: hNotch.isTop ? (parent.height - 1) : 0
+                    height: 1
+                    color: notchRoot.rimStrokeColor
+                    visible: notchRoot.rimAlpha > 0.005
+                }
             }
 
-            startX: notchRoot.pts.p0x; startY: notchRoot.pts.p0y
-            PathCubic {
-                x: notchRoot.pts.p1x; y: notchRoot.pts.p1y
-                control1X: notchRoot.pts.f1c1x; control1Y: notchRoot.pts.f1c1y
-                control2X: notchRoot.pts.f1c2x; control2Y: notchRoot.pts.f1c2y
+            // Aba curva esquerda (geometria 100% constante durante a onda)
+            Shape {
+                x: 0
+                y: 0
+                width: hNotch.wingW
+                height: hNotch.barH
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                smooth: true
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: hNotch.isTop ? hNotch.barH : 0
+                        x2: 0; y2: hNotch.isTop ? 0 : hNotch.barH
+                        GradientStop { position: 0.0; color: notchRoot.stopAColor }
+                        GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                        GradientStop { position: 1.0; color: notchRoot.stopCColor }
+                    }
+
+                    startX: 0; startY: hNotch.isTop ? 0 : hNotch.barH
+                    PathCubic {
+                        x: hNotch.flare; y: hNotch.isTop ? hNotch.flare : (hNotch.barH - hNotch.flare)
+                        control1X: hNotch.c1 * hNotch.flare; control1Y: hNotch.isTop ? 0 : hNotch.barH
+                        control2X: hNotch.flare;             control2Y: hNotch.isTop ? (hNotch.c2 * hNotch.flare) : (hNotch.barH - hNotch.c2 * hNotch.flare)
+                    }
+                    PathLine { x: hNotch.flare; y: hNotch.isTop ? (hNotch.barH - hNotch.rad) : hNotch.rad }
+                    PathCubic {
+                        x: hNotch.flare + hNotch.rad; y: hNotch.isTop ? hNotch.barH : 0
+                        control1X: hNotch.flare;                        control1Y: hNotch.isTop ? (hNotch.barH - hNotch.c2 * hNotch.rad) : (hNotch.c2 * hNotch.rad)
+                        control2X: hNotch.flare + hNotch.c2 * hNotch.rad; control2Y: hNotch.isTop ? hNotch.barH : 0
+                    }
+                    PathLine { x: hNotch.wingW; y: hNotch.isTop ? hNotch.barH : 0 }
+                    PathLine { x: hNotch.wingW; y: hNotch.isTop ? 0 : hNotch.barH }
+                    PathLine { x: 0;            y: hNotch.isTop ? 0 : hNotch.barH }
+                }
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: notchRoot.rimStrokeColor
+                    strokeWidth: 1.0
+                    capStyle: ShapePath.FlatCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: 0; startY: hNotch.isTop ? 0 : hNotch.barH
+                    PathCubic {
+                        x: hNotch.flare; y: hNotch.isTop ? hNotch.flare : (hNotch.barH - hNotch.flare)
+                        control1X: hNotch.c1 * hNotch.flare; control1Y: hNotch.isTop ? 0 : hNotch.barH
+                        control2X: hNotch.flare;             control2Y: hNotch.isTop ? (hNotch.c2 * hNotch.flare) : (hNotch.barH - hNotch.c2 * hNotch.flare)
+                    }
+                    PathLine { x: hNotch.flare; y: (hNotch.isTop ? (hNotch.barH - hNotch.rad) : hNotch.rad) + hNotch.rimOy }
+                    PathCubic {
+                        x: hNotch.flare + hNotch.rad; y: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy
+                        control1X: hNotch.flare;                          control1Y: (hNotch.isTop ? (hNotch.barH - hNotch.c2 * hNotch.rad) : (hNotch.c2 * hNotch.rad)) + hNotch.rimOy
+                        control2X: hNotch.flare + hNotch.c2 * hNotch.rad; control2Y: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy
+                    }
+                    PathLine { x: hNotch.wingW; y: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy }
+                }
             }
-            PathLine { x: notchRoot.pts.p2x; y: notchRoot.pts.p2y }
-            PathCubic {
-                x: notchRoot.pts.p3x; y: notchRoot.pts.p3y
-                control1X: notchRoot.pts.r1c1x; control1Y: notchRoot.pts.r1c1y
-                control2X: notchRoot.pts.r1c2x; control2Y: notchRoot.pts.r1c2y
+
+            // Aba curva direita (geometria 100% constante; apenas translada X na GPU durante a onda)
+            Shape {
+                x: notchRoot.w - hNotch.wingW
+                y: 0
+                width: hNotch.wingW
+                height: hNotch.barH
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                smooth: true
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: hNotch.isTop ? hNotch.barH : 0
+                        x2: 0; y2: hNotch.isTop ? 0 : hNotch.barH
+                        GradientStop { position: 0.0; color: notchRoot.stopAColor }
+                        GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                        GradientStop { position: 1.0; color: notchRoot.stopCColor }
+                    }
+
+                    startX: 0; startY: hNotch.isTop ? hNotch.barH : 0
+                    PathLine { x: hNotch.wingW - hNotch.flare - hNotch.rad; y: hNotch.isTop ? hNotch.barH : 0 }
+                    PathCubic {
+                        x: hNotch.wingW - hNotch.flare; y: hNotch.isTop ? (hNotch.barH - hNotch.rad) : hNotch.rad
+                        control1X: hNotch.wingW - hNotch.flare - hNotch.c2 * hNotch.rad; control1Y: hNotch.isTop ? hNotch.barH : 0
+                        control2X: hNotch.wingW - hNotch.flare;                          control2Y: hNotch.isTop ? (hNotch.barH - hNotch.c2 * hNotch.rad) : (hNotch.c2 * hNotch.rad)
+                    }
+                    PathLine { x: hNotch.wingW - hNotch.flare; y: hNotch.isTop ? hNotch.flare : (hNotch.barH - hNotch.flare) }
+                    PathCubic {
+                        x: hNotch.wingW; y: hNotch.isTop ? 0 : hNotch.barH
+                        control1X: hNotch.wingW - hNotch.flare;              control1Y: hNotch.isTop ? (hNotch.c2 * hNotch.flare) : (hNotch.barH - hNotch.c2 * hNotch.flare)
+                        control2X: hNotch.wingW - hNotch.c1 * hNotch.flare;  control2Y: hNotch.isTop ? 0 : hNotch.barH
+                    }
+                    PathLine { x: 0; y: hNotch.isTop ? 0 : hNotch.barH }
+                    PathLine { x: 0; y: hNotch.isTop ? hNotch.barH : 0 }
+                }
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: notchRoot.rimStrokeColor
+                    strokeWidth: 1.0
+                    capStyle: ShapePath.FlatCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: 0; startY: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy
+                    PathLine { x: hNotch.wingW - hNotch.flare - hNotch.rad; y: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy }
+                    PathCubic {
+                        x: hNotch.wingW - hNotch.flare; y: (hNotch.isTop ? (hNotch.barH - hNotch.rad) : hNotch.rad) + hNotch.rimOy
+                        control1X: hNotch.wingW - hNotch.flare - hNotch.c2 * hNotch.rad; control1Y: (hNotch.isTop ? hNotch.barH : 0) + hNotch.rimOy
+                        control2X: hNotch.wingW - hNotch.flare;                          control2Y: (hNotch.isTop ? (hNotch.barH - hNotch.c2 * hNotch.rad) : (hNotch.c2 * hNotch.rad)) + hNotch.rimOy
+                    }
+                    PathLine { x: hNotch.wingW - hNotch.flare; y: hNotch.isTop ? hNotch.flare : (hNotch.barH - hNotch.flare) }
+                    PathCubic {
+                        x: hNotch.wingW; y: hNotch.isTop ? 0 : hNotch.barH
+                        control1X: hNotch.wingW - hNotch.flare;             control1Y: hNotch.isTop ? (hNotch.c2 * hNotch.flare) : (hNotch.barH - hNotch.c2 * hNotch.flare)
+                        control2X: hNotch.wingW - hNotch.c1 * hNotch.flare; control2Y: hNotch.isTop ? 0 : hNotch.barH
+                    }
+                }
             }
-            PathLine { x: notchRoot.pts.p4x; y: notchRoot.pts.p4y }
-            PathCubic {
-                x: notchRoot.pts.p5x; y: notchRoot.pts.p5y
-                control1X: notchRoot.pts.r2c1x; control1Y: notchRoot.pts.r2c1y
-                control2X: notchRoot.pts.r2c2x; control2Y: notchRoot.pts.r2c2y
-            }
-            PathLine { x: notchRoot.pts.p6x; y: notchRoot.pts.p6y }
-            PathCubic {
-                x: notchRoot.pts.p7x; y: notchRoot.pts.p7y
-                control1X: notchRoot.pts.f2c1x; control1Y: notchRoot.pts.f2c1y
-                control2X: notchRoot.pts.f2c2x; control2Y: notchRoot.pts.f2c2y
-            }
-            PathLine { x: notchRoot.pts.p0x; y: notchRoot.pts.p0y }
         }
+    }
 
-        // 2. Contorno fino 0.5 px para dentro da borda exposta (evita corte pelo clip do retângulo pai)
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: notchRoot.rimAlpha > 0.005
-                ? Qt.rgba(notchRoot.rimBaseColor.r, notchRoot.rimBaseColor.g, notchRoot.rimBaseColor.b, notchRoot.rimAlpha)
-                : "transparent"
-            strokeWidth: 1.0
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
+    // ── Modo Vertical (borda esquerda = 2, direita = 3) ─────────────────────
+    Loader {
+        anchors.fill: parent
+        active: notchRoot.isVertical && notchRoot.w > 10 && notchRoot.h > 16
 
-            startX: notchRoot.pts.p0x; startY: notchRoot.pts.p0y
-            PathCubic {
-                x: notchRoot.pts.p1x; y: notchRoot.pts.p1y
-                control1X: notchRoot.pts.f1c1x; control1Y: notchRoot.pts.f1c1y
-                control2X: notchRoot.pts.f1c2x; control2Y: notchRoot.pts.f1c2y
+        sourceComponent: Item {
+            id: vNotch
+            readonly property bool isRight: notchRoot.edge === 3
+            readonly property real barW: notchRoot.w
+            readonly property real flare: notchRoot.f
+            readonly property real rad: notchRoot.r
+            readonly property real wingH: notchRoot.wingSpan
+            readonly property real c1: notchRoot.k1
+            readonly property real c2: notchRoot.k2
+            readonly property real rimOx: isRight ? 0.5 : -0.5
+
+            Rectangle {
+                x: 0
+                y: vNotch.wingH
+                width: vNotch.barW
+                height: notchRoot.centerSpan
+                visible: height > 0
+                antialiasing: false
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: vNotch.isRight ? notchRoot.stopCColor : notchRoot.stopAColor }
+                    GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                    GradientStop { position: 1.0; color: vNotch.isRight ? notchRoot.stopAColor : notchRoot.stopCColor }
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    x: vNotch.isRight ? 0 : (parent.width - 1)
+                    width: 1
+                    color: notchRoot.rimStrokeColor
+                    visible: notchRoot.rimAlpha > 0.005
+                }
             }
-            PathLine { x: notchRoot.pts.p2x + notchRoot.strokeOx; y: notchRoot.pts.p2y + notchRoot.strokeOy }
-            PathCubic {
-                x: notchRoot.pts.p3x + notchRoot.strokeOx; y: notchRoot.pts.p3y + notchRoot.strokeOy
-                control1X: notchRoot.pts.r1c1x + notchRoot.strokeOx; control1Y: notchRoot.pts.r1c1y + notchRoot.strokeOy
-                control2X: notchRoot.pts.r1c2x + notchRoot.strokeOx; control2Y: notchRoot.pts.r1c2y + notchRoot.strokeOy
+
+            // Aba curva superior (geometria 100% constante durante a onda)
+            Shape {
+                x: 0
+                y: 0
+                width: vNotch.barW
+                height: vNotch.wingH
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                smooth: true
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    fillGradient: LinearGradient {
+                        x1: vNotch.isRight ? vNotch.barW : 0; y1: 0
+                        x2: vNotch.isRight ? 0 : vNotch.barW; y2: 0
+                        GradientStop { position: 0.0; color: notchRoot.stopAColor }
+                        GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                        GradientStop { position: 1.0; color: notchRoot.stopCColor }
+                    }
+
+                    startX: vNotch.isRight ? vNotch.barW : 0; startY: 0
+                    PathCubic {
+                        x: vNotch.isRight ? (vNotch.barW - vNotch.flare) : vNotch.flare; y: vNotch.flare
+                        control1X: vNotch.isRight ? vNotch.barW : 0;                                    control1Y: vNotch.c1 * vNotch.flare
+                        control2X: vNotch.isRight ? (vNotch.barW - vNotch.c2 * vNotch.flare) : (vNotch.c2 * vNotch.flare); control2Y: vNotch.flare
+                    }
+                    PathLine { x: vNotch.isRight ? vNotch.rad : (vNotch.barW - vNotch.rad); y: vNotch.flare }
+                    PathCubic {
+                        x: vNotch.isRight ? 0 : vNotch.barW; y: vNotch.flare + vNotch.rad
+                        control1X: vNotch.isRight ? (vNotch.c2 * vNotch.rad) : (vNotch.barW - vNotch.c2 * vNotch.rad); control1Y: vNotch.flare
+                        control2X: vNotch.isRight ? 0 : vNotch.barW;                                                    control2Y: vNotch.flare + vNotch.c2 * vNotch.rad
+                    }
+                    PathLine { x: vNotch.isRight ? 0 : vNotch.barW; y: vNotch.wingH }
+                    PathLine { x: vNotch.isRight ? vNotch.barW : 0; y: vNotch.wingH }
+                    PathLine { x: vNotch.isRight ? vNotch.barW : 0; y: 0 }
+                }
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: notchRoot.rimStrokeColor
+                    strokeWidth: 1.0
+                    capStyle: ShapePath.FlatCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: vNotch.isRight ? vNotch.barW : 0; startY: 0
+                    PathCubic {
+                        x: vNotch.isRight ? (vNotch.barW - vNotch.flare) : vNotch.flare; y: vNotch.flare
+                        control1X: vNotch.isRight ? vNotch.barW : 0;                                                        control1Y: vNotch.c1 * vNotch.flare
+                        control2X: vNotch.isRight ? (vNotch.barW - vNotch.c2 * vNotch.flare) : (vNotch.c2 * vNotch.flare); control2Y: vNotch.flare
+                    }
+                    PathLine { x: (vNotch.isRight ? vNotch.rad : (vNotch.barW - vNotch.rad)) + vNotch.rimOx; y: vNotch.flare }
+                    PathCubic {
+                        x: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx; y: vNotch.flare + vNotch.rad
+                        control1X: (vNotch.isRight ? (vNotch.c2 * vNotch.rad) : (vNotch.barW - vNotch.c2 * vNotch.rad)) + vNotch.rimOx; control1Y: vNotch.flare
+                        control2X: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx;                                                    control2Y: vNotch.flare + vNotch.c2 * vNotch.rad
+                    }
+                    PathLine { x: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx; y: vNotch.wingH }
+                }
             }
-            PathLine { x: notchRoot.pts.p4x + notchRoot.strokeOx; y: notchRoot.pts.p4y + notchRoot.strokeOy }
-            PathCubic {
-                x: notchRoot.pts.p5x + notchRoot.strokeOx; y: notchRoot.pts.p5y + notchRoot.strokeOy
-                control1X: notchRoot.pts.r2c1x + notchRoot.strokeOx; control1Y: notchRoot.pts.r2c1y + notchRoot.strokeOy
-                control2X: notchRoot.pts.r2c2x + notchRoot.strokeOx; control2Y: notchRoot.pts.r2c2y + notchRoot.strokeOy
-            }
-            PathLine { x: notchRoot.pts.p6x; y: notchRoot.pts.p6y }
-            PathCubic {
-                x: notchRoot.pts.p7x; y: notchRoot.pts.p7y
-                control1X: notchRoot.pts.f2c1x; control1Y: notchRoot.pts.f2c1y
-                control2X: notchRoot.pts.f2c2x; control2Y: notchRoot.pts.f2c2y
+
+            // Aba curva inferior (geometria 100% constante; apenas translada Y na GPU durante a onda)
+            Shape {
+                x: 0
+                y: notchRoot.h - vNotch.wingH
+                width: vNotch.barW
+                height: vNotch.wingH
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                smooth: true
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    fillGradient: LinearGradient {
+                        x1: vNotch.isRight ? vNotch.barW : 0; y1: 0
+                        x2: vNotch.isRight ? 0 : vNotch.barW; y2: 0
+                        GradientStop { position: 0.0; color: notchRoot.stopAColor }
+                        GradientStop { position: 0.5; color: notchRoot.stopBColor }
+                        GradientStop { position: 1.0; color: notchRoot.stopCColor }
+                    }
+
+                    startX: vNotch.isRight ? 0 : vNotch.barW; startY: 0
+                    PathLine { x: vNotch.isRight ? 0 : vNotch.barW; y: vNotch.wingH - vNotch.flare - vNotch.rad }
+                    PathCubic {
+                        x: vNotch.isRight ? vNotch.rad : (vNotch.barW - vNotch.rad); y: vNotch.wingH - vNotch.flare
+                        control1X: vNotch.isRight ? 0 : vNotch.barW;                                                    control1Y: vNotch.wingH - vNotch.flare - vNotch.c2 * vNotch.rad
+                        control2X: vNotch.isRight ? (vNotch.c2 * vNotch.rad) : (vNotch.barW - vNotch.c2 * vNotch.rad); control2Y: vNotch.wingH - vNotch.flare
+                    }
+                    PathLine { x: vNotch.isRight ? (vNotch.barW - vNotch.flare) : vNotch.flare; y: vNotch.wingH - vNotch.flare }
+                    PathCubic {
+                        x: vNotch.isRight ? vNotch.barW : 0; y: vNotch.wingH
+                        control1X: vNotch.isRight ? (vNotch.barW - vNotch.c2 * vNotch.flare) : (vNotch.c2 * vNotch.flare); control1Y: vNotch.wingH - vNotch.flare
+                        control2X: vNotch.isRight ? vNotch.barW : 0;                                                        control2Y: vNotch.wingH - vNotch.c1 * vNotch.flare
+                    }
+                    PathLine { x: vNotch.isRight ? vNotch.barW : 0; y: 0 }
+                    PathLine { x: vNotch.isRight ? 0 : vNotch.barW; y: 0 }
+                }
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: notchRoot.rimStrokeColor
+                    strokeWidth: 1.0
+                    capStyle: ShapePath.FlatCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx; startY: 0
+                    PathLine { x: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx; y: vNotch.wingH - vNotch.flare - vNotch.rad }
+                    PathCubic {
+                        x: (vNotch.isRight ? vNotch.rad : (vNotch.barW - vNotch.rad)) + vNotch.rimOx; y: vNotch.wingH - vNotch.flare
+                        control1X: (vNotch.isRight ? 0 : vNotch.barW) + vNotch.rimOx;                                                    control1Y: vNotch.wingH - vNotch.flare - vNotch.c2 * vNotch.rad
+                        control2X: (vNotch.isRight ? (vNotch.c2 * vNotch.rad) : (vNotch.barW - vNotch.c2 * vNotch.rad)) + vNotch.rimOx; control2Y: vNotch.wingH - vNotch.flare
+                    }
+                    PathLine { x: vNotch.isRight ? (vNotch.barW - vNotch.flare) : vNotch.flare; y: vNotch.wingH - vNotch.flare }
+                    PathCubic {
+                        x: vNotch.isRight ? vNotch.barW : 0; y: vNotch.wingH
+                        control1X: vNotch.isRight ? (vNotch.barW - vNotch.c2 * vNotch.flare) : (vNotch.c2 * vNotch.flare); control1Y: vNotch.wingH - vNotch.flare
+                        control2X: vNotch.isRight ? vNotch.barW : 0;                                                        control2Y: vNotch.wingH - vNotch.c1 * vNotch.flare
+                    }
+                }
             }
         }
     }

@@ -40,6 +40,7 @@
 #include "dock_ipc_server.h"
 #include "dock_process_scanner.h"
 #include "dock_topbar_backend.h"
+#include "dock_unity_launcher.h"
 #include "dock_window_management.h"
 
 class TestTaskBackend : public QObject
@@ -80,12 +81,24 @@ class TestTaskBackend : public QObject
     void startDetachedInAppScopeDoubleForkAndEnv();
     void layerShellPopupAnchorsAndFullscreenOverlay();
     void parseDropInfoFallsBackWhenCustomIconUnreadable();
+    void canonicalAppTokenAndFlatpakDeduplication();
+    void knownAppsIncludesDiscordTelegramObsidian();
+    void unityLauncherCountBadgesEndToEnd();
+    void trayMenuRequestDoesNotPoisonActivePopupMenuId();
+    void usableWaylandScreenGuard();
 };
+
+static std::unique_ptr<QTemporaryDir> s_testEnvDir;
 
 static int initAppDetails()
 {
-    qputenv("XDG_CONFIG_HOME", QByteArray(QDir::currentPath().toUtf8() + "/test_env/config"));
-    qputenv("XDG_DATA_HOME", QByteArray(QDir::currentPath().toUtf8() + "/test_env/data"));
+    s_testEnvDir = std::make_unique<QTemporaryDir>();
+    if (s_testEnvDir->isValid()) {
+        QDir(s_testEnvDir->path()).mkpath(QStringLiteral("config"));
+        QDir(s_testEnvDir->path()).mkpath(QStringLiteral("data/applications"));
+        qputenv("XDG_CONFIG_HOME", (s_testEnvDir->path() + QStringLiteral("/config")).toUtf8());
+        qputenv("XDG_DATA_HOME", (s_testEnvDir->path() + QStringLiteral("/data")).toUtf8());
+    }
     QCoreApplication::setOrganizationName(QStringLiteral("AgildoSoft"));
     QCoreApplication::setApplicationName(QStringLiteral("AgildoDock"));
     return 0;
@@ -94,7 +107,10 @@ static int s_dummyInit = initAppDetails();
 
 void TestTaskBackend::initTestCase() {}
 
-void TestTaskBackend::cleanupTestCase() {}
+void TestTaskBackend::cleanupTestCase()
+{
+    s_testEnvDir.reset();
+}
 
 void TestTaskBackend::parseDropInfoFileUrl()
 {
@@ -1457,6 +1473,157 @@ void TestTaskBackend::parseDropInfoFallsBackWhenCustomIconUnreadable()
 
         const QVariantMap zenRes = backend.parseDropInfo(QUrl::fromLocalFile(overrideZenDesktop).toString());
         QCOMPARE(zenRes.value(QStringLiteral("icon")).toString(), QStringLiteral("zen-browser"));
+    }
+}
+
+void TestTaskBackend::canonicalAppTokenAndFlatpakDeduplication()
+{
+    QCOMPARE(TaskBackend::canonicalAppToken(
+                 QStringLiteral("/usr/bin/flatpak run --branch=stable --arch=x86_64 org.mozilla.firefox @@u %U @@")),
+             QStringLiteral("org.mozilla.firefox"));
+    QCOMPARE(TaskBackend::canonicalAppToken(QStringLiteral("flatpak run com.spotify.Client @@u")),
+             QStringLiteral("com.spotify.client"));
+    QVERIFY(TaskBackend::canonicalAppToken(QStringLiteral("flatpak run org.mozilla.firefox")) !=
+            TaskBackend::canonicalAppToken(QStringLiteral("flatpak run com.spotify.Client")));
+    QCOMPARE(TaskBackend::canonicalAppToken(QStringLiteral("env MOZ_ENABLE_WAYLAND=1 /usr/bin/obsidian %U")),
+             QStringLiteral("obsidian"));
+    QCOMPARE(TaskBackend::canonicalAppToken(QStringLiteral("/opt/google/chrome/chrome --app-id=abc123def")),
+             QStringLiteral("--app-id=abc123def"));
+
+    // Verifica que parseDropInfo limpa @@u, @@ e marcadores %U de .desktop Flatpak.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString fpDesktop = dir.filePath(QStringLiteral("org.mozilla.firefox.desktop"));
+    {
+        QFile f(fpDesktop);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("[Desktop Entry]\nType=Application\nName=Firefox Flatpak\n"
+                "Exec=/usr/bin/flatpak run --branch=stable org.mozilla.firefox @@u %U @@\nIcon=firefox\n");
+    }
+    TaskBackend backend;
+    const QVariantMap parsed = backend.parseDropInfo(QUrl::fromLocalFile(fpDesktop).toString());
+    const QString cmd = parsed.value(QStringLiteral("cmd")).toString();
+    QVERIFY(!cmd.contains(QStringLiteral("@@")));
+    QVERIFY(!cmd.contains(QStringLiteral("%U")));
+    QCOMPARE(TaskBackend::canonicalAppToken(cmd), QStringLiteral("org.mozilla.firefox"));
+}
+
+void TestTaskBackend::knownAppsIncludesDiscordTelegramObsidian()
+{
+    QVERIFY(s_testEnvDir && s_testEnvDir->isValid());
+    const QString appsDir = s_testEnvDir->path() + QStringLiteral("/data/applications");
+    QDir().mkpath(appsDir);
+
+    auto writeDesktop = [&appsDir](const QString &fileName, const QByteArray &content) {
+        QFile f(appsDir + QLatin1Char('/') + fileName);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            f.write(content);
+        }
+    };
+
+    writeDesktop(QStringLiteral("discord.desktop"),
+                 "[Desktop Entry]\nType=Application\nName=Discord Test\nExec=/usr/bin/discord\nIcon=discord\n");
+    writeDesktop(QStringLiteral("org.telegram.desktop.desktop"),
+                 "[Desktop Entry]\nType=Application\nName=Telegram Test\nExec=/usr/bin/telegram-desktop %u\n"
+                 "Icon=telegram\n");
+    writeDesktop(QStringLiteral("obsidian.desktop"),
+                 "[Desktop Entry]\nType=Application\nName=Obsidian Test\nExec=env OZONE=wayland /usr/bin/obsidian %u\n"
+                 "Icon=obsidian\n");
+    writeDesktop(QStringLiteral("hidden-agent.desktop"),
+                 "[Desktop Entry]\nType=Application\nName=Hidden Polkit Agent\nExec=/usr/lib/polkit-agent\n"
+                 "NoDisplay=true\n");
+    writeDesktop(QStringLiteral("kded6.desktop"),
+                 "[Desktop Entry]\nType=Application\nName=KDED6\nExec=/usr/bin/kded6\n");
+
+    TaskBackend backend;
+    const QVariantList apps = backend.getAllInstalledApps();
+    QSet<QString> tokens;
+    for (const QVariant &v : apps) {
+        const QString cmd = v.toMap().value(QStringLiteral("cmd")).toString();
+        tokens.insert(TaskBackend::canonicalAppToken(cmd));
+    }
+
+    QVERIFY(tokens.contains(QStringLiteral("discord")));
+    QVERIFY(tokens.contains(QStringLiteral("telegram-desktop")));
+    QVERIFY(tokens.contains(QStringLiteral("obsidian")));
+    QVERIFY(!tokens.contains(QStringLiteral("polkit-agent")));
+    QVERIFY(!tokens.contains(QStringLiteral("kded6")));
+}
+
+void TestTaskBackend::unityLauncherCountBadgesEndToEnd()
+{
+    TaskBackend backend;
+    auto *unity = backend.findChild<DockUnityLauncherService *>();
+    QVERIFY(unity != nullptr);
+
+    // rescanExistingLauncherEntries deve ser no-op seguro na GUI thread (sem QThreadPool/QDBusInterface).
+    unity->rescanExistingLauncherEntries();
+
+    QSignalSpy badgeSpy(&backend, &TaskBackend::notificationBadgesChanged);
+
+    // 1. count + count-visible=true deve propagar o contador exato para o app.
+    QMap<QString, QVariant> props;
+    props.insert(QStringLiteral("count"), 7);
+    props.insert(QStringLiteral("count-visible"), true);
+    unity->onUnityLauncherUpdate(QStringLiteral("application://discord.desktop"), props);
+    QVERIFY(badgeSpy.count() >= 1);
+    const QVariantMap badgesAfterCount = backend.notificationBadges();
+    bool foundCount7 = false;
+    for (auto it = badgesAfterCount.constBegin(); it != badgesAfterCount.constEnd(); ++it) {
+        if (TaskBackend::canonicalAppToken(it.key()) == QLatin1String("discord") && it.value().toInt() == 7) {
+            foundCount7 = true;
+            break;
+        }
+    }
+    QVERIFY(foundCount7);
+
+    // 2. count-visible=false + urgent=false deve limpar o badge.
+    QMap<QString, QVariant> clearProps;
+    clearProps.insert(QStringLiteral("count"), 0);
+    clearProps.insert(QStringLiteral("count-visible"), false);
+    clearProps.insert(QStringLiteral("urgent"), false);
+    unity->onUnityLauncherUpdate(QStringLiteral("application://discord.desktop"), clearProps);
+    const QVariantMap badgesAfterClear = backend.notificationBadges();
+    for (auto it = badgesAfterClear.constBegin(); it != badgesAfterClear.constEnd(); ++it) {
+        QVERIFY(TaskBackend::canonicalAppToken(it.key()) != QLatin1String("discord"));
+    }
+
+    // 3. urgent=true sem count deve exibir badge 1.
+    QMap<QString, QVariant> urgentProps;
+    urgentProps.insert(QStringLiteral("urgent"), true);
+    unity->onUnityLauncherUpdate(QStringLiteral("application://discord.desktop"), urgentProps);
+    const QVariantMap badgesAfterUrgent = backend.notificationBadges();
+    bool foundUrgent1 = false;
+    for (auto it = badgesAfterUrgent.constBegin(); it != badgesAfterUrgent.constEnd(); ++it) {
+        if (TaskBackend::canonicalAppToken(it.key()) == QLatin1String("discord") && it.value().toInt() == 1) {
+            foundUrgent1 = true;
+            break;
+        }
+    }
+    QVERIFY(foundUrgent1);
+}
+
+void TestTaskBackend::trayMenuRequestDoesNotPoisonActivePopupMenuId()
+{
+    TaskBackend taskBackend;
+    DockTopBarBackend topBar(&taskBackend);
+    QCOMPARE(topBar.activePopupMenuId(), -1);
+
+    // Requisitar menu DBus de um item da bandeja nunca pode prender activePopupMenuId >= 0.
+    topBar.openTrayContextMenu(QStringLiteral(":1.99999"), QStringLiteral("/StatusNotifierItem"), 120, 24);
+    QCOMPARE(topBar.activePopupMenuId(), -1);
+
+    topBar.activateTrayItem(QStringLiteral(":1.99999"), QStringLiteral("/StatusNotifierItem"), 120, 24);
+    QCOMPARE(topBar.activePopupMenuId(), -1);
+}
+
+void TestTaskBackend::usableWaylandScreenGuard()
+{
+    QVERIFY(!TaskBackend::isUsableWaylandScreen(nullptr));
+    QScreen *primary = QGuiApplication::primaryScreen();
+    if (primary) {
+        // No QPA offscreen (usado no ctest), a tela de teste tem nome e geometria válidos.
+        QVERIFY(TaskBackend::isUsableWaylandScreen(primary));
     }
 }
 

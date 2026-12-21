@@ -18,6 +18,43 @@
 
 static bool commitWaylandWindowInputRegion(QWindow *window);
 
+bool TaskBackend::isUsableWaylandScreen(const QScreen *screen)
+{
+    if (!screen) {
+        return false;
+    }
+    const QRect geom = screen->geometry();
+    if (geom.width() <= 0 || geom.height() <= 0) {
+        return false;
+    }
+    if (QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
+        if (screen->name().trimmed().isEmpty()) {
+            return false;
+        }
+#if QT_CONFIG(wayland)
+        auto *waylandScreen = screen->nativeInterface<QNativeInterface::QWaylandScreen>();
+        if (!waylandScreen || !waylandScreen->output()) {
+            return false;
+        }
+#endif
+    }
+    return true;
+}
+
+static QScreen *firstUsableScreen()
+{
+    if (QScreen *primary = QGuiApplication::primaryScreen(); TaskBackend::isUsableWaylandScreen(primary)) {
+        return primary;
+    }
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    for (QScreen *sc : screens) {
+        if (TaskBackend::isUsableWaylandScreen(sc)) {
+            return sc;
+        }
+    }
+    return nullptr;
+}
+
 static LayerShellQt::Window::Anchor singleAnchorEdge(LayerShellQt::Window::Anchors anchors)
 {
     if (anchors.testFlag(LayerShellQt::Window::AnchorTop) && !anchors.testFlag(LayerShellQt::Window::AnchorBottom)) {
@@ -129,18 +166,39 @@ void TaskBackend::applyLayerShellScreen(const QString &screenName)
         return;
     }
 
+    // Durante DPMS ou hotplug total de monitores, o QtWaylandClient cria uma tela placeholder
+    // sem wl_output real: nunca mapeamos zwlr_layer_surface_v1 sobre ela.
+    QScreen *fallbackUsable = firstUsableScreen();
+    if (!fallbackUsable) {
+        if (m_mainWindow->isVisible()) {
+            m_suspendedForNoScreen = true;
+            clearBlurRegion();
+            m_mainWindow->hide();
+        }
+        m_hasLastBlur = false;
+        m_hasPointerMask = false;
+        m_lastPointerMaskUsesRect = false;
+        m_lastPointerMaskRect = QRect();
+        m_appliedScreenName.clear();
+        return;
+    }
+
+    const bool shouldRestoreAfterDpms = m_suspendedForNoScreen && !m_dockFullscreenHidden;
+
     if (desired == QLatin1String("__active__")) {
-        if (m_appliedScreenName == desired && layerWindow->wantsToBeOnActiveScreen()) {
+        if (!shouldRestoreAfterDpms && m_appliedScreenName == desired && layerWindow->wantsToBeOnActiveScreen()) {
             return;
         }
-        const bool wasVisible = m_mainWindow->isVisible();
-        if (wasVisible) {
+        const bool wasVisible = m_mainWindow->isVisible() || shouldRestoreAfterDpms;
+        if (m_mainWindow->isVisible()) {
             m_mainWindow->hide();
         }
         layerWindow->setWantsToBeOnActiveScreen(true);
         m_appliedScreenName = desired;
+        m_suspendedForNoScreen = false;
         m_hasLastBlur = false;
-        if (wasVisible) {
+        m_hasPointerMask = false;
+        if (wasVisible && !m_dockFullscreenHidden) {
             m_mainWindow->show();
         } else {
             m_mainWindow->requestUpdate();
@@ -152,35 +210,34 @@ void TaskBackend::applyLayerShellScreen(const QString &screenName)
     if (!desired.isEmpty()) {
         const QList<QScreen *> screens = QGuiApplication::screens();
         for (QScreen *sc : screens) {
-            if (sc && sc->name() == desired) {
+            if (isUsableWaylandScreen(sc) && sc->name() == desired) {
                 target = sc;
                 break;
             }
         }
     }
     if (!target) {
-        target = QGuiApplication::primaryScreen();
-    }
-    if (!target) {
-        return;
+        target = fallbackUsable;
     }
 
     const QString resolvedName = target->name();
-    if (!layerWindow->wantsToBeOnActiveScreen() && layerWindow->screen() == target &&
+    if (!shouldRestoreAfterDpms && !layerWindow->wantsToBeOnActiveScreen() && layerWindow->screen() == target &&
         m_mainWindow->screen() == target && m_appliedScreenName == resolvedName) {
         return;
     }
 
-    const bool wasVisible = m_mainWindow->isVisible();
-    if (wasVisible) {
+    const bool wasVisible = m_mainWindow->isVisible() || shouldRestoreAfterDpms;
+    if (m_mainWindow->isVisible()) {
         m_mainWindow->hide();
     }
     layerWindow->setWantsToBeOnActiveScreen(false);
     layerWindow->setScreen(target);
     m_mainWindow->setScreen(target);
     m_appliedScreenName = resolvedName;
+    m_suspendedForNoScreen = false;
     m_hasLastBlur = false;
-    if (wasVisible) {
+    m_hasPointerMask = false;
+    if (wasVisible && !m_dockFullscreenHidden) {
         m_mainWindow->show();
     } else {
         m_mainWindow->requestUpdate();
@@ -200,10 +257,11 @@ void TaskBackend::initLayerShellPopup(QQuickWindow *win, const QString &scopeNam
     LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(win);
     if (layerWindow) {
         const bool isHypr = DockHyprlandHelper::isHyprlandActive();
-        const bool isHyprAppMenu = isHypr &&
-                                   (scopeName == QLatin1String("agildodock-appmenu") ||
-                                    scopeName == QLatin1String("agildodock-contextmenu")) &&
-                                   acceptFocus;
+        const bool isHyprAppMenu =
+            isHypr &&
+            (scopeName == QLatin1String("agildodock-appmenu") || scopeName == QLatin1String("agildodock-contextmenu") ||
+             scopeName == QLatin1String("agildodock-stack")) &&
+            acceptFocus;
         const QString effectiveScope =
             (!isHypr && scopeName == QLatin1String("agildodock-preview")) ? QStringLiteral("tooltip") : scopeName;
         layerWindow->setScope(effectiveScope);
@@ -500,6 +558,19 @@ void TaskBackend::setPointerInputRect(int x, int y, int w, int h)
         m_mainWindow->setMask(QRegion());
     } else {
         m_mainWindow->setMask(QRegion(clamped));
+    }
+
+    // Durante animações ativas (onda ou deslize), o swapBuffers do próximo VSync já
+    // commita a superfície Wayland com a nova input_region; chamar wl_surface_commit()
+    // manualmente fora de fase causava perda de frame logo ao revelar a doca.
+    if (m_dockWaveAnimating) {
+        m_hasPointerMask = true;
+        m_lastPointerMaskUsesRect = true;
+        m_lastPointerMaskExcludeTop = -1;
+        m_lastPointerMaskRect = clamped;
+        m_lastPointerMaskWindowSize = curSize;
+        m_mainWindow->requestUpdate();
+        return;
     }
 
     // Garante que wl_surface.set_input_region (estado double-buffered no Wayland) entre em vigor

@@ -376,12 +376,30 @@ bool DockAppLauncher::startDetachedInAppScope(const QString &program, const QStr
         msg << unitName << QStringLiteral("fail") << QVariant::fromValue(props)
             << QVariant::fromValue(QList<SystemdAuxUnit>{});
 
-        const QDBusMessage reply = sessionBus.call(msg, QDBus::Block, 400);
-        if (reply.type() == QDBusMessage::ReplyMessage) {
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            // Chamada assíncrona para não congelar a GUI/render thread durante o launch bounce;
+            // se o systemd rejeitar a unit, o fallback inicia via QProcess::startDetached.
+            auto *watcher = new QDBusPendingCallWatcher(sessionBus.asyncCall(msg, 500), app);
+            QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher,
+                             [watcher, unitName, trimmedProgram, arguments, workingDir, env]() {
+                                 const QDBusMessage reply = watcher->reply();
+                                 watcher->deleteLater();
+                                 if (reply.type() == QDBusMessage::ReplyMessage) {
+                                     return;
+                                 }
+                                 qWarning() << "AgildoDock: StartTransientUnit falhou para" << unitName << "—"
+                                            << reply.errorMessage() << "; usando QProcess::startDetached.";
+                                 QProcess fallback;
+                                 fallback.setProcessEnvironment(env);
+                                 if (!workingDir.isEmpty() && QDir(workingDir).exists()) {
+                                     fallback.setWorkingDirectory(workingDir);
+                                 }
+                                 fallback.setProgram(trimmedProgram);
+                                 fallback.setArguments(arguments);
+                                 fallback.startDetached();
+                             });
             return true;
         }
-        qWarning() << "AgildoDock: StartTransientUnit falhou para" << unitName << "—" << reply.errorMessage()
-                   << "; usando QProcess::startDetached.";
     }
 
     QProcess process;

@@ -8,9 +8,13 @@
 #include <QtGui/qguiapplication_platform.h>
 #include <QStringList>
 
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
+#include <QDateTime>
 
 #include <KWindowSystem/kwindowsystem.h>
 #if defined(KWINDOWSYSTEM_HAVE_X11) && QT_CONFIG(xcb)
@@ -298,24 +302,42 @@ bool isKWinOverviewOrWindowViewActive()
         return false;
     }
 
-    QDBusMessage msg =
-        QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
-                                       QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
-    msg.setArguments({QStringLiteral("org.kde.kwin.Effects"), QStringLiteral("activeEffects")});
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 60);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-        return false;
+    // Consulta 100% assíncrona com cache de 40 ms para nunca bloquear a GUI/render thread.
+    static bool s_cachedActive = false;
+    static bool s_inFlight = false;
+    static qint64 s_lastFetchMs = 0;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!s_inFlight && (nowMs - s_lastFetchMs) >= 40 && QCoreApplication::instance()) {
+        s_inFlight = true;
+        QDBusMessage msg =
+            QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+                                           QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+        msg.setArguments({QStringLiteral("org.kde.kwin.Effects"), QStringLiteral("activeEffects")});
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 120),
+                                                    QCoreApplication::instance());
+        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher]() {
+            const QDBusMessage reply = watcher->reply();
+            watcher->deleteLater();
+            s_inFlight = false;
+            s_lastFetchMs = QDateTime::currentMSecsSinceEpoch();
+            bool activeNow = false;
+            if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+                const QVariant arg = reply.arguments().constFirst();
+                const QStringList active = arg.canConvert<QDBusVariant>()
+                                               ? arg.value<QDBusVariant>().variant().toStringList()
+                                               : arg.toStringList();
+                for (const QString &effect : active) {
+                    if (effect.compare(QLatin1String("overview"), Qt::CaseInsensitive) == 0 ||
+                        effect.compare(QLatin1String("windowview"), Qt::CaseInsensitive) == 0) {
+                        activeNow = true;
+                        break;
+                    }
+                }
+            }
+            s_cachedActive = activeNow;
+        });
     }
-    const QVariant arg = reply.arguments().constFirst();
-    const QStringList active =
-        arg.canConvert<QDBusVariant>() ? arg.value<QDBusVariant>().variant().toStringList() : arg.toStringList();
-    for (const QString &effect : active) {
-        if (effect.compare(QLatin1String("overview"), Qt::CaseInsensitive) == 0 ||
-            effect.compare(QLatin1String("windowview"), Qt::CaseInsensitive) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return s_cachedActive;
 }
 
 bool fillActiveHintsFromNativeStacking(QString &outClassLower, QString &outTitleLower, QSize *outInnerSizeOpt,

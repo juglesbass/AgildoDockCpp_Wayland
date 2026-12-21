@@ -50,12 +50,40 @@ QtObject {
         if (!cmd) {
             return ""
         }
-        let token = String(cmd).trim().toLowerCase().split(/\s+/)[0] || ""
-        const slash = token.lastIndexOf("/")
-        if (slash >= 0) {
-            token = token.substring(slash + 1)
+        if (typeof taskBackend !== "undefined" && taskBackend && typeof taskBackend.canonicalAppToken === "function") {
+            const c = String(taskBackend.canonicalAppToken(String(cmd)) || "").trim().toLowerCase()
+            if (c.length > 0) {
+                return c
+            }
         }
-        return token.replace(/['"]/g, "")
+        const raw = String(cmd).trim()
+        const appIdMatch = raw.match(/--app-id=([^\s'"]+)/i)
+        if (appIdMatch && appIdMatch[1]) {
+            return "--app-id=" + appIdMatch[1].toLowerCase()
+        }
+        const parts = raw.split(/\s+/)
+        for (let i = 0; i < parts.length; ++i) {
+            let tok = parts[i].replace(/['"]/g, "")
+            if (!tok || (tok.indexOf("/") < 0 && tok.indexOf("=") > 0)) continue
+            const base = tok.substring(tok.lastIndexOf("/") + 1).toLowerCase()
+            if (base === "env") continue
+            if (base === "flatpak") {
+                let sawRun = false
+                for (let j = i + 1; j < parts.length; ++j) {
+                    const arg = parts[j].replace(/['"]/g, "")
+                    if (!arg || arg === "@@" || arg === "@@u") continue
+                    if (!sawRun) {
+                        if (arg === "run") sawRun = true
+                        continue
+                    }
+                    if (arg === "--" || arg.charAt(0) === "-" || arg.charAt(0) === "%") continue
+                    return arg.split("/")[0].toLowerCase()
+                }
+                return "flatpak"
+            }
+            return base
+        }
+        return ""
     }
 
     function appRuleForCommand(cmd) {

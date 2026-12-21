@@ -42,8 +42,8 @@ Window {
                 if (it && it.cmd) {
                     var k = String(it.cmd).trim().toLowerCase()
                     map[k] = true
-                    var base = k.split(/\s+/)[0].split("/").pop()
-                    if (base) map[base] = true
+                    var canon = dock.normalizeAppCommandKey(it.cmd)
+                    if (canon) map[canon] = true
                 }
             }
         }
@@ -54,8 +54,8 @@ Window {
         if (!cmd) return false
         var k = String(cmd).trim().toLowerCase()
         if (pinnedCmdMap[k]) return true
-        var base = k.split(/\s+/)[0].split("/").pop()
-        return base ? !!pinnedCmdMap[base] : false
+        var canon = dock ? dock.normalizeAppCommandKey(cmd) : ""
+        return canon ? !!pinnedCmdMap[canon] : false
     }
 
     // Monta exatamente 7 aplicativos sugeridos para a 1ª fila (igual ao macOS Tahoe):
@@ -81,7 +81,7 @@ Window {
             }
         }
         scored.sort(function(x, y) { return y.count - x.count })
-        for (var s = 0; s < scored.length && out.length < 8; ++s) {
+        for (var s = 0; s < scored.length && out.length < 7; ++s) {
             var sk = getAppKey(scored[s])
             if (!seen[sk]) {
                 seen[sk] = true
@@ -89,9 +89,9 @@ Window {
             }
         }
 
-        // Completa até 8 com apps fixados na dock (ex.: Dolphin, navegadores, terminal, ajustes)
-        if (out.length < 8 && dock && dock.appModel) {
-            for (var p = 0; p < dock.appModel.count && out.length < 8; ++p) {
+        // Completa até 7 com apps fixados na dock (ex.: Dolphin, navegadores, terminal, ajustes)
+        if (out.length < 7 && dock && dock.appModel) {
+            for (var p = 0; p < dock.appModel.count && out.length < 7; ++p) {
                 var pit = dock.appModel.get(p)
                 if (!pit || !pit.cmd) continue
                 var pObj = {
@@ -109,8 +109,8 @@ Window {
             }
         }
 
-        // Fallback final caso ainda falte completar 8
-        for (var j = 0; j < allAppsList.length && out.length < 8; ++j) {
+        // Fallback final caso ainda falte completar 7
+        for (var j = 0; j < allAppsList.length && out.length < 7; ++j) {
             var fb = allAppsList[j]
             if (!fb || !fb.cmd || isAppHidden(fb)) continue
             var fk = getAppKey(fb)
@@ -125,7 +125,7 @@ Window {
             }
         }
 
-        suggestedApps = out.slice(0, 8)
+        suggestedApps = out.slice(0, 7)
     }
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
@@ -374,6 +374,9 @@ Window {
             focusDismissTimer.restart()
         } else if (active) {
             focusDismissTimer.stop()
+            if (menuOpen) {
+                menuHeader.focusSearch()
+            }
         }
     }
     onUserMenuWidthChanged: applyWindowBlur()
@@ -491,13 +494,17 @@ Window {
                 macAppsGrid.positionViewAtBeginning()
                 applyWindowBlur()
                 appMenuBlurSettleTimer.restart()
-                menuHeader.focusSearch()
+                if (appMenuWin.active) {
+                    menuHeader.focusSearch()
+                }
             })
         } else {
             appMenuWin.requestActivate()
             applyWindowBlur()
             appMenuBlurSettleTimer.restart()
-            menuHeader.focusSearch()
+            if (appMenuWin.active) {
+                menuHeader.focusSearch()
+            }
         }
     }
 

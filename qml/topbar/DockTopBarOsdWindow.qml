@@ -16,7 +16,8 @@ Window {
     readonly property var stateData: (osdWin.backend && osdWin.backend.osdState) ? osdWin.backend.osdState : ({})
     readonly property bool isActive: osdWin.stateData.active === true
     readonly property bool isLightTheme: osdWin.dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: osdWin.dock.liveBg3dStyle !== 0 && osdWin.dock.livePresetName === "Liquid Glass"
+    readonly property bool isLiquidGlassStyle: osdWin.dock.liveBg3dStyle !== 0
+                                             && DockTheme.presetMaterial(osdWin.dock.livePresetName).glassLensEnabled === true
 
     readonly property color pillBgColor: {
         if (osdWin.isLiquidGlassStyle) {

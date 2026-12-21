@@ -80,6 +80,7 @@ add_library(agildodock_core STATIC
     src/wayland/plasma_wayland_protocols.cpp
     src/wayland/dock_hyprland_helper.cpp
     src/wayland/dock_hyprland_ipc.cpp
+    src/wayland/dock_hyprland_capture.cpp
     src/wayland/dock_window_management.cpp
     src/topbar/dock_topbar_backend.cpp
     src/topbar/dock_topbar_window_menu.cpp

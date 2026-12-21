@@ -1,10 +1,13 @@
 #include "dock_icon_provider.h"
 
+#include <QCache>
 #include <QColor>
 #include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImageReader>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QPainter>
 #include <QPixmap>
 #include <QUrl>
@@ -13,6 +16,12 @@
 
 namespace
 {
+
+// Cache em memória de ícones já rasterizados na resolução física exata (~24 MiB ≈ 350 ícones 128×128),
+// eliminando redecodificação síncrona de SVG/PNG e reescala SmoothTransformation durante a rolagem
+// do Menu de Aplicativos e reaberturas. Invalidado por DockIconProvider::clearCache() ao trocar tema.
+QMutex s_iconCacheMutex;
+QCache<QString, QImage> s_iconCache(24 * 1024);
 
 QImage fitCenteredSquare(const QImage &src, int targetPx)
 {
@@ -78,10 +87,26 @@ QImage loadLocalOrResourceImage(const QString &path, int targetPx)
 
 DockIconProvider::DockIconProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
 
+void DockIconProvider::clearCache()
+{
+    QMutexLocker locker(&s_iconCacheMutex);
+    s_iconCache.clear();
+}
+
 QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
 {
     const int reqMax = qMax(requestedSize.width(), requestedSize.height());
     const int targetPx = qBound(32, reqMax > 0 ? reqMax : 128, 512);
+    const QString cacheKey = id + QLatin1Char('#') + QString::number(targetPx);
+    {
+        QMutexLocker locker(&s_iconCacheMutex);
+        if (const QImage *cached = s_iconCache.object(cacheKey)) {
+            if (size) {
+                *size = cached->size();
+            }
+            return *cached;
+        }
+    }
 
     QString rawSource = id;
     QString monoColor;
@@ -181,6 +206,11 @@ QImage DockIconProvider::requestImage(const QString &id, QSize *size, const QSiz
     }
 
     result.setDevicePixelRatio(1.0);
+    {
+        const int costKiB = qMax(1, static_cast<int>((result.sizeInBytes() + 1023) / 1024));
+        QMutexLocker locker(&s_iconCacheMutex);
+        s_iconCache.insert(cacheKey, new QImage(result), costKiB);
+    }
     if (size) {
         *size = result.size();
     }

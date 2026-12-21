@@ -1,5 +1,6 @@
 #include "dock_topbar_backend.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -27,28 +28,27 @@ static bool usePortugueseLocale()
 
 static QString weatherConditionForWmo(int code)
 {
-    const bool pt = usePortugueseLocale();
     if (code == 0)
-        return pt ? QStringLiteral("Céu limpo") : QStringLiteral("Clear sky");
+        return QCoreApplication::translate("DockTopBarBackend", "Céu limpo");
     if (code == 1 || code == 2)
-        return pt ? QStringLiteral("Parcialmente nublado") : QStringLiteral("Partly cloudy");
+        return QCoreApplication::translate("DockTopBarBackend", "Parcialmente nublado");
     if (code == 3)
-        return pt ? QStringLiteral("Nublado") : QStringLiteral("Cloudy");
+        return QCoreApplication::translate("DockTopBarBackend", "Nublado");
     if (code == 45 || code == 48)
-        return pt ? QStringLiteral("Neblina") : QStringLiteral("Fog");
+        return QCoreApplication::translate("DockTopBarBackend", "Neblina");
     if (code >= 51 && code <= 57)
-        return pt ? QStringLiteral("Garoa") : QStringLiteral("Drizzle");
+        return QCoreApplication::translate("DockTopBarBackend", "Garoa");
     if (code >= 61 && code <= 67)
-        return pt ? QStringLiteral("Chuva") : QStringLiteral("Rain");
+        return QCoreApplication::translate("DockTopBarBackend", "Chuva");
     if (code >= 71 && code <= 77)
-        return pt ? QStringLiteral("Neve") : QStringLiteral("Snow");
+        return QCoreApplication::translate("DockTopBarBackend", "Neve");
     if (code >= 80 && code <= 82)
-        return pt ? QStringLiteral("Pancadas de chuva") : QStringLiteral("Rain showers");
+        return QCoreApplication::translate("DockTopBarBackend", "Pancadas de chuva");
     if (code >= 85 && code <= 86)
-        return pt ? QStringLiteral("Neve forte") : QStringLiteral("Heavy snow");
+        return QCoreApplication::translate("DockTopBarBackend", "Neve forte");
     if (code >= 95)
-        return pt ? QStringLiteral("Tempestade") : QStringLiteral("Thunderstorm");
-    return pt ? QStringLiteral("Clima") : QStringLiteral("Weather");
+        return QCoreApplication::translate("DockTopBarBackend", "Tempestade");
+    return QCoreApplication::translate("DockTopBarBackend", "Clima");
 }
 
 static QString weatherIconForWmo(int code, bool isDay)
@@ -130,7 +130,10 @@ bool DockTopBarBackend::parseOpenMeteoGeocodeJson(const QByteArray &raw, double 
 
 void DockTopBarBackend::refreshWeather(bool force)
 {
-    if (!m_weatherEnabled || m_weatherLoading) {
+    if (!m_weatherEnabled) {
+        return;
+    }
+    if (!force && m_weatherLoading) {
         return;
     }
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
@@ -141,6 +144,9 @@ void DockTopBarBackend::refreshWeather(bool force)
         m_netManager = new QNetworkAccessManager(this);
     }
 
+    // Sequência monotônica: se o usuário editar a cidade manual durante um request em voo,
+    // respostas antigas são descartadas e nunca sobrescrevem o valor novo.
+    const quint64 seq = ++m_weatherRequestSeq;
     m_weatherLoading = true;
     emit weatherChanged();
 
@@ -150,7 +156,7 @@ void DockTopBarBackend::refreshWeather(bool force)
     const bool autoMatchesCache = manualQuery.isEmpty() && m_hasWeatherCoords && m_weatherGeocodedQuery.isEmpty();
 
     if ((manualMatchesCache || autoMatchesCache) && (!force || manualMatchesCache)) {
-        fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+        fetchWeatherForCoordinates(m_weatherLat, m_weatherLon, seq);
         return;
     }
 
@@ -164,9 +170,12 @@ void DockTopBarBackend::refreshWeather(bool force)
         req.setTransferTimeout(6000);
         req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
         QNetworkReply *rep = m_netManager->get(req);
-        connect(rep, &QNetworkReply::finished, this, [this, rep, manualQuery]() {
+        connect(rep, &QNetworkReply::finished, this, [this, rep, manualQuery, seq]() {
             const QByteArray payload = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();
             rep->deleteLater();
+            if (seq != m_weatherRequestSeq) {
+                return;
+            }
             double lat = 0.0;
             double lon = 0.0;
             QString resolvedName;
@@ -181,7 +190,7 @@ void DockTopBarBackend::refreshWeather(bool force)
                 cached.setValue(QStringLiteral("TopBarCache/weatherLon"), m_weatherLon);
                 cached.setValue(QStringLiteral("TopBarCache/weatherCity"), m_weatherCity);
                 cached.setValue(QStringLiteral("TopBarCache/weatherGeocodedQuery"), m_weatherGeocodedQuery);
-                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon, seq);
                 return;
             }
             m_weatherLoading = false;
@@ -194,9 +203,12 @@ void DockTopBarBackend::refreshWeather(bool force)
     geoReq.setTransferTimeout(6000);
     geoReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
     QNetworkReply *geoRep = m_netManager->get(geoReq);
-    connect(geoRep, &QNetworkReply::finished, this, [this, geoRep]() {
+    connect(geoRep, &QNetworkReply::finished, this, [this, geoRep, seq]() {
         const QByteArray payload = (geoRep->error() == QNetworkReply::NoError) ? geoRep->readAll() : QByteArray();
         geoRep->deleteLater();
+        if (seq != m_weatherRequestSeq) {
+            return;
+        }
         QJsonParseError err;
         const QJsonDocument doc = QJsonDocument::fromJson(payload, &err);
         if (err.error == QJsonParseError::NoError && doc.isObject()) {
@@ -217,12 +229,12 @@ void DockTopBarBackend::refreshWeather(bool force)
                 cached.setValue(QStringLiteral("TopBarCache/weatherLon"), m_weatherLon);
                 cached.setValue(QStringLiteral("TopBarCache/weatherCity"), m_weatherCity);
                 cached.setValue(QStringLiteral("TopBarCache/weatherGeocodedQuery"), QString());
-                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+                fetchWeatherForCoordinates(m_weatherLat, m_weatherLon, seq);
                 return;
             }
         }
         if (m_hasWeatherCoords) {
-            fetchWeatherForCoordinates(m_weatherLat, m_weatherLon);
+            fetchWeatherForCoordinates(m_weatherLat, m_weatherLon, seq);
             return;
         }
         m_weatherLoading = false;
@@ -230,7 +242,7 @@ void DockTopBarBackend::refreshWeather(bool force)
     });
 }
 
-void DockTopBarBackend::fetchWeatherForCoordinates(double lat, double lon)
+void DockTopBarBackend::fetchWeatherForCoordinates(double lat, double lon, quint64 requestSeq)
 {
     if (!m_netManager) {
         m_netManager = new QNetworkAccessManager(this);
@@ -243,9 +255,12 @@ void DockTopBarBackend::fetchWeatherForCoordinates(double lat, double lon)
     req.setTransferTimeout(7000);
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AgildoDock/" AGILDO_DOCK_VERSION));
     QNetworkReply *rep = m_netManager->get(req);
-    connect(rep, &QNetworkReply::finished, this, [this, rep]() {
+    connect(rep, &QNetworkReply::finished, this, [this, rep, requestSeq]() {
         const QByteArray body = (rep->error() == QNetworkReply::NoError) ? rep->readAll() : QByteArray();
         rep->deleteLater();
+        if (requestSeq != m_weatherRequestSeq) {
+            return;
+        }
         int tempC = 0;
         int minC = 0;
         int maxC = 0;
@@ -294,7 +309,7 @@ void DockTopBarBackend::startFocusTimer(int minutes, bool autoDnd)
         m_focusTimer->start();
     }
     emit focusTimerChanged();
-    triggerOsd(QStringLiteral("chronometer-symbolic"), QStringLiteral("Modo Foco"), 100,
+    triggerOsd(QStringLiteral("chronometer-symbolic"), tr("Modo Foco"), 100,
                QString::number(clampedMin) + QStringLiteral(" min"), false);
 }
 
@@ -349,8 +364,6 @@ void DockTopBarBackend::onFocusTimerTick()
     QVariantMap hints;
     hints.insert(QStringLiteral("urgency"), 2);
     handleIncomingNotification(QStringLiteral("AgildoDock"), 0, QStringLiteral("chronometer-symbolic"),
-                               QStringLiteral("Sessão de Foco concluída!"),
-                               QStringLiteral("Hora de fazer uma breve pausa."), {}, hints, 7000);
-    triggerOsd(QStringLiteral("chronometer-symbolic"), QStringLiteral("Foco concluído"), 100, QStringLiteral("OK"),
-               false);
+                               tr("Sessão de Foco concluída!"), tr("Hora de fazer uma breve pausa."), {}, hints, 7000);
+    triggerOsd(QStringLiteral("chronometer-symbolic"), tr("Foco concluído"), 100, QStringLiteral("OK"), false);
 }

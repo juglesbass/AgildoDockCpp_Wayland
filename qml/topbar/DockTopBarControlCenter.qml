@@ -17,12 +17,17 @@ Item {
     property bool bluetoothExpanded: false
 
     readonly property real popupWidth: ccView.host.sp(336)
-    readonly property real popupHeight: Math.round(mainCol.implicitHeight + ccView.host.sp(24))
+    readonly property real maxPopupHeight: Math.max(
+        ccView.host.sp(360),
+        Math.round(((ccView.dock && ccView.dock.screen) ? ccView.dock.screen.height : 1080) - ccView.host.sp(96))
+    )
+    readonly property real popupHeight: Math.min(maxPopupHeight, Math.round(mainCol.implicitHeight + ccView.host.sp(24)))
 
     function onReopened() {
         ccView.audioOutputsExpanded = false
         ccView.networkExpanded = false
         ccView.bluetoothExpanded = false
+        ccFlick.contentY = 0
         if (ccView.backend) {
             ccView.backend.refreshControlCenter()
         }
@@ -45,13 +50,33 @@ Item {
         }
     }
 
-    ColumnLayout {
-        id: mainCol
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: ccView.host.sp(12)
-        spacing: ccView.host.sp(10)
+    Flickable {
+        id: ccFlick
+        anchors.fill: parent
+        clip: true
+        contentWidth: width
+        contentHeight: mainCol.implicitHeight + ccView.host.sp(24)
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (ev) => {
+                const lim = Math.max(0, ccFlick.contentHeight - ccFlick.height)
+                if (lim <= 0) return
+                const delta = ev.pixelDelta.y !== 0 ? -ev.pixelDelta.y : -(ev.angleDelta.y / 120) * 56
+                if (delta === 0) return
+                ccFlick.contentY = Math.max(0, Math.min(lim, ccFlick.contentY + delta))
+                ev.accepted = true
+            }
+        }
+
+        ColumnLayout {
+            id: mainCol
+            x: ccView.host.sp(12)
+            y: ccView.host.sp(12)
+            width: Math.max(100, ccFlick.width - ccView.host.sp(24))
+            spacing: ccView.host.sp(10)
 
         // ─────── GRELHA 2×2 DE ATALHOS RÁPIDOS ───────
         GridLayout {
@@ -773,9 +798,19 @@ Item {
                     }
 
                     GlassSlider {
+                        id: volSlider
                         Layout.fillWidth: true
-                        value: Math.min(100, ccView.backend.volumePercent)
-                        maxValue: 100
+                        // Preserva 0..100% no uso normal, mas acompanha até 150% sem salto brusco quando o volume já está amplificado.
+                        property real effectiveMaxVol: 100
+                        readonly property int backendVol: ccView.backend.volumePercent
+                        onBackendVolChanged: {
+                            if (!dragging) {
+                                effectiveMaxVol = backendVol > 100 ? 150 : 100
+                            }
+                        }
+                        Component.onCompleted: effectiveMaxVol = backendVol > 100 ? 150 : 100
+                        value: Math.min(effectiveMaxVol, backendVol)
+                        maxValue: effectiveMaxVol
                         onSliderMoved: (val) => ccView.backend.setVolumePercent(Math.round(val))
                     }
                 }
@@ -1280,6 +1315,7 @@ Item {
                 }
             }
         }
+        }
     }
 
     component QuickTile: Rectangle {
@@ -1428,12 +1464,30 @@ Item {
         property real value: 50
         property real minValue: 0
         property real maxValue: 100
+        property int throttleMs: 40
         property color fillColor: ccView.dock.accentFocus
+        property bool dragging: false
+        property real _dragValue: 50
+        property bool _hasPending: false
+        property real _pendingValue: 50
+        readonly property real displayValue: gs.dragging ? gs._dragValue : gs.value
         readonly property real span: Math.max(1, gs.maxValue - gs.minValue)
-        readonly property real normVal: Math.max(0, Math.min(1, (gs.value - gs.minValue) / gs.span))
+        readonly property real normVal: Math.max(0, Math.min(1, (gs.displayValue - gs.minValue) / gs.span))
         signal sliderMoved(real newValue)
 
         implicitHeight: 20
+
+        Timer {
+            id: throttleTimer
+            interval: Math.max(16, gs.throttleMs)
+            repeat: false
+            onTriggered: {
+                if (gs._hasPending) {
+                    gs._hasPending = false
+                    gs.sliderMoved(gs._pendingValue)
+                }
+            }
+        }
 
         Rectangle {
             id: track
@@ -1465,12 +1519,45 @@ Item {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            function updateFromX(mx) {
+            function computeFromX(mx) {
                 const ratio = Math.max(0, Math.min(1, mx / Math.max(1, width)))
-                gs.sliderMoved(gs.minValue + ratio * gs.span)
+                return gs.minValue + ratio * gs.span
             }
-            onPressed: (mouse) => updateFromX(mouse.x)
-            onPositionChanged: (mouse) => { if (pressed) updateFromX(mouse.x) }
+            onPressed: (mouse) => {
+                const v = computeFromX(mouse.x)
+                gs.dragging = true
+                gs._dragValue = v
+                gs._hasPending = false
+                throttleTimer.stop()
+                gs.sliderMoved(v)
+                throttleTimer.start()
+            }
+            onPositionChanged: (mouse) => {
+                if (!pressed) return
+                const v = computeFromX(mouse.x)
+                gs._dragValue = v
+                if (!throttleTimer.running) {
+                    gs._hasPending = false
+                    gs.sliderMoved(v)
+                    throttleTimer.start()
+                } else {
+                    gs._pendingValue = v
+                    gs._hasPending = true
+                }
+            }
+            onReleased: {
+                if (gs._hasPending) {
+                    gs._hasPending = false
+                    throttleTimer.stop()
+                    gs.sliderMoved(gs._pendingValue)
+                }
+                gs.dragging = false
+            }
+            onCanceled: {
+                gs._hasPending = false
+                throttleTimer.stop()
+                gs.dragging = false
+            }
         }
     }
 }

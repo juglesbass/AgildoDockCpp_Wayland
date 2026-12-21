@@ -1,7 +1,8 @@
 #include "taskbackend.h"
 #include "dock_app_launcher.h"
-#include "dock_process_scanner.h"
 #include "dock_hyprland_helper.h"
+#include "dock_icon_provider.h"
+#include "dock_process_scanner.h"
 #include "dock_window_management.h"
 #include "plasma_wayland_manager.h"
 
@@ -16,6 +17,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
@@ -32,20 +34,22 @@ static bool isLactCommand(const QString &cmd)
     return DockProcessScanner::commandExecBasename(cmd) == QLatin1String("lact");
 }
 
-/// Nome do executável (ex.: "/usr/bin/chromium" → "chromium").
-static QString execBasename(const QString &cmd)
+/// Token canônico do comando (reconhece Flatpak, env KEY=VAL, PWAs --app-id e limpa field codes).
+static QString canonicalToken(const QString &cmd)
 {
-    QString token = cmd.trimmed().toLower();
-    if (token.isEmpty()) {
-        return token;
+    return DockProcessScanner::canonicalAppToken(cmd);
+}
+
+static QString cleanDesktopExecLine(const QString &rawExec)
+{
+    QString cleaned = rawExec.trimmed();
+    if (cleaned.isEmpty()) {
+        return cleaned;
     }
-    token = token.split(QLatin1Char(' ')).first();
-    const int slash = token.lastIndexOf(QLatin1Char('/'));
-    if (slash >= 0) {
-        token = token.mid(slash + 1);
-    }
-    token.remove(QLatin1Char('"')).remove(QLatin1Char('\''));
-    return token;
+    // Remove marcadores de encaminhamento de arquivo do Flatpak (@@u / @@) e field codes XDG (%u, %U, %f, %F, ...).
+    static const QRegularExpression kFieldCodesRe(QStringLiteral(R"((?:^|\s)(?:@@u?|%[fFuUdDnNickvm])(?=\s|$))"));
+    cleaned.remove(kFieldCodesRe);
+    return cleaned.simplified();
 }
 
 static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString &matchCmd)
@@ -53,15 +57,12 @@ static bool pinnedContainsCommand(const QSet<QString> &pinnedCmds, const QString
     if (pinnedCmds.contains(matchCmd)) {
         return true;
     }
-    if (matchCmd.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
-        return false;
-    }
-    const QString matchExec = execBasename(matchCmd);
-    if (matchExec.isEmpty()) {
+    const QString matchToken = canonicalToken(matchCmd);
+    if (matchToken.isEmpty()) {
         return false;
     }
     for (const QString &pinned : pinnedCmds) {
-        if (execBasename(pinned) == matchExec) {
+        if (canonicalToken(pinned) == matchToken) {
             return true;
         }
     }
@@ -163,7 +164,7 @@ QVariantMap TaskBackend::defaultFileManagerApp() const
     }
 
     QVariantMap fallback;
-    fallback.insert(QStringLiteral("name"), QStringLiteral("Ficheiros"));
+    fallback.insert(QStringLiteral("name"), tr("Ficheiros"));
     fallback.insert(QStringLiteral("icon"), QStringLiteral("system-file-manager"));
     fallback.insert(QStringLiteral("cmd"), QStringLiteral("dolphin"));
     return fallback;
@@ -230,7 +231,7 @@ QVariantList TaskBackend::defaultFirstRunApps() const
 
     if (result.size() <= 1) {
         QVariantMap term;
-        term.insert(QStringLiteral("name"), QStringLiteral("Terminal"));
+        term.insert(QStringLiteral("name"), tr("Terminal"));
         term.insert(QStringLiteral("icon"), QStringLiteral("utilities-terminal"));
         term.insert(QStringLiteral("cmd"), QStringLiteral("konsole"));
         result.append(term);
@@ -282,7 +283,7 @@ QVariantMap TaskBackend::parseFolderDropInfo(const QString &urlOrPath) const
 
     QString label = fi.fileName();
     if (canonical == homePath) {
-        label = QStringLiteral("Pasta pessoal");
+        label = tr("Pasta pessoal");
     } else if (label.isEmpty()) {
         label = canonical;
     }
@@ -369,7 +370,7 @@ static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
                 if (!inDesktopEntry) {
                     continue;
                 }
-                if (line == QStringLiteral("NoDisplay=true")) {
+                if (line == QStringLiteral("NoDisplay=true") || line == QStringLiteral("Hidden=true")) {
                     map[QStringLiteral("nodisplay")] = true;
                 } else if (!foundName && line.startsWith(QStringLiteral("Name="))) {
                     map[QStringLiteral("name")] = line.mid(5);
@@ -378,7 +379,7 @@ static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
                     map[QStringLiteral("icon")] = line.mid(5);
                     foundIcon = true;
                 } else if (!foundCmd && line.startsWith(QStringLiteral("Exec="))) {
-                    map[QStringLiteral("cmd")] = line.mid(5).split(QStringLiteral(" %")).first();
+                    map[QStringLiteral("cmd")] = cleanDesktopExecLine(line.mid(5));
                     foundCmd = true;
                 } else if (!foundWmClass && line.startsWith(QStringLiteral("StartupWMClass="))) {
                     map[QStringLiteral("wmclass")] = line.mid(15);
@@ -429,14 +430,26 @@ static QVariantMap parseDesktopDropUrlStatic(const QString &urlStr)
 
 static QStringList applicationDesktopDirs()
 {
+    QStringList dirs;
+    const QString xdgDataHome = qEnvironmentVariable("XDG_DATA_HOME").trimmed();
+    if (!xdgDataHome.isEmpty()) {
+        dirs.append(QDir(xdgDataHome).filePath(QStringLiteral("applications")));
+        dirs.append(QDir(xdgDataHome).filePath(QStringLiteral("flatpak/exports/share/applications")));
+    }
     const QString home = QDir::homePath();
-    return {
+    const QStringList defaults = {
         home + QStringLiteral("/.local/share/applications"),
         home + QStringLiteral("/.local/share/flatpak/exports/share/applications"),
         QStringLiteral("/usr/share/applications"),
         QStringLiteral("/usr/local/share/applications"),
         QStringLiteral("/var/lib/flatpak/exports/share/applications"),
     };
+    for (const QString &d : defaults) {
+        if (!dirs.contains(d)) {
+            dirs.append(d);
+        }
+    }
+    return dirs;
 }
 
 static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
@@ -444,15 +457,25 @@ static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
     QHash<QString, QVariantMap> scanned;
     const QStringList sysPaths = applicationDesktopDirs();
 
-    const QStringList blacklist = {QStringLiteral("discord"),       QStringLiteral("telegram-desktop"),
-                                   QStringLiteral("obsidian"),      QStringLiteral("kded5"),
-                                   QStringLiteral("kded6"),         QStringLiteral("polkit"),
-                                   QStringLiteral("kwallet"),       QStringLiteral("powerdevil"),
-                                   QStringLiteral("ksmserver"),     QStringLiteral("plasmashell"),
-                                   QStringLiteral("kwin_wayland"),  QStringLiteral("agent"),
-                                   QStringLiteral("agildo thermo"), QStringLiteral("agildothermo"),
-                                   QStringLiteral("agildodock"),    QStringLiteral("agildocontrol"),
-                                   QStringLiteral("noctalia")};
+    // Apenas daemons internos de sessão/sistema e a própria doca (por token exato de executável ou desktopId).
+    static const QSet<QString> kSystemDaemonTokens = {
+        QStringLiteral("kded5"),
+        QStringLiteral("kded6"),
+        QStringLiteral("polkit-kde-authentication-agent-1"),
+        QStringLiteral("polkit-gnome-authentication-agent-1"),
+        QStringLiteral("hyprpolkitagent"),
+        QStringLiteral("kwalletd5"),
+        QStringLiteral("kwalletd6"),
+        QStringLiteral("org_kde_powerdevil"),
+        QStringLiteral("powerdevil"),
+        QStringLiteral("ksmserver"),
+        QStringLiteral("plasmashell"),
+        QStringLiteral("kwin_wayland"),
+        QStringLiteral("agildothermo"),
+        QStringLiteral("agildodock"),
+        QStringLiteral("agildocontrol"),
+        QStringLiteral("noctalia"),
+    };
 
     for (const QString &path : std::as_const(sysPaths)) {
         QDirIterator it(path, QStringList() << QStringLiteral("*.desktop"), QDir::Files, QDirIterator::Subdirectories);
@@ -462,22 +485,16 @@ static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
 
             if (app.contains(QStringLiteral("cmd")) && !app.contains(QStringLiteral("error")) &&
                 !app.contains(QStringLiteral("nodisplay"))) {
-                const QString fullCmd = app[QStringLiteral("cmd")].toString().toLower();
-                const QString appName = app[QStringLiteral("name")].toString().toLower();
+                const QString cmdKey = app[QStringLiteral("cmd")].toString().trimmed();
+                const QString token = canonicalToken(cmdKey);
+                const QString desktopId = QFileInfo(filePath).completeBaseName().toLower();
+                const QString appName = app[QStringLiteral("name")].toString().trimmed().toLower();
 
-                bool isBlacklisted = false;
-                for (const QString &b : blacklist) {
-                    if (fullCmd.contains(b) || appName.contains(b)) {
-                        isBlacklisted = true;
-                        break;
-                    }
-                }
-
-                if (isBlacklisted) {
+                if (kSystemDaemonTokens.contains(token) || kSystemDaemonTokens.contains(desktopId) ||
+                    appName == QLatin1String("agildo thermo") || appName == QLatin1String("agildodock")) {
                     continue;
                 }
 
-                const QString cmdKey = app[QStringLiteral("cmd")].toString();
                 if (!cmdKey.isEmpty() && !scanned.contains(cmdKey)) {
                     scanned[cmdKey] = app;
                 }
@@ -485,6 +502,11 @@ static QHash<QString, QVariantMap> scanKnownAppsFromDisk()
         }
     }
     return scanned;
+}
+
+QString TaskBackend::canonicalAppToken(const QString &command)
+{
+    return DockProcessScanner::canonicalAppToken(command);
 }
 
 void TaskBackend::loadKnownApps()
@@ -539,6 +561,7 @@ void TaskBackend::loadKnownAppsAsync(bool forceReload)
         rebuildExecIndex();
         reapplyActiveDownloadMetadata();
         if (forceReload) {
+            DockIconProvider::clearCache();
             ++m_iconThemeRevision;
             Q_EMIT iconThemeRevisionChanged();
         }
@@ -564,8 +587,8 @@ void TaskBackend::rebuildExecIndex()
         if (cmd.contains(QLatin1String("--app-id="), Qt::CaseInsensitive)) {
             m_pwaApps.append(app);
         }
-        const QString appExec = DockProcessScanner::commandExecBasename(cmd);
-        if (!appExec.isEmpty()) {
+        const QString appExec = DockProcessScanner::canonicalAppToken(cmd);
+        if (!appExec.isEmpty() && appExec != QLatin1String("flatpak") && appExec != QLatin1String("env")) {
             const QStringList aliases = DockProcessScanner::execAliases(appExec);
             for (const QString &alias : aliases) {
                 m_appsByExec.insert(alias, app);
@@ -735,7 +758,7 @@ QVariantList TaskBackend::getAllInstalledApps() const
         if (shouldHideFromDock(cmd, name)) {
             continue;
         }
-        const QString key = name.toLower() + QLatin1Char('|') + execBasename(cmd);
+        const QString key = name.toLower() + QLatin1Char('|') + canonicalToken(cmd);
         if (seenKeys.contains(key)) {
             continue;
         }
@@ -889,7 +912,7 @@ QVariantList TaskBackend::listRecentFolderItems(const QString &folderPathOrCmd, 
         }
         const qint64 secs = dt.secsTo(now);
         if (secs < 60) {
-            return QStringLiteral("agora");
+            return TaskBackend::tr("agora");
         }
         if (secs < 3600) {
             return QString::number(secs / 60) + QStringLiteral(" min");
@@ -898,7 +921,7 @@ QVariantList TaskBackend::listRecentFolderItems(const QString &folderPathOrCmd, 
             return QString::number(secs / 3600) + QStringLiteral(" h");
         }
         if (secs < 172800) {
-            return QStringLiteral("ontem");
+            return TaskBackend::tr("ontem");
         }
         return dt.toString(QStringLiteral("dd MMM"));
     };
@@ -926,7 +949,7 @@ QVariantList TaskBackend::listRecentFolderItems(const QString &folderPathOrCmd, 
         item.insert(QStringLiteral("iconName"), iconName);
         item.insert(QStringLiteral("isDir"), isDir);
         item.insert(QStringLiteral("isImage"), isImage);
-        item.insert(QStringLiteral("sizeText"), isDir ? QStringLiteral("Pasta") : formatBytes(fi.size()));
+        item.insert(QStringLiteral("sizeText"), isDir ? tr("Pasta") : formatBytes(fi.size()));
         item.insert(QStringLiteral("modifiedText"), formatRelTime(fi.lastModified()));
         out.append(item);
     }

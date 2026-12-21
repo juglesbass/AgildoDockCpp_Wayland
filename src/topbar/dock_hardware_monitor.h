@@ -126,6 +126,7 @@ class DockHardwareMonitor : public QObject
     bool m_active = false;
     bool m_popupOpen = false;
     bool m_sensorsDiscovered = false;
+    bool m_topProcessesScanning = false;
 
     // Caminhos sysfs descobertos dinamicamente
     QString m_cpuTempPath;

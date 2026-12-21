@@ -137,7 +137,7 @@ uint DockTopBarBackend::handleIncomingNotification(const QString &appName, uint 
 
     QVariantMap item;
     item.insert(QStringLiteral("id"), id);
-    item.insert(QStringLiteral("appName"), appName.trimmed().isEmpty() ? QStringLiteral("Sistema") : appName.trimmed());
+    item.insert(QStringLiteral("appName"), appName.trimmed().isEmpty() ? tr("Sistema") : appName.trimmed());
     item.insert(QStringLiteral("iconName"), resolvedIcon);
     item.insert(QStringLiteral("summary"), cleanSummary);
     item.insert(QStringLiteral("body"), cleanBody);

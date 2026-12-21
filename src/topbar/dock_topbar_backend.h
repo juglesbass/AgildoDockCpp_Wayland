@@ -259,6 +259,8 @@ class DockTopBarBackend : public QObject
                                      int sideMargin, const QString &screenName, bool autoHide, bool reserveSpace,
                                      int exclusiveGap = 0);
     Q_INVOKABLE void setBarSurfaceHidden(bool hidden);
+    Q_INVOKABLE void setTopBarSensorMask(QQuickWindow *win, bool sensorOnly, int sensorHeight,
+                                         bool deferCommit = false);
     Q_INVOKABLE void initTopBarPopup(QQuickWindow *win, const QString &scopeName, bool nonInteractive = false);
     Q_INVOKABLE void positionTopBarPopup(QQuickWindow *win, int marginLeft, int marginTop, bool anchorRight = false,
                                          int marginRight = 0, int desiredWidth = 0, int desiredHeight = 0,
@@ -272,6 +274,7 @@ class DockTopBarBackend : public QObject
 
     // Menu Global & Janela ativa
     Q_INVOKABLE void refreshActiveWindow();
+    void syncForegroundWindowHints();
     Q_INVOKABLE void requestGlobalMenuPopup(int menuId);
     Q_INVOKABLE void requestDbusMenuPopup(const QString &service, const QString &menuPath, int parentId = 0);
     Q_INVOKABLE void requestNestedSubmenu(int submenuId);
@@ -303,6 +306,8 @@ class DockTopBarBackend : public QObject
     Q_INVOKABLE void activateTrayItem(const QString &service, const QString &path, int x, int y);
     Q_INVOKABLE void secondaryActivateTrayItem(const QString &service, const QString &path, int x, int y);
     Q_INVOKABLE void openTrayContextMenu(const QString &service, const QString &path, int x, int y);
+    Q_INVOKABLE void scrollTrayItem(const QString &service, const QString &path, int delta,
+                                    const QString &orientation = QStringLiteral("vertical"));
 
     // Centro de controle & sistema
     Q_INVOKABLE void refreshControlCenter();
@@ -439,6 +444,8 @@ class DockTopBarBackend : public QObject
     // SNI internals
     void fetchSingleSniItem(const QString &serviceAndPath);
     void rebuildTrayItemsList();
+    void registerExternalSniHost();
+    void unregisterExternalSniHost();
 
     // Status internals
     void refreshAudio();
@@ -449,12 +456,14 @@ class DockTopBarBackend : public QObject
     void queryMprisPlayer(const QString &serviceName);
     void refreshBattery();
     void refreshBatteryFromSysfsFallback();
-    void fetchWeatherForCoordinates(double lat, double lon);
+    void fetchWeatherForCoordinates(double lat, double lon, quint64 requestSeq);
+    void syncWeatherTimerState();
     void pollCapsLockLed();
     void discoverCapsLockLedPath();
     void syncCapsLockTimerState();
     void onFocusTimerTick();
     void syncHardwareMonitorState();
+    void refreshActiveWindowInternal(bool refreshWorkspaces);
 
     QPointer<TaskBackend> m_taskBackend;
     QPointer<QQuickWindow> m_topBarWindow;
@@ -490,6 +499,7 @@ class DockTopBarBackend : public QObject
     struct SniEntry {
         QString key;
         QString service;
+        QString uniqueOwner;
         QString path;
         QString id;
         QString title;
@@ -499,7 +509,9 @@ class DockTopBarBackend : public QObject
         bool itemIsMenu = false;
         bool hasPixmap = false;
         int pixmapRev = 0;
+        bool signalsConnected = false;
     };
+    void disconnectSniSignals(const SniEntry &entry);
     QHash<QString, SniEntry> m_sniEntries;
     QStringList m_sniOrder;
     QVariantList m_trayItems;
@@ -507,6 +519,7 @@ class DockTopBarBackend : public QObject
     QHash<QString, QImage> m_sniPixmaps;
     QTimer *m_trayRebuildTimer = nullptr;
     bool m_sniWatcherOwned = false;
+    QString m_sniHostServiceName;
     QObject *m_sniWatcherObject = nullptr;
     DockStatusNotifierWatcherAdaptor *m_sniWatcherAdaptor = nullptr;
     QStringList m_ownedSniItems;
@@ -597,6 +610,8 @@ class DockTopBarBackend : public QObject
     double m_weatherLon = 0.0;
     bool m_hasWeatherCoords = false;
     qint64 m_lastWeatherFetchMs = 0;
+    quint64 m_weatherRequestSeq = 0;
+    QTimer *m_weatherRefreshTimer = nullptr;
 
     KModifierKeyInfo *m_modifierKeyInfo = nullptr;
     bool m_capsLockUsesNativeModifier = false;
@@ -648,6 +663,10 @@ class DockTopBarBackend : public QObject
     QRect m_lastTopBarBlurRect;
     QRegion m_lastTopBarBlurRegion;
     int m_lastTopBarBlurRadius = -1;
+    bool m_hasTopBarSensorMask = false;
+    bool m_lastTopBarSensorOnly = false;
+    int m_lastTopBarSensorH = -1;
+    QSize m_lastTopBarMaskWinSize;
 };
 
 class DockNotificationAdaptor : public QDBusAbstractAdaptor

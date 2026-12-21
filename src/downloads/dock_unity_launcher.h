@@ -1,12 +1,12 @@
 #ifndef DOCK_UNITY_LAUNCHER_H
 #define DOCK_UNITY_LAUNCHER_H
 
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QVariant>
-#include <QMap>
 
-/// Escuta progresso/badges via com.canonical.Unity.LauncherEntry (mesmo protocolo do Plasma/Latte).
+/// Escuta progresso e badges via com.canonical.Unity.LauncherEntry (sinais broadcast na thread principal).
 class DockUnityLauncherService : public QObject
 {
     Q_OBJECT
@@ -19,6 +19,8 @@ class DockUnityLauncherService : public QObject
     bool unityServiceRegistered() const;
     bool updateSignalConnected() const;
 
+    static bool introspectionContainsLauncherEntry(const QString &xml);
+
   signals:
     void launcherUpdateReceived(const QString &appUri, const QMap<QString, QVariant> &properties);
 
@@ -28,8 +30,6 @@ class DockUnityLauncherService : public QObject
   private:
     void registerUnityService();
     void connectUpdateSignal();
-    void scanServiceForLauncherEntries(const QString &service);
-    static bool introspectionContainsLauncherEntry(const QString &xml);
 
     bool m_unityServiceRegistered = false;
     bool m_updateSignalConnected = false;

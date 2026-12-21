@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
@@ -33,8 +32,11 @@ Window {
         folderItems = taskBackend.listRecentFolderItems(folderCmd, 18)
     }
 
+    property string inlineHintText: ""
     readonly property bool isLightTheme: dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0
+        && dock.liveBg3dStyle !== 4 && dock.liveBg3dStyle !== 5
+        && Boolean(DockTheme.presetMaterial(dock.livePresetName).glassLensEnabled === true)
 
     readonly property color panelBgColor: {
         if (isLiquidGlassStyle) {
@@ -63,8 +65,16 @@ Window {
                                         : Math.round(76 * dock.liveScaleFactor)
     readonly property real contentH: Math.round(padH * 2 + (36 * dock.liveScaleFactor) + 12 + listActualH + 12 + (34 * dock.liveScaleFactor))
 
-    width: Math.round(contentW + (padW * 2) + (shadowPad * 2))
-    height: Math.round(contentH + (shadowPad * 2))
+    readonly property bool fullScreenBackdrop: Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
+    property real panelPosX: shadowPad
+    property real panelPosY: shadowPad
+
+    width: fullScreenBackdrop
+           ? ((stackWin.screen || dock.screen) ? (stackWin.screen || dock.screen).width : 1920)
+           : Math.round(contentW + (padW * 2) + (shadowPad * 2))
+    height: fullScreenBackdrop
+            ? ((stackWin.screen || dock.screen) ? (stackWin.screen || dock.screen).height : 1080)
+            : Math.round(contentH + (shadowPad * 2))
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     transientParent: null
@@ -160,22 +170,39 @@ Window {
     function closeStack() {
         stackFocusDismissTimer.stop()
         stackBlurSettleTimer.stop()
+        inlineHintText = ""
         stackWin.visible = false
         stackWin.folderItems = []
     }
 
     function repositionAboveIcon() {
-        var menuW = stackWin.width
-        var menuH = stackWin.height
+        var panelW = Math.round(stackWin.contentW + (stackWin.padW * 2))
+        var panelH = stackWin.contentH
+        var menuW = fullScreenBackdrop ? panelW : stackWin.width
+        var menuH = fullScreenBackdrop ? panelH : stackWin.height
         var edge = dock.liveDockEdge
         var sc = stackWin.screen || dock.screen
         var screenVirtualX = sc ? sc.virtualX : 0
         var screenVirtualY = sc ? sc.virtualY : 0
         var screenWidth = sc ? sc.width : 1920
         var screenHeight = sc ? sc.height : 1080
+        var topSafe = (dock.liveTopBarEnabled && edge !== 1) ? (dock.liveTopBarHeight + 8) : 6
 
-        var dockGlobalX = (dock.x > 0) ? dock.x : (screenVirtualX + Math.max(0, (screenWidth - dock.width) / 2))
-        var dockGlobalY = (dock.y > 0) ? dock.y : (screenVirtualY + Math.max(0, screenHeight - dock.height))
+        var dockGlobalX
+        var dockGlobalY
+        if (edge === 2) {
+            dockGlobalX = screenVirtualX
+            dockGlobalY = screenVirtualY + Math.max(0, Math.round((screenHeight - dock.height) * 0.5)) + Math.round(dock.liveDockOffsetY)
+        } else if (edge === 3) {
+            dockGlobalX = screenVirtualX + Math.max(0, screenWidth - dock.width)
+            dockGlobalY = screenVirtualY + Math.max(0, Math.round((screenHeight - dock.height) * 0.5)) + Math.round(dock.liveDockOffsetY)
+        } else if (edge === 1) {
+            dockGlobalX = screenVirtualX + Math.max(0, Math.round((screenWidth - dock.width) * 0.5)) + Math.round(dock.liveDockOffsetX)
+            dockGlobalY = screenVirtualY
+        } else {
+            dockGlobalX = screenVirtualX + Math.max(0, Math.round((screenWidth - dock.width) * 0.5)) + Math.round(dock.liveDockOffsetX)
+            dockGlobalY = screenVirtualY + Math.max(0, screenHeight - dock.height)
+        }
 
         var centerX = dockGlobalX + dock.width / 2
         var centerY = dockGlobalY + dock.height / 2
@@ -185,39 +212,59 @@ Window {
             centerY = dockGlobalY + rel.y
         }
 
+        var dockVisDepth = Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor))
         var targetX = Math.round(centerX - menuW / 2)
-        var targetY = Math.round(dockGlobalY - menuH - floatGap)
+        var targetY = Math.round(screenVirtualY + screenHeight - dockVisDepth - menuH - floatGap)
         if (edge === 1) {
-            targetY = Math.round(screenVirtualY + dock.height + floatGap)
+            targetY = Math.round(screenVirtualY + dockVisDepth + floatGap)
         } else if (edge === 2) {
-            targetX = Math.round(screenVirtualX + dock.width + floatGap)
+            targetX = Math.round(screenVirtualX + dockVisDepth + floatGap)
             targetY = Math.round(centerY - menuH / 2)
         } else if (edge === 3) {
-            targetX = Math.round(screenVirtualX + screenWidth - dock.width - menuW - floatGap)
+            targetX = Math.round(screenVirtualX + screenWidth - dockVisDepth - menuW - floatGap)
             targetY = Math.round(centerY - menuH / 2)
         }
 
         var clampedX = Math.max(screenVirtualX + 6, Math.min(targetX, screenVirtualX + screenWidth - menuW - 6))
-        var clampedY = Math.max(screenVirtualY + 6, Math.min(targetY, screenVirtualY + screenHeight - menuH - 6))
+        var clampedY = Math.max(screenVirtualY + topSafe, Math.min(targetY, screenVirtualY + screenHeight - menuH - 6))
 
-        var marginX = Math.round(clampedX - screenVirtualX)
-        var marginY = Math.round((dock.dockBarHeightPx * dock.liveScaleFactor) + floatGap)
-        if (edge === 2 || edge === 3) {
-            marginY = Math.round(clampedY - screenVirtualY)
-            marginX = Math.round((dock.dockBarHeightPx * dock.liveScaleFactor) + floatGap)
+        if (fullScreenBackdrop) {
+            panelPosX = Math.round(clampedX - screenVirtualX)
+            panelPosY = Math.round(clampedY - screenVirtualY)
+            taskBackend.repositionLayerShellPopup(stackWin, 5, 0, 0)
+            stackWin.x = Math.round(screenVirtualX)
+            stackWin.y = Math.round(screenVirtualY)
+        } else {
+            panelPosX = stackWin.shadowPad
+            panelPosY = stackWin.shadowPad
+            var marginX = Math.round(clampedX - screenVirtualX)
+            var marginY = Math.round(dockVisDepth + floatGap)
+            if (edge === 2 || edge === 3) {
+                marginY = Math.round(clampedY - screenVirtualY)
+                marginX = Math.round(dockVisDepth + floatGap)
+            }
+            taskBackend.repositionLayerShellPopup(stackWin, edge, marginX, marginY)
+            stackWin.x = clampedX
+            stackWin.y = clampedY
         }
-        taskBackend.repositionLayerShellPopup(stackWin, edge, marginX, marginY)
-        stackWin.x = clampedX
-        stackWin.y = clampedY
     }
 
     Item {
         anchors.fill: parent
 
+        // No Hyprland, backdrop transparente em tela cheia fecha ao clicar fora (inclusive no wallpaper).
+        MouseArea {
+            anchors.fill: parent
+            enabled: stackWin.fullScreenBackdrop && stackWin.visible
+            visible: enabled
+            acceptedButtons: Qt.AllButtons
+            onPressed: stackWin.closeStack()
+        }
+
         Rectangle {
             id: stackPanel
-            x: stackWin.shadowPad
-            y: stackWin.shadowPad
+            x: stackWin.panelPosX
+            y: stackWin.panelPosY
             width: Math.round(stackWin.contentW + (stackWin.padW * 2))
             height: stackWin.contentH
             radius: Math.round(16 * dock.liveScaleFactor)
@@ -328,12 +375,11 @@ Window {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: stackWin.inlineHintText = containsMouse
+                                ? (stackWin.gridMode ? qsTr("Alternar para Lista") : qsTr("Alternar para Grade"))
+                                : ""
                             onClicked: stackWin.toggleGridMode()
                         }
-
-                        ToolTip.visible: viewModeMa.containsMouse
-                        ToolTip.delay: 300
-                        ToolTip.text: stackWin.gridMode ? qsTr("Alternar para Lista") : qsTr("Alternar para Grade")
                     }
                 }
 
@@ -496,6 +542,7 @@ Window {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
+                                            onContainsMouseChanged: stackWin.inlineHintText = containsMouse ? qsTr("Copiar caminho") : ""
                                             onClicked: (m) => {
                                                 m.accepted = true
                                                 taskBackend.copyTextToClipboard(String(listRowDelegate.modelData.path || listRowDelegate.modelData.url || ""))
@@ -504,9 +551,6 @@ Window {
                                                 }
                                             }
                                         }
-                                        ToolTip.visible: copyActMa.containsMouse
-                                        ToolTip.delay: 300
-                                        ToolTip.text: qsTr("Copiar caminho")
                                     }
 
                                     Rectangle {
@@ -527,15 +571,13 @@ Window {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
+                                            onContainsMouseChanged: stackWin.inlineHintText = containsMouse ? qsTr("Mostrar na pasta") : ""
                                             onClicked: (m) => {
                                                 m.accepted = true
                                                 taskBackend.openContainingFolder(String(listRowDelegate.modelData.path || listRowDelegate.modelData.url || ""))
                                                 stackWin.closeStack()
                                             }
                                         }
-                                        ToolTip.visible: openDirActMa.containsMouse
-                                        ToolTip.delay: 300
-                                        ToolTip.text: qsTr("Mostrar na pasta")
                                     }
 
                                     Rectangle {
@@ -556,6 +598,7 @@ Window {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
+                                            onContainsMouseChanged: stackWin.inlineHintText = containsMouse ? qsTr("Mover para a Lixeira") : ""
                                             onClicked: (m) => {
                                                 m.accepted = true
                                                 const p = String(listRowDelegate.modelData.path || listRowDelegate.modelData.url || "")
@@ -565,9 +608,6 @@ Window {
                                                 }
                                             }
                                         }
-                                        ToolTip.visible: trashActMa.containsMouse
-                                        ToolTip.delay: 300
-                                        ToolTip.text: qsTr("Mover para a Lixeira")
                                     }
                                 }
                             }
@@ -766,10 +806,11 @@ Window {
 
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("Abrir pasta no Dolphin")
-                            color: dock.themeTextPrimary
+                            text: stackWin.inlineHintText.length > 0 ? stackWin.inlineHintText : qsTr("Abrir pasta no Dolphin")
+                            color: stackWin.inlineHintText.length > 0 ? dock.accentIdle : dock.themeTextPrimary
                             font.pixelSize: 12.5 * dock.liveScaleFactor
                             font.weight: Font.Medium
+                            elide: Text.ElideRight
                             Layout.alignment: Qt.AlignVCenter
                         }
 

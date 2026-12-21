@@ -38,6 +38,7 @@ class TaskBackend : public QObject
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
+    Q_PROPERTY(bool windowThumbnailsAvailable READ windowThumbnailsAvailable CONSTANT)
     Q_PROPERTY(bool isHyprland READ isHyprland CONSTANT)
     Q_PROPERTY(bool windowOverviewOnRefocus READ windowOverviewOnRefocus WRITE setWindowOverviewOnRefocus NOTIFY
                    windowOverviewOnRefocusChanged)
@@ -68,6 +69,7 @@ class TaskBackend : public QObject
     bool isDockFullscreenHidden() const { return m_dockFullscreenHidden; }
     bool windowManagementAvailable() const;
     bool screencastAvailable() const;
+    bool windowThumbnailsAvailable() const;
     bool isHyprland() const;
     bool isPlasmaWaylandNativeActive() const;
     bool systemPrefersDark() const;
@@ -197,6 +199,10 @@ class TaskBackend : public QObject
     Q_INVOKABLE void emptyTrash();
     /// Chamado quando o compositor sinaliza mudanca de janelas (evento, nao polling).
     void notifyExternalWindowsChanged();
+    /// Valida se um QScreen é real (ignora placeholder sintético criado durante DPMS/hotplug).
+    static bool isUsableWaylandScreen(const QScreen *screen);
+    /// Token canônico de comando (reconhece Flatpak, env KEY=VAL, PWAs --app-id e limpa field codes).
+    Q_INVOKABLE static QString canonicalAppToken(const QString &command);
     Q_INVOKABLE void moveToTrash(const QVariantList &urlsOrPaths);
     DockAudioClient *audioClient() const { return m_audioClient; }
 
@@ -205,6 +211,9 @@ class TaskBackend : public QObject
     void activeWindowCoversWorkAreaChanged();
     void activeWindowMaximizedChanged();
     void activeWindowFullscreenChanged();
+    /// Emitido no mesmo tick dos sinais de foreground/dodge (sem coalescing nem adiamento por onda/deslize),
+    /// para a barra superior ocultar e revelar em sincronia exata com a doca.
+    void foregroundWindowHintsChanged();
     void kwinOverviewExited();
     void windowOverviewOnRefocusChanged();
     void notificationBadgesChanged();
@@ -236,6 +245,7 @@ class TaskBackend : public QObject
     void completeCloseApp(const QString &command, const QString &winId);
     void flushBlurRegion();
     void mergeUnityLauncherUpdate(const QString &appUri, const QMap<QString, QVariant> &properties);
+    void onSniStatusSignal(const QString &status);
     void mergeBrowserDownloadProgress(const QString &command, double progress, bool visible, const QString &filePath,
                                       const QString &fileName);
 
@@ -352,10 +362,16 @@ class TaskBackend : public QObject
     QVariantMap m_notificationBadges;
     QVariantMap m_sniBadges;
     QHash<QString, int> m_desktopNotificationBadges;
+    struct UnityBadgeState {
+        int count = 0;
+        bool countVisible = false;
+        bool urgent = false;
+    };
+    QHash<QString, UnityBadgeState> m_unityBadgeStates;
+    QHash<QString, int> m_unityLauncherBadges;
     mutable bool m_launchCountsLoaded = false;
     mutable QHash<QString, int> m_appLaunchCounts;
     QVariantMap m_launcherProgress;
-    QTimer *m_sniBadgeTimer = nullptr;
     QTimer *m_sniBadgeDebounceTimer = nullptr;
     QTimer *m_progressNotifyTimer = nullptr;
     QSet<QString> m_pendingProgressNotifyCmds;
@@ -366,6 +382,7 @@ class TaskBackend : public QObject
     int m_trashCount = 0;
     bool m_trashIsEmpty = true;
     bool m_dockWaveAnimating = false;
+    bool m_windowsUpdatedDeferredForWave = false;
     int m_downloadProgressDisplayMode = 2;
     bool m_hasPointerMask = false;
     bool m_lastPointerMaskUsesRect = false;
@@ -391,12 +408,14 @@ class TaskBackend : public QObject
     QSet<QString> m_pendingSnapshotUuids;
     QHash<QString, quint64> m_snapshotRequestSeq;
     QSet<QString> m_activeSnapshotUuids;
+    QStringList m_hyprSnapshotQueue;
     QThread *m_snapshotThread = nullptr;
     DockSnapshotWorker *m_snapshotWorker = nullptr;
     bool m_autoCaptureMinimizedThumbnails = false;
 
     QString m_desiredScreenName;
     QString m_appliedScreenName;
+    bool m_suspendedForNoScreen = false;
     QTimer *m_screenReapplyTimer = nullptr;
     bool m_filterByCurrentDesktop = false;
 

@@ -1,5 +1,6 @@
 #include "dock_topbar_backend.h"
 
+#include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -64,13 +65,28 @@ static QImage loadIconFromThemePath(const QString &themePath, const QString &ico
     if (themePath.isEmpty() || iconName.isEmpty()) {
         return {};
     }
+    const QString cleanTheme = themePath.endsWith(QLatin1Char('/')) ? themePath.chopped(1) : themePath;
     const QStringList exts = {QStringLiteral(".png"), QStringLiteral(".svg"), QStringLiteral("")};
-    for (const QString &ext : exts) {
-        const QString direct = themePath + QLatin1Char('/') + iconName + ext;
-        if (QFileInfo::exists(direct)) {
-            QImage img(direct);
-            if (!img.isNull()) {
-                return img;
+    const QStringList subDirs = {
+        QString(),
+        QStringLiteral("/hicolor/32x32/apps"),
+        QStringLiteral("/hicolor/24x24/apps"),
+        QStringLiteral("/hicolor/48x48/apps"),
+        QStringLiteral("/hicolor/22x22/apps"),
+        QStringLiteral("/hicolor/64x64/apps"),
+        QStringLiteral("/hicolor/scalable/apps"),
+        QStringLiteral("/hicolor/32x32/status"),
+        QStringLiteral("/hicolor/24x24/status"),
+        QStringLiteral("/hicolor/scalable/status"),
+    };
+    for (const QString &sub : subDirs) {
+        for (const QString &ext : exts) {
+            const QString candidate = cleanTheme + sub + QLatin1Char('/') + iconName + ext;
+            if (QFileInfo::exists(candidate)) {
+                QImage img(candidate);
+                if (!img.isNull()) {
+                    return img;
+                }
             }
         }
     }
@@ -119,6 +135,24 @@ static QString extractSniToolTipTitle(const QVariant &v)
 
 // ────────────────────────── Bandeja do Sistema (SNI) ──────────────────────────
 
+void DockTopBarBackend::disconnectSniSignals(const SniEntry &entry)
+{
+    if (!entry.signalsConnected || entry.service.isEmpty() || entry.path.isEmpty()) {
+        return;
+    }
+    QDBusConnection sbus = QDBusConnection::sessionBus();
+    if (!sbus.isConnected()) {
+        return;
+    }
+    static const QStringList kSignals = {QStringLiteral("NewIcon"), QStringLiteral("NewTitle"),
+                                         QStringLiteral("NewStatus"), QStringLiteral("NewToolTip"),
+                                         QStringLiteral("NewAttentionIcon")};
+    for (const QString &sig : kSignals) {
+        sbus.disconnect(entry.service, entry.path, QStringLiteral("org.kde.StatusNotifierItem"), sig, this,
+                        SLOT(onSniItemUpdated(QDBusMessage)));
+    }
+}
+
 void DockTopBarBackend::refreshTrayItems()
 {
     if (m_sniWatcherOwned) {
@@ -127,7 +161,10 @@ void DockTopBarBackend::refreshTrayItems()
             const QString key = m_sniOrder.at(i);
             if (!currentSet.contains(key)) {
                 m_sniOrder.removeAt(i);
-                m_sniEntries.remove(key);
+                if (const auto it = m_sniEntries.find(key); it != m_sniEntries.end()) {
+                    disconnectSniSignals(it.value());
+                    m_sniEntries.erase(it);
+                }
                 QMutexLocker locker(&m_sniPixmapMutex);
                 m_sniPixmaps.remove(key);
             }
@@ -167,7 +204,10 @@ void DockTopBarBackend::refreshTrayItems()
             const QString key = m_sniOrder.at(i);
             if (!currentSet.contains(key)) {
                 m_sniOrder.removeAt(i);
-                m_sniEntries.remove(key);
+                if (const auto it = m_sniEntries.find(key); it != m_sniEntries.end()) {
+                    disconnectSniSignals(it.value());
+                    m_sniEntries.erase(it);
+                }
                 QMutexLocker locker(&m_sniPixmapMutex);
                 m_sniPixmaps.remove(key);
             }
@@ -197,7 +237,10 @@ void DockTopBarBackend::onSniItemRegistered(const QString &serviceAndPath)
 void DockTopBarBackend::onSniItemUnregistered(const QString &serviceAndPath)
 {
     m_sniOrder.removeAll(serviceAndPath);
-    m_sniEntries.remove(serviceAndPath);
+    if (const auto it = m_sniEntries.find(serviceAndPath); it != m_sniEntries.end()) {
+        disconnectSniSignals(it.value());
+        m_sniEntries.erase(it);
+    }
     {
         QMutexLocker locker(&m_sniPixmapMutex);
         m_sniPixmaps.remove(serviceAndPath);
@@ -217,13 +260,21 @@ void DockTopBarBackend::onSniItemUpdated(const QDBusMessage &msg)
         fetchSingleSniItem(directKey);
         return;
     }
+    // Compara pelo dono único (:1.xx) + path para nunca rotear sinais do App B para o App A.
     for (auto it = m_sniEntries.cbegin(), end = m_sniEntries.cend(); it != end; ++it) {
-        if (it.value().path == senderPath) {
+        if (it.value().path == senderPath && (!it.value().uniqueOwner.isEmpty() ? it.value().uniqueOwner == senderSvc
+                                                                                : it.value().service == senderSvc)) {
             fetchSingleSniItem(it.key());
             return;
         }
     }
-    refreshTrayItems();
+    // Se ainda havia algum item sem uniqueOwner resolvido com o mesmo path, atualiza apenas esse.
+    for (auto it = m_sniEntries.cbegin(), end = m_sniEntries.cend(); it != end; ++it) {
+        if (it.value().path == senderPath && it.value().uniqueOwner.isEmpty()) {
+            fetchSingleSniItem(it.key());
+            return;
+        }
+    }
 }
 
 void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
@@ -248,7 +299,7 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, serviceAndPath, service, path]() {
         const QDBusPendingReply<QVariantMap> reply = *watcher;
         watcher->deleteLater();
-        if (reply.isError()) {
+        if (reply.isError() || !m_sniOrder.contains(serviceAndPath)) {
             return;
         }
         const QVariantMap props = reply.value();
@@ -258,9 +309,13 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
         }
 
         SniEntry entry = m_sniEntries.value(serviceAndPath);
-        const bool isNew = entry.key.isEmpty();
+        const bool needConnect = !entry.signalsConnected;
+        const bool hadPixmap = entry.hasPixmap;
         entry.key = serviceAndPath;
         entry.service = service;
+        if (service.startsWith(QLatin1Char(':'))) {
+            entry.uniqueOwner = service;
+        }
         entry.path = path;
         entry.id = id;
         QString resolvedTitle = cleanSniTitle(props.value(QStringLiteral("Title")).toString());
@@ -275,7 +330,10 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
         }
         entry.title = resolvedTitle;
         entry.status = props.value(QStringLiteral("Status")).toString();
-        entry.iconName = props.value(QStringLiteral("IconName")).toString();
+        const bool needsAtt = (entry.status.compare(QLatin1String("NeedsAttention"), Qt::CaseInsensitive) == 0);
+        const QString attIconName = props.value(QStringLiteral("AttentionIconName")).toString();
+        entry.iconName =
+            (needsAtt && !attIconName.isEmpty()) ? attIconName : props.value(QStringLiteral("IconName")).toString();
         entry.itemIsMenu = props.value(QStringLiteral("ItemIsMenu")).toBool();
 
         const QVariant menuVar = props.value(QStringLiteral("Menu"));
@@ -285,7 +343,10 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
             entry.menuPath = menuVar.toString();
         }
 
-        QImage pixmap = decodeSniIconPixmap(props.value(QStringLiteral("IconPixmap")));
+        QImage pixmap = needsAtt ? decodeSniIconPixmap(props.value(QStringLiteral("AttentionIconPixmap"))) : QImage();
+        if (pixmap.isNull()) {
+            pixmap = decodeSniIconPixmap(props.value(QStringLiteral("IconPixmap")));
+        }
         if (pixmap.isNull()) {
             const QString themePath = props.value(QStringLiteral("IconThemePath")).toString();
             pixmap = loadIconFromThemePath(themePath, entry.iconName);
@@ -297,19 +358,43 @@ void DockTopBarBackend::fetchSingleSniItem(const QString &serviceAndPath)
             entry.hasPixmap = true;
             entry.pixmapRev += 1;
         } else {
+            if (hadPixmap) {
+                QMutexLocker locker(&m_sniPixmapMutex);
+                m_sniPixmaps.remove(serviceAndPath);
+                entry.pixmapRev += 1;
+            }
             entry.hasPixmap = false;
+        }
+
+        if (needConnect) {
+            QDBusConnection sbus = QDBusConnection::sessionBus();
+            static const QStringList kSignals = {QStringLiteral("NewIcon"), QStringLiteral("NewTitle"),
+                                                 QStringLiteral("NewStatus"), QStringLiteral("NewToolTip"),
+                                                 QStringLiteral("NewAttentionIcon")};
+            for (const QString &sig : kSignals) {
+                sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), sig, this,
+                             SLOT(onSniItemUpdated(QDBusMessage)));
+            }
+            entry.signalsConnected = true;
         }
 
         m_sniEntries.insert(serviceAndPath, entry);
 
-        if (isNew) {
+        // Resolve assincronamente o dono único (:1.xx) para nomes well-known (evita cruzamento de sinais).
+        if (entry.uniqueOwner.isEmpty() && !service.startsWith(QLatin1Char(':'))) {
             QDBusConnection sbus = QDBusConnection::sessionBus();
-            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewIcon"), this,
-                         SLOT(onSniItemUpdated(QDBusMessage)));
-            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewTitle"), this,
-                         SLOT(onSniItemUpdated(QDBusMessage)));
-            sbus.connect(service, path, QStringLiteral("org.kde.StatusNotifierItem"), QStringLiteral("NewStatus"), this,
-                         SLOT(onSniItemUpdated(QDBusMessage)));
+            QDBusMessage ownerMsg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                QStringLiteral("org.freedesktop.DBus"), QStringLiteral("GetNameOwner"));
+            ownerMsg << service;
+            auto *ow = new QDBusPendingCallWatcher(sbus.asyncCall(ownerMsg, 600), this);
+            connect(ow, &QDBusPendingCallWatcher::finished, this, [this, ow, serviceAndPath]() {
+                const QDBusPendingReply<QString> orep = *ow;
+                ow->deleteLater();
+                if (!orep.isError() && m_sniEntries.contains(serviceAndPath)) {
+                    m_sniEntries[serviceAndPath].uniqueOwner = orep.value();
+                }
+            });
         }
 
         m_trayRebuildTimer->start();
@@ -399,6 +484,25 @@ void DockTopBarBackend::openTrayContextMenu(const QString &service, const QStrin
     bus.asyncCall(msg);
 }
 
+void DockTopBarBackend::scrollTrayItem(const QString &service, const QString &path, int delta,
+                                       const QString &orientation)
+{
+    if (service.isEmpty() || path.isEmpty() || delta == 0) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    const QString orient = orientation.compare(QLatin1String("horizontal"), Qt::CaseInsensitive) == 0
+                               ? QStringLiteral("horizontal")
+                               : QStringLiteral("vertical");
+    QDBusMessage msg = QDBusMessage::createMethodCall(service, path, QStringLiteral("org.kde.StatusNotifierItem"),
+                                                      QStringLiteral("Scroll"));
+    msg << delta << orient;
+    bus.asyncCall(msg);
+}
+
 QImage DockTopBarBackend::sniPixmapForKey(const QString &key) const
 {
     QMutexLocker locker(&m_sniPixmapMutex);
@@ -406,6 +510,44 @@ QImage DockTopBarBackend::sniPixmapForKey(const QString &key) const
 }
 
 // ────────────────────────── StatusNotifierWatcher embutido (sessões sem kded) ──────────────────────────
+
+void DockTopBarBackend::registerExternalSniHost()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return;
+    }
+    if (m_sniHostServiceName.isEmpty()) {
+        const QString candidate =
+            QStringLiteral("org.kde.StatusNotifierHost-%1-1").arg(QCoreApplication::applicationPid());
+        const auto reg = bus.interface()->registerService(candidate, QDBusConnectionInterface::DontQueueService,
+                                                          QDBusConnectionInterface::DontAllowReplacement);
+        if (reg.isValid() && reg.value() == QDBusConnectionInterface::ServiceRegistered) {
+            m_sniHostServiceName = candidate;
+        }
+    }
+    const QString hostId = !m_sniHostServiceName.isEmpty() ? m_sniHostServiceName : bus.baseService();
+    if (hostId.isEmpty()) {
+        return;
+    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.StatusNotifierWatcher"), QStringLiteral("/StatusNotifierWatcher"),
+        QStringLiteral("org.kde.StatusNotifierWatcher"), QStringLiteral("RegisterStatusNotifierHost"));
+    msg << hostId;
+    bus.asyncCall(msg);
+}
+
+void DockTopBarBackend::unregisterExternalSniHost()
+{
+    if (m_sniHostServiceName.isEmpty()) {
+        return;
+    }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected() && bus.interface()) {
+        bus.interface()->unregisterService(m_sniHostServiceName);
+    }
+    m_sniHostServiceName.clear();
+}
 
 void DockTopBarBackend::syncSniWatcherRegistration()
 {
@@ -415,8 +557,10 @@ void DockTopBarBackend::syncSniWatcherRegistration()
     }
 
     if (m_enabled && !m_sniWatcherOwned) {
-        // Só registra org.kde.StatusNotifierWatcher se nenhum outro daemon (ex.: kded6 no Plasma) já for dono.
+        // Se outro daemon (ex.: kded6) já detém org.kde.StatusNotifierWatcher, registramos este processo
+        // como StatusNotifierHost para garantir IsStatusNotifierHostRegistered == true mesmo sem plasmashell.
         if (bus.interface()->isServiceRegistered(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
+            registerExternalSniHost();
             return;
         }
         if (!m_sniWatcherObject) {
@@ -430,15 +574,21 @@ void DockTopBarBackend::syncSniWatcherRegistration()
             bus.registerObject(QStringLiteral("/StatusNotifierWatcher"), m_sniWatcherObject,
                                QDBusConnection::ExportAdaptors);
             m_sniWatcherOwned = true;
+            unregisterExternalSniHost();
             if (m_sniWatcherAdaptor) {
                 emit m_sniWatcherAdaptor->StatusNotifierHostRegistered();
             }
+        } else {
+            registerExternalSniHost();
         }
-    } else if (!m_enabled && m_sniWatcherOwned) {
-        bus.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
-        bus.interface()->unregisterService(QStringLiteral("org.kde.StatusNotifierWatcher"));
-        m_sniWatcherOwned = false;
-        m_ownedSniItems.clear();
+    } else if (!m_enabled) {
+        if (m_sniWatcherOwned) {
+            bus.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
+            bus.interface()->unregisterService(QStringLiteral("org.kde.StatusNotifierWatcher"));
+            m_sniWatcherOwned = false;
+            m_ownedSniItems.clear();
+        }
+        unregisterExternalSniHost();
     }
 }
 

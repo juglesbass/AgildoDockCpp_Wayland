@@ -47,7 +47,8 @@ Item {
     }
 
     function applyPointerInputMaskNow() {
-        if (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockContextMenuOpen) {
+        pointerMaskDebouncer.stop()
+        if (dockRoot.dockContextMenuOpen) {
             taskBackend.setPointerInputRect(0, 0, 0, 0)
             return
         }
@@ -55,6 +56,33 @@ Item {
         const winH = Math.round(dockRoot.height)
         if (winW <= 10 || winH <= 10) {
             taskBackend.setPointerInputRect(0, 0, 0, 0)
+            return
+        }
+        if (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted) {
+            // Limita a input_region Wayland estritamente à faixa sensora fina na borda da tela:
+            // cliques e hover acima (e fora do vão da doca) atravessam 100% para a janela ativa,
+            // sem redimensionar a superfície LayerShell nem realocar buffers EGL 4K.
+            const sensorDepth = Math.max(6, Math.round(dockRoot.dockPeekHeight))
+            const measuredSpan = dockRoot.dockBg
+                ? Math.ceil(dockRoot.dockLayoutVertical ? dockRoot.dockBg.height : dockRoot.dockBg.width)
+                : 0
+            const fallbackSpan = Math.ceil(dockRoot.baseRowWidth + (48 * dockRoot.liveScaleFactor * dockRoot.axisFitFactor))
+            const rawSensorSpan = measuredSpan > 16 ? measuredSpan : fallbackSpan
+            if (dockRoot.dockLayoutVertical) {
+                const sensorH = Math.min(winH, Math.max(DockConstants.pointerMaskMinMarginPx, rawSensorSpan))
+                const sy = Math.max(0, Math.min(winH - sensorH, Math.round((winH - sensorH) * 0.5 + dockRoot.liveDockOffsetY)))
+                const sx = dockRoot.liveDockEdge === 3 ? Math.max(0, winW - sensorDepth) : 0
+                taskBackend.setPointerInputRect(sx, sy, Math.min(winW, sensorDepth), sensorH)
+            } else {
+                const sensorW = dockRoot.isTaskbarMode
+                    ? winW
+                    : Math.min(winW, Math.max(DockConstants.pointerMaskMinMarginPx, rawSensorSpan))
+                const sx = dockRoot.isTaskbarMode
+                    ? 0
+                    : Math.max(0, Math.min(winW - sensorW, Math.round((winW - sensorW) * 0.5 + dockRoot.liveDockOffsetX)))
+                const sy = dockRoot.liveDockEdge === 1 ? 0 : Math.max(0, winH - sensorDepth)
+                taskBackend.setPointerInputRect(sx, sy, sensorW, Math.min(winH, sensorDepth))
+            }
             return
         }
 

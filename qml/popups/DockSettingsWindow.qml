@@ -238,7 +238,9 @@ Window {
         dock.liveBehaviorAutoHideDelayMs = dock.appSettings.behaviorAutoHideDelayMs
         dock.liveScrollWheelAction = dock.appSettings.scrollWheelAction
         dock.liveDownloadProgressDisplayMode = dock.appSettings.downloadProgressDisplayMode
-        dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined ? dock.appSettings.minimizedWindowsPosition : 2
+        dock.liveMinimizedWindowsPosition = dock.appSettings.minimizedWindowsPosition !== undefined
+            ? dock.appSettings.minimizedWindowsPosition
+            : ((typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) ? 0 : 2)
         dock.liveShowWindowPreviews = dock.appSettings.showWindowPreviews !== undefined ? dock.appSettings.showWindowPreviews : false
         dock.liveTopBarEnabled = dock.appSettings.topBarEnabled !== undefined ? dock.appSettings.topBarEnabled : true
         dock.liveTopBarStyle = dock.appSettings.topBarStyle !== undefined ? dock.appSettings.topBarStyle : 0
@@ -458,7 +460,7 @@ Window {
         dock.liveTopBarDodgeMaximized = true
         dock.liveTopBarDodgeActive = false
         dock.liveTopBarAutoHide = false
-        dock.liveMinimizedWindowsPosition = 2
+        dock.liveMinimizedWindowsPosition = (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) ? 0 : 2
         dock.liveShowWindowPreviews = false
         dock.applyDockRetractedState()
         dock.applyLayerShellFromSettings()
@@ -478,9 +480,17 @@ Window {
         dock.liveWidgetsJson = JSON.stringify(widgets, null, 2)
     }
 
-    function salvarPerfil(nomePerfil) {
+    function salvarPerfil(nomePerfil, legacyKeys) {
         let profiles = {}
         try { profiles = JSON.parse(dock.liveProfilesJson || "{}") } catch (e) { profiles = {} }
+        if (Array.isArray(legacyKeys)) {
+            for (let i = 0; i < legacyKeys.length; ++i) {
+                const lk = String(legacyKeys[i] || "")
+                if (lk.length > 0 && lk !== nomePerfil && profiles[lk] !== undefined) {
+                    delete profiles[lk]
+                }
+            }
+        }
         profiles[nomePerfil] = {
             savedAt: Date.now(),
             presetName: dock.livePresetName,
@@ -533,10 +543,19 @@ Window {
         dock.liveProfilesJson = JSON.stringify(profiles)
     }
 
-    function aplicarPerfil(nomePerfil) {
+    function aplicarPerfil(nomePerfil, legacyKeys) {
         try {
             let profiles = JSON.parse(dock.liveProfilesJson || "{}")
             let p = profiles[nomePerfil]
+            if (!p && Array.isArray(legacyKeys)) {
+                for (let i = 0; i < legacyKeys.length; ++i) {
+                    const lk = String(legacyKeys[i] || "")
+                    if (lk.length > 0 && profiles[lk]) {
+                        p = profiles[lk]
+                        break
+                    }
+                }
+            }
             if (!p) return
             dock.pushCustomizationHistory()
             if (p.presetName !== undefined) dock.livePresetName = String(p.presetName)

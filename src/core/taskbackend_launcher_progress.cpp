@@ -132,7 +132,6 @@ void TaskBackend::setupUnityLauncherProgressWatcher()
 
     connect(m_unityLauncher, &DockUnityLauncherService::launcherUpdateReceived, this,
             &TaskBackend::mergeUnityLauncherUpdate);
-    m_unityLauncher->rescanExistingLauncherEntries();
 
     if (m_debugLogsEnabled) {
         qInfo() << "AgildoDock[debug]: Unity com.canonical.Unity"
@@ -340,6 +339,9 @@ void TaskBackend::setDockWaveAnimating(bool animating)
     for (auto it = m_launcherProgress.constBegin(); it != m_launcherProgress.constEnd(); ++it) {
         emit launcherProgressForCommandChanged(it.key());
     }
+    if (std::exchange(m_windowsUpdatedDeferredForWave, false)) {
+        emitWindowsUpdatedCoalesced();
+    }
 }
 
 void TaskBackend::notifyLauncherProgressForCommand(const QString &command, bool urgent)
@@ -443,6 +445,7 @@ QString TaskBackend::commandForUnityAppUri(const QString &appUri) const
 
 void TaskBackend::mergeUnityLauncherUpdate(const QString &appUri, const QMap<QString, QVariant> &properties)
 {
+    ensureKnownAppsLoaded();
     const QString cmd = commandForUnityAppUri(appUri);
     if (cmd.isEmpty()) {
         if (m_debugLogsEnabled && debugCategoryEnabled(QStringLiteral("launcher"))) {
@@ -453,15 +456,46 @@ void TaskBackend::mergeUnityLauncherUpdate(const QString &appUri, const QMap<QSt
 
     const QString targetCmd = downloadProgressDockCommand(cmd);
     QVariantMap entry = m_launcherProgress.value(targetCmd).toMap();
+    bool touchedProgress = false;
+    bool touchedBadge = false;
+    UnityBadgeState badgeState = m_unityBadgeStates.value(cmd);
 
     for (auto it = properties.constBegin(); it != properties.constEnd(); ++it) {
         const QString key = it.key();
         if (key == QLatin1String("progress")) {
             entry.insert(QStringLiteral("progress"), qBound(0.0, it.value().toDouble(), 1.0));
+            touchedProgress = true;
         } else if (key == QLatin1String("progress-visible") || key == QLatin1String("progress_visible")) {
             entry.insert(QStringLiteral("progressVisible"), it.value().toBool());
+            touchedProgress = true;
+        } else if (key == QLatin1String("count")) {
+            badgeState.count = qMax(0, it.value().toInt());
+            touchedBadge = true;
+        } else if (key == QLatin1String("count-visible") || key == QLatin1String("count_visible")) {
+            badgeState.countVisible = it.value().toBool();
+            touchedBadge = true;
+        } else if (key == QLatin1String("urgent")) {
+            badgeState.urgent = it.value().toBool();
+            touchedBadge = true;
         }
     }
+
+    if (touchedBadge) {
+        m_unityBadgeStates.insert(cmd, badgeState);
+        const int nextBadge =
+            (badgeState.countVisible && badgeState.count > 0) ? badgeState.count : (badgeState.urgent ? 1 : 0);
+        if (nextBadge > 0) {
+            m_unityLauncherBadges.insert(cmd, nextBadge);
+        } else {
+            m_unityLauncherBadges.remove(cmd);
+        }
+        rebuildMergedNotificationBadges();
+    }
+
+    if (!touchedProgress) {
+        return;
+    }
+
     if (entry.value(QStringLiteral("progressVisible")).toBool()) {
         entry.insert(QStringLiteral("progressSource"), QStringLiteral("unity"));
         if (m_browserDownloadWatcher) {

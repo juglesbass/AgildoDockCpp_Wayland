@@ -396,13 +396,26 @@ QtObject {
             if (!Array.isArray(arr)) return
             for (let j = 0; j < arr.length; j++) {
                 let w = arr[j]
-                if (!w || !w.name || !w.cmd) continue
+                if (!w || !w.name) continue
+                const wType = String(w.type || "")
+                const isSep = w.isSeparator === true || wType === "separator" || String(w.cmd || "") === "separator" || String(w.cmd || "") === "__separator__"
+                let effectiveCmd = String(w.cmd || "")
+                if (effectiveCmd.length === 0) {
+                    if (isSep) {
+                        effectiveCmd = "__separator__"
+                    } else if (wType === "clock") {
+                        effectiveCmd = "agildodock://clock"
+                    } else {
+                        continue
+                    }
+                }
                 systemModel.append({
                     name: w.name,
-                    icon: w.icon || (w.isFolderStack === true ? "folder" : "applications-system"),
-                    cmd: w.cmd,
+                    icon: w.icon || (isSep ? "draw-separator" : (w.isFolderStack === true ? "folder" : "applications-system")),
+                    cmd: effectiveCmd,
                     isSystem: true,
                     isWidget: true,
+                    isSeparator: isSep,
                     isFolderStack: w.isFolderStack === true,
                     folderPath: String(w.folderPath || "")
                 })
@@ -562,11 +575,18 @@ QtObject {
         if (!Array.isArray(arr)) {
             arr = []
         }
-        arr.push({
+        const entry = {
             name: info.name,
             icon: info.icon || "applications-system",
             cmd: info.cmd
-        })
+        }
+        if (info.isSeparator === true) {
+            entry.isSeparator = true
+            entry.type = "separator"
+        } else if (info.type) {
+            entry.type = String(info.type)
+        }
+        arr.push(entry)
         dockRoot.liveWidgetsJson = JSON.stringify(arr)
         dockSettings.userWidgetsJson = dockRoot.liveWidgetsJson
         if (typeof dockSettings.sync === "function") {
@@ -624,8 +644,38 @@ QtObject {
         return true
     }
 
+    function _matchesWidgetPresetCmd(preset, cmdStr) {
+        const c = String(cmdStr || "")
+        if (c.length === 0) return false
+        if (preset === "clock") {
+            return c === "agildodock://clock" || c.indexOf("kcm_clock") >= 0
+        }
+        if (preset === "volume") {
+            return c === "agildodock://volume" || c.indexOf("kcm_pulseaudio") >= 0 || c === "pavucontrol"
+        }
+        if (preset === "media") {
+            return c === "agildodock://media" || c.indexOf("plasma-browser-integration") >= 0
+        }
+        if (preset === "separator") {
+            return c === "__separator__" || c === "separator"
+        }
+        if (preset === "trash") {
+            return c.indexOf("trash:/") >= 0
+        }
+        return false
+    }
+
     function addPlasmoidFromDropInfo(info) {
         if (!info) return false
+        if (info.isSeparator === true || info.widgetPreset === "separator" || info.cmd === "separator" || info.cmd === "__separator__") {
+            return addWidgetShortcutFromDesktopUrlInfo({
+                name: info.name || qsTr("Separador"),
+                icon: "draw-separator",
+                cmd: "__separator__",
+                type: "separator",
+                isSeparator: true
+            })
+        }
         if (info.widgetPreset) {
             if (info.widgetPreset === "trash") {
                 if (!systemModelContainsCmd("dolphin trash:/") && !systemModelContainsCmd("dolphin trash://")) {
@@ -641,21 +691,22 @@ QtObject {
                 }
             } else if (info.widgetPreset === "clock") {
                 return addWidgetShortcutFromDesktopUrlInfo({
-                    name: "Relógio",
+                    name: qsTr("Relógio"),
                     icon: "preferences-system-time",
-                    cmd: "kcmshell6 kcm_clock"
+                    cmd: "agildodock://clock",
+                    type: "clock"
                 })
             } else if (info.widgetPreset === "volume") {
                 return addWidgetShortcutFromDesktopUrlInfo({
-                    name: "Volume",
+                    name: qsTr("Volume"),
                     icon: "audio-volume-high",
-                    cmd: "kcmshell6 kcm_pulseaudio"
+                    cmd: "agildodock://volume"
                 })
             } else if (info.widgetPreset === "media") {
                 return addWidgetShortcutFromDesktopUrlInfo({
-                    name: "Player de Mídia",
+                    name: qsTr("Player de Mídia"),
                     icon: "media-playback-start",
-                    cmd: "plasma-browser-integration"
+                    cmd: "agildodock://media"
                 })
             }
         }
@@ -674,9 +725,9 @@ QtObject {
 
     function isItemInDock(info) {
         if (!info) return false
-        const cmd = info.cmd || ""
-        const name = info.name || ""
-        const preset = info.widgetPreset || ""
+        const cmd = String(info.cmd || "")
+        const name = String(info.name || "")
+        const preset = String(info.widgetPreset || (info.isSeparator === true ? "separator" : ""))
 
         if (preset === "trash" || cmd === "dolphin trash://" || cmd === "dolphin trash:/") {
             return systemModelContainsCmd("dolphin trash:/") || systemModelContainsCmd("dolphin trash://")
@@ -684,13 +735,17 @@ QtObject {
 
         for (let i = 0; i < systemModel.count; i++) {
             const item = systemModel.get(i)
-            if (item && item.cmd === cmd) return true
+            if (!item) continue
+            if (cmd.length > 0 && item.cmd === cmd) return true
+            if (preset.length > 0 && _matchesWidgetPresetCmd(preset, item.cmd)) return true
+            if (preset === "separator" && item.isSeparator === true) return true
         }
 
         for (let i = 0; i < appModel.count; i++) {
             const item = appModel.get(i)
             if (!item) continue
             if (cmd.length > 0 && item.cmd === cmd) return true
+            if (preset.length > 0 && _matchesWidgetPresetCmd(preset, item.cmd)) return true
             if (name.length > 0 && item.name === name) return true
         }
 
@@ -699,9 +754,9 @@ QtObject {
 
     function removeAppOrWidget(info) {
         if (!info) return false
-        const cmd = info.cmd || ""
-        const name = info.name || ""
-        const preset = info.widgetPreset || ""
+        const cmd = String(info.cmd || "")
+        const name = String(info.name || "")
+        const preset = String(info.widgetPreset || (info.isSeparator === true ? "separator" : ""))
 
         let removed = false
 
@@ -713,10 +768,9 @@ QtObject {
                     if (!w) return false
                     if (cmd.length > 0 && w.cmd === cmd) return false
                     if (name.length > 0 && w.name === name) return false
-                    if (preset === "clock" && w.cmd && w.cmd.indexOf("kcm_clock") >= 0) return false
-                    if (preset === "volume" && w.cmd && w.cmd.indexOf("kcm_pulseaudio") >= 0) return false
-                    if (preset === "media" && w.cmd && w.cmd.indexOf("plasma-browser-integration") >= 0) return false
-                    if (preset === "trash" && w.cmd && w.cmd.indexOf("trash:/") >= 0) return false
+                    if (preset.length > 0 && _matchesWidgetPresetCmd(preset, w.cmd)) return false
+                    if (preset === "separator" && (w.isSeparator === true || w.type === "separator")) return false
+                    if (preset === "clock" && w.type === "clock") return false
                     return true
                 })
                 if (arr.length !== origLen) {
@@ -742,11 +796,9 @@ QtObject {
                 match = true
             } else if (name.length > 0 && item.name === name) {
                 match = true
-            } else if (preset === "clock" && item.cmd && item.cmd.indexOf("kcm_clock") >= 0) {
+            } else if (preset.length > 0 && _matchesWidgetPresetCmd(preset, item.cmd)) {
                 match = true
-            } else if (preset === "volume" && item.cmd && item.cmd.indexOf("kcm_pulseaudio") >= 0) {
-                match = true
-            } else if (preset === "media" && item.cmd && item.cmd.indexOf("plasma-browser-integration") >= 0) {
+            } else if (preset === "separator" && item.isSeparator === true) {
                 match = true
             }
             if (match) {
@@ -762,9 +814,7 @@ QtObject {
             let match = false
             if (cmd.length > 0 && item.cmd === cmd) match = true
             if (name.length > 0 && item.name === name) match = true
-            if (preset === "clock" && item.cmd && item.cmd.indexOf("kcm_clock") >= 0) match = true
-            if (preset === "volume" && item.cmd && item.cmd.indexOf("kcm_pulseaudio") >= 0) match = true
-            if (preset === "media" && item.cmd && item.cmd.indexOf("plasma-browser-integration") >= 0) match = true
+            if (preset.length > 0 && _matchesWidgetPresetCmd(preset, item.cmd)) match = true
             if (match) {
                 appModel.remove(i)
                 removed = true

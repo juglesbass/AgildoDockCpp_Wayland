@@ -88,6 +88,9 @@ Item {
     property string downloadProgressFileName: ""
     readonly property bool isDownloadsSystemItem: isSystemItem && model.icon === "folder-downloads"
     readonly property bool isFolderStackItem: isSystemItem && model.isFolderStack === true
+    readonly property bool isSeparatorItem: model.isSeparator === true
+        || String(model.cmd || "") === "__separator__"
+        || String(model.cmd || "") === "separator"
     readonly property bool isTrashSystemItem: isSystemItem && (model.icon === "user-trash" || model.icon === "user-trash-full" || (model.cmd && String(model.cmd).includes("trash:/")))
     readonly property real reorderShiftPx: {
         if (!isPinned || reorderDragging) {
@@ -128,7 +131,7 @@ Item {
             icon: model.icon,
             logicalCenter: delegateRoot.myLogicalCenter,
             isLauncher: isLauncherItem,
-            isSeparator: false,
+            isSeparator: delegateRoot.isSeparatorItem,
             isSystem: isSystemItem,
             isWidget: model.isWidget === true,
             isDownloads: isDownloadsSystemItem,
@@ -461,6 +464,21 @@ Item {
         triggerSingleJump()
     }
 
+    property bool _tipRefreshScheduled: false
+
+    function scheduleRefreshNameTip() {
+        if (_tipRefreshScheduled) {
+            return
+        }
+        _tipRefreshScheduled = true
+        Qt.callLater(function() {
+            delegateRoot._tipRefreshScheduled = false
+            if (mouseArea.containsMouse && !hoverDelay.running && !dock.dockContextMenuOpen && !delegateRoot.reorderDragging) {
+                delegateRoot.refreshNameTip()
+            }
+        })
+    }
+
     function refreshNameTip() {
         if (!mouseArea.containsMouse || dock.dockContextMenuOpen || delegateRoot.reorderDragging) {
             dock.hideDockIconTip()
@@ -471,7 +489,9 @@ Item {
             dock.showWindowPreview(appIcon, model.cmd, model.name, model.icon)
             return
         }
-        dock.hideWindowPreviewImmediate()
+        if (dock.isWindowPreviewOpen) {
+            dock.hideWindowPreviewImmediate()
+        }
         var status = ""
         var statusColor = dock.accentIdle
         var hint = ""
@@ -679,16 +699,29 @@ Item {
             onTriggered: delegateRoot.refreshNameTip()
         }
 
+        // Divisor visual quando o item é um Separador adicionado pelo usuário
+        Rectangle {
+            visible: delegateRoot.isSeparatorItem
+            anchors.centerIn: parent
+            width: dock.dockLayoutVertical ? Math.round(delegateRoot.targetIconSize * 0.62) : Math.max(2, Math.round(2 * dock.liveScaleFactor))
+            height: dock.dockLayoutVertical ? Math.max(2, Math.round(2 * dock.liveScaleFactor)) : Math.round(delegateRoot.targetIconSize * 0.62)
+            radius: 1
+            color: dock.themeSeparator
+            opacity: 0.85
+        }
+
         // Renderização nativa em resolução física com mipmap trilinear na GPU (sem cintilação na onda).
         Image {
             id: appIcon
+            visible: !delegateRoot.isSeparatorItem
             readonly property string rawIconSource: delegateRoot.showDownloadFileIcon
                 ? delegateRoot.downloadProgressIcon
                 : (delegateRoot.isTrashSystemItem
                    ? (taskBackend.trashIsEmpty ? "user-trash" : "user-trash-full")
                    : (model.icon ? String(model.icon) : ""))
+            // Com liveAutoThemeByActiveApp ativo, evita re-rasterizar o ícone em CPU a cada troca de foco.
             readonly property string monoHex: dock.liveMonochromeIcons
-                ? String(delegateRoot.isFocused ? dock.accentFocus : dock.themeTextPrimary)
+                ? String((delegateRoot.isFocused && !dock.liveAutoThemeByActiveApp) ? dock.accentFocus : dock.themeTextPrimary)
                 : ""
             readonly property real iconDpr: Math.round(Math.max(1.0, Screen.devicePixelRatio) * 100) / 100
             source: rawIconSource.length > 0
@@ -727,7 +760,12 @@ Item {
             Rectangle {
                 id: hyprIconTile
                 z: -2
-                visible: dock.liveBg3dStyle === 5 && !dock.isTaskbarMode && !delegateRoot.isGhost
+                opacity: (dock.liveBg3dStyle === 5 && !dock.isTaskbarMode && !delegateRoot.isGhost) ? 1.0 : 0.0
+                visible: opacity > 0.005
+                Behavior on opacity {
+                    enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                }
                 anchors.centerIn: parent
                 width: Math.round(parent.width * 1.12)
                 height: Math.round(parent.height * 1.12)
@@ -736,10 +774,10 @@ Item {
                 color: wallTint
                        ? (delegateRoot.isFocused
                           ? dock.hyprWallpaperColors.tileFocus
-                          : (delegateRoot.isHovered ? dock.hyprWallpaperColors.tileHover : dock.hyprWallpaperColors.tileFill))
+                          : (mouseArea.containsMouse ? dock.hyprWallpaperColors.tileHover : dock.hyprWallpaperColors.tileFill))
                        : (delegateRoot.isFocused
                           ? Qt.rgba(1, 1, 1, 0.10)
-                          : (delegateRoot.isHovered ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(1, 1, 1, 0.045)))
+                          : (mouseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(1, 1, 1, 0.045)))
                 border.width: 1
                 border.color: wallTint
                               ? (delegateRoot.isFocused ? dock.hyprWallpaperColors.tileBorderFocus : dock.hyprWallpaperColors.tileBorder)
@@ -1664,7 +1702,7 @@ Item {
             }
 
             if (mouseArea.containsMouse && !hoverDelay.running && !dock.dockContextMenuOpen && !delegateRoot.reorderDragging) {
-                delegateRoot.refreshNameTip()
+                delegateRoot.scheduleRefreshNameTip()
             }
         }
 
@@ -1787,6 +1825,13 @@ Item {
                     ? String(model.folderPath)
                     : model.cmd
                 dock.toggleFolderStack(appIcon, model.name, stackTarget, model.icon)
+                return
+            }
+            if (delegateRoot.isSeparatorItem) {
+                return
+            }
+            if (dock.handleBuiltinWidgetCommand(model.cmd)) {
+                ripple.play()
                 return
             }
             if (delegateRoot.isLaunching) {

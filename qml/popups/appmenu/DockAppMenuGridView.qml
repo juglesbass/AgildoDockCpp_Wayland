@@ -78,7 +78,7 @@ GridView {
                                 height: macAppsGrid.iconPx
                                 sourceSize: Qt.size(macAppsGrid.iconReqPx, macAppsGrid.iconReqPx)
                                 fillMode: Image.PreserveAspectFit
-                                mipmap: true
+                                mipmap: false
                                 smooth: true
                                 antialiasing: true
                                 cache: true
@@ -118,6 +118,7 @@ GridView {
                                     isHidden: false
                                 })
                             } else {
+                                appMenuWin._suggestedDirty = true
                                 taskBackend.launchApp(String(sugDelegate.modelData.cmd || ""))
                                 appMenuWin.closeMenu()
                             }
@@ -140,15 +141,39 @@ GridView {
         }
     }
 
-    // Rolagem padrão nativa do Qt/Hyprland
-    cacheBuffer: Math.round(cellHeight * 1.5)
+    // Rolagem nativa em C++ via Kirigami.WheelHandler + cacheBuffer amplo (0% CPU parado)
+    cacheBuffer: Math.max(height * 2, Math.round(cellHeight * 8))
     reuseItems: true
-    boundsBehavior: Flickable.DragAndOvershootBounds
+    boundsBehavior: Flickable.StopAtBounds
+    maximumFlickVelocity: 6000
+    flickDeceleration: 2400
     highlightMoveDuration: 0
 
-    readonly property bool isScrolling: moving || flicking
+    Timer {
+        id: wheelScrollCooldown
+        interval: 90
+        repeat: false
+    }
+    onContentYChanged: {
+        if (visible && appMenuWin.visible) {
+            wheelScrollCooldown.restart()
+        }
+    }
+
+    readonly property bool isScrolling: moving || flicking || wheelScrollCooldown.running
+
+    Kirigami.WheelHandler {
+        id: gridWheelHandler
+        target: macAppsGrid
+        verticalStepSize: Math.max(84, Math.round(macAppsGrid.cellHeight * 1.15))
+        filterMouseEvents: true
+        keyNavigationEnabled: false
+        scrollFlickableTarget: true
+        blockTargetWheel: true
+    }
 
     function cancelSmoothScroll() {
+        wheelScrollCooldown.stop()
         returnToBounds()
     }
 
@@ -173,9 +198,11 @@ GridView {
         width: macAppsGrid.cellWidth
         height: macAppsGrid.cellHeight
 
-        readonly property bool isHidden: appMenuWin.isAppHiddenFields(model.name, model.cmd)
+        readonly property string itemName: String(model.name || "")
+        readonly property string itemCmd: String(model.cmd || "")
+        readonly property bool isHidden: appMenuWin.isAppHiddenFields(itemName, itemCmd)
         readonly property bool isKeyboardSelected: appMenuWin.keyboardIndex === index
-        readonly property bool itemHovered: (hoverHandler.hovered || actionHover.hovered) && !macAppsGrid.isScrolling
+        readonly property bool itemHovered: hoverHandler.hovered && !macAppsGrid.isScrolling
         readonly property bool itemHighlighted: itemHovered || isKeyboardSelected
 
         Rectangle {
@@ -190,7 +217,7 @@ GridView {
                    ? dock.accentFocus
                    : "transparent"
             border.width: 1
-            Behavior on color { ColorAnimation { duration: 110 } }
+            Behavior on color { enabled: !macAppsGrid.isScrolling; ColorAnimation { duration: 110 } }
         }
 
         HoverHandler { id: hoverHandler }
@@ -211,6 +238,7 @@ GridView {
                         isHidden: appDelegate.isHidden
                     })
                 } else if (mouse.button === Qt.LeftButton) {
+                    appMenuWin._suggestedDirty = true
                     taskBackend.launchApp(model.cmd)
                     appMenuWin.closeMenu()
                 }
@@ -241,12 +269,13 @@ GridView {
                     height: macAppsGrid.iconPx
                     sourceSize: Qt.size(macAppsGrid.iconReqPx, macAppsGrid.iconReqPx)
                     fillMode: Image.PreserveAspectFit
-                    mipmap: true
+                    mipmap: false
                     smooth: true
                     antialiasing: true
                     cache: true
                     scale: appDelegate.itemHighlighted ? 1.06 : 1.0
                     Behavior on scale {
+                        enabled: !macAppsGrid.isScrolling
                         NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
                     }
                 }
@@ -265,41 +294,44 @@ GridView {
             }
         }
 
-        // Botão rápido discreto de ocultar / restaurar ao passar o mouse
-        Rectangle {
-            width: Math.round(18 * dock.liveScaleFactor)
-            height: width
-            radius: width / 2
+        // Botão rápido discreto de ocultar / restaurar carregado sob demanda apenas no hover
+        Loader {
+            active: appDelegate.itemHovered
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.topMargin: Math.round(4 * dock.liveScaleFactor)
             anchors.rightMargin: Math.round(4 * dock.liveScaleFactor)
             z: 20
-            visible: appDelegate.itemHovered
-            scale: actionHover.hovered ? 1.12 : 1.0
 
-            color: appDelegate.isHidden
-                   ? (actionHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.9) : Qt.rgba(0.2, 0.7, 0.4, 0.6))
-                   : (actionHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.9) : Qt.rgba(1, 1, 1, 0.22))
+            sourceComponent: Rectangle {
+                width: Math.round(18 * dock.liveScaleFactor)
+                height: width
+                radius: width / 2
+                scale: actionHover.hovered ? 1.12 : 1.0
 
-            Behavior on scale { NumberAnimation { duration: 120 } }
+                color: appDelegate.isHidden
+                       ? (actionHover.hovered ? Qt.rgba(0.2, 0.8, 0.4, 0.9) : Qt.rgba(0.2, 0.7, 0.4, 0.6))
+                       : (actionHover.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.9) : Qt.rgba(1, 1, 1, 0.22))
 
-            Kirigami.Icon {
-                anchors.centerIn: parent
-                implicitWidth: Math.round(10 * dock.liveScaleFactor)
-                implicitHeight: implicitWidth
-                source: appDelegate.isHidden ? "view-refresh" : "edit-delete"
-                color: "#FFFFFF"
-            }
+                Behavior on scale { NumberAnimation { duration: 120 } }
 
-            HoverHandler { id: actionHover }
+                Kirigami.Icon {
+                    anchors.centerIn: parent
+                    implicitWidth: Math.round(10 * dock.liveScaleFactor)
+                    implicitHeight: implicitWidth
+                    source: appDelegate.isHidden ? "view-refresh" : "edit-delete"
+                    color: "#FFFFFF"
+                }
 
-            TapHandler {
-                onTapped: {
-                    if (appDelegate.isHidden) {
-                        appMenuWin.unhideApp({ name: model.name, cmd: model.cmd })
-                    } else {
-                        appMenuWin.hideApp({ name: model.name, cmd: model.cmd })
+                HoverHandler { id: actionHover }
+
+                TapHandler {
+                    onTapped: {
+                        if (appDelegate.isHidden) {
+                            appMenuWin.unhideApp({ name: appDelegate.itemName, cmd: appDelegate.itemCmd })
+                        } else {
+                            appMenuWin.hideApp({ name: appDelegate.itemName, cmd: appDelegate.itemCmd })
+                        }
                     }
                 }
             }

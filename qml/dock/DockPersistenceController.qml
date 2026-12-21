@@ -13,6 +13,26 @@ Item {
 
     readonly property alias settings: dockSettings
 
+    readonly property int defaultMinimizedWindowsPosition: (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) ? 0 : 2
+    property bool presetTransitionActive: false
+
+    Timer {
+        id: presetTransitionTimer
+        interval: 290
+        repeat: false
+        onTriggered: persistRoot.presetTransitionActive = false
+    }
+
+    function beginPresetTransition() {
+        if (!dockRoot || dockRoot.liveAnimationProfile === 3) {
+            presetTransitionActive = false
+            presetTransitionTimer.stop()
+            return
+        }
+        presetTransitionActive = true
+        presetTransitionTimer.restart()
+    }
+
     Settings {
         id: dockSettings
         category: "General"
@@ -84,7 +104,7 @@ Item {
         property int behaviorAutoHideDelayMs: 900
         property int scrollWheelAction: 0
         property int downloadProgressDisplayMode: 2
-        property int minimizedWindowsPosition: 2
+        property int minimizedWindowsPosition: persistRoot.defaultMinimizedWindowsPosition
         property bool showWindowPreviews: false
         property bool topBarEnabled: true
         property int topBarStyle: 0
@@ -219,6 +239,7 @@ Item {
         const t = DockTheme.presetById(presetName)
         if (!t) return
 
+        beginPresetTransition()
         pushCustomizationHistory()
         dockRoot.livePresetName = presetName
 
@@ -250,6 +271,7 @@ Item {
         const l = DockTheme.layoutPresetById(layoutId)
         if (!l) return
 
+        beginPresetTransition()
         dockRoot.liveBg3dStyle = (l.bg3dStyle !== undefined) ? dockRoot.normalizeBg3dStyle(l.bg3dStyle) : 3
         applyAppearancePreset(l.preset)
         if (l.bg3dStyle !== undefined) {
@@ -284,7 +306,9 @@ Item {
         if (l.topBarDodgeMaximized !== undefined) {
             dockRoot.liveTopBarDodgeMaximized = l.topBarDodgeMaximized === true
         }
-        dockRoot.liveMinimizedWindowsPosition = l.minimizedPos
+        dockRoot.liveMinimizedWindowsPosition = (dockRoot.liveDockTaskbarMode || persistRoot.defaultMinimizedWindowsPosition === 0)
+            ? 0
+            : l.minimizedPos
         if (l.showWindowPreviews !== undefined) {
             dockRoot.liveShowWindowPreviews = l.showWindowPreviews === true
         }
@@ -447,7 +471,9 @@ Item {
         dockRoot.liveDownloadProgressDisplayMode = dockSettings.downloadProgressDisplayMode
         dockRoot.liveMinimizedWindowsPosition = dockRoot.liveDockTaskbarMode
             ? 0
-            : (dockSettings.minimizedWindowsPosition !== undefined ? dockSettings.minimizedWindowsPosition : 2)
+            : (dockSettings.minimizedWindowsPosition !== undefined
+                ? dockSettings.minimizedWindowsPosition
+                : persistRoot.defaultMinimizedWindowsPosition)
         dockRoot.liveShowWindowPreviews = dockSettings.showWindowPreviews !== undefined ? dockSettings.showWindowPreviews : false
         dockRoot.liveTopBarEnabled = dockSettings.topBarEnabled !== undefined ? dockSettings.topBarEnabled : true
         dockRoot.liveTopBarStyle = dockSettings.topBarStyle !== undefined ? dockSettings.topBarStyle : 0

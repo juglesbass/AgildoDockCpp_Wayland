@@ -63,7 +63,7 @@ class DockAudioClient : public QObject
 
     void handleContextState(pa_context *ctx);
     void handleServerInfo(const pa_server_info *info);
-    void handleSinkInfo(const pa_sink_info *info, int eol);
+    void handleSinkInfo(const pa_sink_info *info, int eol, QVariantList &accum);
 
     pa_glib_mainloop *m_mainloop = nullptr;
     pa_context *m_ctx = nullptr;
@@ -80,7 +80,7 @@ class DockAudioClient : public QObject
     int m_defaultChannels = 2;
 
     QVariantList m_sinks;
-    QVariantList m_pendingSinks;
+    quint64 m_sinksRequestGen = 0;
 };
 
 #endif // DOCK_AUDIO_CLIENT_H

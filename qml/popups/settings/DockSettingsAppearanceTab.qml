@@ -83,7 +83,9 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 1
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle === 0
+                opacity: dock.liveBg3dStyle === 0 ? 1.0 : 0.0
+                visible: opacity > 0.005
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 color: Qt.rgba(dock.themeColors.dockR, dock.themeColors.dockG, dock.themeColors.dockB, dock.liveBgOpacity)
             }
 
@@ -92,8 +94,9 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 1
                 radius: Math.max(0, previewBar.radius - 1)
-                visible: dock.liveBg3dStyle !== 0 && !previewBar.isShelfPreview && !previewBar.isHyprNotchPreview
-                opacity: dock.liveBgOpacity
+                opacity: (dock.liveBg3dStyle !== 0 && !previewBar.isShelfPreview && !previewBar.isHyprNotchPreview) ? dock.liveBgOpacity : 0.0
+                visible: opacity > 0.005
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 gradient: Gradient {
                     orientation: Gradient.Vertical
                     GradientStop { position: 0.0; color: dock.liveGradientColorA }
@@ -105,7 +108,10 @@ ColumnLayout {
             // Prateleira 3D em vidro fosco (estilo OS X)
             Loader {
                 anchors.fill: parent
-                active: previewBar.isShelfPreview
+                opacity: previewBar.isShelfPreview ? 1.0 : 0.0
+                visible: opacity > 0.005
+                active: previewBar.isShelfPreview || opacity > 0.005
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 sourceComponent: DockShelf3dBackground {
                     dockRoot: dock
                     slantPx: Math.max(10, Math.round(previewBar.height * 0.48))
@@ -115,7 +121,10 @@ ColumnLayout {
             // Curvas côncavas acopladas na borda (estilo Hyprland)
             Loader {
                 anchors.fill: parent
-                active: previewBar.isHyprNotchPreview
+                opacity: previewBar.isHyprNotchPreview ? 1.0 : 0.0
+                visible: opacity > 0.005
+                active: previewBar.isHyprNotchPreview || opacity > 0.005
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 sourceComponent: DockHyprlandNotchBackground {
                     dockRoot: dock
                     flarePx: Math.max(8, Math.round(previewBar.height * 0.32))
@@ -190,8 +199,10 @@ ColumnLayout {
                 }
             }
 
-            Behavior on radius { NumberAnimation { duration: 120 } }
-            Behavior on height { NumberAnimation { duration: 120 } }
+            Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on anchors.bottomMargin { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         }
 
         // Os icones + indicadores reais. O do meio aparece focado e ampliado.
@@ -954,19 +965,19 @@ ColumnLayout {
             SettingsSegmentedButton {
                 labelText: qsTr("Padrão")
                 selected: dock.liveBg3dStyle === 0
-                onClicked: dock.liveBg3dStyle = 0
+                onClicked: { dock.beginPresetTransition(); dock.liveBg3dStyle = 0 }
             }
             SettingsSegmentedButton {
                 labelText: qsTr("Vidro")
                 selected: dock.liveBg3dStyle === 3 || ((dock.liveBg3dStyle === 4 || dock.liveBg3dStyle === 5) && dock.isTaskbarMode)
-                onClicked: dock.liveBg3dStyle = 3
+                onClicked: { dock.beginPresetTransition(); dock.liveBg3dStyle = 3 }
             }
             SettingsSegmentedButton {
                 labelText: qsTr("Prateleira 3D")
                 enabled: !dock.isTaskbarMode
                 opacity: enabled ? 1.0 : 0.45
                 selected: dock.liveBg3dStyle === 4 && !dock.isTaskbarMode
-                onClicked: dock.liveBg3dStyle = 4
+                onClicked: { dock.beginPresetTransition(); dock.liveBg3dStyle = 4 }
             }
             SettingsSegmentedButton {
                 labelText: qsTr("Hyprland")
@@ -974,6 +985,7 @@ ColumnLayout {
                 opacity: enabled ? 1.0 : 0.45
                 selected: dock.liveBg3dStyle === 5 && !dock.isTaskbarMode
                 onClicked: {
+                    dock.beginPresetTransition()
                     dock.liveBg3dStyle = 5
                     dock.liveDockMargin = 0
                 }

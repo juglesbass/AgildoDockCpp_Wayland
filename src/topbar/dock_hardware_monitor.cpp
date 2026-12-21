@@ -5,10 +5,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMetaObject>
+#include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QVariantMap>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QtMath>
 
 #include <algorithm>
@@ -707,120 +710,143 @@ void DockHardwareMonitor::pollMetrics()
 
 void DockHardwareMonitor::refreshTopProcesses()
 {
-    if (!m_popupOpen || !m_topProcessesExpanded) {
+    if (!m_popupOpen || !m_topProcessesExpanded || m_topProcessesScanning) {
         return;
     }
+    m_topProcessesScanning = true;
 
-    quint64 sysTotal = 0;
-    quint64 sysIdle = 0;
-    {
-        QFile sf(QStringLiteral("/proc/stat"));
-        if (sf.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            parseProcStatCpu(sf.read(512), sysTotal, sysIdle);
+    const QHash<qint64, quint64> prevTicks = m_prevProcTicks;
+    const quint64 prevSysTicks = m_prevProcSystemTicks;
+    QPointer<DockHardwareMonitor> guard(this);
+
+    (void)QtConcurrent::run([guard, prevTicks, prevSysTicks]() {
+        quint64 sysTotal = 0;
+        quint64 sysIdle = 0;
+        {
+            QFile sf(QStringLiteral("/proc/stat"));
+            if (sf.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                DockHardwareMonitor::parseProcStatCpu(sf.read(512), sysTotal, sysIdle);
+            }
         }
-    }
-    const quint64 dSys =
-        (m_prevProcSystemTicks > 0 && sysTotal > m_prevProcSystemTicks) ? (sysTotal - m_prevProcSystemTicks) : 0;
-    const long pageSizeBytes = sysconf(_SC_PAGESIZE);
-    const double pageToMb =
-        (pageSizeBytes > 0) ? (static_cast<double>(pageSizeBytes) / (1024.0 * 1024.0)) : (4096.0 / (1024.0 * 1024.0));
+        const quint64 dSys = (prevSysTicks > 0 && sysTotal > prevSysTicks) ? (sysTotal - prevSysTicks) : 0;
+        const long pageSizeBytes = sysconf(_SC_PAGESIZE);
+        const double pageToMb = (pageSizeBytes > 0) ? (static_cast<double>(pageSizeBytes) / (1024.0 * 1024.0))
+                                                    : (4096.0 / (1024.0 * 1024.0));
 
-    struct ProcRow {
-        QString name;
-        double cpuPct = 0.0;
-        int memMb = 0;
-        double score = 0.0;
-    };
-    QList<ProcRow> rows;
-    QHash<qint64, quint64> nextTicks;
-
-    DIR *dir = opendir("/proc");
-    if (dir) {
-        struct dirent *ent = nullptr;
-        while ((ent = readdir(dir)) != nullptr) {
-            if (ent->d_name[0] < '1' || ent->d_name[0] > '9') {
-                continue;
-            }
-            bool okPid = false;
-            const qint64 pid = QByteArray(ent->d_name).toLongLong(&okPid);
-            if (!okPid) {
-                continue;
-            }
-            QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
-            if (!f.open(QIODevice::ReadOnly)) {
-                continue;
-            }
-            const QByteArray raw = f.read(512);
-            const qsizetype lp = raw.indexOf('(');
-            const qsizetype rp = raw.lastIndexOf(')');
-            if (lp < 0 || rp <= lp + 1) {
-                continue;
-            }
-            const QString comm = QString::fromUtf8(raw.mid(lp + 1, rp - lp - 1));
-            const QList<QByteArray> fields = raw.mid(rp + 2).split(' ');
-            if (fields.size() < 22) {
-                continue;
-            }
-            // Após ')': [11]=utime, [12]=stime, [21]=rss (em páginas)
-            const quint64 utime = fields.at(11).toULongLong();
-            const quint64 stime = fields.at(12).toULongLong();
-            const qint64 rssPages = fields.at(21).toLongLong();
-            const quint64 procTicks = utime + stime;
-            nextTicks.insert(pid, procTicks);
-
+        struct ProcRow {
+            QString name;
             double cpuPct = 0.0;
-            if (dSys > 0 && m_prevProcTicks.contains(pid)) {
-                const quint64 prevT = m_prevProcTicks.value(pid);
-                if (procTicks >= prevT) {
-                    cpuPct = (static_cast<double>(procTicks - prevT) * 100.0) / static_cast<double>(dSys);
+            int memMb = 0;
+            double score = 0.0;
+        };
+        QList<ProcRow> rows;
+        QHash<qint64, quint64> nextTicks;
+
+        DIR *dir = opendir("/proc");
+        if (dir) {
+            struct dirent *ent = nullptr;
+            while ((ent = readdir(dir)) != nullptr) {
+                if (ent->d_name[0] < '1' || ent->d_name[0] > '9') {
+                    continue;
                 }
-            }
-            // Memória privada real via /proc/<pid>/statm (resident - shared), alinhada ao Monitor do Sistema.
-            qint64 privatePages = qMax<qint64>(0, rssPages);
-            QFile statmFile(QStringLiteral("/proc/%1/statm").arg(pid));
-            if (statmFile.open(QIODevice::ReadOnly)) {
-                const QList<QByteArray> sm = statmFile.read(128).trimmed().split(' ');
-                if (sm.size() >= 3) {
-                    const qint64 resP = sm.at(1).toLongLong();
-                    const qint64 shrP = sm.at(2).toLongLong();
-                    if (resP >= shrP) {
-                        privatePages = resP - shrP;
+                bool okPid = false;
+                const qint64 pid = QByteArray(ent->d_name).toLongLong(&okPid);
+                if (!okPid) {
+                    continue;
+                }
+                QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
+                if (!f.open(QIODevice::ReadOnly)) {
+                    continue;
+                }
+                const QByteArray raw = f.read(512);
+                const qsizetype lp = raw.indexOf('(');
+                const qsizetype rp = raw.lastIndexOf(')');
+                if (lp < 0 || rp <= lp + 1) {
+                    continue;
+                }
+                const QString comm = QString::fromUtf8(raw.mid(lp + 1, rp - lp - 1));
+                const QList<QByteArray> fields = raw.mid(rp + 2).split(' ');
+                if (fields.size() < 22) {
+                    continue;
+                }
+                // Após ')': [11]=utime, [12]=stime, [21]=rss (em páginas)
+                const quint64 utime = fields.at(11).toULongLong();
+                const quint64 stime = fields.at(12).toULongLong();
+                const qint64 rssPages = fields.at(21).toLongLong();
+                const quint64 procTicks = utime + stime;
+                nextTicks.insert(pid, procTicks);
+
+                double cpuPct = 0.0;
+                if (dSys > 0 && prevTicks.contains(pid)) {
+                    const quint64 prevT = prevTicks.value(pid);
+                    if (procTicks >= prevT) {
+                        cpuPct = (static_cast<double>(procTicks - prevT) * 100.0) / static_cast<double>(dSys);
                     }
                 }
+                // Memória privada real via /proc/<pid>/statm (resident - shared), alinhada ao Monitor do Sistema.
+                qint64 privatePages = qMax<qint64>(0, rssPages);
+                QFile statmFile(QStringLiteral("/proc/%1/statm").arg(pid));
+                if (statmFile.open(QIODevice::ReadOnly)) {
+                    const QList<QByteArray> sm = statmFile.read(128).trimmed().split(' ');
+                    if (sm.size() >= 3) {
+                        const qint64 resP = sm.at(1).toLongLong();
+                        const qint64 shrP = sm.at(2).toLongLong();
+                        if (resP >= shrP) {
+                            privatePages = resP - shrP;
+                        }
+                    }
+                }
+                const int memMb = qMax(0, qRound(static_cast<double>(privatePages) * pageToMb));
+                if (memMb < 8 && cpuPct < 0.5) {
+                    continue;
+                }
+                ProcRow r;
+                r.name = comm;
+                r.cpuPct = cpuPct;
+                r.memMb = memMb;
+                r.score = cpuPct * 40.0 + static_cast<double>(memMb);
+                rows.append(r);
             }
-            const int memMb = qMax(0, qRound(static_cast<double>(privatePages) * pageToMb));
-            if (memMb < 8 && cpuPct < 0.5) {
-                continue;
-            }
-            ProcRow r;
-            r.name = comm;
-            r.cpuPct = cpuPct;
-            r.memMb = memMb;
-            r.score = cpuPct * 40.0 + static_cast<double>(memMb);
-            rows.append(r);
+            closedir(dir);
         }
-        closedir(dir);
-    }
 
-    const bool hasBaseline = (dSys > 0);
-    m_prevProcTicks = std::move(nextTicks);
-    m_prevProcSystemTicks = sysTotal;
+        const bool hasBaseline = (dSys > 0);
+        std::sort(rows.begin(), rows.end(), [](const ProcRow &a, const ProcRow &b) { return a.score > b.score; });
 
-    std::sort(rows.begin(), rows.end(), [](const ProcRow &a, const ProcRow &b) { return a.score > b.score; });
+        QVariantList top;
+        const int limit = qMin(3, static_cast<int>(rows.size()));
+        for (int i = 0; i < limit; ++i) {
+            QVariantMap m;
+            m.insert(QStringLiteral("name"), rows.at(i).name);
+            m.insert(QStringLiteral("cpuText"), hasBaseline
+                                                    ? (QString::number(rows.at(i).cpuPct, 'f', 1) + QLatin1Char('%'))
+                                                    : QStringLiteral("…"));
+            m.insert(QStringLiteral("memText"), QString::number(rows.at(i).memMb) + QStringLiteral(" MB"));
+            top.append(m);
+        }
 
-    QVariantList top;
-    const int limit = qMin(3, static_cast<int>(rows.size()));
-    for (int i = 0; i < limit; ++i) {
-        QVariantMap m;
-        m.insert(QStringLiteral("name"), rows.at(i).name);
-        m.insert(QStringLiteral("cpuText"),
-                 hasBaseline ? (QString::number(rows.at(i).cpuPct, 'f', 1) + QLatin1Char('%')) : QStringLiteral("…"));
-        m.insert(QStringLiteral("memText"), QString::number(rows.at(i).memMb) + QStringLiteral(" MB"));
-        top.append(m);
-    }
-
-    if (top != m_topProcesses) {
-        m_topProcesses = std::move(top);
-        emit topProcessesChanged();
-    }
+        DockHardwareMonitor *self = guard.data();
+        if (!self) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            self,
+            [guard, nextTicks = std::move(nextTicks), sysTotal, top = std::move(top)]() mutable {
+                DockHardwareMonitor *alvo = guard.data();
+                if (!alvo) {
+                    return;
+                }
+                alvo->m_topProcessesScanning = false;
+                if (!alvo->m_popupOpen || !alvo->m_topProcessesExpanded) {
+                    return;
+                }
+                alvo->m_prevProcTicks = std::move(nextTicks);
+                alvo->m_prevProcSystemTicks = sysTotal;
+                if (top != alvo->m_topProcesses) {
+                    alvo->m_topProcesses = std::move(top);
+                    emit alvo->topProcessesChanged();
+                }
+            },
+            Qt::QueuedConnection);
+    });
 }

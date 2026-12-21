@@ -9,10 +9,23 @@ ColumnLayout {
     required property var settingsWin
     required property var dock
 
-    function hasSavedProfile(name, profilesJson) {
+    property string profileIoMsg: ""
+    property bool profileIoError: false
+
+    function hasSavedProfile(profileEntry, profilesJson) {
         try {
             const profiles = JSON.parse(profilesJson || "{}")
-            return Boolean(profiles && profiles[name])
+            if (!profiles || !profileEntry) return false
+            if (typeof profileEntry === "string") {
+                return Boolean(profiles[profileEntry])
+            }
+            if (profileEntry.key && profiles[profileEntry.key]) return true
+            if (Array.isArray(profileEntry.legacyKeys)) {
+                for (let i = 0; i < profileEntry.legacyKeys.length; ++i) {
+                    if (profiles[profileEntry.legacyKeys[i]]) return true
+                }
+            }
+            return false
         } catch (e) {
             return false
         }
@@ -236,11 +249,15 @@ ColumnLayout {
             // Eram seis botoes para tres perfis, e obrigava a
             // ler o nome duas vezes para encontrar o certo.
             Repeater {
-                model: [qsTr("Trabalho"), qsTr("Gaming"), qsTr("Streaming")]
+                model: [
+                    { key: "work", legacyKeys: ["Trabalho", "Work"], label: qsTr("Trabalho") },
+                    { key: "gaming", legacyKeys: ["Gaming"], label: qsTr("Gaming") },
+                    { key: "streaming", legacyKeys: ["Streaming"], label: qsTr("Streaming") }
+                ]
 
                 RowLayout {
                     id: profRow
-                    required property string modelData
+                    required property var modelData
                     readonly property bool hasSaved: tweaksTab.hasSavedProfile(profRow.modelData, dock.liveProfilesJson)
                     property bool confirmOverwrite: false
                     property bool justSaved: false
@@ -262,7 +279,7 @@ ColumnLayout {
                     }
 
                     Label {
-                        text: profRow.modelData
+                        text: profRow.modelData.label
                         color: settingsWin.uiTextPrimary
                         font.pixelSize: settingsWin.fsBody
                         Layout.preferredWidth: 110
@@ -274,7 +291,7 @@ ColumnLayout {
                         enabled: profRow.hasSaved
                         opacity: enabled ? 1.0 : 0.48
                         text: qsTr("Aplicar")
-                        onClicked: aplicarPerfil(profRow.modelData)
+                        onClicked: settingsWin.aplicarPerfil(profRow.modelData.key, profRow.modelData.legacyKeys)
                     }
                     SettingsActionBtn {
                         highlighted: profRow.confirmOverwrite
@@ -286,7 +303,7 @@ ColumnLayout {
                             } else {
                                 confirmTimer.stop()
                                 profRow.confirmOverwrite = false
-                                salvarPerfil(profRow.modelData)
+                                settingsWin.salvarPerfil(profRow.modelData.key, profRow.modelData.legacyKeys)
                                 profRow.justSaved = true
                                 savedTimer.restart()
                             }
@@ -544,16 +561,52 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                SettingsActionBtn { text: qsTr("Exportar perfis"); onClicked: taskBackend.writeUserJsonFile("profiles_export.json", dock.liveProfilesJson) }
+                SettingsActionBtn {
+                    text: qsTr("Exportar perfis")
+                    onClicked: {
+                        const ok = taskBackend.writeUserJsonFile("profiles_export.json", dock.liveProfilesJson || "{}")
+                        tweaksTab.profileIoError = !ok
+                        tweaksTab.profileIoMsg = ok
+                            ? qsTr("Perfis exportados para profiles_export.json.")
+                            : qsTr("Falha ao gravar profiles_export.json.")
+                    }
+                }
                 SettingsActionBtn {
                     text: qsTr("Importar perfis")
                     onClicked: {
                         const raw = taskBackend.readUserJsonFile("profiles_export.json")
-                        if (raw !== "") dock.liveProfilesJson = raw
+                        if (!raw || raw.trim().length === 0) {
+                            tweaksTab.profileIoError = true
+                            tweaksTab.profileIoMsg = qsTr("Arquivo profiles_export.json não encontrado.")
+                            return
+                        }
+                        try {
+                            const parsed = JSON.parse(raw)
+                            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                                tweaksTab.profileIoError = true
+                                tweaksTab.profileIoMsg = qsTr("profiles_export.json não contém perfis válidos.")
+                                return
+                            }
+                            dock.liveProfilesJson = raw
+                            tweaksTab.profileIoError = false
+                            tweaksTab.profileIoMsg = qsTr("Perfis importados de profiles_export.json.")
+                        } catch (e) {
+                            tweaksTab.profileIoError = true
+                            tweaksTab.profileIoMsg = qsTr("Erro de JSON ao ler profiles_export.json.")
+                        }
                     }
                 }
                 SettingsActionBtn { text: qsTr("Desfazer"); onClicked: dock.undoCustomization() }
                 SettingsActionBtn { text: qsTr("Refazer"); onClicked: dock.redoCustomization() }
+            }
+
+            Label {
+                visible: tweaksTab.profileIoMsg.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: tweaksTab.profileIoMsg
+                font.pixelSize: settingsWin.fsHint
+                color: tweaksTab.profileIoError ? settingsWin.uiDanger : settingsWin.uiSuccess
             }
 
             Label { text: qsTr("Widgets/Plugins leves (JSON array)"); font.weight: Font.DemiBold; font.pixelSize: settingsWin.fsBody; color: settingsWin.uiTextPrimary }
@@ -563,25 +616,28 @@ ColumnLayout {
                 spacing: 6
                 SettingsActionBtn {
                     text: qsTr("+ Monitor")
-                    onClicked: adicionarWidgetPreset({
+                    onClicked: settingsWin.adicionarWidgetPreset({
                         name: qsTr("Monitor"),
                         icon: "utilities-system-monitor",
-                        cmd: "plasma-systemmonitor"
+                        cmd: "agildodock://sysmon"
                     })
                 }
                 SettingsActionBtn {
                     text: qsTr("+ Separador")
-                    onClicked: adicionarWidgetPreset({
+                    onClicked: settingsWin.adicionarWidgetPreset({
                         name: qsTr("Separador"),
                         icon: "draw-separator",
-                        type: "separator"
+                        cmd: "__separator__",
+                        type: "separator",
+                        isSeparator: true
                     })
                 }
                 SettingsActionBtn {
                     text: qsTr("+ Relógio")
-                    onClicked: adicionarWidgetPreset({
+                    onClicked: settingsWin.adicionarWidgetPreset({
                         name: qsTr("Relógio"),
-                        icon: "clock",
+                        icon: "preferences-system-time",
+                        cmd: "agildodock://clock",
                         type: "clock"
                     })
                 }

@@ -839,7 +839,8 @@ void DockTopBarBackend::connectWifiNetwork(const QString &ssid)
         return;
     }
 
-    // Rede protegida por senha ainda não salva: abre configurações nativas do KDE para credenciais.
+    // Rede protegida por senha ainda não salva: informa via OSD e abre gerenciador de rede para credenciais.
+    triggerOsd(QStringLiteral("network-wireless-symbolic"), tr("Senha necessária"), 100, trimmed, false);
     openSystemSettings(QStringLiteral("kcm_networkmanagement"));
 }
 

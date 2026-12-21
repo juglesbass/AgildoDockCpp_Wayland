@@ -40,12 +40,14 @@ Item {
     // liberta. A transicao e' lenta de proposito -- um piscar seria pior do que
     // o artefacto que evita.
     property bool haJanelaAtras: false
+    property bool _snapFadeImmediate: false
     property real fade: haJanelaAtras ? 0.0 : 1.0
     Behavior on fade {
+        enabled: !lens._snapFadeImmediate
         NumberAnimation { duration: 260; easing.type: Easing.InOutQuad }
     }
 
-    function refreshWindowBehind() {
+    function refreshWindowBehind(snapImmediate) {
         if (!lens.operacional || !lens.visible)
             return
         if (typeof taskBackend === "undefined" || !taskBackend)
@@ -60,24 +62,37 @@ Item {
         //
         // O rebordo chega a amostrar uns pixeis para fora da barra, mas sao
         // poucos e no extremo da curva -- nao se ve' a diferenca.
-        const probeX = lens.vertical ? lens.barRestScreenX : lens.barScreenX
-        const probeY = lens.vertical ? lens.barScreenY : lens.barRestScreenY
-        lens.haJanelaAtras = taskBackend.areaHasWindowBehind(
+        // Em multi-monitor, areaHasWindowBehind recebe coordenadas virtuais globais do compositor
+        // (enquanto barScreenX/Y permanecem locais ao monitor 0..Screen.width para o recorte do wallpaper).
+        const screenOffX = Screen.virtualX || 0
+        const screenOffY = Screen.virtualY || 0
+        const probeX = screenOffX + (lens.vertical ? lens.barRestScreenX : lens.barScreenX)
+        const probeY = screenOffY + (lens.vertical ? lens.barScreenY : lens.barRestScreenY)
+        const behind = taskBackend.areaHasWindowBehind(
                     Math.round(probeX),
                     Math.round(probeY),
                     Math.round(lens.width),
                     Math.round(lens.height))
+        const shouldSnap = snapImmediate === true
+            || (dockRoot && (dockRoot.dockRetracted || dockRoot.dockSurfaceRetracted || dockRoot.dockSlideAnimating))
+        if (shouldSnap) {
+            lens._snapFadeImmediate = true
+            lens.haJanelaAtras = behind
+            lens._snapFadeImmediate = false
+        } else {
+            lens.haJanelaAtras = behind
+        }
     }
 
     Timer {
         id: windowBehindDebounce
         interval: 120
         repeat: false
-        onTriggered: lens.refreshWindowBehind()
+        onTriggered: lens.refreshWindowBehind(false)
     }
 
-    onOperacionalChanged: if (operacional) refreshWindowBehind()
-    onVisibleChanged: if (visible) refreshWindowBehind()
+    onOperacionalChanged: if (operacional) refreshWindowBehind(true)
+    onVisibleChanged: if (visible) refreshWindowBehind(true)
     // Evita consultar areaHasWindowBehind() em C++ a cada frame da onda ou abertura de miniatura enquanto a barra expande.
     onBarScreenXChanged: {
         if (operacional && visible && !dockRoot.waveActiveMotion && !dockRoot.rowSpanAnimating && dockRoot.waveAmplitude < 0.01) {
@@ -85,7 +100,22 @@ Item {
         }
     }
     onBarRestScreenYChanged: if (operacional && visible) windowBehindDebounce.restart()
-    Component.onCompleted: if (operacional && visible) refreshWindowBehind()
+    Component.onCompleted: if (operacional && visible) refreshWindowBehind(true)
+
+    Connections {
+        target: dockRoot
+        enabled: lens.operacional && lens.visible
+        function onDockRetractedChanged() {
+            if (!dockRoot.dockRetracted) {
+                lens.refreshWindowBehind(true)
+            }
+        }
+        function onDockSurfaceRetractedChanged() {
+            if (!dockRoot.dockSurfaceRetracted) {
+                lens.refreshWindowBehind(true)
+            }
+        }
+    }
 
     // Reativo a eventos de janela do compositor (Plasma Wayland nativo / Hyprland).
     Connections {
@@ -221,7 +251,8 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
-        visible: lens.operacional && lens.recorteValido
+        visible: (!dockRoot || !dockRoot.dockSurfaceRetracted)
+                 && lens.operacional && lens.recorteValido
                  && wallImg.status === Image.Ready && lens.fade > 0.004
         blending: true
         fragmentShader: "qrc:/agildodock/shaders/glasslens.frag.qsb"

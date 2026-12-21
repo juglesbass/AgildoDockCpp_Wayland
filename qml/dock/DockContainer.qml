@@ -1,5 +1,5 @@
-import QtQuick 2.15
-import QtQuick.Layouts 1.15
+import QtQuick
+import QtQuick.Layouts
 
 Item {
     id: containerRoot
@@ -40,6 +40,25 @@ Item {
 
     function syncBlurAfterStyleChange() {
         dockBg.syncBlurAfterStyleChange()
+    }
+
+    function _forcePositionerTree(item) {
+        if (!item || !item.children) {
+            return
+        }
+        for (var i = 0; i < item.children.length; ++i) {
+            _forcePositionerTree(item.children[i])
+        }
+        if (typeof item.forceLayout === "function") {
+            item.forceLayout()
+        }
+    }
+
+    function forceDockRowLayout() {
+        var host = containerRoot.dockRoot.dockLayoutVertical ? mainColumnLoader.item : mainRowLoader.item
+        if (host) {
+            _forcePositionerTree(host)
+        }
     }
 
     // Expande as divisórias proporcionalmente com a mesma curva cos² dos ícones,
@@ -114,25 +133,17 @@ Item {
                 ? Math.round(bgY + 12 * scf)
                 : Math.round(bgY + dockBg.height - trashSpan - sz - 8 * scf)
             var clampedVY = Math.max(0, Math.min(Math.max(0, winH - sz), vY))
-            if (d.dockSurfaceRetracted) {
-                taskBackend.reportMinimizedZoneFallbackGeometry(0, clampedVY, Math.max(1, winW), Math.min(sz, winH))
-            } else {
-                var vX = Math.round(bgX + (dockBg.width - sz) * 0.5)
-                var clampedVX = Math.max(0, Math.min(Math.max(0, winW - sz), vX))
-                taskBackend.reportMinimizedZoneFallbackGeometry(clampedVX, clampedVY, Math.min(sz, winW), Math.min(sz, winH))
-            }
+            var vX = Math.round(bgX + (dockBg.width - sz) * 0.5)
+            var clampedVX = Math.max(0, Math.min(Math.max(0, winW - sz), vX))
+            taskBackend.reportMinimizedZoneFallbackGeometry(clampedVX, clampedVY, Math.min(sz, winW), Math.min(sz, winH))
         } else {
             var hX = d.liveMinimizedWindowsPosition === 1
                 ? Math.round(bgX + 12 * scf)
                 : Math.round(bgX + dockBg.width - trashSpan - sz - 8 * scf)
             var clampedHX = Math.max(0, Math.min(Math.max(0, winW - sz), hX))
-            if (d.dockSurfaceRetracted) {
-                taskBackend.reportMinimizedZoneFallbackGeometry(clampedHX, 0, Math.min(sz, winW), Math.max(1, winH))
-            } else {
-                var hY = Math.round(bgY + (dockBg.height - sz) * 0.5)
-                var clampedHY = Math.max(0, Math.min(Math.max(0, winH - sz), hY))
-                taskBackend.reportMinimizedZoneFallbackGeometry(clampedHX, clampedHY, Math.min(sz, winW), Math.min(sz, winH))
-            }
+            var hY = Math.round(bgY + (dockBg.height - sz) * 0.5)
+            var clampedHY = Math.max(0, Math.min(Math.max(0, winH - sz), hY))
+            taskBackend.reportMinimizedZoneFallbackGeometry(clampedHX, clampedHY, Math.min(sz, winW), Math.min(sz, winH))
         }
     }
 
@@ -166,78 +177,122 @@ Item {
         }
     }
 
-    property real dockSlidePixels: dockRoot.dockRetracted ? dockRoot.dockRetractSlidePixels : 0
-    readonly property bool slideAnimating: dockSlideAnim.running
-    readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - (dockSlidePixels / Math.max(1.0, dockRoot.dockRetractSlidePixels))))
+    // Deslize guiado por FrameAnimation travado no wl_surface.frame VSync do Wayland:
+    // elimina o batimento entre QUnifiedTimer (16 ms) e 60 Hz (16,67 ms), saltos no 1º quadro
+    // após repouso e tremulação subpixel (Translate alinhado em pixels físicos do monitor).
+    property real slideNorm: dockRoot.dockRetracted ? 1.0 : 0.0
+    property bool slideAnimating: false
+    property real _slideStartNorm: 0.0
+    property real _slideTargetNorm: 0.0
+    property real _slideElapsedMs: 0.0
+    property real _slideDurationMs: 320.0
+    property bool _slideRetracting: false
+    property bool _slideFirstFrame: false
+
+    readonly property real dockSlidePixels: slideNorm * dockRoot.dockRetractSlidePixels
+    readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - slideNorm))
+    readonly property bool isNotchSlide: dockRoot.liveBg3dStyle === 5 && !dockRoot.isTaskbarMode
     property real startupOpacity: 0.0
-    opacity: startupOpacity * ((dockRoot.liveAnimationProfile === 3)
-        ? (dockRoot.dockRetracted ? 0.0 : 1.0)
-        : Math.min(1.0, Math.pow(slideProgress, 0.32)))
-    Behavior on dockSlidePixels {
-        id: dockSlideBehavior
-        enabled: typeof settingsWin !== "undefined" && settingsWin ? !settingsWin.visible : true
-        NumberAnimation {
-            id: dockSlideAnim
+    // Quando recolhida fora da tela (dockSurfaceRetracted), opacity = 0 bloqueia a subárvore
+    // no SceneGraph (QSGOpacityNode::isSubtreeBlocked -> 0 draw calls / 0% GPU / buffer alfa 0)
+    // SEM derrubar effectiveVisible dos Row/Column no Qt 6 (que zerava a largura medida de mainRow
+    // e fazia o dockBg subir estreito e alargar um instante depois dos ícones).
+    // Durante toda a subida/descida a opacidade permanece 1.0 (deslize físico puro a partir da borda),
+    // evitando FBO temporário e evitando cruzar o ignore_alpha do blur no meio da subida.
+    enabled: !dockRoot.dockSurfaceRetracted
+    opacity: (dockRoot.dockSurfaceRetracted || (dockRoot.liveAnimationProfile === 3 && dockRoot.dockRetracted))
+        ? 0.0
+        : startupOpacity
 
-            // A direccao sai do targetValue do proprio Behavior, NAO de
-            // dockRoot.dockRetracted.
-            //
-            // O dockRetracted muda no mesmo instante em que a animacao
-            // arranca, e a ordem entre a reavaliacao do binding do easing e o
-            // arranque nao e' garantida. Na pratica a SUBIDA apanhava a curva
-            // de saida (easeInCubic: arranque lento, depois acelera), o que se
-            // sentia como um atraso seguido de solavanco.
-            //
-            // O targetValue ja' esta' correcto quando a animacao arranca:
-            // > 0 significa que a doca vai para fora de campo (recolher).
-            readonly property bool retracting: dockSlideBehavior.targetValue > 0
+    function _finishSlideTransition() {
+        slideAnimating = false
+        if (dockRoot.dockRetracted && !dockRoot.dockHovered) {
+            dockRoot.resetWaveCollapsedImmediate()
+            containerRoot.forceDockRowLayout()
+        }
+        dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
+        if (dockRoot.dockSurfaceRetracted) {
+            dockBg.resetBlurCache()
+            dockBg.updateBlurNative(true)
+        } else {
+            dockBg.updateBlurNative(true)
+        }
+        containerRoot.dockRoot.refreshPointerInputMask()
+        containerRoot.syncMinimizedZoneGeometry(true)
+        containerRoot.dockRoot.scheduleIconGeometrySync()
+    }
 
-            duration: DockTheme.slideDuration(dockRoot.liveAnimationProfile, retracting)
-            easing.type: DockTheme.slideEasingType(dockRoot.liveAnimationProfile)
-            easing.overshoot: DockTheme.slideEasingOvershoot(dockRoot.liveAnimationProfile)
-            easing.bezierCurve: DockTheme.slideBezier(retracting)
-            onRunningChanged: {
-                if (!running) {
-                    // A doca terminou de deslizar: so' agora a superficie pode
-                    // encolher para a faixa de espreita, sem cortar a animacao.
-                    dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
-                    dockBg.resetBlurCache()
-                    dockBg.updateBlurNative(false)
-                    containerRoot.syncMinimizedZoneGeometry(true)
-                    containerRoot.dockRoot.scheduleIconGeometrySync()
-                }
+    function _startSlideForRetracted(retracted) {
+        var target = retracted ? 1.0 : 0.0
+        var instant = dockRoot.liveAnimationProfile === 3
+            || (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible)
+        var dist = Math.abs(target - slideNorm)
+        if (instant || dist < 0.0005) {
+            slideNorm = target
+            _finishSlideTransition()
+            return
+        }
+        _slideStartNorm = slideNorm
+        _slideTargetNorm = target
+        _slideRetracting = target > slideNorm
+        _slideDurationMs = Math.max(1.0, Math.round(DockTheme.slideDuration(dockRoot.liveAnimationProfile, _slideRetracting) * dist))
+        _slideElapsedMs = 0.0
+        _slideFirstFrame = true
+        slideAnimating = true
+    }
+
+    Connections {
+        target: dockRoot
+        function onDockRetractedChanged() {
+            containerRoot._startSlideForRetracted(dockRoot.dockRetracted)
+        }
+    }
+
+    FrameAnimation {
+        id: dockSlideClock
+        running: containerRoot.slideAnimating
+        onTriggered: {
+            // No 1º quadro após repouso, frameTime pode vir zerado ou trazer a lacuna ociosa:
+            // fixa exatamente 1 quadro (16,67 ms) e limita eventuais picos a 25 ms.
+            var dtMs = containerRoot._slideFirstFrame
+                ? (1000.0 / 60.0)
+                : (frameTime > 0 ? Math.min(25.0, Math.max(1.0, frameTime * 1000.0)) : (1000.0 / 60.0))
+            containerRoot._slideFirstFrame = false
+            containerRoot._slideElapsedMs += dtMs
+            var u = Math.min(1.0, containerRoot._slideElapsedMs / Math.max(1.0, containerRoot._slideDurationMs))
+            var eased = DockTheme.evalSlideCurve(u, containerRoot._slideRetracting)
+            containerRoot.slideNorm = containerRoot._slideStartNorm
+                + ((containerRoot._slideTargetNorm - containerRoot._slideStartNorm) * eased)
+            dockBg.updateBlurNative(true)
+            if (u >= 1.0) {
+                containerRoot.slideNorm = containerRoot._slideTargetNorm
+                containerRoot._finishSlideTransition()
             }
         }
     }
+
+    readonly property real _slideDpr: Math.max(1.0, Screen.devicePixelRatio || 1.0)
+    readonly property real snappedSlidePixels: Math.round(dockSlidePixels * _slideDpr) / _slideDpr
+
     transform: [
         Scale {
-            readonly property real s: (dockRoot.liveAnimationProfile === 3)
+            // No tema Hyprland Notch (acoplado à borda da tela), Translate puro evita
+            // shimmer subpixel na linha de 1 px e deformação lateral das curvas côncavas na entrada.
+            readonly property bool disableSlideScale: dockRoot.liveAnimationProfile === 3
+                || containerRoot.isNotchSlide
+            readonly property real s: disableSlideScale
                 ? 1.0
-                : (0.91 + (0.09 * containerRoot.slideProgress))
+                : (0.94 + (0.06 * containerRoot.slideProgress))
             xScale: s
             yScale: s
             origin.x: dockRoot.liveDockEdge === 2 ? 0 : (dockRoot.liveDockEdge === 3 ? containerRoot.width : containerRoot.width * 0.5)
             origin.y: dockRoot.liveDockEdge === 1 ? 0 : (dockRoot.liveDockEdge === 0 ? containerRoot.height : containerRoot.height * 0.5)
         },
         Translate {
-            x: dockRoot.liveDockEdge === 2 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 3 ? containerRoot.dockSlidePixels : 0)
-            y: dockRoot.liveDockEdge === 1 ? -containerRoot.dockSlidePixels : (dockRoot.liveDockEdge === 0 ? containerRoot.dockSlidePixels : 0)
+            x: dockRoot.liveDockEdge === 2 ? -containerRoot.snappedSlidePixels : (dockRoot.liveDockEdge === 3 ? containerRoot.snappedSlidePixels : 0)
+            y: dockRoot.liveDockEdge === 1 ? -containerRoot.snappedSlidePixels : (dockRoot.liveDockEdge === 0 ? containerRoot.snappedSlidePixels : 0)
         }
     ]
-
-    onDockSlidePixelsChanged: {
-        if (dockSlideAnim.running) {
-            dockBg.updateBlurNative(true)
-        } else {
-            // Sem animacao (perfil "sem animacao", ou mudanca instantanea): o
-            // onRunningChanged acima nunca dispara, entao sincronizamos aqui.
-            dockRoot.dockSurfaceRetracted = dockRoot.dockRetracted
-            dockBg.resetBlurCache()
-            dockBg.updateBlurNative(false)
-            containerRoot.syncMinimizedZoneGeometry(true)
-            containerRoot.dockRoot.scheduleIconGeometrySync()
-        }
-    }
 
     // Valor inicial imperativo (não binding reativo): NumberAnimation não quebra bindings
     // no Qt Quick, então depender de liveScaleFactor/dockBarHeightPx/liveDockMargin aqui
@@ -321,7 +376,7 @@ Item {
     Loader {
         id: mainRowLoader
         active: !containerRoot.dockRoot.dockLayoutVertical
-        x: dockBg.x + ((dockBg.width - width) * 0.5)
+        x: ((containerRoot.width - width) * 0.5) + (containerRoot.dockRoot.isTaskbarMode ? 0 : Math.round(containerRoot.dockRoot.liveDockOffsetX))
         y: dockBg.y
         sourceComponent: Component {
             id: horizontalRowComp
@@ -676,7 +731,7 @@ Item {
         id: mainColumnLoader
         active: containerRoot.dockRoot.dockLayoutVertical
         x: dockBg.x
-        y: dockBg.y + ((dockBg.height - height) * 0.5)
+        y: ((containerRoot.height - height) * 0.5) + (containerRoot.dockRoot.isTaskbarMode ? 0 : Math.round(containerRoot.dockRoot.liveDockOffsetY))
         sourceComponent: Component {
             id: verticalColComp
             Column {

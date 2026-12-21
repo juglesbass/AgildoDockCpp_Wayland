@@ -62,6 +62,7 @@ Item {
             const rHasPix = r.hasPixmap === true
             const rPixRev = Number(r.pixmapRev || 0)
             const rAtt = r.attention === true
+            const rItemIsMenu = r.itemIsMenu === true
             if (foundIdx >= 0) {
                 const row = hiddenTrayModel.get(foundIdx)
                 if (row.title !== rTitle) hiddenTrayModel.setProperty(foundIdx, "title", rTitle)
@@ -69,6 +70,7 @@ Item {
                 if (row.hasPixmap !== rHasPix) hiddenTrayModel.setProperty(foundIdx, "hasPixmap", rHasPix)
                 if (row.pixmapRev !== rPixRev) hiddenTrayModel.setProperty(foundIdx, "pixmapRev", rPixRev)
                 if (row.attention !== rAtt) hiddenTrayModel.setProperty(foundIdx, "attention", rAtt)
+                if (row.itemIsMenu !== rItemIsMenu) hiddenTrayModel.setProperty(foundIdx, "itemIsMenu", rItemIsMenu)
             } else {
                 hiddenTrayModel.append({
                     key: rKey,
@@ -78,7 +80,8 @@ Item {
                     iconName: rIcon,
                     hasPixmap: rHasPix,
                     pixmapRev: rPixRev,
-                    attention: rAtt
+                    attention: rAtt,
+                    itemIsMenu: rItemIsMenu
                 })
             }
         }
@@ -160,6 +163,7 @@ Item {
                     required property bool hasPixmap
                     required property int pixmapRev
                     required property bool attention
+                    required property bool itemIsMenu
 
                     width: trayPopup.host.sp(36)
                     height: trayPopup.host.sp(36)
@@ -211,6 +215,17 @@ Item {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
+                        onWheel: (wheel) => {
+                            const dy = wheel.angleDelta.y
+                            const dx = wheel.angleDelta.x
+                            if (dy !== 0) {
+                                trayPopup.backend.scrollTrayItem(tile.service, tile.path, dy, "vertical")
+                                wheel.accepted = true
+                            } else if (dx !== 0) {
+                                trayPopup.backend.scrollTrayItem(tile.service, tile.path, dx, "horizontal")
+                                wheel.accepted = true
+                            }
+                        }
                         onContainsMouseChanged: {
                             if (containsMouse) {
                                 trayPopup.hoveredTitle = tile.title
@@ -219,15 +234,23 @@ Item {
                             }
                         }
                         onClicked: (mouse) => {
+                            const pt = tile.mapToItem(null, tile.width / 2, tile.height / 2)
+                            const sc = trayPopup.dock ? trayPopup.dock.screen : null
+                            const gx = Math.round((sc ? sc.virtualX : 0) + (trayPopup.host ? trayPopup.host.x : 0) + pt.x)
+                            const gy = Math.round((sc ? sc.virtualY : 0) + (trayPopup.host ? trayPopup.host.y : 0) + pt.y)
                             if (mouse.button === Qt.RightButton) {
                                 trayPopup._awaitingMenu = true
                                 menuTimeoutTimer.restart()
-                                trayPopup.backend.openTrayContextMenu(tile.service, tile.path, 0, 0)
+                                trayPopup.backend.openTrayContextMenu(tile.service, tile.path, gx, gy)
                             } else if (mouse.button === Qt.MiddleButton) {
-                                trayPopup.backend.secondaryActivateTrayItem(tile.service, tile.path, 0, 0)
+                                trayPopup.backend.secondaryActivateTrayItem(tile.service, tile.path, gx, gy)
                                 trayPopup.host.closeHost()
+                            } else if (tile.itemIsMenu) {
+                                trayPopup._awaitingMenu = true
+                                menuTimeoutTimer.restart()
+                                trayPopup.backend.activateTrayItem(tile.service, tile.path, gx, gy)
                             } else {
-                                trayPopup.backend.activateTrayItem(tile.service, tile.path, 0, 0)
+                                trayPopup.backend.activateTrayItem(tile.service, tile.path, gx, gy)
                                 trayPopup.host.closeHost()
                             }
                         }

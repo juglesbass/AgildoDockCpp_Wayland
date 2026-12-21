@@ -213,6 +213,8 @@ Window {
     function _processHoverPoint(px, py) { physicsState._processHoverPoint(px, py) }
     function setWaveAnchorLogicalX(x) { physicsState.setWaveAnchorLogicalX(x) }
     function applyDockRetractedState() { physicsState.applyDockRetractedState() }
+    function resetWaveCollapsedImmediate() { physicsState.resetWaveCollapsedImmediate() }
+    function forceDockRowLayout() { if (dockContainer) dockContainer.forceDockRowLayout() }
     function restartAutoHideTimer() { physicsState.restartAutoHideTimer() }
     function dockRevealEdgeHovered() { return physicsState.dockRevealEdgeHovered() }
 
@@ -279,9 +281,12 @@ Window {
     readonly property alias widgetPickerWindow: popupsHost.widgetPickerWindow
     readonly property alias settingsWin: popupsHost.settingsWin
     readonly property alias isWindowPreviewOpen: popupsHost.isWindowPreviewOpen
+    readonly property alias isFolderStackOpen: popupsHost.isFolderStackOpen
     readonly property alias isWidgetPickerOpen: popupsHost.isWidgetPickerOpen
     readonly property alias isAppMenuOpen: popupsHost.isAppMenuOpen
 
+    readonly property alias presetTransitionActive: persistence.presetTransitionActive
+    function beginPresetTransition() { persistence.beginPresetTransition() }
     function pushCustomizationHistory() { persistence.pushCustomizationHistory() }
     function restoreCustomizationSnapshot(snap, fromUndo) { persistence.restoreCustomizationSnapshot(snap, fromUndo) }
     function undoCustomization() { persistence.undoCustomization() }
@@ -300,7 +305,9 @@ Window {
 
     function openSettingsGlobal() { popupsHost.openSettingsGlobal() }
     function showIconContextMenu(anchorItem, data) { popupsHost.showIconContextMenu(anchorItem, data) }
+    function showMinimizedWindowContextMenu(anchorItem, data) { popupsHost.showMinimizedWindowContextMenu(anchorItem, data) }
     function showDockSurfaceContextMenu(anchorItem, globalX, globalY) { popupsHost.showDockSurfaceContextMenu(anchorItem, globalX, globalY) }
+    function handleBuiltinWidgetCommand(cmd) { return popupsHost.handleBuiltinWidgetCommand(cmd) }
     function toggleFolderStack(anchorItem, title, cmd, iconName) { popupsHost.toggleFolderStack(anchorItem, title, cmd, iconName) }
     function showWindowPreview(anchorItem, cmd, name, icon) { popupsHost.showWindowPreview(anchorItem, cmd, name, icon) }
     function scheduleWindowPreviewHide() { popupsHost.scheduleWindowPreviewHide() }
@@ -313,10 +320,32 @@ Window {
     function openFolderStackPicker() { popupsHost.openFolderStackPicker() }
     function openSystemShortcutPicker() { popupsHost.openSystemShortcutPicker() }
     function toggleDockGlobal() {
-        root.visible = !root.visible
-        if (root.visible) {
-            root.raise()
-            root.requestActivate()
+        // Alterna ocultação lógica mantendo a superfície LayerShell viva (preserva blur,
+        // input_region Wayland e FrameAnimation) e revela imediatamente se estava retraída.
+        if (!root.visible) {
+            physicsState.userForcedHidden = false
+            root.dockRetracted = false
+            root.dockSurfaceRetracted = false
+            root.show()
+            root.updateZone()
+            Qt.callLater(root.applyPointerInputMaskNow)
+            Qt.callLater(root.refreshDockBlur)
+            return
+        }
+        if (physicsState.userForcedHidden || root.dockRetracted) {
+            physicsState.userForcedHidden = false
+            root.dockAutoHideLatched = false
+            physicsState.dodgeLeaveTimer.stop()
+            physicsState.autoHideDockTimer.stop()
+            physicsState.revealGraceTimer.restart()
+            root.dockRetracted = false
+            root.updateZone()
+        } else {
+            hideDockIconTip()
+            popupsHost.closePopupsForFullscreen()
+            physicsState.userForcedHidden = true
+            applyDockRetractedState()
+            applyExclusiveZoneNow()
         }
     }
 
@@ -343,7 +372,7 @@ Window {
     property bool liveBehaviorRememberRecentApps: false
     property bool liveBehaviorFilterCurrentDesktop: false
     property int liveBehaviorAutoHideDelayMs: 900
-    property int liveMinimizedWindowsPosition: 2 // 0 = desativado, 1 = esquerda, 2 = direita (macOS)
+    property int liveMinimizedWindowsPosition: (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) ? 0 : 2 // 0 = no ícone (padrão Hyprland/Win11), 1 = esquerda, 2 = direita (padrão KDE)
     property bool liveShowWindowPreviews: false
 
     // Barra Superior Liquid Glass (integrada)
@@ -379,6 +408,7 @@ Window {
         && taskBackend.activeWindowFullscreen
         && !(settingsWin && settingsWin.visible)
         && !root.isAppMenuOpen
+        && !root.isFolderStackOpen
         && !root.isWidgetPickerOpen
         && !root.isTaskbarPopupOpen
 
@@ -489,15 +519,14 @@ Window {
     property int launchingAppsCount: 0
 
     onDockRetractedChanged: {
-        // Ao revelar, a superficie precisa de espaco ANTES de a doca entrar;
-        // ao ocultar, quem encolhe e' o fim do deslize (DockContainer.qml).
+        // Ao revelar, torna o conteúdo visível ANTES do primeiro quadro do deslize;
+        // ao ocultar, quem oculta o conteúdo e' o fim do deslize (DockContainer.qml).
+        // A máscara de entrada troca de forma atômica no mesmo tick (via Qt.callLater)
+        // para que m_dockWaveAnimating já esteja ativo e o commit ocorra no VSync.
         if (!root.dockRetracted) {
             root.dockSurfaceRetracted = false
-            if (typeof taskBackend !== "undefined" && taskBackend) {
-                taskBackend.setPointerInputRect(0, 0, 0, 0)
-            }
-            pointerMaskDebouncer.restart()
         }
+        Qt.callLater(root.applyPointerInputMaskNow)
     }
 
     onLiveDockEditModeChanged: {
@@ -718,7 +747,7 @@ Window {
     }
 
     Behavior on animatedNonMinBaseRowWidth {
-        enabled: root.liveAnimationProfile !== 3 && !(settingsWin && settingsWin.visible)
+        enabled: root.liveAnimationProfile !== 3 && (root.presetTransitionActive || !(settingsWin && settingsWin.visible))
         NumberAnimation {
             id: baseRowSpanAnim
             duration: root.animationDuration(280)
@@ -848,31 +877,44 @@ Window {
         maxWinWidth,
         Math.max(DockConstants.minVerticalDockWidthPx, root.dockExpandedHeight)
     )
+    // Mantém a superfície LayerShell sempre no tamanho expandido entre retraído e visível:
+    // evita zwlr_layer_surface_v1.set_size, round-trip de configure e realocação de buffers EGL 4K
+    // no quadro 0 da revelação (causa da tremidinha inicial). Quando recolhida, DockContainer fica
+    // invisível (0 draw calls / 0 blur) e wl_surface.set_input_region restringe o ponteiro à faixa
+    // fina dockPeekHeight na borda da tela.
     width: dockLayoutVertical
-    ? (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedVerticalWidth)
-    : (root.dockSurfaceRetracted ? Math.max(DockConstants.minDockWindowDimensionPx, root.maxWinWidth) : root.effectiveWinSpan)
+    ? root.dockExpandedVerticalWidth
+    : root.effectiveWinSpan
 
-    // Faixa fina contínua (5-6 px lógicos) em toda a largura da borda quando retraída:
-    // revela a doca com confiança mesmo sobre janelas maximizadas (estilo macOS).
-    readonly property real dockPeekHeight: Math.max(5, Math.round(6 * root.liveScaleFactor))
+    // Faixa fina contínua (6 px lógicos) ao longo da doca quando retraída:
+    // revela com confiança mesmo sobre janelas maximizadas (estilo macOS).
+    readonly property real dockPeekHeight: Math.max(6, Math.round(6 * root.liveScaleFactor))
 
-    // Deslocamento visual ao recolher (Translate no dockContainer); garante saída 100% fora da tela.
-    readonly property real dockRetractSlidePixels: Math.max(
-        0,
-        (dockLayoutVertical ? root.dockExpandedVerticalWidth : root.dockExpandedHeight) - root.dockPeekHeight,
-        Math.round(root.effectiveBarThickness + (root.liveDockMargin * root.liveScaleFactor)) + 14
-    )
+    // Deslocamento visual exato para limpar barra + tiles + ícones ampliados 100% para fora da borda da tela
+    // com opacity 1.0 desde o quadro 0 da subida (evita corte ou sobra de 1 px na borda).
+    readonly property real dockRetractSlidePixels: {
+        const maxIconPx = Math.ceil(Math.max(root.liveMinIconSize, root.liveMaxIconSize) * root.liveScaleFactor * root.axisFitFactor)
+        const maxVisualDepth = Math.max(
+            root.effectiveBarThickness,
+            Math.ceil(maxIconPx * 1.08) + Math.round(12 * root.liveScaleFactor)
+        )
+        const edgeMargin = (root.liveBg3dStyle === 5 && !root.isTaskbarMode)
+            ? 0
+            : Math.round(root.liveDockMargin * root.liveScaleFactor)
+        const axisOffset = Math.abs(Math.round(dockLayoutVertical ? root.liveDockOffsetX : root.liveDockOffsetY))
+        return Math.max(24, Math.round(maxVisualDepth + edgeMargin + axisOffset + Math.ceil(6 * root.liveScaleFactor)))
+    }
 
     height: dockLayoutVertical
-    ? (root.dockSurfaceRetracted ? Math.max(DockConstants.minDockWindowDimensionPx, root.maxWinHeight) : root.effectiveWinSpan)
-    : (root.dockSurfaceRetracted ? root.dockPeekHeight : root.dockExpandedHeight)
+    ? root.effectiveWinSpan
+    : root.dockExpandedHeight
 
     onHeightChanged: {
-        pointerMaskDebouncer.restart()
+        Qt.callLater(applyPointerInputMaskNow)
         scheduleIconGeometrySync()
     }
     onWidthChanged: {
-        pointerMaskDebouncer.restart()
+        Qt.callLater(applyPointerInputMaskNow)
         scheduleIconGeometrySync()
     }
 

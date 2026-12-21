@@ -183,6 +183,83 @@ QString DockProcessScanner::commandExecBasename(const QString &command)
     return extractEffectiveExec(tokens);
 }
 
+QString DockProcessScanner::canonicalAppToken(const QString &command)
+{
+    const QString trimmed = command.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    const QString pwaId = extractAppIdToken(trimmed);
+    if (!pwaId.isEmpty()) {
+        return pwaId;
+    }
+
+    QStringList tokens = QProcess::splitCommand(trimmed);
+    if (tokens.isEmpty()) {
+        tokens = trimmed.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    }
+    if (tokens.isEmpty()) {
+        return {};
+    }
+
+    // Procura `flatpak run ... <app.id>` mesmo quando precedido por `env VAR=1`.
+    for (int i = 0; i < tokens.size(); ++i) {
+        const QString tok = stripQuotes(tokens.at(i));
+        if (tok.isEmpty()) {
+            continue;
+        }
+        if (!tok.startsWith(QLatin1Char('/')) && tok.contains(QLatin1Char('='))) {
+            continue;
+        }
+        const QString base = QFileInfo(tok).fileName().toLower();
+        if (base == QLatin1String("env")) {
+            continue;
+        }
+        if (base == QLatin1String("flatpak")) {
+            bool sawRun = false;
+            for (int j = i + 1; j < tokens.size(); ++j) {
+                const QString arg = stripQuotes(tokens.at(j));
+                if (arg.isEmpty() || arg == QLatin1String("@@") || arg == QLatin1String("@@u")) {
+                    continue;
+                }
+                if (!sawRun) {
+                    if (arg == QLatin1String("run")) {
+                        sawRun = true;
+                    }
+                    continue;
+                }
+                if (arg == QLatin1String("--")) {
+                    continue;
+                }
+                if (arg.startsWith(QLatin1Char('-'))) {
+                    if (!arg.contains(QLatin1Char('=')) &&
+                        (arg == QLatin1String("--branch") || arg == QLatin1String("--arch") ||
+                         arg == QLatin1String("--command") || arg == QLatin1String("--cwd") ||
+                         arg == QLatin1String("--env") || arg == QLatin1String("--filesystem") ||
+                         arg == QLatin1String("--socket") || arg == QLatin1String("--share") ||
+                         arg == QLatin1String("--unshare") || arg == QLatin1String("--device") ||
+                         arg == QLatin1String("--talk-name") || arg == QLatin1String("--own-name") ||
+                         arg == QLatin1String("--persist") || arg == QLatin1String("--runtime") ||
+                         arg == QLatin1String("--runtime-version") || arg == QLatin1String("--installation") ||
+                         arg == QLatin1String("--commit") || arg == QLatin1String("--subpath"))) {
+                        ++j;
+                    }
+                    continue;
+                }
+                if (arg.startsWith(QLatin1Char('%'))) {
+                    continue;
+                }
+                // `flatpak run` aceita `<app.id>` ou `<app.id>/<arch>/<branch>`.
+                return arg.section(QLatin1Char('/'), 0, 0).toLower();
+            }
+            return QStringLiteral("flatpak");
+        }
+        break;
+    }
+
+    return extractEffectiveExec(tokens);
+}
+
 QString DockProcessScanner::primaryExecToken(const QString &cmdLineLower)
 {
     const QStringList argv = splitCmdlineArgv(cmdLineLower.toLower());

@@ -394,7 +394,7 @@ QtObject {
                 edge: 0, margin: 0, thickness: 64, radius: 18,
                 minIconSize: 42, zoomPercent: 35, iconSpacing: 8,
                 indicator: 0, topBarEnabled: true, topBarStyle: 3,
-                topBarClockPos: 1, taskbarMode: false, autoHide: true, dodgeWindows: true, topBarDodgeMaximized: true, minimizedPos: 2, showWindowPreviews: false, appMenuIconSize: 64
+                topBarClockPos: 1, taskbarMode: false, autoHide: true, dodgeWindows: true, topBarDodgeMaximized: true, minimizedPos: 0, showWindowPreviews: false, appMenuIconSize: 64
             }
         ]
     }
@@ -638,6 +638,35 @@ QtObject {
 
     function slideEasingOvershoot(profile) {
         return profile === 2 ? DockConstants.dockSlideEasingOvershoot : 0
+    }
+
+    // Avaliacao analitica de curva Bezier cubica (0,0)-(x1,y1)-(x2,y2)-(1,1) para
+    // deslizes guiados por FrameAnimation no VSync do Wayland (zero alocacoes).
+    function evalCubicBezier(x, x1, y1, x2, y2) {
+        if (x <= 0.0) return 0.0
+        if (x >= 1.0) return 1.0
+        var cx = 3.0 * x1
+        var bx = 3.0 * (x2 - x1) - cx
+        var ax = 1.0 - cx - bx
+        var cy = 3.0 * y1
+        var by = 3.0 * (y2 - y1) - cy
+        var ay = 1.0 - cy - by
+        var t = x
+        for (var i = 0; i < 5; i++) {
+            var curX = ((ax * t + bx) * t + cx) * t - x
+            var dx = (3.0 * ax * t + 2.0 * bx) * t + cx
+            if (Math.abs(curX) < 1e-5 || Math.abs(dx) < 1e-6) break
+            t = Math.max(0.0, Math.min(1.0, t - (curX / dx)))
+        }
+        return ((ay * t + by) * t + cy) * t
+    }
+
+    function evalSlideCurve(progress, retracting) {
+        if (retracting) {
+            return evalCubicBezier(progress, 0.32, 0.0, 0.18, 1.0)
+        }
+        // Entrada sedosa sem salto violento no quadro 1 (inclinacao inicial controlada + desaceleracao longa).
+        return evalCubicBezier(progress, 0.25, 0.90, 0.35, 1.0)
     }
 
     function animationDuration(baseMs, profile) {

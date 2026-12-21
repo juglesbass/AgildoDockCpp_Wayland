@@ -18,7 +18,7 @@ Window {
     property Item _anchorItem: null
     readonly property bool popupHovered: rootHover.hovered
 
-    readonly property bool compactListMode: !(typeof taskBackend !== "undefined" && taskBackend && taskBackend.screencastAvailable)
+    readonly property bool compactListMode: !(typeof taskBackend !== "undefined" && taskBackend && taskBackend.windowThumbnailsAvailable)
 
     ListModel {
         id: openWindowsModel
@@ -224,8 +224,22 @@ Window {
         var screenWidth = sc ? sc.width : 1920
         var screenHeight = sc ? sc.height : 1080
 
-        var dockGlobalX = (dock.x > 0) ? dock.x : (screenVirtualX + Math.max(0, (screenWidth - dock.width) / 2))
-        var dockGlobalY = (dock.y > 0) ? dock.y : (screenVirtualY + Math.max(0, screenHeight - dock.height))
+        var topSafe = (dock.liveTopBarEnabled && edge !== 1) ? (dock.liveTopBarHeight + 8) : 6
+        var dockGlobalX
+        var dockGlobalY
+        if (edge === 2) {
+            dockGlobalX = screenVirtualX
+            dockGlobalY = screenVirtualY + Math.max(0, Math.round((screenHeight - dock.height) * 0.5)) + Math.round(dock.liveDockOffsetY)
+        } else if (edge === 3) {
+            dockGlobalX = screenVirtualX + Math.max(0, screenWidth - dock.width)
+            dockGlobalY = screenVirtualY + Math.max(0, Math.round((screenHeight - dock.height) * 0.5)) + Math.round(dock.liveDockOffsetY)
+        } else if (edge === 1) {
+            dockGlobalX = screenVirtualX + Math.max(0, Math.round((screenWidth - dock.width) * 0.5)) + Math.round(dock.liveDockOffsetX)
+            dockGlobalY = screenVirtualY
+        } else {
+            dockGlobalX = screenVirtualX + Math.max(0, Math.round((screenWidth - dock.width) * 0.5)) + Math.round(dock.liveDockOffsetX)
+            dockGlobalY = screenVirtualY + Math.max(0, screenHeight - dock.height)
+        }
 
         var centerX = dockGlobalX + dock.width / 2
         var centerY = dockGlobalY + dock.height / 2
@@ -235,24 +249,24 @@ Window {
             centerY = dockGlobalY + rel.y
         }
 
+        var barDepth = Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor))
+        var iconPeakExtra = Math.max(0, Math.round(dock.dockIconTopOverflowPx))
+        var dockClearance = barDepth + iconPeakExtra
+
         var targetX = Math.round(centerX - menuW / 2)
-        var targetY = Math.round(dockGlobalY - menuH - floatGap)
+        var targetY = Math.round(screenVirtualY + screenHeight - dockClearance - menuH - floatGap)
         if (edge === 1) {
-            targetY = Math.round(screenVirtualY + dock.height + floatGap)
+            targetY = Math.round(screenVirtualY + dockClearance + floatGap)
         } else if (edge === 2) {
-            targetX = Math.round(screenVirtualX + dock.width + floatGap)
+            targetX = Math.round(screenVirtualX + dockClearance + floatGap)
             targetY = Math.round(centerY - menuH / 2)
         } else if (edge === 3) {
-            targetX = Math.round(screenVirtualX + screenWidth - dock.width - menuW - floatGap)
+            targetX = Math.round(screenVirtualX + screenWidth - dockClearance - menuW - floatGap)
             targetY = Math.round(centerY - menuH / 2)
         }
 
         var clampedX = Math.max(screenVirtualX + 6, Math.min(targetX, screenVirtualX + screenWidth - menuW - 6))
-        var clampedY = Math.max(screenVirtualY + 6, Math.min(targetY, screenVirtualY + screenHeight - menuH - 6))
-
-        var barDepth = Math.round(dock.effectiveBarThickness + (dock.liveDockMargin * dock.liveScaleFactor))
-        var iconPeakExtra = Math.max(0, Math.round(dock.dockIconTopOverflowPx))
-        var dockClearance = barDepth + iconPeakExtra
+        var clampedY = Math.max(screenVirtualY + topSafe, Math.min(targetY, screenVirtualY + screenHeight - menuH - 6))
 
         var marginX = Math.round(clampedX - screenVirtualX)
         var marginY = Math.round(dockClearance + floatGap)
@@ -563,6 +577,8 @@ Window {
                                         }
                                         streamAcquired = true
                                         taskBackend.acquireWindowStream(winUuid)
+                                    } else if (taskBackend.windowThumbnailsAvailable) {
+                                        taskBackend.captureWindowSnapshot(winUuid, true)
                                     }
                                 }
                             }

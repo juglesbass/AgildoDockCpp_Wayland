@@ -148,13 +148,24 @@ Item {
 
         // ─────── CARTÃO DE CLIMA (OPEN-METEO ASSÍNCRONO) ───────
         Rectangle {
+            id: weatherCard
             visible: calView.dock.liveTopBarShowWeather && Boolean(calView.backend)
             Layout.fillWidth: true
             implicitHeight: calView.host.sp(54)
             radius: calView.host.sp(12)
-            color: calView.host.tileBgColor
-            border.color: calView.host.panelBorderColor
+            color: weatherCardMa.containsMouse ? calView.host.tileHoverColor : calView.host.tileBgColor
+            border.color: weatherCardMa.containsMouse ? calView.dock.accentFocus : calView.host.panelBorderColor
             border.width: 1
+
+            Behavior on color { ColorAnimation { duration: 100 } }
+
+            MouseArea {
+                id: weatherCardMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (calView.backend) calView.backend.refreshWeather(true)
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -222,7 +233,7 @@ Item {
                     implicitWidth: calView.host.sp(24)
                     implicitHeight: calView.host.sp(24)
                     radius: calView.host.sp(7)
-                    color: wRefMa.containsMouse ? calView.host.tileHoverColor : "transparent"
+                    color: weatherCardMa.containsMouse ? calView.host.tileHoverColor : "transparent"
                     Layout.alignment: Qt.AlignVCenter
 
                     Kirigami.Icon {
@@ -231,15 +242,7 @@ Item {
                         implicitWidth: calView.host.sp(12)
                         implicitHeight: calView.host.sp(12)
                         isMask: true
-                        color: calView.dock.themeTextSecondary
-                    }
-
-                    MouseArea {
-                        id: wRefMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (calView.backend) calView.backend.refreshWeather(true)
+                        color: weatherCardMa.containsMouse ? calView.dock.accentFocus : calView.dock.themeTextSecondary
                     }
                 }
             }

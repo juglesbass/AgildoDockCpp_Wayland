@@ -4,6 +4,8 @@
 #include "dock_browser_integration.h"
 #include "dock_config_manager.h"
 #include "dock_hyprland_helper.h"
+#include "dock_hyprland_capture.h"
+#include "dock_icon_provider.h"
 #include "dock_process_scanner.h"
 #include "dock_window_management.h"
 #include "plasma_wayland_manager.h"
@@ -289,6 +291,11 @@ bool TaskBackend::windowManagementAvailable() const
 bool TaskBackend::screencastAvailable() const
 {
     return isPlasmaWaylandNativeActive() && m_waylandManager != nullptr && m_waylandManager->isScreencastAvailable();
+}
+
+bool TaskBackend::windowThumbnailsAvailable() const
+{
+    return screencastAvailable() || (DockHyprlandHelper::isHyprlandActive() && DockHyprlandCapture::isSupported());
 }
 
 bool TaskBackend::systemPrefersDark() const
@@ -712,8 +719,17 @@ bool TaskBackend::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == qGuiApp && event && event->type() == QEvent::ThemeChange) {
         scheduleIconThemeRefresh(true);
-    } else if (watched == m_mainWindow && event && event->type() == QEvent::Leave) {
-        Q_EMIT mainWindowPointerLeft();
+    } else if (watched == m_mainWindow && event) {
+        if (event->type() == QEvent::Leave) {
+            Q_EMIT mainWindowPointerLeft();
+        } else if (event->type() == QEvent::Hide) {
+            // Ao ocultar a janela principal, a wl_surface pode ser recriada no próximo show():
+            // invalida caches de blur e input_region para forçar reaplicação no Wayland.
+            m_hasLastBlur = false;
+            m_hasPointerMask = false;
+            m_lastPointerMaskUsesRect = false;
+            m_lastPointerMaskRect = QRect();
+        }
     }
     return QObject::eventFilter(watched, event);
 }
@@ -757,6 +773,7 @@ void TaskBackend::refreshSystemIconTheme()
         }
     }
     QPixmapCache::clear();
+    DockIconProvider::clearCache();
     ++m_iconThemeRevision;
     emit iconThemeRevisionChanged();
 }

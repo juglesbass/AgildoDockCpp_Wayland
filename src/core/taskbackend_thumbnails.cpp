@@ -1,4 +1,6 @@
 #include "taskbackend.h"
+#include "dock_hyprland_capture.h"
+#include "dock_hyprland_helper.h"
 #include "plasma_wayland_manager.h"
 
 #include <QDateTime>
@@ -8,6 +10,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
 #include <atomic>
 #include <memory>
 #include <utility>
@@ -43,9 +46,11 @@ QVariantMap TaskBackend::windowStreamInfo(const QString &uuid) const
     return {};
 }
 
+static QImage prepareWindowThumbnailImage(const QImage &raw);
+
 void TaskBackend::captureWindowSnapshot(const QString &uuid, bool forceRefresh)
 {
-    if (!screencastAvailable() || uuid.isEmpty()) {
+    if (!windowThumbnailsAvailable() || uuid.isEmpty()) {
         return;
     }
     if (!forceRefresh) {
@@ -58,8 +63,48 @@ void TaskBackend::captureWindowSnapshot(const QString &uuid, bool forceRefresh)
     if (m_pendingSnapshotUuids.contains(uuid) || m_activeSnapshotUuids.contains(uuid)) {
         return;
     }
+
     constexpr int kMaxConcurrentSnapshots = 4;
+    if (DockHyprlandHelper::isHyprlandActive() && DockHyprlandCapture::isSupported()) {
+        if (m_activeSnapshotUuids.size() >= kMaxConcurrentSnapshots) {
+            if (!m_hyprSnapshotQueue.contains(uuid)) {
+                m_hyprSnapshotQueue.append(uuid);
+            }
+            return;
+        }
+        m_hyprSnapshotQueue.removeAll(uuid);
+        const quint64 seq = m_snapshotRequestSeq.value(uuid, 0) + 1;
+        m_snapshotRequestSeq.insert(uuid, seq);
+        m_activeSnapshotUuids.insert(uuid);
+        QPointer<TaskBackend> guard(this);
+        (void)QtConcurrent::run([guard, uuid]() {
+            const QImage raw = DockHyprlandCapture::captureWindow(uuid, 1200);
+            const QImage prepared = prepareWindowThumbnailImage(raw);
+            if (!guard) {
+                return;
+            }
+            QMetaObject::invokeMethod(
+                guard.data(),
+                [guard, uuid, prepared]() {
+                    if (!guard) {
+                        return;
+                    }
+                    if (!prepared.isNull()) {
+                        guard->onWorkerSnapshotCaptured(uuid, prepared);
+                    } else {
+                        guard->onWorkerSnapshotFailed(uuid);
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
+
     if (m_pendingSnapshotUuids.size() + m_activeSnapshotUuids.size() >= kMaxConcurrentSnapshots) {
+        return;
+    }
+
+    if (!screencastAvailable()) {
         return;
     }
     const quint64 seq = m_snapshotRequestSeq.value(uuid, 0) + 1;
@@ -81,9 +126,9 @@ static QImage prepareWindowThumbnailImage(const QImage &raw)
         return {};
     }
     QImage img = raw;
-    // Reduz para snapshot leve (~220x150 máx., ~120 KB RAM) mantendo nitidez em HiDPI.
-    if (img.width() > 220 || img.height() > 150) {
-        img = img.scaled(220, 150, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    // Reduz para snapshot leve (~360x240 máx.) mantendo nitidez em telas 4K @ 2x.
+    if (img.width() > 360 || img.height() > 240) {
+        img = img.scaled(360, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     if (img.format() != QImage::Format_ARGB32_Premultiplied) {
         img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
@@ -258,11 +303,19 @@ void TaskBackend::onWorkerSnapshotCaptured(const QString &uuid, const QImage &pr
 {
     storePreparedWindowThumbnail(uuid, preparedImg);
     cancelPendingSnapshot(uuid);
+    if (!m_hyprSnapshotQueue.isEmpty()) {
+        const QString next = m_hyprSnapshotQueue.takeFirst();
+        captureWindowSnapshot(next, true);
+    }
 }
 
 void TaskBackend::onWorkerSnapshotFailed(const QString &uuid)
 {
     cancelPendingSnapshot(uuid);
+    if (!m_hyprSnapshotQueue.isEmpty()) {
+        const QString next = m_hyprSnapshotQueue.takeFirst();
+        captureWindowSnapshot(next, true);
+    }
 }
 
 void TaskBackend::cancelPendingSnapshot(const QString &uuid)

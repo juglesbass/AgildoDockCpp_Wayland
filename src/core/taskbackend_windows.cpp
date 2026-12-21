@@ -134,12 +134,20 @@ void TaskBackend::runExternalWindowsRefresh(bool isSettleRetry)
 
 void TaskBackend::emitWindowsUpdatedCoalesced()
 {
+    if (m_dockWaveAnimating) {
+        m_windowsUpdatedDeferredForWave = true;
+        return;
+    }
     if (m_windowsUpdatedPending) {
         return;
     }
     m_windowsUpdatedPending = true;
     QTimer::singleShot(kWindowsUpdatedCoalesceMs, this, [this]() {
         m_windowsUpdatedPending = false;
+        if (m_dockWaveAnimating) {
+            m_windowsUpdatedDeferredForWave = true;
+            return;
+        }
         emit windowsUpdated();
     });
 }
@@ -268,6 +276,8 @@ void TaskBackend::pollActiveForegroundHints()
             m_activeWindowCoversWorkArea = covers;
             emit activeWindowCoversWorkAreaChanged();
         }
+        // Notifica a barra superior no mesmo ciclo do loop de eventos da doca (cache já aquecida).
+        emit foregroundWindowHintsChanged();
         if (!active.address.isEmpty()) {
             const QString clsLower = active.cls.toLower();
             const QString titleLower = active.title.toLower();
@@ -737,11 +747,15 @@ QVariantList TaskBackend::minimizedWindows() const
     if (DockHyprlandHelper::isHyprlandActive()) {
         const QList<HyprClient> clients = DockHyprlandHelper::getClients();
         for (const HyprClient &c : clients) {
-            if (!c.hidden || !c.mapped || c.address.isEmpty()) {
+            const bool isMin = c.hidden || (c.workspaceId == DockHyprlandIpc::kMinimizedWorkspace);
+            if (!isMin || !c.mapped || c.address.isEmpty()) {
                 continue;
             }
-            QString cmd, name, icon;
-            resolveAppMeta(c.cls.toLower(), c.title.toLower(), QString(), c.cls, cmd, name, icon);
+            const QVariantMap meta = resolveAppMetadata((c.cls + QLatin1Char(' ') + c.initialClass).toLower(),
+                                                        c.title.toLower(), QString(), c.cls);
+            const QString cmd = meta.value(QStringLiteral("cmd")).toString();
+            const QString name = meta.value(QStringLiteral("name")).toString();
+            const QString icon = meta.value(QStringLiteral("icon")).toString();
             if (shouldHideFromDock(cmd, name)) {
                 continue;
             }

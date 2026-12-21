@@ -21,6 +21,7 @@ Item {
     readonly property var settingsWin: settingsWinLoader.item
 
     readonly property bool isWindowPreviewOpen: Boolean(windowPreviewLoader.active && windowPreviewLoader.item && windowPreviewLoader.item.visible)
+    readonly property bool isFolderStackOpen: Boolean(folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible)
     readonly property bool isWidgetPickerOpen: Boolean(widgetPickerWindow && widgetPickerWindow.visible)
     readonly property bool isAppMenuOpen: Boolean(appMenuWindow && (appMenuWindow.visible || appMenuWindow.menuOpen))
 
@@ -62,6 +63,62 @@ Item {
         }
         _pendingIconCtxArgs = { kind: "icon", anchorItem: anchorItem, data: data }
         iconContextMenuLoader.active = true
+    }
+
+    function showMinimizedWindowContextMenu(anchorItem, data) {
+        hideWindowPreviewImmediate()
+        iconContextMenuUnloadTimer.stop()
+        if (folderStackLoader.active && folderStackLoader.item && folderStackLoader.item.visible) {
+            folderStackLoader.item.closeStack()
+        }
+        if (iconContextMenuLoader.active && iconContextMenuLoader.item) {
+            iconContextMenuLoader.item.openForMinimizedWindow(anchorItem, data)
+            return
+        }
+        _pendingIconCtxArgs = { kind: "minimized", anchorItem: anchorItem, data: data }
+        iconContextMenuLoader.active = true
+    }
+
+    function handleBuiltinWidgetCommand(cmd) {
+        const c = String(cmd || "")
+        if (c === "__separator__" || c === "separator") {
+            return true
+        }
+        if (c === "agildodock://media" || c === "plasma-browser-integration") {
+            if (topBarLoader.active && topBarLoader.item && typeof topBarLoader.item.toggleMediaPopup === "function") {
+                topBarLoader.item.toggleMediaPopup()
+            } else if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.mediaPlayPause()
+            }
+            return true
+        }
+        if (c === "agildodock://clock") {
+            if (topBarLoader.active && topBarLoader.item && typeof topBarLoader.item.toggleCalendar === "function") {
+                topBarLoader.item.toggleCalendar(null)
+            } else if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.openSystemSettings("kcm_clock")
+            }
+            return true
+        }
+        if (c === "agildodock://volume") {
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.openSystemSettings("kcm_pulseaudio")
+            }
+            return true
+        }
+        if (c === "agildodock://sysmon") {
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.openSystemMonitor()
+            }
+            return true
+        }
+        if (c === "agildodock://search") {
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.openSearch()
+            }
+            return true
+        }
+        return false
     }
 
     function showDockSurfaceContextMenu(anchorItem, globalX, globalY) {
@@ -225,6 +282,8 @@ Item {
                 popupsRoot._pendingIconCtxArgs = null
                 if (a.kind === "icon") {
                     item.openForIcon(a.anchorItem, a.data)
+                } else if (a.kind === "minimized") {
+                    item.openForMinimizedWindow(a.anchorItem, a.data)
                 } else if (a.kind === "surface") {
                     item.openForSurface(a.anchorItem, a.globalX, a.globalY)
                 }

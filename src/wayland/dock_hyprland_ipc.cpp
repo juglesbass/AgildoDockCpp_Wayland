@@ -305,12 +305,14 @@ namespace
 {
 double s_dockBlurIgnoreAlpha = 0.035;
 double s_topBarBlurIgnoreAlpha = 0.035;
+bool s_dockBlurInitialized = false;
+bool s_topBarBlurInitialized = false;
 
 double computeBlurIgnoreAlpha(double surfaceAlpha)
 {
     // Limita o corte de blur a ~42% da opacidade efetiva da superfície (em passos de 0.02):
-    // em temas opacos como Hyprland Notch (0.88 → 0.36) corta o halo serrilhado do antialiasing
-    // sem jamais abrir buracos no meio de temas Liquid Glass translúcidos (0.03).
+    // em temas como Hyprland Notch (0.88 → 0.36) mantém o vidro fosco sem halo serrilhado
+    // nas curvas, sem abrir buracos no Liquid Glass translúcido (0.03).
     const double quantized = qRound(surfaceAlpha * 0.42 * 50.0) / 50.0;
     return qBound(0.03, quantized, 0.42);
 }
@@ -321,14 +323,16 @@ void DockHyprlandHelper::updateBarBlurIgnoreAlpha(bool isTopBar, double surfaceA
     if (!isHyprlandActive()) {
         return;
     }
-    const double next = computeBlurIgnoreAlpha(surfaceAlpha);
-    double &slot = isTopBar ? s_topBarBlurIgnoreAlpha : s_dockBlurIgnoreAlpha;
-    if (qAbs(slot - next) < 0.005) {
+    const double nextAlpha = computeBlurIgnoreAlpha(surfaceAlpha);
+    bool &initialized = isTopBar ? s_topBarBlurInitialized : s_dockBlurInitialized;
+    double &alphaSlot = isTopBar ? s_topBarBlurIgnoreAlpha : s_dockBlurIgnoreAlpha;
+    if (initialized && qAbs(alphaSlot - nextAlpha) < 0.005) {
         return;
     }
-    slot = next;
+    initialized = true;
+    alphaSlot = nextAlpha;
     const QString scope = isTopBar ? QStringLiteral("agildodock-topbar") : QStringLiteral("agildodock");
-    const QString alphaStr = QString::number(next, 'f', 3);
+    const QString alphaStr = QString::number(nextAlpha, 'f', 3);
     if (usesLuaIpc()) {
         const QString stmt =
             QStringLiteral("hl.layer_rule({ name = ") + luaString(QStringLiteral("agildodock-blur-") + scope) +
@@ -338,6 +342,7 @@ void DockHyprlandHelper::updateBarBlurIgnoreAlpha(bool isTopBar, double surfaceA
         return;
     }
     if (useModernLayerRuleSyntax()) {
+        applyKeyword({QStringLiteral("layerrule"), QStringLiteral("blur on, match:namespace ") + scope});
         applyKeyword({QStringLiteral("layerrule"),
                       QStringLiteral("ignore_alpha ") + alphaStr + QStringLiteral(", match:namespace ") + scope});
     }
@@ -354,7 +359,7 @@ void DockHyprlandHelper::applyDockLayerRules()
         QLatin1String scope;
         bool noAnim;
         const char *animation;
-        double ignoreAlpha; // <= 0 usa s_dockBlurIgnoreAlpha / s_topBarBlurIgnoreAlpha
+        double ignoreAlpha; // -1.0 = doca, -2.0 = barra superior
     };
     static const LayerScopeRule rules[] = {
         {QLatin1String("agildodock"), true, nullptr, -1.0},

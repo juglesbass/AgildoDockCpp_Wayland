@@ -105,6 +105,7 @@ Item {
             var rHasPix = r.hasPixmap === true
             var rPixRev = Number(r.pixmapRev || 0)
             var rAtt = r.attention === true
+            var rItemIsMenu = r.itemIsMenu === true
             if (foundIdx >= 0) {
                 var row = trayListModel.get(foundIdx)
                 if (row.title !== rTitle) trayListModel.setProperty(foundIdx, "title", rTitle)
@@ -112,6 +113,7 @@ Item {
                 if (row.hasPixmap !== rHasPix) trayListModel.setProperty(foundIdx, "hasPixmap", rHasPix)
                 if (row.pixmapRev !== rPixRev) trayListModel.setProperty(foundIdx, "pixmapRev", rPixRev)
                 if (row.attention !== rAtt) trayListModel.setProperty(foundIdx, "attention", rAtt)
+                if (row.itemIsMenu !== rItemIsMenu) trayListModel.setProperty(foundIdx, "itemIsMenu", rItemIsMenu)
             } else {
                 trayListModel.append({
                     key: rKey,
@@ -121,7 +123,8 @@ Item {
                     iconName: rIcon,
                     hasPixmap: rHasPix,
                     pixmapRev: rPixRev,
-                    attention: rAtt
+                    attention: rAtt,
+                    itemIsMenu: rItemIsMenu
                 })
             }
         }
@@ -459,26 +462,54 @@ Item {
                     onClicked: {
                         rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
+                        var sc = dock.screen
+                        var gx = Math.round((sc ? sc.virtualX : 0) + pt.x)
+                        var gy = Math.round((sc ? sc.virtualY : 0) + (dock.liveDockEdge === 1 ? pt.y : ((sc ? sc.height : dock.height) - dock.height + pt.y)))
                         rightZoneRoot.pendingTrayPopupX = pt.x
-                        topBarBackend.activateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                        if (model.itemIsMenu === true) {
+                            rightZoneRoot._awaitingTrayMenu = true
+                            trayMenuTimeoutTimer.restart()
+                        }
+                        topBarBackend.activateTrayItem(model.service, model.path, gx, gy)
                     }
                     onMiddleClicked: {
                         rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
-                        topBarBackend.secondaryActivateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                        var sc = dock.screen
+                        var gx = Math.round((sc ? sc.virtualX : 0) + pt.x)
+                        var gy = Math.round((sc ? sc.virtualY : 0) + (dock.liveDockEdge === 1 ? pt.y : ((sc ? sc.height : dock.height) - dock.height + pt.y)))
+                        topBarBackend.secondaryActivateTrayItem(model.service, model.path, gx, gy)
                     }
                     onRightClicked: {
                         rightZoneRoot.hideZoneTip(null)
                         var pt = trayBtn.mapToItem(null, trayBtn.width / 2, 0)
+                        var sc = dock.screen
+                        var gx = Math.round((sc ? sc.virtualX : 0) + pt.x)
+                        var gy = Math.round((sc ? sc.virtualY : 0) + (dock.liveDockEdge === 1 ? pt.y : ((sc ? sc.height : dock.height) - dock.height + pt.y)))
                         rightZoneRoot.pendingTrayPopupX = pt.x
                         rightZoneRoot._awaitingTrayMenu = true
                         trayMenuTimeoutTimer.restart()
-                        topBarBackend.openTrayContextMenu(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                        topBarBackend.openTrayContextMenu(model.service, model.path, gx, gy)
                     }
 
                     Item {
                         implicitWidth: 16
                         implicitHeight: 16
+
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: (ev) => {
+                                const dy = ev.angleDelta.y
+                                const dx = ev.angleDelta.x
+                                if (dy !== 0) {
+                                    topBarBackend.scrollTrayItem(model.service, model.path, dy, "vertical")
+                                    ev.accepted = true
+                                } else if (dx !== 0) {
+                                    topBarBackend.scrollTrayItem(model.service, model.path, dx, "horizontal")
+                                    ev.accepted = true
+                                }
+                            }
+                        }
 
                         Image {
                             id: sniPix

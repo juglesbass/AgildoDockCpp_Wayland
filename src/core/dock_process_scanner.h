@@ -11,6 +11,7 @@ class DockProcessScanner
     static QString readProcCmdlineFile(const QString &path);
     static QStringList splitCmdlineArgv(const QString &cmdLineLower);
     static QString commandExecBasename(const QString &command);
+    static QString canonicalAppToken(const QString &command);
     static QString primaryExecToken(const QString &cmdLineLower);
     static QStringList execAliases(const QString &execBase);
     static bool isIgnoredBackgroundProcess(const QString &cmdLineLower);

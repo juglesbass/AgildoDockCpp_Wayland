@@ -27,20 +27,19 @@ QtObject {
     readonly property int waveAmpFastDurationMs: 120
     readonly property int waveAmpSmoothDurationMs: 200
     readonly property int waveAmpButteryDurationMs: 280
-    // Deslize + popin sincronizados com o Hyprland:
-    // entrada ágil e sedosa em easeOutQuint (340 ms); saída suave e contínua (380 ms) sem corte seco.
-    readonly property int dockSlideAnimDurationMs: 300
+    // Deslize sincronizado com a altura visual real da doca:
+    // entrada ágil e sedosa em easeOut (320 ms); saída macia e contínua (380 ms) sem corte seco.
+    readonly property int dockSlideAnimDurationMs: 320
     // Usado apenas pelo perfil "elastico" (animationProfile 2).
     readonly property real dockSlideEasingOvershoot: 1.0
-    // Curva easeOutQuint idêntica ao hyprland.lua: [0.23, 1.0, 0.32, 1.0].
-    // Arranca com resposta imediata e desacelera como seda sem ressalto ou glitch de blur.
-    readonly property var dockSlideSmoothBezier: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+    // Curva easeOut sedosa: resposta imediata na subida com desaceleração suave sem ressalto.
+    readonly property var dockSlideSmoothBezier: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
 
-    // Curva de saída contínua (ease-in-out suave): começa a mover sem solavanco nem sumiço brusco.
-    readonly property var dockSlideExitBezier: [0.40, 0.0, 0.20, 1.0, 1.0, 1.0]
+    // Curva de saída macia (ease-in-out progressiva): solta suavemente e recolhe sem secagem.
+    readonly property var dockSlideExitBezier: [0.32, 0.0, 0.18, 1.0, 1.0, 1.0]
 
-    // Saída mais cadenciada para acompanhar o recolhimento com clareza do 1º ao último quadro.
-    readonly property int dockSlideExitDurationMs: 280
+    // Saída cadenciada para acompanhar o recolhimento completo do 1º ao último quadro visível.
+    readonly property int dockSlideExitDurationMs: 380
     // Abertura/fecho de espaço na barra para miniaturas minimizadas (estilo macOS):
     // mesma curva sedosa e duração equilibrada tanto ao abrir quanto ao fechar.
     readonly property var dockSlotOpenBezier: [0.22, 0.35, 0.30, 1.0, 1.0, 1.0]

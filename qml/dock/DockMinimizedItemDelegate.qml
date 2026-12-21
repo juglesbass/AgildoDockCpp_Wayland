@@ -102,7 +102,7 @@ Item {
         }
         // Sempre solicita atualização do snapshot após abrir o slot (o C++ evita captura duplicada
         // se o snapshot acabou de ser gravado < 900 ms atrás, mas recaptura sempre que a janela foi usada).
-        if (taskBackend.screencastAvailable) {
+        if (taskBackend.windowThumbnailsAvailable) {
             taskBackend.captureWindowSnapshot(uuid, false)
         }
     }
@@ -446,6 +446,7 @@ Item {
             }
 
             // Badge clássico do macOS: mini-ícone do aplicativo no canto inferior direito
+            // (exibido somente quando o preview real está pronto, evitando dois ícones no fallback)
             Rectangle {
                 id: appBadgeBg
                 readonly property real badgeSz: Math.round(cardFrame.height * 0.48)
@@ -460,6 +461,15 @@ Item {
                 border.color: minRoot.isLightTheme ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.22)
                 border.width: 1
                 z: 4
+                opacity: thumbImg.thumbReady ? 1.0 : 0.0
+                visible: opacity > 0.01
+                Behavior on opacity {
+                    enabled: dock.liveAnimationProfile !== 3
+                    NumberAnimation {
+                        duration: dock.animationDuration(140)
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 Image {
                     anchors.centerIn: parent
@@ -513,7 +523,15 @@ Item {
                 return
             }
             if (mouse.button === Qt.RightButton) {
-                taskBackend.closeWindowById(String(model.uuid))
+                const clickPt = minMouse.mapToItem(null, mouse.x, mouse.y)
+                dock.showMinimizedWindowContextMenu(cardFrame, {
+                    uuid: String(model.uuid || ""),
+                    title: String(model.title || model.name || ""),
+                    icon: String(model.icon || "preferences-system-windows"),
+                    logicalCenter: minRoot.myLogicalCenter,
+                    clickRootX: clickPt.x,
+                    clickRootY: clickPt.y
+                })
                 return
             }
             minRoot.syncGeometryToCompositor()

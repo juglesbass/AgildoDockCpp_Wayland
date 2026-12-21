@@ -60,6 +60,48 @@ ColumnLayout {
                 }
             }
 
+            Rectangle {
+                visible: dock.liveDockEdge === 1 && dock.liveTopBarEnabled
+                Layout.fillWidth: true
+                implicitHeight: topEdgeWarnCol.implicitHeight + 16
+                radius: settingsWin.radiusMd
+                color: Qt.rgba(settingsWin.uiWarning.r, settingsWin.uiWarning.g, settingsWin.uiWarning.b, 0.14)
+                border.width: 1
+                border.color: Qt.rgba(settingsWin.uiWarning.r, settingsWin.uiWarning.g, settingsWin.uiWarning.b, 0.45)
+
+                ColumnLayout {
+                    id: topEdgeWarnCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("A doca na borda superior pode sobrepor a Barra Superior, pois ambas ancoram no topo da tela.")
+                        color: settingsWin.uiTextPrimary
+                        font.pixelSize: settingsWin.fsHint
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        SettingsActionBtn {
+                            text: qsTr("Desativar Barra Superior")
+                            onClicked: dock.liveTopBarEnabled = false
+                        }
+
+                        SettingsActionBtn {
+                            text: qsTr("Mover para Inferior")
+                            onClicked: dock.liveDockEdge = 0
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10

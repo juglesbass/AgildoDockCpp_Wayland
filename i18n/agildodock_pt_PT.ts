@@ -85,12 +85,12 @@
         <translation>Tamanho predefinido</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+128"/>
         <source>Abrir aplicativo</source>
         <translation>Abrir aplicação</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Desafixar da dock</source>
         <translation>Desafixar da dock</translation>
     </message>
@@ -100,7 +100,7 @@
         <translation>Fixar na dock</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+51"/>
         <source>Restaurar para a tela inicial</source>
         <translation>Restaurar para o ecrã inicial</translation>
     </message>
@@ -113,7 +113,7 @@
 <context>
     <name>DockAppMenuWindow</name>
     <message>
-        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+592"/>
+        <location filename="../qml/popups/DockAppMenuWindow.qml" line="+599"/>
         <source>Utilitários</source>
         <translation>Utilitários</translation>
     </message>
@@ -249,7 +249,7 @@
 <context>
     <name>DockContainer</name>
     <message>
-        <location filename="../qml/dock/DockContainer.qml" line="+142"/>
+        <location filename="../qml/dock/DockContainer.qml" line="+153"/>
         <source>AgildoDock</source>
         <translation>AgildoDock</translation>
     </message>
@@ -277,18 +277,18 @@
 <context>
     <name>DockFolderStackWindow</name>
     <message>
-        <location filename="../qml/popups/DockFolderStackWindow.qml" line="+13"/>
-        <location line="+133"/>
+        <location filename="../qml/popups/DockFolderStackWindow.qml" line="+12"/>
+        <location line="+144"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+193"/>
         <source>%1 recentes</source>
         <translation>%1 recentes</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+30"/>
         <source>Alternar para Lista</source>
         <translation>Alternar para Lista</translation>
     </message>
@@ -298,17 +298,17 @@
         <translation>Alternar para Grelha</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+24"/>
         <source>Pasta vazia</source>
         <translation>Pasta vazia</translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+147"/>
         <source>Caminho copiado</source>
         <translation>Caminho copiado</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-5"/>
         <source>Copiar caminho</source>
         <translation>Copiar caminho</translation>
     </message>
@@ -318,12 +318,12 @@
         <translation>Mostrar na pasta</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+27"/>
         <source>Mover para a Lixeira</source>
         <translation>Mover para a Reciclagem</translation>
     </message>
     <message>
-        <location line="+199"/>
+        <location line="+208"/>
         <source>Abrir pasta no Dolphin</source>
         <translation>Abrir pasta no Dolphin</translation>
     </message>
@@ -344,7 +344,7 @@
 <context>
     <name>DockIconContextMenu</name>
     <message>
-        <location filename="../qml/popups/DockIconContextMenu.qml" line="+507"/>
+        <location filename="../qml/popups/DockIconContextMenu.qml" line="+558"/>
         <source>Atalhos de aplicação (*.desktop)</source>
         <translation>Atalhos de aplicação (*.desktop)</translation>
     </message>
@@ -364,7 +364,22 @@
         <translation>Aberto</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+19"/>
+        <source>Restaurar janela</source>
+        <translation>Restaurar janela</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Fechar janela</source>
+        <translation>Fechar janela</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Remover separador</source>
+        <translation>Remover separador</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>JANELAS ABERTAS (%1)</source>
         <translation>JANELAS ABERTAS (%1)</translation>
     </message>
@@ -439,14 +454,20 @@
         <translation>Fechar</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="-217"/>
+        <location line="+231"/>
         <location line="+77"/>
         <location line="+12"/>
         <source>Preferências da doca…</source>
         <translation>Preferências da doca…</translation>
     </message>
     <message>
-        <location line="-75"/>
+        <location line="-784"/>
+        <source>Janela minimizada</source>
+        <translation>Janela minimizada</translation>
+    </message>
+    <message>
+        <location line="+709"/>
         <source>Fechar programa</source>
         <translation>Fechar programa</translation>
     </message>
@@ -524,7 +545,7 @@
 <context>
     <name>DockIconDelegate</name>
     <message>
-        <location filename="../qml/dock/DockIconDelegate.qml" line="+194"/>
+        <location filename="../qml/dock/DockIconDelegate.qml" line="+197"/>
         <source>Lançador na doca</source>
         <translation>Lançador na doca</translation>
     </message>
@@ -544,7 +565,7 @@
         <translation>Aplicação fixada na doca</translation>
     </message>
     <message>
-        <location line="+283"/>
+        <location line="+300"/>
         <source>Em foco</source>
         <translation>Em foco</translation>
     </message>
@@ -564,7 +585,7 @@
         <translation>A transferir… %1%</translation>
     </message>
     <message>
-        <location line="+940"/>
+        <location line="+958"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -587,15 +608,35 @@
         <translation>Janela</translation>
     </message>
     <message>
-        <location line="+272"/>
+        <location line="+311"/>
+        <source>Separador</source>
+        <translation>Separador</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Reciclagem</source>
         <translation>Reciclagem</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Relógio</source>
+        <translation>Relógio</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Volume</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Player de Mídia</source>
+        <translation>Reprodutor de Multimédia</translation>
     </message>
 </context>
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+503"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+529"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração recuperada do cópia de segurança local.</translation>
     </message>
@@ -623,7 +664,7 @@
 <context>
     <name>DockPopupsHost</name>
     <message>
-        <location filename="../qml/dock/DockPopupsHost.qml" line="+519"/>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+578"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Escolher aplicação para fixar na doca</translation>
     </message>
@@ -653,12 +694,12 @@
 <context>
     <name>DockSettingsAppearanceTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+257"/>
+        <location filename="../qml/popups/settings/DockSettingsAppearanceTab.qml" line="+268"/>
         <source>Prévia</source>
         <translation>Prévia</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+301"/>
         <source>Presets e Temas</source>
         <translation>Presets e Temas</translation>
     </message>
@@ -773,7 +814,7 @@
         <translation>Tamanho dos ícones</translation>
     </message>
     <message>
-        <location line="-566"/>
+        <location line="-569"/>
         <source>Estilos de Layout</source>
         <translation>Estilos de Layout</translation>
     </message>
@@ -783,7 +824,7 @@
         <translation>Muda posição, altura, contorno, onda e barra superior num clique (clique em Aplicar para manter).</translation>
     </message>
     <message>
-        <location line="+264"/>
+        <location line="+267"/>
         <source>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</source>
         <translation>Modo Barra de Tarefas completa (ícones ao centro + bandeja e relógio à direita)</translation>
     </message>
@@ -853,7 +894,7 @@
         <translation>Hyprland</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Espessura</source>
         <translation>Espessura</translation>
     </message>
@@ -986,7 +1027,22 @@
         <translation>▸ Direita</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+24"/>
+        <source>A doca na borda superior pode sobrepor a Barra Superior, pois ambas ancoram no topo da tela.</source>
+        <translation>A doca na borda superior pode sobrepor a Barra Superior, pois ambas ancoram no topo do ecrã.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Desativar Barra Superior</source>
+        <translation>Desativar Barra Superior</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Mover para Inferior</source>
+        <translation>Mover para Inferior</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Monitor:</source>
         <translation>Monitor:</translation>
     </message>
@@ -1483,7 +1539,7 @@
 <context>
     <name>DockSettingsTweaksTab</name>
     <message>
-        <location filename="../qml/popups/settings/DockSettingsTweaksTab.qml" line="+46"/>
+        <location filename="../qml/popups/settings/DockSettingsTweaksTab.qml" line="+59"/>
         <source>Efeito Magnético e Animações</source>
         <translation>Efeito Magnético e Animações</translation>
     </message>
@@ -1613,22 +1669,22 @@
         <translation>Guarda a configuração atual e volta a ela num clique.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Trabalho</source>
         <translation>Trabalho</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>Gaming</source>
         <translation>Gaming</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>Streaming</source>
         <translation>Streaming</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1775,17 +1831,47 @@
         <translation>Início da noite</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Exportar perfis</source>
         <translation>Exportar perfis</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
+        <source>Perfis exportados para profiles_export.json.</source>
+        <translation>Perfis exportados para profiles_export.json.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Falha ao gravar profiles_export.json.</source>
+        <translation>Falha ao gravar profiles_export.json.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Importar perfis</source>
         <translation>Importar perfis</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
+        <source>Arquivo profiles_export.json não encontrado.</source>
+        <translation>Ficheiro profiles_export.json não encontrado.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>profiles_export.json não contém perfis válidos.</source>
+        <translation>profiles_export.json não contém perfis válidos.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Perfis importados de profiles_export.json.</source>
+        <translation>Perfis importados de profiles_export.json.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Erro de JSON ao ler profiles_export.json.</source>
+        <translation>Erro de JSON ao ler profiles_export.json.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Desfazer</source>
         <translation>Desfazer</translation>
     </message>
@@ -1795,7 +1881,7 @@
         <translation>Refazer</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>Widgets/Plugins leves (JSON array)</source>
         <translation>Widgets/Plugins leves (JSON array)</translation>
     </message>
@@ -1820,7 +1906,7 @@
         <translation>Separador</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>+ Relógio</source>
         <translation>+ Relógio</translation>
     </message>
@@ -1830,7 +1916,7 @@
         <translation>Relógio</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>Regras por app (JSON)</source>
         <translation>Regras por app (JSON)</translation>
     </message>
@@ -1853,17 +1939,17 @@
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+981"/>
+        <location line="+1000"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-999"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+1037"/>
+        <location line="+1056"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1873,7 +1959,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-1018"/>
+        <location line="-1037"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1908,7 +1994,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+612"/>
+        <location line="+631"/>
         <source>Resultados da busca</source>
         <translation>Resultados da pesquisa</translation>
     </message>
@@ -1939,7 +2025,7 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="-783"/>
+        <location line="-802"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
@@ -1949,7 +2035,7 @@
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1039"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -1962,12 +2048,12 @@
 <context>
     <name>DockTaskbarRightZone</name>
     <message>
-        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+425"/>
+        <location filename="../qml/dock/DockTaskbarRightZone.qml" line="+428"/>
         <source>Ícones ocultos</source>
         <translation>Ícones ocultos</translation>
     </message>
     <message>
-        <location line="+291"/>
+        <location line="+319"/>
         <source>Mostrar área de trabalho</source>
         <translation>Mostrar área de trabalho</translation>
     </message>
@@ -2291,22 +2377,132 @@
     <name>DockTopBarBackend</name>
     <message>
         <location filename="../src/topbar/dock_topbar_backend.cpp" line="+122"/>
-        <location filename="../src/topbar/dock_topbar_window_menu.cpp" line="+653"/>
+        <location filename="../src/topbar/dock_topbar_window_menu.cpp" line="+745"/>
         <location line="+43"/>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Área de Trabalho</source>
         <translation>Área de Trabalho</translation>
     </message>
     <message>
-        <location filename="../src/topbar/dock_topbar_controls.cpp" line="+85"/>
+        <location line="+94"/>
+        <location filename="../src/topbar/dock_topbar_controls.cpp" line="+70"/>
+        <location line="+14"/>
+        <source>Volume</source>
+        <translation>Volume</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../src/topbar/dock_topbar_controls.cpp" line="+1"/>
         <source>Mudo</source>
         <translation>Mudo</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_controls.cpp" line="+332"/>
+        <source>Brilho</source>
+        <translation>Brilho</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_power_osd.cpp" line="+415"/>
+        <location line="+59"/>
+        <source>Ativado</source>
+        <translation>Ativado</translation>
+    </message>
+    <message>
+        <location line="-59"/>
+        <location line="+59"/>
+        <source>Desativado</source>
+        <translation>Desativado</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_notifications.cpp" line="+140"/>
+        <source>Sistema</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_network.cpp" line="+843"/>
+        <source>Senha necessária</source>
+        <translation>Palavra-passe necessária</translation>
+    </message>
+    <message>
+        <location filename="../src/topbar/dock_topbar_weather_focus.cpp" line="+32"/>
+        <source>Céu limpo</source>
+        <translation>Céu limpo</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Parcialmente nublado</source>
+        <translation>Parcialmente nublado</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Nublado</source>
+        <translation>Nublado</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Neblina</source>
+        <translation>Nevoeiro</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Garoa</source>
+        <translation>Chuvisco</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Chuva</source>
+        <translation>Chuva</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Neve</source>
+        <translation>Neve</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Pancadas de chuva</source>
+        <translation>Aguaceiros</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Neve forte</source>
+        <translation>Neve intensa</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tempestade</source>
+        <translation>Trovoada</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clima</source>
+        <translation>Meteorologia</translation>
+    </message>
+    <message>
+        <location line="+261"/>
+        <source>Modo Foco</source>
+        <translation>Modo Foco</translation>
+    </message>
+    <message>
+        <location line="+55"/>
+        <source>Sessão de Foco concluída!</source>
+        <translation>Sessão de Foco concluída!</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hora de fazer uma breve pausa.</source>
+        <translation>Hora de fazer uma breve pausa.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Foco concluído</source>
+        <translation>Foco concluído</translation>
     </message>
 </context>
 <context>
     <name>DockTopBarCalendarPopup</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarCalendarPopup.qml" line="+188"/>
+        <location filename="../qml/topbar/DockTopBarCalendarPopup.qml" line="+199"/>
         <source>Carregando…</source>
         <translation>A carregar…</translation>
     </message>
@@ -2321,7 +2517,7 @@
         <translation>Clique para atualizar a meteorologia local</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+58"/>
         <source>Hoje</source>
         <translation>Hoje</translation>
     </message>
@@ -2369,7 +2565,7 @@
 <context>
     <name>DockTopBarControlCenter</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarControlCenter.qml" line="+65"/>
+        <location filename="../qml/topbar/DockTopBarControlCenter.qml" line="+90"/>
         <source>Wi-Fi</source>
         <translation>Wi-Fi</translation>
     </message>
@@ -2546,7 +2742,7 @@
         <translation>Mudo</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+94"/>
         <source>Saída de Áudio</source>
         <translation>Saída de Áudio</translation>
     </message>
@@ -2808,7 +3004,7 @@
 <context>
     <name>DockTopBarNotificationToast</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+269"/>
+        <location filename="../qml/topbar/DockTopBarNotificationToast.qml" line="+270"/>
         <source>Copiar %1</source>
         <translation>Copiar %1</translation>
     </message>
@@ -2879,7 +3075,7 @@
 <context>
     <name>DockTopBarTrayPopup</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+138"/>
+        <location filename="../qml/topbar/DockTopBarTrayPopup.qml" line="+141"/>
         <source>Ícones ocultos</source>
         <translation>Ícones ocultos</translation>
     </message>
@@ -2887,7 +3083,7 @@
 <context>
     <name>DockTopBarWindow</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarWindow.qml" line="+1026"/>
+        <location filename="../qml/topbar/DockTopBarWindow.qml" line="+1144"/>
         <source>Modo: %1 (ESC)</source>
         <translation>Modo: %1 (ESC)</translation>
     </message>
@@ -2910,17 +3106,17 @@
 <context>
     <name>DockWidgetPickerWindow</name>
     <message>
-        <location filename="../qml/popups/DockWidgetPickerWindow.qml" line="+22"/>
+        <location filename="../qml/popups/DockWidgetPickerWindow.qml" line="+23"/>
         <source>Adicionar Widgets &amp; Atalhos — AgildoDock</source>
         <translation>Adicionar Widgets &amp; Atalhos — AgildoDock</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>✓ &apos;%1&apos; removido da doca!</source>
         <translation>✓ &apos;%1&apos; removido da doca!</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>✓ &apos;%1&apos; adicionado à doca!</source>
         <translation>✓ &apos;%1&apos; adicionado à doca!</translation>
     </message>
@@ -2935,17 +3131,7 @@
         <translation>Gestor de reciclagem nativo com indicador de cheia/vazia e esvaziamento</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Relógio Digital</source>
-        <translation>Relógio Digital</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Exibe a hora e data atual ao vivo com estética minimalista</source>
-        <translation>Exibe a hora e data atual ao vivo com estética minimalista</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+10"/>
         <source>Controle de Volume</source>
         <translation>Controlo de Volume</translation>
     </message>
@@ -2960,22 +3146,7 @@
         <translation>Leitor de Multimédia</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Controle de reprodução de música/vídeo (MPRIS2) com capa do álbum</source>
-        <translation>Controlo de reprodução de música/vídeo (MPRIS2) com capa do álbum</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Menu Iniciar (Kickoff)</source>
-        <translation>Menu Iniciar (Kickoff)</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Lançador de aplicativos e busca rápida do KDE Plasma</source>
-        <translation>Lançador de aplicativos e busca rápida do KDE Plasma</translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+13"/>
         <source>Monitor do Sistema</source>
         <translation>Monitor do Sistema</translation>
     </message>
@@ -2990,12 +3161,37 @@
         <translation>Separador de Ícones</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Divisor transparente para organizar seus aplicativos na doca</source>
-        <translation>Divisor transparente para organizar seus aplicativos na doca</translation>
+        <location line="-31"/>
+        <source>Relógio &amp; Calendário</source>
+        <translation>Relógio e Calendário</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+2"/>
+        <source>Abre o calendário, clima e configurações de data e hora</source>
+        <translation>Abre o calendário, meteorologia e definições de data e hora</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Abre o controle de mídia (MPRIS2) ou alterna reproduzir/pausar</source>
+        <translation>Abre o controlo de multimédia (MPRIS2) ou alterna reproduzir/pausar</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Busca Rápida / Lançador</source>
+        <translation>Pesquisa Rápida / Lançador</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Abre o lançador de aplicativos e busca rápida do sistema</source>
+        <translation>Abre o lançador de aplicações e pesquisa rápida do sistema</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Divisor visual para organizar seus aplicativos na doca</source>
+        <translation>Divisor visual para organizar as suas aplicações na doca</translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Adicionar Widgets &amp; Atalhos à Doca</source>
         <translation>Adicionar Widgets &amp; Atalhos à Doca</translation>
     </message>
@@ -3072,12 +3268,12 @@
 <context>
     <name>DockWindowPreviewWindow</name>
     <message>
-        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+461"/>
+        <location filename="../qml/popups/DockWindowPreviewWindow.qml" line="+475"/>
         <source>Min</source>
         <translation>Min</translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+271"/>
         <source>Janela minimizada</source>
         <translation>Janela minimizada</translation>
     </message>
@@ -3116,16 +3312,46 @@
 <context>
     <name>TaskBackend</name>
     <message>
-        <location filename="../src/core/taskbackend_windows.cpp" line="+662"/>
+        <location filename="../src/core/taskbackend_windows.cpp" line="+686"/>
         <location line="+35"/>
         <source>Janela</source>
         <translation>Janela</translation>
+    </message>
+    <message>
+        <location filename="../src/core/taskbackend_apps.cpp" line="+167"/>
+        <source>Ficheiros</source>
+        <translation>Ficheiros</translation>
+    </message>
+    <message>
+        <location line="+67"/>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Pasta pessoal</source>
+        <translation>Pasta pessoal</translation>
+    </message>
+    <message>
+        <location line="+629"/>
+        <source>agora</source>
+        <translation>agora</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>ontem</source>
+        <translation>ontem</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Pasta</source>
+        <translation>Pasta</translation>
     </message>
 </context>
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+905"/>
+        <location filename="../qml/main.qml" line="+947"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Doca a fechar; a gravar a lista de aplicações.</translation>
     </message>

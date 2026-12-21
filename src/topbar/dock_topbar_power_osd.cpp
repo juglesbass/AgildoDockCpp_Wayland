@@ -412,7 +412,7 @@ void DockTopBarBackend::syncCapsLockTimerState()
                 m_lastCapsLockState = nextState;
                 if (m_osdHydrated) {
                     triggerOsd(QStringLiteral("input-caps-on"), QStringLiteral("Caps Lock"), locked ? 100 : 0,
-                               locked ? QStringLiteral("Ativado") : QStringLiteral("Desativado"), !locked);
+                               locked ? tr("Ativado") : tr("Desativado"), !locked);
                 }
             });
         }
@@ -471,7 +471,7 @@ void DockTopBarBackend::pollCapsLockLed()
         m_lastCapsLockState = state;
         if (m_osdHydrated) {
             triggerOsd(QStringLiteral("input-caps-on"), QStringLiteral("Caps Lock"), state ? 100 : 0,
-                       state ? QStringLiteral("Ativado") : QStringLiteral("Desativado"), state == 0);
+                       state ? tr("Ativado") : tr("Desativado"), state == 0);
         }
     }
 }

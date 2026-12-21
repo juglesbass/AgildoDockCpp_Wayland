@@ -67,8 +67,8 @@ void DockTopBarBackend::adjustVolumeStep(int deltaSteps)
                                  ? QStringLiteral("audio-volume-muted-symbolic")
                                  : (m_volumePercent < 40 ? QStringLiteral("audio-volume-low-symbolic")
                                                          : QStringLiteral("audio-volume-high-symbolic"));
-        triggerOsd(icon, QStringLiteral("Volume"), qMin(100, m_volumePercent),
-                   QString::number(m_volumePercent) + QLatin1Char('%'), m_volumeMuted);
+        triggerOsd(icon, tr("Volume"), qMin(100, m_volumePercent), QString::number(m_volumePercent) + QLatin1Char('%'),
+                   m_volumeMuted);
     }
 }
 
@@ -81,7 +81,7 @@ void DockTopBarBackend::toggleMute()
                                  ? QStringLiteral("audio-volume-muted-symbolic")
                                  : (m_volumePercent < 40 ? QStringLiteral("audio-volume-low-symbolic")
                                                          : QStringLiteral("audio-volume-high-symbolic"));
-        triggerOsd(icon, QStringLiteral("Volume"), m_volumeMuted ? 0 : qMin(100, m_volumePercent),
+        triggerOsd(icon, tr("Volume"), m_volumeMuted ? 0 : qMin(100, m_volumePercent),
                    m_volumeMuted ? tr("Mudo") : (QString::number(m_volumePercent) + QLatin1Char('%')), m_volumeMuted);
     }
     if (m_taskBackend && m_taskBackend->audioClient()) {
@@ -414,7 +414,7 @@ void DockTopBarBackend::onScreenBrightnessChanged(const QString &displayName, in
         m_brightnessPercent = pct;
         emit brightnessChanged();
         if (m_osdHydrated && !m_controlCenterOpen) {
-            triggerOsd(QStringLiteral("display-brightness-symbolic"), QStringLiteral("Brilho"), pct,
+            triggerOsd(QStringLiteral("display-brightness-symbolic"), tr("Brilho"), pct,
                        QString::number(pct) + QLatin1Char('%'), false);
         }
     }

@@ -14,7 +14,6 @@
 
 void DockTopBarBackend::onDbusNameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner)
 {
-    Q_UNUSED(oldOwner);
     if (!m_enabled) {
         return;
     }
@@ -23,10 +22,27 @@ void DockTopBarBackend::onDbusNameOwnerChanged(const QString &name, const QStrin
     } else if (name == QLatin1String("org.freedesktop.Notifications") && newOwner.isEmpty() &&
                !m_notificationServerOwned) {
         syncNotificationServerRegistration();
-    } else if (name == QLatin1String("org.kde.StatusNotifierWatcher") && newOwner.isEmpty() && !m_sniWatcherOwned) {
-        syncSniWatcherRegistration();
-    } else if (m_sniWatcherOwned && newOwner.isEmpty()) {
+    } else if (name == QLatin1String("org.kde.StatusNotifierWatcher") && !m_sniWatcherOwned) {
+        if (newOwner.isEmpty()) {
+            syncSniWatcherRegistration();
+        } else {
+            registerExternalSniHost();
+            refreshTrayItems();
+        }
+    } else if (m_sniWatcherOwned && !oldOwner.isEmpty()) {
+        // Trata tanto encerramento (newOwner vazio) quanto troca atômica de dono.
         handleSniWatcherOwnerLost(name);
+        if (oldOwner != name) {
+            handleSniWatcherOwnerLost(oldOwner);
+        }
+    } else if (!newOwner.isEmpty()) {
+        // Atualiza o dono único de itens SNI registrados sob nome well-known quando há reinício atômico.
+        for (auto it = m_sniEntries.begin(), end = m_sniEntries.end(); it != end; ++it) {
+            if (it.value().service == name) {
+                it.value().uniqueOwner = newOwner;
+                fetchSingleSniItem(it.key());
+            }
+        }
     }
 }
 

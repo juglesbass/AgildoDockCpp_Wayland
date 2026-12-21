@@ -14,7 +14,8 @@ Window {
                                      ? topBarBackend.activeToast : ({})
     readonly property bool hasToast: Number(toastData.id || 0) > 0
     readonly property bool isLightTheme: dock.liveThemeMode === 1
-    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0 && dock.livePresetName === "Liquid Glass"
+    readonly property bool isLiquidGlassStyle: dock.liveBg3dStyle !== 0
+                                             && DockTheme.presetMaterial(dock.livePresetName).glassLensEnabled === true
 
     readonly property color toastBgColor: {
         if (isLiquidGlassStyle) {

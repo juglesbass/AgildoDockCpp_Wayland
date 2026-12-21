@@ -22,6 +22,8 @@ Window {
     property bool ctxIsWidget: false
     property bool ctxIsDownloads: false
     property bool ctxIsFolderStack: false
+    property bool ctxIsMinimizedWindow: false
+    property string ctxMinimizedUuid: ""
     property real ctxSurfaceGlobalX: 0
     property real ctxSurfaceGlobalY: 0
     property real ctxClickRootX: -1
@@ -51,9 +53,12 @@ Window {
 
     property Item _anchorItem: null
 
-    readonly property bool ctxIsAppItem: !ctxIsSurfaceMenu && !ctxIsLauncher && !ctxIsSystem && !ctxIsSeparator
+    readonly property bool ctxIsAppItem: !ctxIsSurfaceMenu && !ctxIsLauncher && !ctxIsSystem && !ctxIsSeparator && !ctxIsMinimizedWindow
     readonly property bool ctxIsTrash: ctxIsSystem && (ctxCmd.includes("trash:/") || ctxIcon === "user-trash" || ctxIcon === "user-trash-full")
-    readonly property bool ctxIsGenericSystem: (ctxIsSystem || ctxIsLauncher) && !ctxIsTrash
+    readonly property bool ctxIsGenericSystem: (ctxIsSystem || ctxIsLauncher) && !ctxIsTrash && !ctxIsSeparator && !ctxIsMinimizedWindow
+    readonly property int topSafeMargin: (dock.liveTopBarEnabled && dock.liveDockEdge !== 1)
+        ? Math.max(8, Math.round(dock.liveTopBarHeight + 8))
+        : 8
 
     readonly property bool isLightTheme: dock.liveThemeMode === 1
     readonly property bool useFullScreenOverlay: Boolean(typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
@@ -200,7 +205,7 @@ Window {
         if (!sc) return { x: targetX, y: targetY }
         var minX = sc.virtualX + 4
         var maxX = sc.virtualX + sc.width - w - 4
-        var minY = sc.virtualY + 4
+        var minY = sc.virtualY + menuWin.topSafeMargin
         var maxY = sc.virtualY + sc.height - h - 4
         return {
             x: Math.max(minX, Math.min(targetX, maxX)),
@@ -282,6 +287,8 @@ Window {
         ctxIsWidget = false
         ctxIsDownloads = false
         ctxIsFolderStack = false
+        ctxIsMinimizedWindow = false
+        ctxMinimizedUuid = ""
         ctxIsDynamic = false
         ctxIsRunning = false
         ctxIsFocused = false
@@ -311,6 +318,8 @@ Window {
         ctxIsWidget = data.isWidget === true
         ctxIsDownloads = data.isDownloads === true
         ctxIsFolderStack = data.isFolderStack === true
+        ctxIsMinimizedWindow = false
+        ctxMinimizedUuid = ""
         ctxIsDynamic = data.isDynamic === true
         ctxIsRunning = data.isRunning === true
         ctxIsFocused = data.isFocused === true
@@ -334,6 +343,44 @@ Window {
         ctxOpenWindows = (ctxIsAppItem && ctxIsRunning && typeof taskBackend !== "undefined" && taskBackend)
             ? taskBackend.openWindowsForCommand(ctxCmd).slice(0, 6)
             : []
+        recentSubmenuOpen = false
+        recentSubmenuAllowed = false
+        recentSubmenuAnchor = null
+        pendingSubmenuAnchor = null
+        submenuHoverOpenTimer.stop()
+
+        repositionAboveIcon()
+        menuWin.show()
+        menuWin.requestActivate()
+        scheduleReposition()
+    }
+
+    function openForMinimizedWindow(anchorItem, data) {
+        if (!data || !data.uuid) return
+        ctxIsSurfaceMenu = false
+        ctxIsMinimizedWindow = true
+        ctxMinimizedUuid = String(data.uuid || "")
+        _anchorItem = anchorItem
+        ctxCmd = ""
+        ctxName = String(data.title || qsTr("Janela minimizada"))
+        ctxIcon = String(data.icon || "preferences-system-windows")
+        ctxIsLauncher = false
+        ctxIsSeparator = false
+        ctxIsSystem = false
+        ctxIsWidget = false
+        ctxIsDownloads = false
+        ctxIsFolderStack = false
+        ctxIsDynamic = false
+        ctxIsRunning = false
+        ctxIsFocused = false
+        ctxItemIndex = -1
+        ctxDelegate = null
+        ctxLogicalCenter = data.logicalCenter !== undefined ? data.logicalCenter : -1
+        ctxClickRootX = (data.clickRootX !== undefined && !isNaN(data.clickRootX)) ? data.clickRootX : -1
+        ctxClickRootY = (data.clickRootY !== undefined && !isNaN(data.clickRootY)) ? data.clickRootY : -1
+        ctxCustomCommands = []
+        ctxRecentItems = []
+        ctxOpenWindows = []
         recentSubmenuOpen = false
         recentSubmenuAllowed = false
         recentSubmenuAnchor = null
@@ -376,20 +423,21 @@ Window {
         if (menuWin.useFullScreenOverlay) {
             var panelW = Math.round(menuWin.menuContentW + (menuWin.menuPadW * 2))
             var panelH = Math.round(menuWin.menuContentH)
+            var minPy = menuWin.topSafeMargin
             var px = 0
             var py = 0
             if (edge === 2) {
                 px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(dockClearance + menuSideGap)))
-                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
+                py = Math.max(minPy, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
             } else if (edge === 3) {
                 px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(screenWidth - dockClearance - menuSideGap - panelW)))
-                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
+                py = Math.max(minPy, Math.min(screenHeight - panelH - 8, Math.round(clickLocalY - panelH * 0.5)))
             } else if (edge === 1) {
                 px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(clickLocalX - panelW * 0.5)))
                 py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(dockClearance + menuFloatGap)))
             } else {
                 px = Math.max(8, Math.min(screenWidth - panelW - 8, Math.round(clickLocalX - panelW * 0.5)))
-                py = Math.max(8, Math.min(screenHeight - panelH - 8, Math.round(screenHeight - dockClearance - menuFloatGap - panelH)))
+                py = Math.max(minPy, Math.min(screenHeight - panelH - 8, Math.round(screenHeight - dockClearance - menuFloatGap - panelH)))
             }
             menuWin.overlayPanelX = px
             menuWin.overlayPanelY = py
@@ -403,6 +451,7 @@ Window {
 
         var menuW = menuWin.width
         var menuH = menuWin.height
+        var minMarginY = Math.max(4, menuWin.topSafeMargin - menuShadowPad)
         var marginX = 0
         var marginY = 0
         var clampedLocalX = 0
@@ -410,12 +459,12 @@ Window {
 
         if (edge === 2) {
             marginX = Math.max(4, Math.round(dockClearance + menuSideGap - menuShadowPad))
-            marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
+            marginY = Math.max(minMarginY, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
             clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, marginX))
             clampedLocalY = marginY
         } else if (edge === 3) {
             marginX = Math.max(4, Math.round(dockClearance + menuSideGap - menuShadowPad))
-            marginY = Math.max(4, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
+            marginY = Math.max(minMarginY, Math.min(screenHeight - menuH - 4, Math.round(clickLocalY - menuH / 2)))
             clampedLocalX = Math.max(4, Math.min(screenWidth - menuW - 4, screenWidth - menuW - marginX))
             clampedLocalY = marginY
         } else if (edge === 1) {
@@ -427,7 +476,7 @@ Window {
             marginX = Math.max(4, Math.min(screenWidth - menuW - 4, Math.round(clickLocalX - menuW / 2)))
             marginY = Math.max(4, Math.round(dockClearance + menuFloatGap - menuShadowPad))
             clampedLocalX = marginX
-            clampedLocalY = Math.max(4, Math.min(screenHeight - menuH - 4, screenHeight - menuH - marginY))
+            clampedLocalY = Math.max(minMarginY, Math.min(screenHeight - menuH - 4, screenHeight - menuH - marginY))
         }
 
         taskBackend.repositionLayerShellPopup(menuWin, edge, marginX, marginY)
@@ -500,6 +549,8 @@ Window {
             ctxDelegate = null
             _anchorItem = null
             ctxIsSurfaceMenu = false
+            ctxIsMinimizedWindow = false
+            ctxMinimizedUuid = ""
         }
     }
 
@@ -661,7 +712,7 @@ Window {
 
                 // Cabeçalho com ícone real do app + nome + pill de estado
                 Item {
-                    visible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem
+                    visible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem || menuWin.ctxIsMinimizedWindow
                     width: column.width
                     height: visible ? Math.round(34 * menuWin.dock.liveScaleFactor) : 0
 
@@ -726,7 +777,61 @@ Window {
                 }
 
                 ContextMenuSeparator {
-                    rowVisible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem
+                    rowVisible: menuWin.ctxIsAppItem || menuWin.ctxIsTrash || menuWin.ctxIsGenericSystem || menuWin.ctxIsMinimizedWindow
+                }
+
+                // ---- Ações de Janela Minimizada ----
+                ContextMenuRow {
+                    iconName: "window-restore-pip"
+                    iconColor: menuWin.dock.accentIdle
+                    label: qsTr("Restaurar janela")
+                    rowVisible: menuWin.ctxIsMinimizedWindow
+                    onRowClicked: {
+                        if (menuWin.ctxMinimizedUuid.length > 0) {
+                            taskBackend.focusWindowById(menuWin.ctxMinimizedUuid)
+                        }
+                        menuWin.closeMenu()
+                    }
+                }
+
+                ContextMenuSeparator {
+                    rowVisible: menuWin.ctxIsMinimizedWindow
+                }
+
+                ContextMenuRow {
+                    iconName: "window-close-symbolic"
+                    label: qsTr("Fechar janela")
+                    isDanger: true
+                    labelBold: true
+                    rowVisible: menuWin.ctxIsMinimizedWindow
+                    onRowClicked: {
+                        if (menuWin.ctxMinimizedUuid.length > 0) {
+                            taskBackend.closeWindowById(menuWin.ctxMinimizedUuid)
+                        }
+                        menuWin.closeMenu()
+                    }
+                }
+
+                // ---- Ações de Separador ----
+                ContextMenuRow {
+                    iconName: "list-remove-all-symbolic"
+                    label: qsTr("Remover separador")
+                    isDanger: true
+                    rowVisible: menuWin.ctxIsSeparator
+                    onRowClicked: {
+                        menuWin.dock.removeAppOrWidget({ cmd: menuWin.ctxCmd, name: menuWin.ctxName, isSeparator: true })
+                        menuWin.closeMenu()
+                    }
+                }
+
+                ContextMenuRow {
+                    iconName: "configure"
+                    label: qsTr("Preferências da doca…")
+                    rowVisible: menuWin.ctxIsSeparator
+                    onRowClicked: {
+                        menuWin.dock.openSettingsGlobal()
+                        menuWin.closeMenu()
+                    }
                 }
 
                 // Subtítulo da seção de janelas abertas (quando 2+ janelas)

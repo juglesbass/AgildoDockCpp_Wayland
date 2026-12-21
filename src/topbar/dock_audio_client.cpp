@@ -1,6 +1,7 @@
 #include "dock_audio_client.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -143,7 +144,7 @@ void DockAudioClient::cleanupContext()
     if (m_refreshCoalesceTimer) {
         m_refreshCoalesceTimer->stop();
     }
-    m_pendingSinks.clear();
+    ++m_sinksRequestGen;
     if (m_ctx) {
         pa_context_set_state_callback(m_ctx, nullptr, nullptr);
         pa_context_set_subscribe_callback(m_ctx, nullptr, nullptr);
@@ -230,14 +231,26 @@ void DockAudioClient::requestServerInfo()
     }
 }
 
+namespace
+{
+struct SinksListRequest {
+    QPointer<DockAudioClient> client;
+    quint64 generation = 0;
+    QVariantList sinks;
+};
+} // namespace
+
 void DockAudioClient::requestSinksList()
 {
     if (!m_ctx || !m_ready) {
         return;
     }
-    m_pendingSinks.clear();
-    if (pa_operation *op = pa_context_get_sink_info_list(m_ctx, &DockAudioClient::onSinkInfo, this)) {
+    const quint64 gen = ++m_sinksRequestGen;
+    auto *req = new SinksListRequest{this, gen, {}};
+    if (pa_operation *op = pa_context_get_sink_info_list(m_ctx, &DockAudioClient::onSinkInfo, req)) {
         pa_operation_unref(op);
+    } else {
+        delete req;
     }
 }
 
@@ -261,24 +274,30 @@ void DockAudioClient::handleServerInfo(const pa_server_info *info)
 
 void DockAudioClient::onSinkInfo(pa_context *ctx, const pa_sink_info *info, int eol, void *userdata)
 {
-    auto *self = static_cast<DockAudioClient *>(userdata);
-    if (self && !self->m_destroying && ctx == self->m_ctx) {
-        self->handleSinkInfo(info, eol);
+    auto *req = static_cast<SinksListRequest *>(userdata);
+    if (!req) {
+        return;
+    }
+    DockAudioClient *self = req->client.data();
+    const bool valid = self && !self->m_destroying && ctx == self->m_ctx && req->generation == self->m_sinksRequestGen;
+    if (valid) {
+        self->handleSinkInfo(info, eol, req->sinks);
+    }
+    if (eol != 0) {
+        delete req;
     }
 }
 
-void DockAudioClient::handleSinkInfo(const pa_sink_info *info, int eol)
+void DockAudioClient::handleSinkInfo(const pa_sink_info *info, int eol, QVariantList &accum)
 {
     if (eol > 0) {
-        if (m_pendingSinks != m_sinks) {
-            m_sinks = std::move(m_pendingSinks);
+        if (accum != m_sinks) {
+            m_sinks = std::move(accum);
             emit outputsChanged(m_sinks, m_defaultSinkName);
-        } else {
-            m_pendingSinks.clear();
         }
         return;
     }
-    if (!info || !info->name) {
+    if (eol < 0 || !info || !info->name) {
         return;
     }
 
@@ -327,7 +346,7 @@ void DockAudioClient::handleSinkInfo(const pa_sink_info *info, int eol)
     entry.insert(QStringLiteral("label"), label);
     entry.insert(QStringLiteral("iconName"), iconNameForSink(name, label, iconProp, busProp));
     entry.insert(QStringLiteral("active"), isDefault);
-    m_pendingSinks.append(entry);
+    accum.append(entry);
 }
 
 void DockAudioClient::updateActiveFlagsInSinks()

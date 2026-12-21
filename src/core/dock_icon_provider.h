@@ -12,5 +12,7 @@ class DockIconProvider final : public QQuickImageProvider
   public:
     DockIconProvider();
 
+    static void clearCache();
+
     QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 };

@@ -12,6 +12,7 @@ Window {
     property string searchText: ""
     property var allAppsList: []
     property string statusMessage: ""
+    property bool statusIsRemoval: false
     property int maxDisplayApps: 40
 
     width: 820
@@ -110,11 +111,13 @@ Window {
         if (inDock) {
             const removed = dock.removeAppOrWidget(modelItem)
             if (removed) {
+                statusIsRemoval = true
                 statusMessage = qsTr("✓ '%1' removido da doca!").arg(modelItem.name || "Item")
             }
         } else {
             const added = dock.addPlasmoidFromDropInfo(modelItem)
             if (added) {
+                statusIsRemoval = false
                 statusMessage = qsTr("✓ '%1' adicionado à doca!").arg(modelItem.name || "Item")
             }
         }
@@ -135,9 +138,9 @@ Window {
             widgetPreset: "trash"
         },
         {
-            name: qsTr("Relógio Digital"),
+            name: qsTr("Relógio & Calendário"),
             icon: "preferences-system-time",
-            desc: qsTr("Exibe a hora e data atual ao vivo com estética minimalista"),
+            desc: qsTr("Abre o calendário, clima e configurações de data e hora"),
             widgetPreset: "clock"
         },
         {
@@ -149,27 +152,28 @@ Window {
         {
             name: qsTr("Player de Mídia"),
             icon: "media-playback-start",
-            desc: qsTr("Controle de reprodução de música/vídeo (MPRIS2) com capa do álbum"),
+            desc: qsTr("Abre o controle de mídia (MPRIS2) ou alterna reproduzir/pausar"),
             widgetPreset: "media"
         },
         {
-            name: qsTr("Menu Iniciar (Kickoff)"),
+            name: qsTr("Busca Rápida / Lançador"),
             icon: (typeof taskBackend !== "undefined" && taskBackend) ? taskBackend.detectDistroLogoIcon() : "start-here-kde",
-            desc: qsTr("Lançador de aplicativos e busca rápida do KDE Plasma"),
+            desc: qsTr("Abre o lançador de aplicativos e busca rápida do sistema"),
             isSystemItem: true,
-            cmd: "krunner"
+            cmd: "agildodock://search"
         },
         {
             name: qsTr("Monitor do Sistema"),
             icon: "utilities-system-monitor",
             desc: qsTr("Atalho para o monitor de recursos de hardware (CPU/RAM)"),
-            cmd: "plasma-systemmonitor"
+            cmd: "agildodock://sysmon"
         },
         {
             name: qsTr("Separador de Ícones"),
             icon: "draw-separator",
-            desc: qsTr("Divisor transparente para organizar seus aplicativos na doca"),
-            cmd: "separator",
+            desc: qsTr("Divisor visual para organizar seus aplicativos na doca"),
+            widgetPreset: "separator",
+            cmd: "__separator__",
             isSeparator: true
         }
     ]
@@ -220,7 +224,7 @@ Window {
                 height: widgetPickerWin.statusMessage.length > 0 ? 32 : 0
                 visible: widgetPickerWin.statusMessage.length > 0
                 radius: 6
-                color: widgetPickerWin.statusMessage.includes("removido") ? "#EF4444" : "#10B981"
+                color: widgetPickerWin.statusIsRemoval ? "#EF4444" : "#10B981"
                 clip: true
 
                 Behavior on height { NumberAnimation { duration: 150 } }

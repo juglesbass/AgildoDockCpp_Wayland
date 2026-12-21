@@ -13,7 +13,12 @@ Rectangle {
 
     // Posicionamento explícito em x/y sem âncoras ternárias conflitantes: evita que o dockBg
     // fique esticado ou fora de lugar ao alternar liveDockEdge (inferior ↔ topo ↔ esquerda ↔ direita).
-    readonly property real edgeMarginPx: bgIsHyprNotch ? 0 : Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+    readonly property bool animateStyleTransition: dockRoot.presetTransitionActive && dockRoot.liveAnimationProfile !== 3
+    property real edgeMarginPx: bgIsHyprNotch ? 0 : Math.round(dockRoot.liveDockMargin * dockRoot.liveScaleFactor)
+    Behavior on edgeMarginPx {
+        enabled: dockBg.animateStyleTransition
+        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+    }
     x: dockRoot.isTaskbarMode
        ? 0
        : (dockRoot.liveDockEdge === 2
@@ -56,7 +61,11 @@ Rectangle {
               + nonMinWaveExtraSpan
               + sidePad
           )
-    readonly property real barThickness: dockRoot.effectiveBarThickness
+    property real barThickness: dockRoot.effectiveBarThickness
+    Behavior on barThickness {
+        enabled: dockBg.animateStyleTransition
+        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+    }
 
     readonly property bool waveBlurAnimating: dockRoot.waveBlurAnimating
     readonly property bool waveActiveMotion: dockRoot.waveActiveMotion
@@ -128,7 +137,10 @@ Rectangle {
                 resetBlurCache()
                 taskBackend.clearBlurRegion()
             } else {
-                syncBlurAfterStyleChange()
+                // Não força updateBlurNative síncrono enquanto slideNorm ainda é 1.0 (fora da janela),
+                // o que disparava clearBlurRegion() + wl_surface_commit fora de fase no quadro 0.
+                resetBlurCache()
+                scheduleBlurSync()
             }
         }
         function onWaveBlurAnimatingChanged() {
@@ -188,12 +200,20 @@ Rectangle {
     readonly property color matSpotlightColor: isPremiumTheme ? Qt.color(mat.spotlightColor) : Qt.rgba(1, 1, 1, 1.0)
     readonly property real matSheenStrength: isPremiumTheme ? Math.min(1.5, Math.max(0.3, Number(mat.sheenStrength || 1.0))) : 1.0
     readonly property real matSpotlightStrength: isPremiumTheme ? Math.min(1.5, Math.max(0.0, Number(mat.spotlightStrength || 1.0))) : 1.0
-    readonly property real shelfSlantPx: (bgIsShelf3d && !dockRoot.dockLayoutVertical)
+    property real shelfSlantPx: (bgIsShelf3d && !dockRoot.dockLayoutVertical)
         ? Math.max(12, Math.min(Math.round(barThickness * 0.65), Math.round(22 * dockRoot.liveScaleFactor)))
         : 0
-    readonly property real notchFlarePx: bgIsHyprNotch
+    Behavior on shelfSlantPx {
+        enabled: dockBg.animateStyleTransition
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+    property real notchFlarePx: bgIsHyprNotch
         ? Math.max(12, Math.min(Math.round(barThickness * 0.36), Math.round(18 * dockRoot.liveScaleFactor)))
         : 0
+    Behavior on notchFlarePx {
+        enabled: dockBg.animateStyleTransition
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
 
     // Contraste adaptativo estilo macOS Tahoe baseado na luminosidade real da faixa do wallpaper.
     property real adaptiveWallLum: (isLiquidGlass && typeof wallpaperSource !== "undefined" && wallpaperSource)
@@ -215,13 +235,23 @@ Rectangle {
 
     color: "transparent"
     radius: Math.round(dockRoot.liveDockRadius * dockRoot.liveScaleFactor)
-    border.color: isLiquidGlass && brightBgFactor > 0.01
-                  ? Qt.rgba(1.0 - (0.72 * brightBgFactor),
-                            1.0 - (0.72 * brightBgFactor),
-                            1.0 - (0.70 * brightBgFactor),
-                            Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
-                  : Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, dockRoot.liveBorderGlow)
-    border.width: (flushTaskbarEdge || bgIsShelf3d || bgIsHyprNotch) ? 0 : Math.max(1, Math.round(dockRoot.liveBorderWidth))
+    Behavior on radius {
+        enabled: dockBg.animateStyleTransition
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+    border.color: (flushTaskbarEdge || bgIsShelf3d || bgIsHyprNotch)
+                  ? Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, 0.0)
+                  : (isLiquidGlass && brightBgFactor > 0.01
+                     ? Qt.rgba(1.0 - (0.72 * brightBgFactor),
+                               1.0 - (0.72 * brightBgFactor),
+                               1.0 - (0.70 * brightBgFactor),
+                               Math.max(0.18, dockRoot.liveBorderGlow * (1.0 - (0.25 * brightBgFactor))))
+                     : Qt.rgba(dockBg.matBorderTint.r, dockBg.matBorderTint.g, dockBg.matBorderTint.b, dockRoot.liveBorderGlow))
+    Behavior on border.color {
+        enabled: dockBg.animateStyleTransition
+        ColorAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+    border.width: border.color.a > 0.002 ? Math.max(1, Math.round(dockRoot.liveBorderWidth)) : 0
     antialiasing: true
     clip: true
 
@@ -337,9 +367,18 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: dockBg.innerMargin
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: dockBg.bgIsFlat
+        opacity: dockBg.bgIsFlat ? 1.0 : 0.0
+        visible: opacity > 0.005
+        Behavior on opacity {
+            enabled: dockBg.animateStyleTransition
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
         color: Qt.rgba(dockRoot.themeColors.dockR, dockRoot.themeColors.dockG, dockRoot.themeColors.dockB,
                         dockRoot.liveBgOpacity)
+        Behavior on color {
+            enabled: dockBg.animateStyleTransition
+            ColorAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
         antialiasing: true
     }
 
@@ -361,7 +400,12 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: dockBg.innerMargin
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: dockBg.bgIsGlass || (dockBg.bgIsFlat && dockRoot.liveBgOpacity < 0.05)
+        opacity: (dockBg.bgIsGlass || (dockBg.bgIsFlat && dockRoot.liveBgOpacity < 0.05)) ? 1.0 : 0.0
+        visible: opacity > 0.005
+        Behavior on opacity {
+            enabled: dockBg.animateStyleTransition
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
         antialiasing: true
         color: dockBg.brightBgFactor > 0.02
                ? Qt.rgba(0.04, 0.05, 0.08, 0.045 + (0.14 * dockBg.brightBgFactor))
@@ -369,40 +413,48 @@ Rectangle {
     }
 
     Rectangle {
+        id: glassGradientRect
         anchors.fill: parent
         anchors.margins: dockBg.innerMargin
         radius: Math.max(0, dockBg.radius - dockBg.innerMargin)
-        visible: dockBg.bgIsGlass
+        opacity: dockBg.bgIsGlass ? dockRoot.liveBgOpacity : 0.0
+        visible: opacity > 0.005
+        Behavior on opacity {
+            enabled: dockBg.animateStyleTransition
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+        property color gradStopA: Qt.tint(
+            dockRoot.liveGradientColorA,
+            Qt.rgba(1, 1, 1, Math.max(0.0, dockRoot.liveGradientMix * 0.26)))
+        property color gradStopB1: Qt.tint(dockRoot.liveGradientColorB, Qt.rgba(1, 1, 1, 0.03))
+        property color gradStopB2: Qt.tint(dockRoot.liveGradientColorB, Qt.rgba(0, 0, 0, 0.03))
+        property color gradStopC: Qt.tint(
+            dockRoot.liveGradientColorC,
+            Qt.rgba(0, 0, 0, Math.max(0.0, 0.16 - (dockRoot.liveGradientMix * 0.20))))
+        Behavior on gradStopA { enabled: dockBg.animateStyleTransition; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on gradStopB1 { enabled: dockBg.animateStyleTransition; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on gradStopB2 { enabled: dockBg.animateStyleTransition; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on gradStopC { enabled: dockBg.animateStyleTransition; ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
         antialiasing: true
         gradient: Gradient {
             orientation: dockRoot.dockLayoutVertical ? Gradient.Horizontal : Gradient.Vertical
-            GradientStop {
-                position: 0.0
-                color: Qt.tint(
-                    dockRoot.liveGradientColorA,
-                    Qt.rgba(1, 1, 1, Math.max(0.0, dockRoot.liveGradientMix * 0.26)))
-            }
-            GradientStop {
-                position: 0.38
-                color: Qt.tint(dockRoot.liveGradientColorB, Qt.rgba(1, 1, 1, 0.03))
-            }
-            GradientStop {
-                position: 0.72
-                color: Qt.tint(dockRoot.liveGradientColorB, Qt.rgba(0, 0, 0, 0.03))
-            }
-            GradientStop {
-                position: 1.0
-                color: Qt.tint(
-                    dockRoot.liveGradientColorC,
-                    Qt.rgba(0, 0, 0, Math.max(0.0, 0.16 - (dockRoot.liveGradientMix * 0.20))))
-            }
+            GradientStop { position: 0.0; color: glassGradientRect.gradStopA }
+            GradientStop { position: 0.38; color: glassGradientRect.gradStopB1 }
+            GradientStop { position: 0.72; color: glassGradientRect.gradStopB2 }
+            GradientStop { position: 1.0; color: glassGradientRect.gradStopC }
         }
-        opacity: dockRoot.liveBgOpacity
     }
 
     Loader {
+        id: shelf3dLoader
         anchors.fill: parent
-        active: dockBg.bgIsShelf3d
+        opacity: dockBg.bgIsShelf3d ? 1.0 : 0.0
+        visible: opacity > 0.005
+        active: dockBg.bgIsShelf3d || opacity > 0.005
+        Behavior on opacity {
+            enabled: dockBg.animateStyleTransition
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
         sourceComponent: DockShelf3dBackground {
             dockRoot: dockBg.dockRoot
             slantPx: dockBg.shelfSlantPx
@@ -410,8 +462,15 @@ Rectangle {
     }
 
     Loader {
+        id: hyprNotchLoader
         anchors.fill: parent
-        active: dockBg.bgIsHyprNotch
+        opacity: dockBg.bgIsHyprNotch ? 1.0 : 0.0
+        visible: opacity > 0.005
+        active: dockBg.bgIsHyprNotch || opacity > 0.005
+        Behavior on opacity {
+            enabled: dockBg.animateStyleTransition
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
         sourceComponent: DockHyprlandNotchBackground {
             dockRoot: dockBg.dockRoot
             flarePx: dockBg.notchFlarePx
@@ -563,6 +622,14 @@ Rectangle {
 
         // Posicao do cursor ao longo da barra, em 0..1.
         readonly property real px: {
+            if (dockRoot.isTaskbarMode) {
+                const bgSpan = dockRoot.dockLayoutVertical ? dockBg.height : dockBg.width
+                if (bgSpan <= 0) return 0.5
+                const rawPos = dockRoot.dockLayoutVertical ? dockRoot.dockMouseY : dockRoot.dockMouseX
+                if (rawPos <= DockConstants.mouseInitializedThreshold) return 0.5
+                const bgOrigin = dockRoot.dockLayoutVertical ? dockBg.y : dockBg.x
+                return Math.max(0.0, Math.min(1.0, (rawPos - bgOrigin) / bgSpan))
+            }
             const w = dockRoot.baseRowWidth
             if (w <= 0) return 0.5
             return Math.max(0.0, Math.min(1.0, dockRoot.logicalMouseX / w))

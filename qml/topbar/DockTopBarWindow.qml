@@ -228,6 +228,7 @@ Window {
             var rHasPix = r.hasPixmap === true
             var rPixRev = Number(r.pixmapRev || 0)
             var rAtt = r.attention === true
+            var rItemIsMenu = r.itemIsMenu === true
             if (foundIdx >= 0) {
                 var row = trayListModel.get(foundIdx)
                 if (row.title !== rTitle) trayListModel.setProperty(foundIdx, "title", rTitle)
@@ -235,6 +236,7 @@ Window {
                 if (row.hasPixmap !== rHasPix) trayListModel.setProperty(foundIdx, "hasPixmap", rHasPix)
                 if (row.pixmapRev !== rPixRev) trayListModel.setProperty(foundIdx, "pixmapRev", rPixRev)
                 if (row.attention !== rAtt) trayListModel.setProperty(foundIdx, "attention", rAtt)
+                if (row.itemIsMenu !== rItemIsMenu) trayListModel.setProperty(foundIdx, "itemIsMenu", rItemIsMenu)
             } else {
                 trayListModel.append({
                     key: rKey,
@@ -244,16 +246,18 @@ Window {
                     iconName: rIcon,
                     hasPixmap: rHasPix,
                     pixmapRev: rPixRev,
-                    attention: rAtt
+                    attention: rAtt,
+                    itemIsMenu: rItemIsMenu
                 })
             }
         }
     }
 
-    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura só encolhe para 3px DEPOIS do deslize para cima.
-    // A visibilidade é gerida via syncLayerShellAndBlur() para configurar LayerShell ANTES de mapear a superfície.
+    // Largura gerida pelas âncoras Left|Right do LayerShellQt; altura permanece fixa para evitar
+    // redimensionamento Wayland/EGL na revelação (quando recolhida, wl_surface.set_input_region
+    // restringe o ponteiro estritamente aos topSensorHeight pixels superiores).
     width: (dock && dock.screen) ? (dock.screen.width - (isFloating ? floatingSideMargin * 2 : 0)) : 1920
-    height: (!hiddenForFullscreen && barSurfaceRetracted) ? topSensorHeight : (effectiveBarHeight + surfaceTopInset)
+    height: effectiveBarHeight + surfaceTopInset
     visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
@@ -408,6 +412,7 @@ Window {
                     exGap
                 )
             }
+            topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, topSensorHeight, false)
             updateClockText()
             Qt.callLater(syncTopBarBlurOnly)
             blurSettleTimer.restart()
@@ -426,6 +431,7 @@ Window {
             barSurfaceRetracted,
             exGap
         )
+        topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, topSensorHeight, barSurface.slideAnimating)
         syncTopBarBlurOnly()
     }
 
@@ -615,6 +621,12 @@ Window {
                 blurSettleTimer.restart()
             }
         }
+        function onScreensChanged() {
+            syncLayerShellAndBlur()
+            if (topBarWin.visible) {
+                blurSettleTimer.restart()
+            }
+        }
     }
 
     Connections {
@@ -641,6 +653,7 @@ Window {
         function onLiveTopBarExclusiveGapChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarAutoHideChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarDodgeMaximizedChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
+        function onLiveTopBarDodgeActiveChanged() { syncLayerShellAndBlur(); blurSettleTimer.restart() }
         function onLiveTopBarHideInFullscreenChanged() { syncLayerShellAndBlur() }
         function onLiveTopBarShowSecondsChanged() { updateClockText() }
         function onLiveTopBarClockFormatChanged() { updateClockText() }
@@ -690,17 +703,25 @@ Window {
         }
         if (!barRetracted) {
             topBarWin.updateClockText()
-            // Expande a superfície ANTES do deslize para baixo (estilo macOS)
+            // Torna a barra visível ANTES do 1º quadro do deslize (sem redimensionar a superfície)
             barSurfaceRetracted = false
+            barSurface._startTopBarSlide(false)
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.setTopBarSensorMask(topBarWin, false, topSensorHeight, barSurface.slideAnimating)
+            }
             syncLayerShellAndBlur()
             if (visible) {
                 blurSettleTimer.restart()
             }
         } else {
+            barSurface._startTopBarSlide(true)
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.setTopBarSensorMask(topBarWin, true, topSensorHeight, barSurface.slideAnimating)
+            }
             // Limpa blur imediatamente e libera exclusiveZone antes/durante o deslize para cima
             syncLayerShellAndBlur()
             if (!visible || hiddenForFullscreen || dock.liveAnimationProfile === 3
-                    || (!topBarSlideAnim.running && barSurface.slideOffsetY <= -(effectiveBarHeight + surfaceTopInset + 1))) {
+                    || (!barSurface.slideAnimating && barSurface.slideNorm >= 0.999)) {
                 barSurfaceRetracted = !hiddenForFullscreen
                 syncLayerShellAndBlur()
             }
@@ -772,53 +793,108 @@ Window {
         anchors.right: parent.right
         y: topBarWin.surfaceTopInset
         height: topBarWin.effectiveBarHeight
-        visible: !topBarWin.barSurfaceRetracted
-        readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 + (slideOffsetY / Math.max(1, topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset))))
-        opacity: Math.min(1.0, Math.pow(slideProgress, 0.32))
+        enabled: !topBarWin.barSurfaceRetracted
+        readonly property real slideTravelPx: Math.max(1, topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset + 2)
+        // Deslize guiado por FrameAnimation no VSync (idêntico ao da Doca: 0 ms de defasagem e zero batimento de timer).
+        property real slideNorm: topBarWin.barRetracted ? 1.0 : 0.0
+        property bool slideAnimating: false
+        property real _slideStartNorm: 0.0
+        property real _slideTargetNorm: 0.0
+        property real _slideElapsedMs: 0.0
+        property real _slideDurationMs: 320.0
+        property bool _slideRetracting: false
+        property bool _slideFirstFrame: false
+
+        readonly property real slideOffsetY: -slideNorm * slideTravelPx
+        readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - slideNorm))
+        // Quando recolhida (barSurfaceRetracted), opacity = 0 bloqueia a subárvore no SceneGraph
+        // (QSGOpacityNode::isSubtreeBlocked -> 0 draw calls / 0% GPU) sem derrubar effectiveVisible
+        // dos Row/RowLayout (evitando salto de largura nas Ilhas/Notch ao revelar). Durante o deslize,
+        // mantém opacidade 1.0 em todos os estilos para evitar FBO 4K e pop de ignore_alpha no blur.
+        opacity: (topBarWin.barSurfaceRetracted || (dock.liveAnimationProfile === 3 && topBarWin.barRetracted))
+            ? 0.0
+            : 1.0
         clip: true
 
-        property real slideOffsetY: topBarWin.barRetracted ? -(topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset + 2) : 0
-        onSlideOffsetYChanged: {
-            if (topBarWin.visible && !topBarWin.barSurfaceRetracted) {
-                topBarWin.syncTopBarBlurOnly()
+        function _finishTopBarSlide() {
+            slideAnimating = false
+            topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
+            if (typeof topBarBackend !== "undefined" && topBarBackend) {
+                topBarBackend.setTopBarSensorMask(topBarWin, topBarWin.barRetracted || topBarWin.barSurfaceRetracted,
+                                                  topBarWin.topSensorHeight, false)
             }
+            topBarWin.syncLayerShellAndBlur()
         }
-        Behavior on slideOffsetY {
-            id: topBarSlideBehavior
-            enabled: topBarWin.visible && !topBarWin.hiddenForFullscreen && dock.liveAnimationProfile !== 3
-            NumberAnimation {
-                id: topBarSlideAnim
-                readonly property bool retracting: topBarSlideBehavior.targetValue < 0
-                duration: DockTheme.slideDuration(dock.liveAnimationProfile, retracting)
-                easing.type: DockTheme.slideEasingType(dock.liveAnimationProfile)
-                // Sincronizado com o easeOutQuint do Hyprland (entrada e saída em harmonia com windowsIn/Out e a doca).
-                easing.bezierCurve: DockTheme.slideBezier(retracting)
-                onRunningChanged: {
-                    if (!running) {
-                        topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
-                        topBarWin.syncLayerShellAndBlur()
-                    }
+
+        function _startTopBarSlide(retracted) {
+            var target = retracted ? 1.0 : 0.0
+            var instant = !topBarWin.visible || topBarWin.hiddenForFullscreen || dock.liveAnimationProfile === 3
+            var dist = Math.abs(target - slideNorm)
+            if (instant || dist < 0.0005) {
+                slideNorm = target
+                _finishTopBarSlide()
+                return
+            }
+            _slideStartNorm = slideNorm
+            _slideTargetNorm = target
+            _slideRetracting = target > slideNorm
+            _slideDurationMs = Math.max(1.0, Math.round(DockTheme.slideDuration(dock.liveAnimationProfile, _slideRetracting) * dist))
+            _slideElapsedMs = 0.0
+            _slideFirstFrame = true
+            slideAnimating = true
+        }
+
+        FrameAnimation {
+            id: topBarSlideClock
+            running: barSurface.slideAnimating
+            onTriggered: {
+                var dtMs = barSurface._slideFirstFrame
+                    ? (1000.0 / 60.0)
+                    : (frameTime > 0 ? Math.min(25.0, Math.max(1.0, frameTime * 1000.0)) : (1000.0 / 60.0))
+                barSurface._slideFirstFrame = false
+                barSurface._slideElapsedMs += dtMs
+                var u = Math.min(1.0, barSurface._slideElapsedMs / Math.max(1.0, barSurface._slideDurationMs))
+                var eased = DockTheme.evalSlideCurve(u, barSurface._slideRetracting)
+                barSurface.slideNorm = barSurface._slideStartNorm
+                    + ((barSurface._slideTargetNorm - barSurface._slideStartNorm) * eased)
+                if (topBarWin.visible && !topBarWin.barSurfaceRetracted) {
+                    topBarWin.syncTopBarBlurOnly()
+                }
+                if (u >= 1.0) {
+                    barSurface.slideNorm = barSurface._slideTargetNorm
+                    barSurface._finishTopBarSlide()
                 }
             }
         }
+
+        readonly property real _barDpr: Math.max(1.0, Screen.devicePixelRatio || 1.0)
+        readonly property real snappedSlideOffsetY: Math.round(slideOffsetY * _barDpr) / _barDpr
+
         transform: [
             Scale {
-                readonly property real s: (dock.liveAnimationProfile === 3)
+                readonly property bool disableSlideScale: dock.liveAnimationProfile === 3
+                    || topBarWin.isHyprlandNotch
+                readonly property real s: disableSlideScale
                     ? 1.0
-                    : (0.95 + (0.05 * barSurface.slideProgress))
+                    : (0.94 + (0.06 * barSurface.slideProgress))
                 xScale: s
                 yScale: s
                 origin.x: barSurface.width * 0.5
                 origin.y: 0
             },
-            Translate { y: barSurface.slideOffsetY }
+            Translate { y: barSurface.snappedSlideOffsetY }
         ]
 
         // Fundo único para os modos Clássica (0) e Flutuante (1)
         DockTopBarGlassCapsule {
             id: fullBarBackdrop
             anchors.fill: parent
-            visible: !topBarWin.isSegmentedIslands && !topBarWin.isHyprlandNotch
+            opacity: (!topBarWin.isSegmentedIslands && !topBarWin.isHyprlandNotch) ? 1.0 : 0.0
+            visible: opacity > 0.005
+            Behavior on opacity {
+                enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
             bgTop: topBarWin.barBgTop
             bgBottom: topBarWin.barBgBottom
             borderColor: topBarWin.barBorderColor
@@ -834,11 +910,16 @@ Window {
         // Ilha Esquerda (modo Ilhas Liquid Glass = 2)
         DockTopBarGlassCapsule {
             id: leftIsland
-            visible: topBarWin.isSegmentedIslands
+            opacity: topBarWin.isSegmentedIslands ? 1.0 : 0.0
+            visible: opacity > 0.005
+            Behavior on opacity {
+                enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: Math.min(parent.width, Math.max(40, Math.round(leftZone.implicitWidth + topBarWin.islandPadX * 2)))
+            width: Math.min(parent.width, Math.max(40, Math.round(leftZone.width + topBarWin.islandPadX * 2)))
             bgTop: topBarWin.barBgTop
             bgBottom: topBarWin.barBgBottom
             borderColor: topBarWin.barBorderColor
@@ -859,7 +940,12 @@ Window {
         // Ilha Central dinâmica (modo Ilhas Liquid Glass = 2)
         DockTopBarGlassCapsule {
             id: centerIsland
-            visible: topBarWin.isSegmentedIslands && centerZone.visible && centerZone.hasContent
+            opacity: (topBarWin.isSegmentedIslands && centerZone.visible && centerZone.hasContent) ? 1.0 : 0.0
+            visible: opacity > 0.005
+            Behavior on opacity {
+                enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -885,11 +971,16 @@ Window {
         // Ilha Direita (modo Ilhas Liquid Glass = 2)
         DockTopBarGlassCapsule {
             id: rightIsland
-            visible: topBarWin.isSegmentedIslands
+            opacity: topBarWin.isSegmentedIslands ? 1.0 : 0.0
+            visible: opacity > 0.005
+            Behavior on opacity {
+                enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: Math.min(parent.width, Math.max(40, Math.round(rightZone.implicitWidth + topBarWin.islandPadX * 2)))
+            width: Math.min(parent.width, Math.max(40, Math.round(rightZone.width + topBarWin.islandPadX * 2)))
             bgTop: topBarWin.barBgTop
             bgBottom: topBarWin.barBgBottom
             borderColor: topBarWin.barBorderColor
@@ -911,9 +1002,14 @@ Window {
         DockTopBarNotchBackdrop {
             id: notchBackdrop
             anchors.fill: parent
-            visible: topBarWin.isHyprlandNotch
-            leftContentWidth: leftZone.implicitWidth + 22
-            rightContentWidth: rightZone.implicitWidth + 22
+            opacity: topBarWin.isHyprlandNotch ? 1.0 : 0.0
+            visible: opacity > 0.005
+            Behavior on opacity {
+                enabled: dock.presetTransitionActive && dock.liveAnimationProfile !== 3
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+            leftContentWidth: leftZone.width + 22
+            rightContentWidth: rightZone.width + 22
             hasCenterContent: centerZone.visible && centerZone.hasContent
             centerContentWidth: centerZone.contentImplicitWidth + 24
             bgTop: topBarWin.hyprNotchWallTint
@@ -969,9 +1065,15 @@ Window {
         // ────────── ZONA ESQUERDA: Logo Distro + App em Foco + Menu Global + Workspaces ──────────
         RowLayout {
             id: leftZone
+            readonly property real maxAllowedWidth: Math.max(
+                80,
+                barSurface.width - rightZone.width - (topBarWin.isSegmentedIslands ? (topBarWin.islandPadX * 3) : 24)
+            )
             anchors.left: parent.left
             anchors.leftMargin: topBarWin.isSegmentedIslands ? topBarWin.islandPadX : (topBarWin.isFloating ? 10 : 8)
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, maxAllowedWidth)
+            clip: true
             spacing: 2
 
             // Botão Logo colorido original da Distro (Menu do Sistema estilo Apple Menu)
@@ -1457,6 +1559,8 @@ Window {
             anchors.right: parent.right
             anchors.rightMargin: topBarWin.isSegmentedIslands ? topBarWin.islandPadX : (topBarWin.isFloating ? 10 : 8)
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, Math.max(120, barSurface.width - 104))
+            clip: true
             spacing: 2
 
             // Pílula discreta do Modo Foco / Pomodoro (visível apenas quando rodando)
@@ -1610,27 +1714,55 @@ Window {
                         onClicked: {
                             topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
+                            var sc = topBarWin.screen || dock.screen
+                            var gx = Math.round((sc ? sc.virtualX : 0) + (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + pt.x)
+                            var gy = Math.round((sc ? sc.virtualY : 0) + pt.y)
                             topBarWin.pendingTrayPopupX = pt.x
-                            topBarBackend.activateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                            if (model.itemIsMenu === true) {
+                                topBarWin._awaitingTrayMenu = true
+                                trayMenuTimeoutTimer.restart()
+                            }
+                            topBarBackend.activateTrayItem(model.service, model.path, gx, gy)
                         }
                         onMiddleClicked: {
                             topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
-                            topBarBackend.secondaryActivateTrayItem(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                            var sc = topBarWin.screen || dock.screen
+                            var gx = Math.round((sc ? sc.virtualX : 0) + (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + pt.x)
+                            var gy = Math.round((sc ? sc.virtualY : 0) + pt.y)
+                            topBarBackend.secondaryActivateTrayItem(model.service, model.path, gx, gy)
                         }
                         onRightClicked: {
                             topBarWin.hideTrayTip(null)
                             var pt = trayBtn.mapToItem(null, trayBtn.width / 2, topBarWin.effectiveBarHeight)
+                            var sc = topBarWin.screen || dock.screen
+                            var gx = Math.round((sc ? sc.virtualX : 0) + (topBarWin.isFloating ? topBarWin.floatingSideMargin : 0) + pt.x)
+                            var gy = Math.round((sc ? sc.virtualY : 0) + pt.y)
                             topBarWin.pendingTrayPopupX = pt.x
                             topBarWin._awaitingTrayMenu = true
                             trayMenuTimeoutTimer.restart()
-                            topBarBackend.openTrayContextMenu(model.service, model.path, Math.round(pt.x), Math.round(pt.y))
+                            topBarBackend.openTrayContextMenu(model.service, model.path, gx, gy)
                         }
 
                         Item {
                             readonly property int iconDim: model.hasPixmap === true ? topBarWin.trayIconSize : Math.max(16, topBarWin.barIconPx)
                             implicitWidth: iconDim
                             implicitHeight: iconDim
+
+                            WheelHandler {
+                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                onWheel: (ev) => {
+                                    const dy = ev.angleDelta.y
+                                    const dx = ev.angleDelta.x
+                                    if (dy !== 0) {
+                                        topBarBackend.scrollTrayItem(model.service, model.path, dy, "vertical")
+                                        ev.accepted = true
+                                    } else if (dx !== 0) {
+                                        topBarBackend.scrollTrayItem(model.service, model.path, dx, "horizontal")
+                                        ev.accepted = true
+                                    }
+                                }
+                            }
 
                             Image {
                                 id: sniPix
@@ -1989,7 +2121,7 @@ Window {
                 minimumHeight: height
                 visible: false
                 color: "transparent"
-                flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint
+                flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint
                 transientParent: null
 
                 function syncTipPos() {
