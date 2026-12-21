@@ -2,6 +2,19 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.2] — 2026-12-21
+
+### Adicionado & Melhorado
+- **Miniaturas nativas no Hyprland (`hyprland_toplevel_export_v1`):** novo capturador Wayland nativo (`dock_hyprland_capture.cpp`) via `wl_shm` + `memfd_create` fora da GUI thread (zero processos externos, zero FDs ociosos), trazendo previews reais tanto nas miniaturas minimizadas (incluindo workspace `99` do `agildowin`) quanto no popup de pré-visualização ao passar o mouse.
+- **Transição suave entre temas e layouts:** crossfade de `220 ms` entre fundos (*Vidro*, *Padrão*, *Prateleira 3D* e *Hyprland Notch*), fade nos squircles `hyprIconTile`, animação de margem/espessura/raio/gradiente/largura na Doca, Barra Superior e Prévia ao trocar de tema ou layout (mantendo sliders e onda instantâneos).
+- **Padrão de minimização inteligente por ambiente:** *No ícone* (`0`) por padrão no Hyprland e no layout *Windows 11*, preservando *À direita* (`2`) nos temas macOS/KDE Plasma; badge de aplicativo exibido somente quando a miniatura real está pronta (evitando ícone duplicado no fallback).
+- **Animações sincronizadas no VSync (`FrameAnimation`) e otimizações de memória/CPU:** deslize da Doca e da Barra Superior alinhado ao VSync em pixels físicos, bloqueio de subárvore via `opacity: 0` sem colapsar `Row`/`RowLayout` no Qt 6 e melhorias contínuas na bandeja SNI, menu de janelas e suíte de testes.
+
+### Corrigido
+- **Atraso/piscada do fundo da Doca ao revelar sobre janelas:** eliminado o colapso de largura do `QQuickBasePositioner` (`visible: false` substituído por `opacity: 0` com `enabled: false`), mantida opacidade `1.0` durante o deslize para evitar cruzar `ignore_alpha` e FBOs temporários, snap imediato da lente `DockGlassLens` antes do 1º quadro e remoção do `clearBlurRegion()` fora de fase ao acordar.
+- **Mesmo ajuste aplicado na Barra Superior (`DockTopBarWindow.qml`):** prevenção de salto de largura nas Ilhas/Notch e pop de blur ao desviar de janelas ativas ou maximizadas.
+- **Detecção de janelas minimizadas no Hyprland (`TaskBackend::minimizedWindows`):** incluídas janelas no workspace `99` (`kMinimizedWorkspace`) com resolução completa de metadados `.desktop`.
+
 ## [2.3.1] — 2026-12-18
 
 ### Melhorado & Corrigido
