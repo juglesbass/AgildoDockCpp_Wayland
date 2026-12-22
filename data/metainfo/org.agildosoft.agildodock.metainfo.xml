@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.3.3" date="2026-12-21">
+      <description>
+        <p>Eliminada a piscada da Barra Superior na inicialização do sistema (regras LayerShell aplicadas antes de carregar o QML e mapeamento somente após hidratar o estilo/tema e ignore_alpha) e adicionada animação sincronizada de entrada estilo macOS no VSync fazendo a Doca e a Barra Superior surgirem juntas com cascata suave nos ícones em todos os temas e bordas.</p>
+      </description>
+    </release>
     <release version="2.3.2" date="2026-12-21">
       <description>
         <p>Eliminado o atraso/piscada do fundo da Doca e da Barra Superior ao revelar sobre janelas ativas ou maximizadas (opacity: 0 sem derrubar QQuickBasePositioner e deslize VSync em opacidade 1.0), captura nativa de miniaturas de janelas no Hyprland via protocolo Wayland hyprland_toplevel_export_v1 (incluindo workspace 99 do AgildoWin), transições suaves com crossfade ao alternar temas e layouts (Hyprland Notch, macOS Clássico 3D, Liquid Glass e Barra Superior) e padrão de minimização inteligente por ambiente (no ícone no Hyprland e Windows 11, à direita no KDE Plasma).</p>

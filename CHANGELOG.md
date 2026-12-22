@@ -2,6 +2,14 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.3] — 2026-12-21
+
+### Adicionado & Melhorado
+- **Animação de entrada sincronizada estilo macOS (Doca + Barra Superior):** na inicialização da sessão, Doca e Barra Superior surgem juntas em uníssono travadas no VSync (`FrameAnimation`, `640 ms` / `440 ms` no perfil rápido, curva Bézier `(0.16, 1.0, 0.30, 1.0)` em opacidade `1.0` sem pop de blur), acompanhadas de cascata suave nos ícones do centro para fora, funcionando em todos os temas, layouts e nas 4 bordas.
+
+### Corrigido
+- **Piscada da Barra Superior na inicialização do sistema:** `DockHyprlandHelper::applyDockLayerRules()` movido para antes de `engine.load()`, `topBarLoader` ativado somente após `loadInitialState()` concluir (`settingsApplied`) e `syncHyprTopBarBlurAlpha()` executado antes do primeiro `win->show()`, eliminando o quadro inicial no estilo padrão ou com animação do compositor no boot.
+
 ## [2.3.2] — 2026-12-21
 
 ### Adicionado & Melhorado
