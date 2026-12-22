@@ -106,6 +106,42 @@ Window {
     property string liveWidgetsJson: "[]"
     property string livePresetName: "Dark Glass"
     property bool settingsApplied: false
+    property bool startupRevealStarted: false
+    signal startupRevealTriggered()
+
+    Timer {
+        id: startupRevealTimer
+        interval: 115
+        repeat: false
+        onTriggered: {
+            if (!root.startupRevealStarted) {
+                root.startupRevealStarted = true
+                root.startupRevealTriggered()
+            }
+        }
+    }
+
+    onSettingsAppliedChanged: {
+        if (settingsApplied && !startupRevealStarted) {
+            if (liveAnimationProfile === 3) {
+                startupRevealStarted = true
+                startupRevealTriggered()
+            } else {
+                startupRevealTimer.restart()
+            }
+        }
+    }
+
+    onVisibleChanged: {
+        if (visible && settingsApplied && !startupRevealStarted) {
+            if (liveAnimationProfile === 3) {
+                startupRevealStarted = true
+                startupRevealTriggered()
+            } else {
+                startupRevealTimer.restart()
+            }
+        }
+    }
 
     // ── Propriedades de tema derivadas de DockTheme (singleton) ──
     readonly property var themeColors: DockTheme.themePalette(liveThemeMode)

@@ -566,6 +566,20 @@ Item {
             NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
         }
 
+        property bool _awaitingStartupReveal: false
+
+        Connections {
+            target: dock
+            enabled: visualItem._awaitingStartupReveal
+            function onStartupRevealTriggered() {
+                visualItem._awaitingStartupReveal = false
+                var centerX = Math.max(1, dock.baseRowWidth * 0.5)
+                var distSlots = Math.abs(delegateRoot.myLogicalCenter - centerX) / Math.max(1, dock.baseStride)
+                startupIconDelay.duration = Math.min(110, Math.round(distSlots * 14))
+                startupIconEntryAnim.start()
+            }
+        }
+
         Component.onCompleted: {
             if (delegateRoot.isDynamicItem) {
                 delegateRoot.dynamicEntrySlide = delegateRoot.dynamicEntrySlideStartPx
@@ -576,8 +590,42 @@ Item {
                 } else {
                     Qt.callLater(delegateRoot.startDynamicEntryNow)
                 }
+            } else if (!dock.startupRevealStarted && dock.liveAnimationProfile !== 3) {
+                visualItem.scale = 0.84
+                visualItem.opacity = 0.0
+                visualItem._awaitingStartupReveal = true
+            } else if (dock.liveAnimationProfile === 3) {
+                visualItem.scale = 1.0
+                visualItem.opacity = visualItem.entryOpacity
             } else {
                 entryAnim.start()
+            }
+        }
+
+        SequentialAnimation {
+            id: startupIconEntryAnim
+            PauseAnimation {
+                id: startupIconDelay
+                duration: 0
+            }
+            ParallelAnimation {
+                NumberAnimation {
+                    target: visualItem
+                    property: "scale"
+                    from: 0.84
+                    to: 1.0
+                    duration: 500
+                    easing.type: Easing.Bezier
+                    easing.bezierCurve: [0.16, 1.0, 0.30, 1.0, 1.0, 1.0]
+                }
+                NumberAnimation {
+                    target: visualItem
+                    property: "opacity"
+                    from: 0.0
+                    to: visualItem.entryOpacity
+                    duration: 320
+                    easing.type: Easing.OutCubic
+                }
             }
         }
 

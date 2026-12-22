@@ -340,6 +340,11 @@ int main(int argc, char *argv[])
 
     // Atalhos globais (KGlobalAccel) — independentes do foco na doca.
 
+    // Aplica as layer rules de blur/no_anim no Hyprland ANTES de carregar o QML:
+    // garante que nenhuma superfície LayerShell (doca ou barra superior) mapeie
+    // no boot com animação padrão do compositor ou sem ignore_alpha calibrado.
+    DockHyprlandHelper::applyDockLayerRules();
+
     // Com QTP0001 o QML fica em :/qt/qml/<URI>/ (não :/AgildoDock/). main.qml não é tipo no qmldir — carregar por URL.
     const QUrl url(QStringLiteral("qrc:/qt/qml/AgildoDock/main.qml"));
     engine.load(url);
@@ -379,13 +384,6 @@ int main(int argc, char *argv[])
         layerWindow->setAnchors(LayerShellQt::Window::AnchorBottom);
         layerWindow->setExclusiveEdge(LayerShellQt::Window::AnchorBottom);
     }
-
-    // Blur sob Hyprland. Ao contrário do KWin, que aplica blur às superfícies
-    // Layer Shell por omissão, o Hyprland exige uma `layerrule` explícita por
-    // escopo — sem isto a doca fica sem blur nenhum. Aplicado em runtime com
-    // `hyprctl keyword`: não escreve no ~/.config/hypr/hyprland.conf.
-    // No-op fora do Hyprland.
-    DockHyprlandHelper::applyDockLayerRules();
 
     QObject *rootObject = engine.rootObjects().first();
     *rootObjectRef = rootObject;

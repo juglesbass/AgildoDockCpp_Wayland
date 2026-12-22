@@ -180,32 +180,38 @@ Item {
     // Deslize guiado por FrameAnimation travado no wl_surface.frame VSync do Wayland:
     // elimina o batimento entre QUnifiedTimer (16 ms) e 60 Hz (16,67 ms), saltos no 1º quadro
     // após repouso e tremulação subpixel (Translate alinhado em pixels físicos do monitor).
-    property real slideNorm: dockRoot.dockRetracted ? 1.0 : 0.0
+    property real slideNorm: (dockRoot.dockRetracted || (!dockRoot.startupRevealStarted && dockRoot.liveAnimationProfile !== 3)) ? 1.0 : 0.0
     property bool slideAnimating: false
     property real _slideStartNorm: 0.0
     property real _slideTargetNorm: 0.0
     property real _slideElapsedMs: 0.0
     property real _slideDurationMs: 320.0
     property bool _slideRetracting: false
+    property bool _slideUseStartupCurve: false
     property bool _slideFirstFrame: false
 
     readonly property real dockSlidePixels: slideNorm * dockRoot.dockRetractSlidePixels
     readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - slideNorm))
     readonly property bool isNotchSlide: dockRoot.liveBg3dStyle === 5 && !dockRoot.isTaskbarMode
-    property real startupOpacity: 0.0
-    // Quando recolhida fora da tela (dockSurfaceRetracted), opacity = 0 bloqueia a subárvore
-    // no SceneGraph (QSGOpacityNode::isSubtreeBlocked -> 0 draw calls / 0% GPU / buffer alfa 0)
-    // SEM derrubar effectiveVisible dos Row/Column no Qt 6 (que zerava a largura medida de mainRow
-    // e fazia o dockBg subir estreito e alargar um instante depois dos ícones).
+    property bool startupPending: !dockRoot.startupRevealStarted && dockRoot.liveAnimationProfile !== 3
+    property real startupOpacity: startupPending ? 0.0 : 1.0
+    // Quando recolhida fora da tela (dockSurfaceRetracted) ou aguardando o disparo sincronizado
+    // de startup (startupPending), opacity = 0 bloqueia a subárvore no SceneGraph (0 draw calls /
+    // 0% GPU / buffer alfa 0) SEM derrubar effectiveVisible dos Row/Column no Qt 6.
     // Durante toda a subida/descida a opacidade permanece 1.0 (deslize físico puro a partir da borda),
     // evitando FBO temporário e evitando cruzar o ignore_alpha do blur no meio da subida.
-    enabled: !dockRoot.dockSurfaceRetracted
-    opacity: (dockRoot.dockSurfaceRetracted || (dockRoot.liveAnimationProfile === 3 && dockRoot.dockRetracted))
+    enabled: !dockRoot.dockSurfaceRetracted && !startupPending
+    opacity: (startupPending || dockRoot.dockSurfaceRetracted || (dockRoot.liveAnimationProfile === 3 && dockRoot.dockRetracted))
         ? 0.0
         : startupOpacity
 
     function _finishSlideTransition() {
         slideAnimating = false
+        _slideUseStartupCurve = false
+        if (startupAnimating) {
+            startupAnimating = false
+            blurStartupSettleTimer.restart()
+        }
         if (dockRoot.dockRetracted && !dockRoot.dockHovered) {
             dockRoot.resetWaveCollapsedImmediate()
             containerRoot.forceDockRowLayout()
@@ -223,6 +229,15 @@ Item {
     }
 
     function _startSlideForRetracted(retracted) {
+        if (startupPending) {
+            if (!retracted) {
+                startupPending = false
+                startupOpacity = 1.0
+            } else {
+                slideNorm = 1.0
+                return
+            }
+        }
         var target = retracted ? 1.0 : 0.0
         var instant = dockRoot.liveAnimationProfile === 3
             || (typeof settingsWin !== "undefined" && settingsWin && settingsWin.visible)
@@ -235,9 +250,31 @@ Item {
         _slideStartNorm = slideNorm
         _slideTargetNorm = target
         _slideRetracting = target > slideNorm
+        _slideUseStartupCurve = false
         _slideDurationMs = Math.max(1.0, Math.round(DockTheme.slideDuration(dockRoot.liveAnimationProfile, _slideRetracting) * dist))
         _slideElapsedMs = 0.0
         _slideFirstFrame = true
+        slideAnimating = true
+    }
+
+    function _runSynchronizedStartupReveal() {
+        startupPending = false
+        startupOpacity = 1.0
+        if (dockRoot.liveAnimationProfile === 3 || dockRoot.dockRetracted) {
+            slideNorm = dockRoot.dockRetracted ? 1.0 : 0.0
+            startupAnimating = false
+            dockBg.syncBlurAfterStyleChange()
+            return
+        }
+        slideNorm = 1.0
+        _slideStartNorm = 1.0
+        _slideTargetNorm = 0.0
+        _slideRetracting = false
+        _slideUseStartupCurve = true
+        _slideDurationMs = Math.max(1.0, DockTheme.startupDuration(dockRoot.liveAnimationProfile))
+        _slideElapsedMs = 0.0
+        _slideFirstFrame = true
+        startupAnimating = true
         slideAnimating = true
     }
 
@@ -245,6 +282,9 @@ Item {
         target: dockRoot
         function onDockRetractedChanged() {
             containerRoot._startSlideForRetracted(dockRoot.dockRetracted)
+        }
+        function onStartupRevealTriggered() {
+            containerRoot._runSynchronizedStartupReveal()
         }
     }
 
@@ -260,7 +300,9 @@ Item {
             containerRoot._slideFirstFrame = false
             containerRoot._slideElapsedMs += dtMs
             var u = Math.min(1.0, containerRoot._slideElapsedMs / Math.max(1.0, containerRoot._slideDurationMs))
-            var eased = DockTheme.evalSlideCurve(u, containerRoot._slideRetracting)
+            var eased = containerRoot._slideUseStartupCurve
+                ? DockTheme.evalStartupCurve(u)
+                : DockTheme.evalSlideCurve(u, containerRoot._slideRetracting)
             containerRoot.slideNorm = containerRoot._slideStartNorm
                 + ((containerRoot._slideTargetNorm - containerRoot._slideStartNorm) * eased)
             dockBg.updateBlurNative(true)
@@ -294,27 +336,21 @@ Item {
         }
     ]
 
-    // Valor inicial imperativo (não binding reativo): NumberAnimation não quebra bindings
-    // no Qt Quick, então depender de liveScaleFactor/dockBarHeightPx/liveDockMargin aqui
-    // fazia a doca despencar para fora da tela ao ajustar Escala, Espessura ou Margem.
     property real startupOffsetY: 0
     property bool startupAnimating: false
 
-    onStartupOffsetYChanged: {
-        dockBg.updateBlurNative(true)
-    }
-
     Component.onCompleted: {
-        if (dockRoot.liveAnimationProfile === 3) {
+        if (dockRoot.liveAnimationProfile === 3 || dockRoot.startupRevealStarted) {
+            startupPending = false
             startupOpacity = 1.0
-            startupOffsetY = 0
+            slideNorm = dockRoot.dockRetracted ? 1.0 : 0.0
             startupAnimating = false
             dockBg.syncBlurAfterStyleChange()
         } else {
+            startupPending = true
             startupOpacity = 0.0
-            startupOffsetY = Math.round((dockRoot.dockBarHeightPx + dockRoot.liveDockMargin + 12) * dockRoot.liveScaleFactor)
-            startupAnimating = true
-            startupAnim.start()
+            slideNorm = 1.0
+            startupAnimating = false
         }
     }
 
@@ -323,33 +359,6 @@ Item {
         interval: DockConstants.blurStartupSettleDelayMs
         repeat: false
         onTriggered: dockBg.syncBlurAfterStyleChange()
-    }
-
-    ParallelAnimation {
-        id: startupAnim
-        NumberAnimation {
-            target: containerRoot
-            property: "startupOpacity"
-            from: 0.0
-            to: 1.0
-            duration: 240
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: containerRoot
-            property: "startupOffsetY"
-            to: 0
-            duration: 460
-            easing.type: Easing.Bezier
-            // Curva easeOutQuint contínua (sem overshoot do OutBack que fazia o blur e a lente piscarem).
-            easing.bezierCurve: DockConstants.dockSlideSmoothBezier
-        }
-        onFinished: {
-            containerRoot.startupOffsetY = 0
-            containerRoot.startupAnimating = false
-            dockBg.syncBlurAfterStyleChange()
-            blurStartupSettleTimer.restart()
-        }
     }
 
     DockBlurBackground {

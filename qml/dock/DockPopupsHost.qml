@@ -329,7 +329,9 @@ Item {
 
     Loader {
         id: topBarLoader
-        active: popupsRoot.dockRoot.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend !== null
+        // Só instancia e mapeia a Barra Superior após loadInitialState() carregar estilo,
+        // tema, monitor e opções de desvio — evita piscada no boot com o estilo default (0).
+        active: popupsRoot.dockRoot.settingsApplied && popupsRoot.dockRoot.liveTopBarEnabled && typeof topBarBackend !== "undefined" && topBarBackend !== null
         sourceComponent: DockTopBarWindow {
             dock: popupsRoot.dockRoot
         }

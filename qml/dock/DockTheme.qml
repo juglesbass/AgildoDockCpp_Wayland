@@ -669,6 +669,19 @@ QtObject {
         return evalCubicBezier(progress, 0.25, 0.90, 0.35, 1.0)
     }
 
+    // Curva de revelacao inicial estilo macOS (desaceleracao longa e pousada aveludada).
+    function evalStartupCurve(progress) {
+        if (progress <= 0.0) return 0.0
+        if (progress >= 1.0) return 1.0
+        return evalCubicBezier(progress, 0.16, 1.0, 0.30, 1.0)
+    }
+
+    function startupDuration(profile) {
+        if (profile === 3) return 0
+        if (profile === 1) return 440
+        return 640
+    }
+
     function animationDuration(baseMs, profile) {
         if (profile === 3) return 0
         if (profile === 1) return Math.max(DockConstants.minAnimationDurationMs, Math.round(baseMs * DockConstants.fastProfileDurationFactor))

@@ -160,6 +160,7 @@ Window {
     property real pendingTrayPopupX: 0
     property bool _awaitingTrayMenu: false
     property bool layerReady: false
+    property bool startupLayoutSettled: false
     property Item hoveredTipOwner: null
     property string hoveredTipText: ""
     property real hoveredTipCenterX: 0
@@ -663,6 +664,7 @@ Window {
         function onLiveTopBarOpacityChanged() { blurSettleTimer.restart() }
         function onLiveTopBarThemeChanged() { blurSettleTimer.restart() }
         function onLiveDockRadiusChanged() { blurSettleTimer.restart() }
+        function onStartupRevealTriggered() { barSurface._runSynchronizedStartupReveal() }
     }
 
     onHiddenForFullscreenChanged: {
@@ -748,10 +750,15 @@ Window {
     Component.onCompleted: {
         updateClockText()
         syncTrayListModel()
-        // Configura âncoras LayerShellQt ANTES de mapear a superfície Wayland!
-        layerReady = true
-        syncLayerShellAndBlur()
+        // Calibra ignore_alpha no Hyprland ANTES de mapear a superfície Wayland,
+        // e aguarda 1 ciclo de layout para leftZone/rightZone/notchBackdrop já
+        // estarem com larguras reais no 1º quadro (zero piscada no boot).
         syncHyprTopBarBlurAlpha()
+        Qt.callLater(function() {
+            layerReady = true
+            syncLayerShellAndBlur()
+            Qt.callLater(function() { startupLayoutSettled = true })
+        })
     }
 
     HoverHandler {
@@ -793,31 +800,34 @@ Window {
         anchors.right: parent.right
         y: topBarWin.surfaceTopInset
         height: topBarWin.effectiveBarHeight
-        enabled: !topBarWin.barSurfaceRetracted
+        property bool startupPending: !dock.startupRevealStarted && dock.liveAnimationProfile !== 3
+        enabled: !topBarWin.barSurfaceRetracted && !startupPending
         readonly property real slideTravelPx: Math.max(1, topBarWin.effectiveBarHeight + topBarWin.surfaceTopInset + 2)
         // Deslize guiado por FrameAnimation no VSync (idêntico ao da Doca: 0 ms de defasagem e zero batimento de timer).
-        property real slideNorm: topBarWin.barRetracted ? 1.0 : 0.0
+        property real slideNorm: (topBarWin.barRetracted || startupPending) ? 1.0 : 0.0
         property bool slideAnimating: false
         property real _slideStartNorm: 0.0
         property real _slideTargetNorm: 0.0
         property real _slideElapsedMs: 0.0
         property real _slideDurationMs: 320.0
         property bool _slideRetracting: false
+        property bool _slideUseStartupCurve: false
         property bool _slideFirstFrame: false
 
         readonly property real slideOffsetY: -slideNorm * slideTravelPx
         readonly property real slideProgress: Math.max(0.0, Math.min(1.0, 1.0 - slideNorm))
-        // Quando recolhida (barSurfaceRetracted), opacity = 0 bloqueia a subárvore no SceneGraph
-        // (QSGOpacityNode::isSubtreeBlocked -> 0 draw calls / 0% GPU) sem derrubar effectiveVisible
-        // dos Row/RowLayout (evitando salto de largura nas Ilhas/Notch ao revelar). Durante o deslize,
-        // mantém opacidade 1.0 em todos os estilos para evitar FBO 4K e pop de ignore_alpha no blur.
-        opacity: (topBarWin.barSurfaceRetracted || (dock.liveAnimationProfile === 3 && topBarWin.barRetracted))
+        // Quando recolhida (barSurfaceRetracted) ou aguardando disparo sincronizado de startup
+        // (startupPending), opacity = 0 bloqueia a subárvore no SceneGraph (0 draw calls / 0% GPU)
+        // sem derrubar effectiveVisible dos Row/RowLayout. Durante o deslize, mantém opacidade 1.0
+        // em todos os estilos para evitar FBO 4K e pop de ignore_alpha no blur.
+        opacity: (startupPending || topBarWin.barSurfaceRetracted || (dock.liveAnimationProfile === 3 && topBarWin.barRetracted))
             ? 0.0
             : 1.0
         clip: true
 
         function _finishTopBarSlide() {
             slideAnimating = false
+            _slideUseStartupCurve = false
             topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
             if (typeof topBarBackend !== "undefined" && topBarBackend) {
                 topBarBackend.setTopBarSensorMask(topBarWin, topBarWin.barRetracted || topBarWin.barSurfaceRetracted,
@@ -827,6 +837,14 @@ Window {
         }
 
         function _startTopBarSlide(retracted) {
+            if (startupPending) {
+                if (!retracted) {
+                    startupPending = false
+                } else {
+                    slideNorm = 1.0
+                    return
+                }
+            }
             var target = retracted ? 1.0 : 0.0
             var instant = !topBarWin.visible || topBarWin.hiddenForFullscreen || dock.liveAnimationProfile === 3
             var dist = Math.abs(target - slideNorm)
@@ -838,7 +856,27 @@ Window {
             _slideStartNorm = slideNorm
             _slideTargetNorm = target
             _slideRetracting = target > slideNorm
+            _slideUseStartupCurve = false
             _slideDurationMs = Math.max(1.0, Math.round(DockTheme.slideDuration(dock.liveAnimationProfile, _slideRetracting) * dist))
+            _slideElapsedMs = 0.0
+            _slideFirstFrame = true
+            slideAnimating = true
+        }
+
+        function _runSynchronizedStartupReveal() {
+            startupPending = false
+            if (dock.liveAnimationProfile === 3 || topBarWin.barRetracted || topBarWin.hiddenForFullscreen) {
+                slideNorm = topBarWin.barRetracted ? 1.0 : 0.0
+                _finishTopBarSlide()
+                return
+            }
+            topBarWin.barSurfaceRetracted = false
+            slideNorm = 1.0
+            _slideStartNorm = 1.0
+            _slideTargetNorm = 0.0
+            _slideRetracting = false
+            _slideUseStartupCurve = true
+            _slideDurationMs = Math.max(1.0, DockTheme.startupDuration(dock.liveAnimationProfile))
             _slideElapsedMs = 0.0
             _slideFirstFrame = true
             slideAnimating = true
@@ -854,7 +892,9 @@ Window {
                 barSurface._slideFirstFrame = false
                 barSurface._slideElapsedMs += dtMs
                 var u = Math.min(1.0, barSurface._slideElapsedMs / Math.max(1.0, barSurface._slideDurationMs))
-                var eased = DockTheme.evalSlideCurve(u, barSurface._slideRetracting)
+                var eased = barSurface._slideUseStartupCurve
+                    ? DockTheme.evalStartupCurve(u)
+                    : DockTheme.evalSlideCurve(u, barSurface._slideRetracting)
                 barSurface.slideNorm = barSurface._slideStartNorm
                     + ((barSurface._slideTargetNorm - barSurface._slideStartNorm) * eased)
                 if (topBarWin.visible && !topBarWin.barSurfaceRetracted) {
@@ -1025,7 +1065,7 @@ Window {
                          ? Qt.rgba(0, 0, 0, 0.12)
                          : Qt.rgba(1, 1, 1, 0.11))
             isLightSurface: topBarWin.isLightTheme || topBarWin.adaptiveDarkInk
-            animateWidths: topBarWin.visible && dock.liveAnimationProfile !== 3
+            animateWidths: topBarWin.visible && topBarWin.startupLayoutSettled && dock.liveAnimationProfile !== 3
         }
 
         // Gestos na área vazia da barra: clique direito = menu rápido; duplo clique esquerdo = Visão Geral (Overview); scroll = trocar área de trabalho.

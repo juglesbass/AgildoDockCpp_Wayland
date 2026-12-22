@@ -434,7 +434,6 @@ Item {
         dockRoot.liveCustomCommandsJson = dockSettings.customCommandsJson
         dockRoot.liveWidgetsJson = dockSettings.userWidgetsJson
         dockRoot.livePresetName = dockSettings.presetName
-        dockRoot.settingsApplied = true
         if (dockRoot.liveProfilesJson === "{}") {
             const persistedProfiles = taskBackend.readUserJsonFile("profiles.json")
             if (persistedProfiles !== "") dockRoot.liveProfilesJson = persistedProfiles
@@ -518,6 +517,7 @@ Item {
 
         applyScheduledThemeByClock()
         syncThemeWithSystem()
+        dockRoot.settingsApplied = true
         dockRoot.updateZone()
         const savedData = dockSettings.dockApps
         const success = dockRoot.populatePinnedAppsFromJson(savedData)
