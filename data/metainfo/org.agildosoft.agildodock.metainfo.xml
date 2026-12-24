@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.3.4" date="2026-12-24">
+      <description>
+        <p>Revelação inteligente da Doca e da Barra Superior sobre vídeos em tela cheia de navegadores no Hyprland (Zen, Firefox, Chromium, Chrome, Brave, Vivaldi, Edge, Opera, LibreWolf e Floorp) via LayerOverlay com exclusiveZone 0 (sem redimensionar o vídeo), sensor fino de 2 px na borda e dwell configurável (padrão 280 ms) para evitar disparos acidentais nos controles do player — mantendo jogos e aplicativos fora da lista 100% ocultos e com novas opções na aba Comportamento.</p>
+      </description>
+    </release>
     <release version="2.3.3" date="2026-12-21">
       <description>
         <p>Eliminada a piscada da Barra Superior na inicialização do sistema (regras LayerShell aplicadas antes de carregar o QML e mapeamento somente após hidratar o estilo/tema e ignore_alpha) e adicionada animação sincronizada de entrada estilo macOS no VSync fazendo a Doca e a Barra Superior surgirem juntas com cascata suave nos ícones em todos os temas e bordas.</p>

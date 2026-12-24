@@ -2,6 +2,13 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.4] — 2026-12-24
+
+### Adicionado & Melhorado
+- **Revelação da Doca e Barra Superior sobre vídeos em tela cheia de navegadores (Hyprland):** detecção fail-safe via Hyprland IPC (`fullscreenOnMonitor`, `fullscreenBrowserOnMonitor` e lista configurável `fullscreenBrowserClasses`) verificando `class` e `initialClass` por monitor — jogos (Steam/Proton), emuladores e apps fora da lista continuam 100% ocultos (`win->hide()`).
+- **Sobreposição sem reflow + sensor fino de 2 px + dwell anti-acidente:** sobre vídeos em tela cheia de navegadores permitidos, Doca e Barra Superior permanecem em `LayerOverlay` com `exclusiveZone = 0` e `KeyboardInteractivityNone` (preservando atalhos do player e evitando qualquer redimensionamento/piscada), recolhidas com `input_region` de `2 px` e atraso configurável (`100–600 ms`, padrão `280 ms`) para não interferir na barra de progresso do vídeo.
+- **Configurações, i18n e testes:** novos controles em *Comportamento → Visibilidade* (ativar/desativar, slider de atraso e lista de classes de navegadores persistidos em `AgildoDock.conf`), traduções atualizadas (`en_US`, `pt_BR`, `pt_PT`) e novos testes unitários em `test_taskbackend.cpp`.
+
 ## [2.3.3] — 2026-12-21
 
 ### Adicionado & Melhorado
