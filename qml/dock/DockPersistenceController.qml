@@ -14,6 +14,7 @@ Item {
     readonly property alias settings: dockSettings
 
     readonly property int defaultMinimizedWindowsPosition: (typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland) ? 0 : 2
+    readonly property string defaultFullscreenBrowserClasses: "zen,zen-alpha,zen-browser,app.zen_browser.zen,firefox,firefox-esr,org.mozilla.firefox,chromium,google-chrome,brave-browser,vivaldi,vivaldi-stable,microsoft-edge,opera,librewolf,floorp"
     property bool presetTransitionActive: false
 
     Timer {
@@ -95,6 +96,9 @@ Item {
         property bool behaviorAutoHide: true
         property bool behaviorDodgeWindows: true
         property bool behaviorHideInFullscreen: true
+        property bool fullscreenRevealOverBrowsers: true
+        property int fullscreenBrowserDwellMs: 280
+        property string fullscreenBrowserClasses: persistRoot.defaultFullscreenBrowserClasses
         property bool behaviorKeepAppsFocused: false
         property bool behaviorWindowOverviewOnRefocus: true
         property bool behaviorShowUnpinnedApps: true
@@ -459,6 +463,11 @@ Item {
         dockRoot.liveBehaviorAutoHide = dockSettings.behaviorAutoHide
         dockRoot.liveBehaviorDodgeWindows = dockSettings.behaviorDodgeWindows
         dockRoot.liveBehaviorHideInFullscreen = dockSettings.behaviorHideInFullscreen !== undefined ? dockSettings.behaviorHideInFullscreen : true
+        dockRoot.liveFullscreenRevealOverBrowsers = dockSettings.fullscreenRevealOverBrowsers !== undefined ? dockSettings.fullscreenRevealOverBrowsers : true
+        dockRoot.liveFullscreenBrowserDwellMs = Math.max(100, Math.min(600, dockSettings.fullscreenBrowserDwellMs !== undefined ? Math.round(Number(dockSettings.fullscreenBrowserDwellMs)) : 280))
+        dockRoot.liveFullscreenBrowserClasses = (dockSettings.fullscreenBrowserClasses !== undefined && String(dockSettings.fullscreenBrowserClasses).trim().length > 0)
+            ? String(dockSettings.fullscreenBrowserClasses).trim()
+            : persistRoot.defaultFullscreenBrowserClasses
         dockRoot.liveBehaviorKeepAppsFocused = dockSettings.behaviorKeepAppsFocused
         dockRoot.liveBehaviorWindowOverviewOnRefocus = dockSettings.behaviorWindowOverviewOnRefocus
         dockRoot.liveBehaviorShowUnpinnedApps = dockSettings.behaviorShowUnpinnedApps
@@ -511,6 +520,7 @@ Item {
         }
         taskBackend.windowOverviewOnRefocus = dockRoot.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dockRoot.liveBehaviorFilterCurrentDesktop
+        taskBackend.fullscreenBrowserClasses = dockRoot.liveFullscreenBrowserClasses
         taskBackend.autoCaptureMinimizedThumbnails = (dockRoot.liveMinimizedWindowsPosition !== 0)
         taskBackend.setDownloadProgressDisplayMode(dockRoot.liveDownloadProgressDisplayMode)
         dockRoot.syncGlobalShortcuts()

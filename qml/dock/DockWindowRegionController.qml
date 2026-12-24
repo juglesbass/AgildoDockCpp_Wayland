@@ -23,7 +23,7 @@ Item {
             && typeof taskBackend !== "undefined" && taskBackend !== null
             && taskBackend.activeWindowMaximized
         var dodgeActiveWindowMode = !dockRoot.liveBehaviorAutoHide && dockRoot.liveBehaviorDodgeWindows
-        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dodgingMaximized || dodgeActiveWindowMode) {
+        if (dockRoot.dockRetracted || pureAutoHide || dockRoot.dockHiddenForFullscreen || dockRoot.fullscreenBrowserRevealActive || dodgingMaximized || dodgeActiveWindowMode) {
             return 0
         }
         var extraGap = Math.max(0, Math.min(24, Math.round(dockRoot.liveDockExclusiveGap)))
@@ -62,7 +62,11 @@ Item {
             // Limita a input_region Wayland estritamente à faixa sensora fina na borda da tela:
             // cliques e hover acima (e fora do vão da doca) atravessam 100% para a janela ativa,
             // sem redimensionar a superfície LayerShell nem realocar buffers EGL 4K.
-            const sensorDepth = Math.max(6, Math.round(dockRoot.dockPeekHeight))
+            // Sobre vídeos em tela cheia de navegadores, estreita para 2 px lógicos para não
+            // interferir nos controles inferiores (ex.: barra de progresso do YouTube).
+            const sensorDepth = dockRoot.fullscreenBrowserRevealActive
+                ? 2
+                : Math.max(6, Math.round(dockRoot.dockPeekHeight))
             const measuredSpan = dockRoot.dockBg
                 ? Math.ceil(dockRoot.dockLayoutVertical ? dockRoot.dockBg.height : dockRoot.dockBg.width)
                 : 0

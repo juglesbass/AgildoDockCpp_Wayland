@@ -333,7 +333,7 @@ void DockTopBarBackend::setTopBarSensorMask(QQuickWindow *win, bool sensorOnly, 
     const int winW = win->width();
     const int winH = win->height();
     const QSize curSize(winW, winH);
-    const int safeSensorH = (sensorOnly && winW > 10 && winH > 4) ? qBound(2, sensorHeight, winH) : 0;
+    const int safeSensorH = (sensorOnly && winW > 10 && winH > 4) ? qBound(1, sensorHeight, winH) : 0;
     const bool effectiveSensorOnly = (safeSensorH > 0 && safeSensorH < winH);
 
     if (m_hasTopBarSensorMask && m_lastTopBarSensorOnly == effectiveSensorOnly && m_lastTopBarSensorH == safeSensorH &&

@@ -585,7 +585,7 @@
         <translation>A transferir… %1%</translation>
     </message>
     <message>
-        <location line="+958"/>
+        <location line="+1006"/>
         <source>Solte para remover</source>
         <translation>Solte para remover</translation>
     </message>
@@ -636,7 +636,7 @@
 <context>
     <name>DockPersistenceController</name>
     <message>
-        <location filename="../qml/dock/DockPersistenceController.qml" line="+529"/>
+        <location filename="../qml/dock/DockPersistenceController.qml" line="+539"/>
         <source>Configuração recuperada do backup local de segurança.</source>
         <translation>Configuração recuperada do cópia de segurança local.</translation>
     </message>
@@ -664,7 +664,7 @@
 <context>
     <name>DockPopupsHost</name>
     <message>
-        <location filename="../qml/dock/DockPopupsHost.qml" line="+578"/>
+        <location filename="../qml/dock/DockPopupsHost.qml" line="+580"/>
         <source>Escolher aplicativo para fixar na doca</source>
         <translation>Escolher aplicação para fixar na doca</translation>
     </message>
@@ -1102,7 +1102,27 @@
         <translation>Ocultar automaticamente em janelas em ecrã inteiro</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
+        <source>Revelar doca e barra superior sobre vídeos em tela cheia de navegadores</source>
+        <translation>Revelar doca e barra superior sobre vídeos em ecrã inteiro de navegadores</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mantém a doca e a barra recolhidas com sensor de 2 px na borda sem redimensionar o vídeo. Jogos e apps fora da lista continuam 100% ocultos.</source>
+        <translation>Mantém a doca e a barra recolhidas com sensor de 2 px na borda sem redimensionar o vídeo. Jogos e aplicações fora da lista continuam 100% ocultos.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Atraso na borda sobre vídeo</source>
+        <translation>Atraso na borda sobre vídeo</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Classes de navegadores permitidos (separadas por vírgula):</source>
+        <translation>Classes de navegadores permitidos (separadas por vírgula):</translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Folga da zona exclusiva</source>
         <translation>Folga da zona exclusiva</translation>
     </message>
@@ -1939,17 +1959,17 @@
         <translation>Comportamento</translation>
     </message>
     <message>
-        <location line="+1000"/>
+        <location line="+1014"/>
         <source>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</source>
         <translation>⚠️ Gestão de janelas indisponível nesta sessão (requer Plasma Wayland, Hyprland ou X11).</translation>
     </message>
     <message>
-        <location line="-999"/>
+        <location line="-1013"/>
         <source>Aparência</source>
         <translation>Aparência</translation>
     </message>
     <message>
-        <location line="+1056"/>
+        <location line="+1070"/>
         <source>Aplicar</source>
         <translation>Aplicar</translation>
     </message>
@@ -1959,7 +1979,7 @@
         <translation>Aplicar &amp; Fechar</translation>
     </message>
     <message>
-        <location line="-1037"/>
+        <location line="-1051"/>
         <source>Margem superior</source>
         <translation>Margem superior</translation>
     </message>
@@ -1994,7 +2014,7 @@
         <translation>Principal</translation>
     </message>
     <message>
-        <location line="+631"/>
+        <location line="+645"/>
         <source>Resultados da busca</source>
         <translation>Resultados da pesquisa</translation>
     </message>
@@ -2025,7 +2045,7 @@
         <translation>Limpar busca</translation>
     </message>
     <message>
-        <location line="-802"/>
+        <location line="-816"/>
         <source>Ajustes &amp; Efeitos</source>
         <translation>Ajustes &amp; Efeitos</translation>
     </message>
@@ -2035,7 +2055,7 @@
         <translation>Barra Superior</translation>
     </message>
     <message>
-        <location line="+1039"/>
+        <location line="+1053"/>
         <source>Restaurar Padrões</source>
         <translation>Restaurar Padrões</translation>
     </message>
@@ -3083,7 +3103,7 @@
 <context>
     <name>DockTopBarWindow</name>
     <message>
-        <location filename="../qml/topbar/DockTopBarWindow.qml" line="+1144"/>
+        <location filename="../qml/topbar/DockTopBarWindow.qml" line="+1201"/>
         <source>Modo: %1 (ESC)</source>
         <translation>Modo: %1 (ESC)</translation>
     </message>
@@ -3312,7 +3332,7 @@
 <context>
     <name>TaskBackend</name>
     <message>
-        <location filename="../src/core/taskbackend_windows.cpp" line="+686"/>
+        <location filename="../src/core/taskbackend_windows.cpp" line="+721"/>
         <location line="+35"/>
         <source>Janela</source>
         <translation>Janela</translation>
@@ -3351,7 +3371,7 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../qml/main.qml" line="+947"/>
+        <location filename="../qml/main.qml" line="+1007"/>
         <source>Doca a fechar; a gravar a lista de aplicações.</source>
         <translation>Doca a fechar; a gravar a lista de aplicações.</translation>
     </message>

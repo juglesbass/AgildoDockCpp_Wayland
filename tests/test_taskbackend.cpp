@@ -86,6 +86,7 @@ class TestTaskBackend : public QObject
     void unityLauncherCountBadgesEndToEnd();
     void trayMenuRequestDoesNotPoisonActivePopupMenuId();
     void usableWaylandScreenGuard();
+    void hyprlandFullscreenBrowserAllowlistAndFailSafe();
 };
 
 static std::unique_ptr<QTemporaryDir> s_testEnvDir;
@@ -1625,6 +1626,86 @@ void TestTaskBackend::usableWaylandScreenGuard()
         // No QPA offscreen (usado no ctest), a tela de teste tem nome e geometria válidos.
         QVERIFY(TaskBackend::isUsableWaylandScreen(primary));
     }
+}
+
+void TestTaskBackend::hyprlandFullscreenBrowserAllowlistAndFailSafe()
+{
+    const QSet<QString> allowed = DockHyprlandHelper::parseBrowserClassList(
+        QStringLiteral("Zen, zen-browser; firefox  chromium, brave-browser"));
+    QVERIFY(allowed.contains(QStringLiteral("zen")));
+    QVERIFY(allowed.contains(QStringLiteral("zen-browser")));
+    QVERIFY(allowed.contains(QStringLiteral("firefox")));
+    QVERIFY(allowed.contains(QStringLiteral("chromium")));
+    QVERIFY(allowed.contains(QStringLiteral("brave-browser")));
+    QVERIFY(!allowed.contains(QStringLiteral("steam_app_730")));
+
+    const QRect mon1(0, 0, 1920, 1080);
+    const QRect mon2(1920, 0, 1920, 1080);
+    const QSet<int> activeWs = {1, 2};
+
+    HyprClient zenFs;
+    zenFs.address = QStringLiteral("0x111");
+    zenFs.cls = QStringLiteral("zen");
+    zenFs.initialClass = QStringLiteral("zen-browser");
+    zenFs.mapped = true;
+    zenFs.visible = true;
+    zenFs.workspaceId = 1;
+    zenFs.geometry = mon1;
+    zenFs.fullscreen = true;
+    zenFs.fullscreenMode = 2;
+
+    // 1. Navegador em tela cheia real no monitor 1 ativa o modo.
+    QVERIFY(DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenFs}, activeWs, zenFs.address, mon1, allowed, zenFs));
+    QVERIFY(!DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenFs}, activeWs, zenFs.address, mon2, allowed, zenFs));
+
+    // 2. Correspondência via initialClass (ex.: Firefox com class="Navigator").
+    HyprClient ffFs = zenFs;
+    ffFs.address = QStringLiteral("0x222");
+    ffFs.cls = QStringLiteral("Navigator");
+    ffFs.initialClass = QStringLiteral("firefox");
+    QVERIFY(DockHyprlandHelper::evaluateFullscreenBrowserOnly({ffFs}, activeWs, ffFs.address, mon1, allowed, ffFs));
+
+    // 3. Jogo em tela cheia (fora da lista) nunca ativa.
+    HyprClient gameFs;
+    gameFs.address = QStringLiteral("0x333");
+    gameFs.cls = QStringLiteral("steam_app_730");
+    gameFs.initialClass = QStringLiteral("cs2");
+    gameFs.mapped = true;
+    gameFs.visible = true;
+    gameFs.workspaceId = 1;
+    gameFs.geometry = mon1;
+    gameFs.fullscreen = true;
+    gameFs.fullscreenMode = 2;
+    QVERIFY(!DockHyprlandHelper::evaluateFullscreenBrowserOnly({gameFs}, activeWs, gameFs.address, mon1, allowed,
+                                                               gameFs));
+
+    // 4. Fail-safe: se houver navegador + jogo em tela cheia no mesmo monitor, jogo prevalece (false).
+    QVERIFY(!DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenFs, gameFs}, activeWs, gameFs.address, mon1, allowed,
+                                                               gameFs));
+
+    // 5. Multi-monitor: jogo em tela cheia no monitor 2 não bloqueia navegador no monitor 1.
+    HyprClient gameMon2 = gameFs;
+    gameMon2.workspaceId = 2;
+    gameMon2.geometry = mon2;
+    QVERIFY(DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenFs, gameMon2}, activeWs, zenFs.address, mon1, allowed,
+                                                              zenFs));
+    QVERIFY(!DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenFs, gameMon2}, activeWs, gameMon2.address, mon2,
+                                                               allowed, gameMon2));
+
+    // 6. Navegador em modo janela normal (sem fullscreen e menor que a tela) retorna false.
+    HyprClient zenNormal = zenFs;
+    zenNormal.fullscreen = false;
+    zenNormal.fullscreenMode = 0;
+    zenNormal.geometry = QRect(40, 40, 1280, 720);
+    QVERIFY(!DockHyprlandHelper::evaluateFullscreenBrowserOnly({zenNormal}, activeWs, zenNormal.address, mon1, allowed,
+                                                               zenNormal));
+
+    // 7. Propriedade reativa em TaskBackend atualiza corretamente.
+    TaskBackend backend;
+    QSignalSpy classesSpy(&backend, &TaskBackend::fullscreenBrowserClassesChanged);
+    backend.setFullscreenBrowserClasses(QStringLiteral("zen, firefox"));
+    QCOMPARE(classesSpy.count(), 1);
+    QCOMPARE(backend.fullscreenBrowserClasses(), QStringLiteral("zen, firefox"));
 }
 
 QTEST_MAIN(TestTaskBackend)

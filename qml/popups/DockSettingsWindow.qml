@@ -229,6 +229,11 @@ Window {
         dock.liveBehaviorAutoHide = dock.appSettings.behaviorAutoHide
         dock.liveBehaviorDodgeWindows = dock.appSettings.behaviorDodgeWindows
         dock.liveBehaviorHideInFullscreen = dock.appSettings.behaviorHideInFullscreen !== undefined ? dock.appSettings.behaviorHideInFullscreen : true
+        dock.liveFullscreenRevealOverBrowsers = dock.appSettings.fullscreenRevealOverBrowsers !== undefined ? dock.appSettings.fullscreenRevealOverBrowsers : true
+        dock.liveFullscreenBrowserDwellMs = Math.max(100, Math.min(600, dock.appSettings.fullscreenBrowserDwellMs !== undefined ? Math.round(Number(dock.appSettings.fullscreenBrowserDwellMs)) : 280))
+        dock.liveFullscreenBrowserClasses = (dock.appSettings.fullscreenBrowserClasses !== undefined && String(dock.appSettings.fullscreenBrowserClasses).trim().length > 0)
+            ? String(dock.appSettings.fullscreenBrowserClasses).trim()
+            : "zen,zen-alpha,zen-browser,app.zen_browser.zen,firefox,firefox-esr,org.mozilla.firefox,chromium,google-chrome,brave-browser,vivaldi,vivaldi-stable,microsoft-edge,opera,librewolf,floorp"
         dock.liveBehaviorKeepAppsFocused = dock.appSettings.behaviorKeepAppsFocused
         dock.liveBehaviorWindowOverviewOnRefocus = dock.appSettings.behaviorWindowOverviewOnRefocus
         dock.liveBehaviorShowUnpinnedApps = dock.appSettings.behaviorShowUnpinnedApps
@@ -269,6 +274,7 @@ Window {
         dock.liveTopBarWeatherCity = dock.appSettings.topBarWeatherCity !== undefined ? String(dock.appSettings.topBarWeatherCity) : ""
         taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
         taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
+        taskBackend.fullscreenBrowserClasses = dock.liveFullscreenBrowserClasses
         taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
         dock.syncGlobalShortcuts()
     }
@@ -340,6 +346,9 @@ Window {
             dock.appSettings.behaviorAutoHide = dock.liveBehaviorAutoHide
             dock.appSettings.behaviorDodgeWindows = dock.liveBehaviorDodgeWindows
             dock.appSettings.behaviorHideInFullscreen = dock.liveBehaviorHideInFullscreen
+            dock.appSettings.fullscreenRevealOverBrowsers = dock.liveFullscreenRevealOverBrowsers
+            dock.appSettings.fullscreenBrowserDwellMs = Math.max(100, Math.min(600, Math.round(dock.liveFullscreenBrowserDwellMs)))
+            dock.appSettings.fullscreenBrowserClasses = String(dock.liveFullscreenBrowserClasses || "").trim()
             dock.appSettings.behaviorKeepAppsFocused = dock.liveBehaviorKeepAppsFocused
             dock.appSettings.behaviorWindowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             dock.appSettings.behaviorShowUnpinnedApps = dock.liveBehaviorShowUnpinnedApps
@@ -381,6 +390,7 @@ Window {
             dock.appSettings.topBarWeatherCity = dock.liveTopBarWeatherCity
             taskBackend.windowOverviewOnRefocus = dock.liveBehaviorWindowOverviewOnRefocus
             taskBackend.filterByCurrentDesktop = dock.liveBehaviorFilterCurrentDesktop
+            taskBackend.fullscreenBrowserClasses = dock.liveFullscreenBrowserClasses
             taskBackend.setDownloadProgressDisplayMode(dock.liveDownloadProgressDisplayMode)
             dock.syncGlobalShortcuts()
 
@@ -449,6 +459,10 @@ Window {
         dock.liveDockTaskbarMode = false
         dock.liveBehaviorAutoHide = true
         dock.liveBehaviorDodgeWindows = true
+        dock.liveBehaviorHideInFullscreen = true
+        dock.liveFullscreenRevealOverBrowsers = true
+        dock.liveFullscreenBrowserDwellMs = 280
+        dock.liveFullscreenBrowserClasses = "zen,zen-alpha,zen-browser,app.zen_browser.zen,firefox,firefox-esr,org.mozilla.firefox,chromium,google-chrome,brave-browser,vivaldi,vivaldi-stable,microsoft-edge,opera,librewolf,floorp"
         dock.liveBehaviorPinFileManager = true
         dock.liveTopBarEnabled = true
         dock.liveTopBarStyle = 0

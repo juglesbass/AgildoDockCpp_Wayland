@@ -8,7 +8,7 @@ ColumnLayout {
     required property var dock
     // Durante a busca a aba so' aparece se algo nela bater;
     // caso contrario ficava um bloco vazio a ocupar o ecra.
-    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual zona exclusiva folga respiro espaco margem gerenciador arquivos ficheiros finder fixar")
+    visible: settingsWin.searching ? settingsWin.cardMatch("posicao doca monitor ecra tela multi-monitor inferior superior esquerda direita visibilidade ocultar auto-ocultar desviar janela maximizada tela cheia fullscreen navegador browser youtube video dwell borda tarefas apps execucao fixados macos acoes clique atraso area trabalho desktop virtual zona exclusiva folga respiro espaco margem gerenciador arquivos ficheiros finder fixar")
                                    : settingsWin.activeTab === 0
     Layout.fillWidth: true
     spacing: 16
@@ -142,7 +142,7 @@ ColumnLayout {
         implicitHeight: visCol.implicitHeight + 24
         color: settingsWin.uiCardBg
         // Filtro da busca: o card some quando o texto procurado nao bate.
-        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada tela cheia fullscreen mostrar zona exclusiva folga respiro espaco margem")
+        visible: settingsWin.cardMatch("visibilidade ocultar auto-ocultar esconder desviar janela maximizada tela cheia fullscreen navegador browser youtube video dwell borda mostrar zona exclusiva folga respiro espaco margem")
         radius: settingsWin.uiCardRadius
         border.color: settingsWin.uiCardBorder
 
@@ -209,6 +209,58 @@ ColumnLayout {
                 checked: dock.liveBehaviorHideInFullscreen
                 onToggled: dock.liveBehaviorHideInFullscreen = checked
                 palette.text: settingsWin.uiTextPrimary
+            }
+
+            ColumnLayout {
+                visible: typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland
+                Layout.fillWidth: true
+                spacing: 8
+
+                CheckBox {
+                    text: qsTr("Revelar doca e barra superior sobre vídeos em tela cheia de navegadores")
+                    checked: dock.liveFullscreenRevealOverBrowsers
+                    onToggled: dock.liveFullscreenRevealOverBrowsers = checked
+                    palette.text: settingsWin.uiTextPrimary
+                }
+
+                SettingsSectionHint {
+                    text: qsTr("Mantém a doca e a barra recolhidas com sensor de 2 px na borda sem redimensionar o vídeo. Jogos e apps fora da lista continuam 100% ocultos.")
+                }
+
+                LatteSliderRow {
+                    labelText: qsTr("Atraso na borda sobre vídeo")
+                    valueText: Math.round(dock.liveFullscreenBrowserDwellMs) + " ms"
+                    fromValue: 100
+                    toValue: 600
+                    stepValue: 20
+                    currentValue: dock.liveFullscreenBrowserDwellMs
+                    uiTextPrimary: settingsWin.uiTextPrimary
+                    uiAccent: settingsWin.uiAccent
+                    settingsDark: settingsWin.settingsDark
+                    enabled: dock.liveFullscreenRevealOverBrowsers
+                    opacity: enabled ? 1.0 : 0.48
+                    onMoved: (val) => dock.liveFullscreenBrowserDwellMs = Math.round(val)
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    enabled: dock.liveFullscreenRevealOverBrowsers
+                    opacity: enabled ? 1.0 : 0.48
+
+                    Label {
+                        text: qsTr("Classes de navegadores permitidos (separadas por vírgula):")
+                        color: settingsWin.uiTextSecondary
+                        font.pixelSize: settingsWin.fsHint
+                    }
+
+                    TextField {
+                        Layout.fillWidth: true
+                        text: dock.liveFullscreenBrowserClasses
+                        placeholderText: "zen, firefox, chromium, google-chrome, brave-browser"
+                        onEditingFinished: dock.liveFullscreenBrowserClasses = text.trim()
+                    }
+                }
             }
 
             SettingsDivider {}

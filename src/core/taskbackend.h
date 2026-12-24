@@ -36,6 +36,10 @@ class TaskBackend : public QObject
     Q_PROPERTY(bool activeWindowCoversWorkArea READ activeWindowCoversWorkArea NOTIFY activeWindowCoversWorkAreaChanged)
     Q_PROPERTY(bool activeWindowMaximized READ activeWindowMaximized NOTIFY activeWindowMaximizedChanged)
     Q_PROPERTY(bool activeWindowFullscreen READ activeWindowFullscreen NOTIFY activeWindowFullscreenChanged)
+    Q_PROPERTY(bool fullscreenOnMonitor READ fullscreenOnMonitor NOTIFY fullscreenOnMonitorChanged)
+    Q_PROPERTY(bool fullscreenBrowserOnMonitor READ fullscreenBrowserOnMonitor NOTIFY fullscreenBrowserOnMonitorChanged)
+    Q_PROPERTY(QString fullscreenBrowserClasses READ fullscreenBrowserClasses WRITE setFullscreenBrowserClasses NOTIFY
+                   fullscreenBrowserClassesChanged)
     Q_PROPERTY(bool windowManagementAvailable READ windowManagementAvailable CONSTANT)
     Q_PROPERTY(bool screencastAvailable READ screencastAvailable CONSTANT)
     Q_PROPERTY(bool windowThumbnailsAvailable READ windowThumbnailsAvailable CONSTANT)
@@ -66,6 +70,10 @@ class TaskBackend : public QObject
     bool activeWindowCoversWorkArea() const { return m_activeWindowCoversWorkArea; }
     bool activeWindowMaximized() const { return m_activeWindowMaximized; }
     bool activeWindowFullscreen() const { return m_activeWindowFullscreen; }
+    bool fullscreenOnMonitor() const { return m_activeWindowFullscreen; }
+    bool fullscreenBrowserOnMonitor() const { return m_fullscreenBrowserOnMonitor; }
+    QString fullscreenBrowserClasses() const { return m_fullscreenBrowserClasses; }
+    void setFullscreenBrowserClasses(const QString &classesCsv);
     bool isDockFullscreenHidden() const { return m_dockFullscreenHidden; }
     bool windowManagementAvailable() const;
     bool screencastAvailable() const;
@@ -211,6 +219,9 @@ class TaskBackend : public QObject
     void activeWindowCoversWorkAreaChanged();
     void activeWindowMaximizedChanged();
     void activeWindowFullscreenChanged();
+    void fullscreenOnMonitorChanged();
+    void fullscreenBrowserOnMonitorChanged();
+    void fullscreenBrowserClassesChanged();
     /// Emitido no mesmo tick dos sinais de foreground/dodge (sem coalescing nem adiamento por onda/deslize),
     /// para a barra superior ocultar e revelar em sincronia exata com a doca.
     void foregroundWindowHintsChanged();
@@ -324,6 +335,11 @@ class TaskBackend : public QObject
     int m_lastExclusiveZone = 0;
     bool m_activeWindowMaximized = false;
     bool m_activeWindowFullscreen = false;
+    bool m_fullscreenBrowserOnMonitor = false;
+    QString m_fullscreenBrowserClasses = QStringLiteral(
+        "zen,zen-alpha,zen-browser,app.zen_browser.zen,firefox,firefox-esr,org.mozilla.firefox,chromium,google-chrome,"
+        "brave-browser,vivaldi,vivaldi-stable,microsoft-edge,opera,librewolf,floorp");
+    QSet<QString> m_fullscreenBrowserClassesSet;
     bool m_dockFullscreenHidden = false;
 
     /// Evita filas de escaneamentos /proc sobrepostos em máquinas lentas.

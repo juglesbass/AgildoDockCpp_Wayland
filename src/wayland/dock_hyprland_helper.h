@@ -29,6 +29,8 @@ struct HyprClient {
     int workspaceId = -1;
     bool hidden = false;
     bool fullscreen = false;
+    // Modo bruto do Hyprland JSON (`fullscreen`: 0 = normal, 1 = maximizado/monocle, 2 = tela cheia real, 3 = ambos).
+    int fullscreenMode = 0;
     // Ordem de uso do Hyprland: 0 é a janela em foco, 1 a anterior, e assim
     // por diante. -1 quando o compositor não informa.
     int focusHistoryId = -1;
@@ -54,6 +56,14 @@ class DockHyprlandHelper
     static bool areaCoveredByWindow(const QRect &areaLogical);
     static bool hasWindowIntersectingDockEdge(const QRect &screenGeom, int dockEdge = 0, int bandPx = 88);
     static bool hasFullscreenWindowOnScreen(const QRect &screenGeom);
+    static QSet<QString> parseBrowserClassList(const QString &csv);
+    static bool clientMatchesAnyClass(const HyprClient &client, const QSet<QString> &allowedClassesLower);
+    static bool evaluateFullscreenBrowserOnly(const QList<HyprClient> &clients, const QSet<int> &activeWorkspaces,
+                                              const QString &activeAddress, const QRect &screenGeom,
+                                              const QSet<QString> &allowedClassesLower,
+                                              const HyprClient &activeHint = HyprClient());
+    static bool hasFullscreenBrowserOnlyOnScreen(const QRect &screenGeom, const QSet<QString> &allowedClassesLower,
+                                                 const HyprClient &activeHint = HyprClient());
     static bool hasMaximizedWindowOnScreen(const QRect &screenGeom);
     static bool hasUnsettledActiveWorkspaceClient();
     static HyprClient getActiveWindow();

@@ -198,6 +198,11 @@ void TaskBackend::syncFromPlasmaWayland()
     if (fullscreen != m_activeWindowFullscreen) {
         m_activeWindowFullscreen = fullscreen;
         emit activeWindowFullscreenChanged();
+        emit fullscreenOnMonitorChanged();
+    }
+    if (m_fullscreenBrowserOnMonitor) {
+        m_fullscreenBrowserOnMonitor = false;
+        emit fullscreenBrowserOnMonitorChanged();
     }
     if (maximized != m_activeWindowMaximized) {
         m_activeWindowMaximized = maximized;
@@ -250,6 +255,20 @@ void TaskBackend::syncFromPlasmaWayland()
     }
 }
 
+void TaskBackend::setFullscreenBrowserClasses(const QString &classesCsv)
+{
+    const QString trimmed = classesCsv.trimmed();
+    if (m_fullscreenBrowserClasses == trimmed) {
+        return;
+    }
+    m_fullscreenBrowserClasses = trimmed;
+    m_fullscreenBrowserClassesSet = DockHyprlandHelper::parseBrowserClassList(m_fullscreenBrowserClasses);
+    emit fullscreenBrowserClassesChanged();
+    if (DockHyprlandHelper::isHyprlandActive()) {
+        pollActiveForegroundHints();
+    }
+}
+
 void TaskBackend::pollActiveForegroundHints()
 {
     if (DockHyprlandHelper::isHyprlandActive()) {
@@ -257,11 +276,27 @@ void TaskBackend::pollActiveForegroundHints()
             (m_mainWindow && m_mainWindow->screen()) ? m_mainWindow->screen() : QGuiApplication::primaryScreen();
         const QRect screenGeom = targetScreen ? targetScreen->geometry() : QRect();
         const HyprClient active = DockHyprlandHelper::getActiveWindow();
-        const bool fullscreen = active.fullscreen || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        const bool activeOnTargetScreen =
+            !screenGeom.isValid() || active.geometry.isEmpty() ||
+            DockWindowManagement::windowBelongsToScreen(active.geometry, screenGeom);
+        const bool fullscreen =
+            (active.fullscreen && activeOnTargetScreen) || DockHyprlandHelper::hasFullscreenWindowOnScreen(screenGeom);
+        const bool fullscreenBrowser =
+            fullscreen &&
+            DockHyprlandHelper::hasFullscreenBrowserOnlyOnScreen(screenGeom, m_fullscreenBrowserClassesSet, active);
         const bool maximized = fullscreen || DockHyprlandHelper::hasMaximizedWindowOnScreen(screenGeom);
-        if (fullscreen != m_activeWindowFullscreen) {
-            m_activeWindowFullscreen = fullscreen;
+        // Atualiza ambas as flags antes de emitir sinais para que o QML jamais observe estado intermediário
+        // (evita piscar hide/show ao entrar ou sair de vídeo em tela cheia no navegador).
+        const bool fullChanged = (fullscreen != m_activeWindowFullscreen);
+        const bool browserChanged = (fullscreenBrowser != m_fullscreenBrowserOnMonitor);
+        m_activeWindowFullscreen = fullscreen;
+        m_fullscreenBrowserOnMonitor = fullscreenBrowser;
+        if (fullChanged) {
             emit activeWindowFullscreenChanged();
+            emit fullscreenOnMonitorChanged();
+        }
+        if (browserChanged) {
+            emit fullscreenBrowserOnMonitorChanged();
         }
         if (maximized != m_activeWindowMaximized) {
             m_activeWindowMaximized = maximized;

@@ -89,6 +89,7 @@ QString TaskBackend::readProcCmdlineFile(const QString &path)
 
 TaskBackend::TaskBackend(QObject *parent, bool deferStartupWork) : QObject(parent)
 {
+    m_fullscreenBrowserClassesSet = DockHyprlandHelper::parseBrowserClassList(m_fullscreenBrowserClasses);
     m_debugLogsEnabled = debugEnabledFromEnv();
     m_audioClient = new DockAudioClient(this);
     const bool isHypr = DockHyprlandHelper::isHyprlandActive();

@@ -55,16 +55,23 @@ Window {
     readonly property var popupHost: popupHostLoader.item
     readonly property bool anyPopupOpen: Boolean(popupHost && popupHost.visible)
 
-    readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen && topBarBackend.activeWindowFullscreen
+    readonly property bool fullscreenBrowserRevealActive: dock.fullscreenBrowserRevealActive
+    readonly property bool hiddenForFullscreen: dock.liveTopBarHideInFullscreen
+        && ((typeof taskBackend !== "undefined" && taskBackend && taskBackend.isHyprland)
+            ? taskBackend.fullscreenOnMonitor
+            : topBarBackend.activeWindowFullscreen)
+        && !fullscreenBrowserRevealActive
     readonly property bool dodgeMaximizedActive: dock.liveTopBarDodgeMaximized && topBarBackend.activeWindowMaximized
     readonly property bool dodgeActiveWindowActive: dock.liveTopBarDodgeActive && topBarBackend.activeWindowOverlapsTopBar
-    readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive || dodgeActiveWindowActive
+    readonly property bool autoRevealMode: dock.liveTopBarAutoHide || dodgeMaximizedActive || dodgeActiveWindowActive || fullscreenBrowserRevealActive
     property bool autoHideRevealed: false
     readonly property bool barRetracted: hiddenForFullscreen || (autoRevealMode && !autoHideRevealed && !anyPopupOpen)
     property bool barSurfaceRetracted: false
-    // Faixa sensora de 4 px lógicos encostados em y=0: ainda acima de janelas maximizadas/tiling, mas confiável em 4K @ 2.0.
+    // Faixa sensora de 4 px lógicos encostados em y=0 fora de tela cheia;
+    // sobre vídeos em tela cheia de navegadores, estreita para 2 px lógicos.
     readonly property int topSensorHeight: 4
-    readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !dock.liveTopBarAutoHide && !dodgeMaximizedActive && !dock.liveTopBarDodgeActive
+    readonly property int effectiveTopSensorHeight: fullscreenBrowserRevealActive ? 2 : topSensorHeight
+    readonly property bool shouldReserveSpace: dock.liveTopBarEnabled && !hiddenForFullscreen && !fullscreenBrowserRevealActive && !dock.liveTopBarAutoHide && !dodgeMaximizedActive && !dock.liveTopBarDodgeActive
 
     readonly property real effectiveOpacity: Math.max(0.08, Math.min(0.96, dock.liveTopBarOpacity))
 
@@ -413,7 +420,7 @@ Window {
                     exGap
                 )
             }
-            topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, topSensorHeight, false)
+            topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, effectiveTopSensorHeight, false)
             updateClockText()
             Qt.callLater(syncTopBarBlurOnly)
             blurSettleTimer.restart()
@@ -432,7 +439,7 @@ Window {
             barSurfaceRetracted,
             exGap
         )
-        topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, topSensorHeight, barSurface.slideAnimating)
+        topBarBackend.setTopBarSensorMask(topBarWin, barRetracted || barSurfaceRetracted, effectiveTopSensorHeight, barSurface.slideAnimating)
         syncTopBarBlurOnly()
     }
 
@@ -572,12 +579,15 @@ Window {
 
     Timer {
         id: autoHideRevealTimer
-        // Pequeno atraso anti-acidente configurável (estilo macOS): evita abrir a barra ao passar rápido rumo ao botão Fechar (X).
-        interval: Math.max(0, Math.min(500, Math.round(dock.liveTopBarRevealDelayMs)))
+        // Pequeno atraso anti-acidente configurável (estilo macOS); sobre vídeos em tela cheia
+        // de navegadores usa o dwell dedicado (padrão 280 ms) para evitar abrir por acidente.
+        interval: topBarWin.fullscreenBrowserRevealActive
+            ? Math.max(100, Math.min(600, Math.round(dock.liveFullscreenBrowserDwellMs)))
+            : Math.max(0, Math.min(500, Math.round(dock.liveTopBarRevealDelayMs)))
         repeat: false
         onTriggered: {
             if (topBarWin.autoRevealMode && barHoverHandler.hovered
-                    && (topBarWin.barSurfaceRetracted || barHoverHandler.point.position.y <= (topBarWin.topSensorHeight + 0.5))) {
+                    && (topBarWin.barSurfaceRetracted || barHoverHandler.point.position.y <= (topBarWin.effectiveTopSensorHeight + 0.5))) {
                 topBarWin.autoHideRevealed = true
             }
         }
@@ -671,6 +681,13 @@ Window {
         syncLayerShellAndBlur()
     }
 
+    onFullscreenBrowserRevealActiveChanged: {
+        autoHideRevealTimer.stop()
+        autoHideLeaveTimer.stop()
+        autoHideRevealed = false
+        syncLayerShellAndBlur()
+    }
+
     onAutoRevealModeChanged: {
         if (!autoRevealMode) {
             autoHideRevealTimer.stop()
@@ -709,7 +726,7 @@ Window {
             barSurfaceRetracted = false
             barSurface._startTopBarSlide(false)
             if (typeof topBarBackend !== "undefined" && topBarBackend) {
-                topBarBackend.setTopBarSensorMask(topBarWin, false, topSensorHeight, barSurface.slideAnimating)
+                topBarBackend.setTopBarSensorMask(topBarWin, false, effectiveTopSensorHeight, barSurface.slideAnimating)
             }
             syncLayerShellAndBlur()
             if (visible) {
@@ -718,7 +735,7 @@ Window {
         } else {
             barSurface._startTopBarSlide(true)
             if (typeof topBarBackend !== "undefined" && topBarBackend) {
-                topBarBackend.setTopBarSensorMask(topBarWin, true, topSensorHeight, barSurface.slideAnimating)
+                topBarBackend.setTopBarSensorMask(topBarWin, true, effectiveTopSensorHeight, barSurface.slideAnimating)
             }
             // Limpa blur imediatamente e libera exclusiveZone antes/durante o deslize para cima
             syncLayerShellAndBlur()
@@ -768,7 +785,7 @@ Window {
             if (hovered) {
                 autoHideLeaveTimer.stop()
                 if (topBarWin.autoRevealMode && topBarWin.barRetracted) {
-                    if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.topSensorHeight + 0.5)) {
+                    if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.effectiveTopSensorHeight + 0.5)) {
                         autoHideRevealTimer.restart()
                     }
                 }
@@ -783,7 +800,7 @@ Window {
             if (!hovered || !topBarWin.autoRevealMode || !topBarWin.barRetracted) {
                 return
             }
-            if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.topSensorHeight + 0.5)) {
+            if (topBarWin.barSurfaceRetracted || point.position.y <= (topBarWin.effectiveTopSensorHeight + 0.5)) {
                 if (!autoHideRevealTimer.running) {
                     autoHideRevealTimer.restart()
                 }
@@ -831,7 +848,7 @@ Window {
             topBarWin.barSurfaceRetracted = topBarWin.barRetracted && !topBarWin.hiddenForFullscreen
             if (typeof topBarBackend !== "undefined" && topBarBackend) {
                 topBarBackend.setTopBarSensorMask(topBarWin, topBarWin.barRetracted || topBarWin.barSurfaceRetracted,
-                                                  topBarWin.topSensorHeight, false)
+                                                  topBarWin.effectiveTopSensorHeight, false)
             }
             topBarWin.syncLayerShellAndBlur()
         }

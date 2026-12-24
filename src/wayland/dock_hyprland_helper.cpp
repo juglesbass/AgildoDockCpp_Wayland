@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRegularExpression>
 #include <QTextStream>
 #include <QThread>
 
@@ -227,7 +228,9 @@ QList<HyprClient> DockHyprlandHelper::getClients()
         c.mapped = obj.value(QStringLiteral("mapped")).toBool(true);
         c.visible = obj.value(QStringLiteral("visible")).toBool(true);
         c.hidden = obj.value(QStringLiteral("hidden")).toBool(false);
-        c.fullscreen = obj.value(QStringLiteral("fullscreen")).toInt(0) != 0;
+        const QJsonValue fsVal = obj.value(QStringLiteral("fullscreen"));
+        c.fullscreenMode = fsVal.isBool() ? (fsVal.toBool() ? 2 : 0) : fsVal.toInt(0);
+        c.fullscreen = (c.fullscreenMode != 0);
         c.focusHistoryId = obj.value(QStringLiteral("focusHistoryID")).toInt(-1);
         const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
         const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
@@ -425,6 +428,101 @@ bool DockHyprlandHelper::hasFullscreenWindowOnScreen(const QRect &screenGeom)
     return false;
 }
 
+QSet<QString> DockHyprlandHelper::parseBrowserClassList(const QString &csv)
+{
+    QSet<QString> out;
+    const QStringList parts = csv.split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        const QString token = part.trimmed().toLower();
+        if (!token.isEmpty()) {
+            out.insert(token);
+        }
+    }
+    return out;
+}
+
+bool DockHyprlandHelper::clientMatchesAnyClass(const HyprClient &client, const QSet<QString> &allowedClassesLower)
+{
+    if (allowedClassesLower.isEmpty()) {
+        return false;
+    }
+    const QString clsLower = client.cls.trimmed().toLower();
+    if (!clsLower.isEmpty() && allowedClassesLower.contains(clsLower)) {
+        return true;
+    }
+    const QString initLower = client.initialClass.trimmed().toLower();
+    if (!initLower.isEmpty() && allowedClassesLower.contains(initLower)) {
+        return true;
+    }
+    return false;
+}
+
+bool DockHyprlandHelper::evaluateFullscreenBrowserOnly(const QList<HyprClient> &clients,
+                                                       const QSet<int> &activeWorkspaces, const QString &activeAddress,
+                                                       const QRect &screenGeom,
+                                                       const QSet<QString> &allowedClassesLower,
+                                                       const HyprClient &activeHint)
+{
+    if (allowedClassesLower.isEmpty()) {
+        return false;
+    }
+
+    bool foundFullscreenOnScreen = false;
+    for (const HyprClient &c : clients) {
+        if (!isClientRelevantOnActiveWorkspace(c, activeWorkspaces, activeAddress)) {
+            continue;
+        }
+        if (c.cls.compare(QLatin1String("org.agildosoft.agildodock"), Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        if (!DockWindowManagement::windowBelongsToScreen(c.geometry, screenGeom)) {
+            continue;
+        }
+        const bool isFullscreen =
+            ((c.fullscreenMode & 2) != 0) || c.fullscreen ||
+            DockWindowManagement::windowGeometryCoversScreen(c.geometry, screenGeom, 2);
+        if (!isFullscreen) {
+            continue;
+        }
+        foundFullscreenOnScreen = true;
+        if (!clientMatchesAnyClass(c, allowedClassesLower)) {
+            // Regra fail-safe: qualquer janela em tela cheia fora da lista (ex.: jogos/Steam/emuladores)
+            // desativa imediatamente o modo de revelação sobre navegadores.
+            return false;
+        }
+    }
+
+    const bool activeHintValid =
+        !activeHint.address.isEmpty() &&
+        activeHint.cls.compare(QLatin1String("org.agildosoft.agildodock"), Qt::CaseInsensitive) != 0;
+    const bool activeOnTargetScreen =
+        !screenGeom.isValid() || activeHint.geometry.isEmpty() ||
+        DockWindowManagement::windowBelongsToScreen(activeHint.geometry, screenGeom);
+    if (activeHintValid && activeHint.fullscreen && activeOnTargetScreen) {
+        foundFullscreenOnScreen = true;
+        if (!clientMatchesAnyClass(activeHint, allowedClassesLower)) {
+            return false;
+        }
+    }
+
+    return foundFullscreenOnScreen;
+}
+
+bool DockHyprlandHelper::hasFullscreenBrowserOnlyOnScreen(const QRect &screenGeom,
+                                                          const QSet<QString> &allowedClassesLower,
+                                                          const HyprClient &activeHint)
+{
+    if (!isHyprlandActive() || allowedClassesLower.isEmpty()) {
+        return false;
+    }
+    const QSet<int> activos = activeWorkspaceIds();
+    const HyprClient resolvedActive = activeHint.address.isEmpty() ? getActiveWindow() : activeHint;
+    const QString activeAddr = normalizeAddress(resolvedActive.address);
+    const QList<HyprClient> clientes = getClients();
+    return evaluateFullscreenBrowserOnly(clientes, activos, activeAddr, screenGeom, allowedClassesLower,
+                                         resolvedActive);
+}
+
 bool DockHyprlandHelper::hasMaximizedWindowOnScreen(const QRect &screenGeom)
 {
     if (!isHyprlandActive()) {
@@ -479,7 +577,9 @@ HyprClient DockHyprlandHelper::getActiveWindow()
     c.initialClass = obj.value(QStringLiteral("initialClass")).toString();
     c.title = obj.value(QStringLiteral("title")).toString();
     c.pid = obj.value(QStringLiteral("pid")).toVariant().toLongLong();
-    c.fullscreen = obj.value(QStringLiteral("fullscreen")).toInt(0) != 0;
+    const QJsonValue fsVal = obj.value(QStringLiteral("fullscreen"));
+    c.fullscreenMode = fsVal.isBool() ? (fsVal.toBool() ? 2 : 0) : fsVal.toInt(0);
+    c.fullscreen = (c.fullscreenMode != 0);
     const QJsonArray at = obj.value(QStringLiteral("at")).toArray();
     const QJsonArray sz = obj.value(QStringLiteral("size")).toArray();
     if (at.size() == 2 && sz.size() == 2) {

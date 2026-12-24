@@ -396,6 +396,14 @@ Window {
     property bool liveBehaviorAutoHide: true
     property bool liveBehaviorDodgeWindows: true
     property bool liveBehaviorHideInFullscreen: true
+    property bool liveFullscreenRevealOverBrowsers: true
+    property int liveFullscreenBrowserDwellMs: 280
+    property string liveFullscreenBrowserClasses: persistence.defaultFullscreenBrowserClasses
+    onLiveFullscreenBrowserClassesChanged: {
+        if (typeof taskBackend !== "undefined" && taskBackend) {
+            taskBackend.fullscreenBrowserClasses = liveFullscreenBrowserClasses
+        }
+    }
     property bool liveBehaviorKeepAppsFocused: false
     property bool liveBehaviorWindowOverviewOnRefocus: true
     property bool liveBehaviorShowUnpinnedApps: true
@@ -439,14 +447,30 @@ Window {
     property bool liveTopBarShowWeather: false
     property string liveTopBarWeatherCity: ""
 
+    readonly property bool fullscreenBrowserRevealActive: root.liveFullscreenRevealOverBrowsers
+        && typeof taskBackend !== "undefined" && taskBackend !== null
+        && taskBackend.isHyprland
+        && taskBackend.fullscreenBrowserOnMonitor
+
     readonly property bool dockHiddenForFullscreen: root.liveBehaviorHideInFullscreen
         && typeof taskBackend !== "undefined" && taskBackend !== null
-        && taskBackend.activeWindowFullscreen
+        && taskBackend.fullscreenOnMonitor
+        && !root.fullscreenBrowserRevealActive
         && !(settingsWin && settingsWin.visible)
         && !root.isAppMenuOpen
         && !root.isFolderStackOpen
         && !root.isWidgetPickerOpen
         && !root.isTaskbarPopupOpen
+
+    onFullscreenBrowserRevealActiveChanged: {
+        if (fullscreenBrowserRevealActive) {
+            hideDockIconTip()
+        }
+        physicsState.cancelEdgeRevealDwell()
+        applyDockRetractedState()
+        applyExclusiveZoneNow()
+        Qt.callLater(applyPointerInputMaskNow)
+    }
 
     Timer {
         id: fullscreenRestoreSettleTimer

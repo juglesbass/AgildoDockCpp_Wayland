@@ -230,7 +230,7 @@ QtObject {
             waveCollapseTimer.restart()
             if (pureAutoHideMode) {
                 restartAutoHideTimer()
-            } else if (dockRoot.liveBehaviorDodgeWindows) {
+            } else if (dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) {
                 dodgeLeaveTimer.restart()
             }
         }
@@ -243,9 +243,12 @@ QtObject {
         onTriggered: physicsRoot.applyDockRetractedState()
     }
 
-    // Dwell curto (24 ms) na borda para revelar de forma ágil sem perder o cursor em movimentos rápidos.
+    // Dwell curto (24 ms) fora de tela cheia; sobre vídeos em tela cheia de navegadores,
+    // aplica dwell configurável (padrão 280 ms) para evitar abrir a doca ao usar a barra do vídeo.
     property var edgeRevealDwellTimer: Timer {
-        interval: 24
+        interval: dockRoot.fullscreenBrowserRevealActive
+            ? Math.max(100, Math.min(600, Math.round(dockRoot.liveFullscreenBrowserDwellMs)))
+            : 24
         repeat: false
         onTriggered: {
             if (physicsRoot.dockRetracted && globalHover.hovered && physicsRoot.dockRevealEdgeHovered()) {
@@ -328,7 +331,7 @@ QtObject {
             } else {
                 if (physicsRoot.pureAutoHideMode) {
                     physicsRoot.restartAutoHideTimer()
-                } else if (dockRoot.liveBehaviorDodgeWindows) {
+                } else if (dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) {
                     dodgeLeaveTimer.restart()
                 }
                 physicsRoot.applyDockRetractedState()
@@ -344,7 +347,7 @@ QtObject {
             } else {
                 if (physicsRoot.pureAutoHideMode && !physicsRoot.dockHovered) {
                     physicsRoot.restartAutoHideTimer()
-                } else if (dockRoot.liveBehaviorDodgeWindows && !physicsRoot.dockHovered) {
+                } else if ((dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) && !physicsRoot.dockHovered) {
                     dodgeLeaveTimer.restart()
                 }
                 physicsRoot.applyDockRetractedState()
@@ -360,7 +363,7 @@ QtObject {
             } else {
                 if (physicsRoot.pureAutoHideMode && !physicsRoot.dockHovered) {
                     physicsRoot.restartAutoHideTimer()
-                } else if (dockRoot.liveBehaviorDodgeWindows && !physicsRoot.dockHovered) {
+                } else if ((dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) && !physicsRoot.dockHovered) {
                     dodgeLeaveTimer.restart()
                 }
                 physicsRoot.applyDockRetractedState()
@@ -375,7 +378,7 @@ QtObject {
             } else {
                 if (physicsRoot.pureAutoHideMode && !dockRoot.taskbarTrayHovered && !physicsRoot.dockHovered) {
                     physicsRoot.restartAutoHideTimer()
-                } else if (dockRoot.liveBehaviorDodgeWindows) {
+                } else if (dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) {
                     dodgeLeaveTimer.restart()
                 }
                 physicsRoot.applyDockRetractedState()
@@ -391,7 +394,7 @@ QtObject {
         if (!wasHovered && !dockHovered) {
             if (pureAutoHideMode && !dockRetracted) {
                 restartAutoHideTimer()
-            } else if (dockRoot.liveBehaviorDodgeWindows && !dockRetracted) {
+            } else if ((dockRoot.liveBehaviorDodgeWindows || dockRoot.fullscreenBrowserRevealActive) && !dockRetracted) {
                 dodgeLeaveTimer.restart()
             }
             applyDockRetractedState()
@@ -551,6 +554,15 @@ QtObject {
             inSpan = (dockMouseX >= dockLeft) && (dockMouseX <= dockLeft + revealSpan)
         }
         if (!inSpan) return false
+        if (dockRoot.fullscreenBrowserRevealActive) {
+            var fsBand = 2.5
+            switch (dockRoot.liveDockEdge) {
+                case 1: return dockMouseY <= fsBand
+                case 2: return dockMouseX <= fsBand
+                case 3: return dockMouseX >= dockRoot.width - fsBand
+                default: return dockMouseY >= dockRoot.height - fsBand
+            }
+        }
         var band = Math.max(10, Math.round(14 * dockRoot.liveScaleFactor))
         switch (dockRoot.liveDockEdge) {
             case 1: return dockMouseY < band
@@ -609,8 +621,9 @@ QtObject {
         var maxHide = dodgeMaximizedMode && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowMaximized)
         var activeDodgeHide = dodgeActiveWindowMode && (typeof taskBackend !== "undefined" && taskBackend && taskBackend.activeWindowCoversWorkArea)
         var autoHideHide = pureAutoHideMode && dockAutoHideLatched
+        var fullscreenBrowserHide = dockRoot.fullscreenBrowserRevealActive
 
-        var next = maxHide || activeDodgeHide || autoHideHide
+        var next = maxHide || activeDodgeHide || autoHideHide || fullscreenBrowserHide
         if (next !== dockRetracted) {
             dockRetracted = next
         }
