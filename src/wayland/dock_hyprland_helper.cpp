@@ -815,14 +815,16 @@ bool DockHyprlandHelper::clientMatchesCommand(const HyprClient &client, const QS
         const QVariantMap &app = knownApps[command];
         const QString wmClass = app.value(QStringLiteral("wmclass")).toString().toLower();
         if (!wmClass.isEmpty()) {
-            if (clientClsLower == wmClass || initialClsLower == wmClass || clientClsLower.contains(wmClass) ||
-                wmClass.contains(clientClsLower)) {
+            if (clientClsLower == wmClass || initialClsLower == wmClass ||
+                (!clientClsLower.isEmpty() && (clientClsLower.contains(wmClass) || wmClass.contains(clientClsLower)))) {
                 return true;
             }
         }
         const QString appName = app.value(QStringLiteral("name")).toString().toLower();
         if (!appName.isEmpty()) {
-            if (clientTitleLower.contains(appName) || clientClsLower == appName || initialClsLower == appName) {
+            const bool isWebApp = cmdLower.contains(QStringLiteral("--app-id="));
+            if (clientClsLower == appName || initialClsLower == appName ||
+                (isWebApp && clientTitleLower.contains(appName))) {
                 return true;
             }
         }

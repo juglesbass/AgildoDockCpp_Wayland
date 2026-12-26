@@ -166,6 +166,31 @@ void TestTaskBackend::hyprlandClientMatching()
 
     QVERIFY(DockHyprlandHelper::clientMatchesCommand(zenClient, QStringLiteral("zen-browser"), knownApps));
     QVERIFY(!DockHyprlandHelper::clientMatchesCommand(zenClient, QStringLiteral("dolphin"), knownApps));
+
+    // Regressão: título de outro app contendo o nome do app (ex.: Antigravity com "iLoader" no título)
+    // não pode casar com o comando do iloader.
+    QVariantMap iloaderApp;
+    iloaderApp[QStringLiteral("cmd")] = QStringLiteral("iloader");
+    iloaderApp[QStringLiteral("name")] = QStringLiteral("iloader");
+    iloaderApp[QStringLiteral("wmclass")] = QStringLiteral("iloader");
+    knownApps.insert(QStringLiteral("iloader"), iloaderApp);
+
+    HyprClient antigravityClient;
+    antigravityClient.address = QStringLiteral("0x9999");
+    antigravityClient.cls = QStringLiteral("antigravity-app");
+    antigravityClient.initialClass = QStringLiteral("antigravity-app");
+    antigravityClient.title = QStringLiteral("Atualização do iLoader - Antigravity");
+    antigravityClient.mapped = true;
+
+    HyprClient iloaderClient;
+    iloaderClient.address = QStringLiteral("0x9998");
+    iloaderClient.cls = QStringLiteral("iloader");
+    iloaderClient.initialClass = QStringLiteral("iloader");
+    iloaderClient.title = QStringLiteral("iloader");
+    iloaderClient.mapped = true;
+
+    QVERIFY(!DockHyprlandHelper::clientMatchesCommand(antigravityClient, QStringLiteral("iloader"), knownApps));
+    QVERIFY(DockHyprlandHelper::clientMatchesCommand(iloaderClient, QStringLiteral("iloader"), knownApps));
 }
 
 void TestTaskBackend::hyprlandDolphinMatching()
