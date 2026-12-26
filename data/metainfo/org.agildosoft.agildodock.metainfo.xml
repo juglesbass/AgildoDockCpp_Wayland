@@ -13,6 +13,11 @@
   <launchable type="desktop-id">org.agildosoft.agildodock.desktop</launchable>
   <url type="homepage">https://agildosoft.com</url>
   <releases>
+    <release version="2.3.5" date="2026-12-26">
+      <description>
+        <p>Corrigido falso positivo no casamento de janelas no Hyprland: o fallback por substring no título passou a ser aplicado apenas para web apps (--app-id=), impedindo que janelas de outros aplicativos contendo o nome de um app no título sequestrem o clique na Doca.</p>
+      </description>
+    </release>
     <release version="2.3.4" date="2026-12-24">
       <description>
         <p>Revelação inteligente da Doca e da Barra Superior sobre vídeos em tela cheia de navegadores no Hyprland (Zen, Firefox, Chromium, Chrome, Brave, Vivaldi, Edge, Opera, LibreWolf e Floorp) via LayerOverlay com exclusiveZone 0 (sem redimensionar o vídeo), sensor fino de 2 px na borda e dwell configurável (padrão 280 ms) para evitar disparos acidentais nos controles do player — mantendo jogos e aplicativos fora da lista 100% ocultos e com novas opções na aba Comportamento.</p>

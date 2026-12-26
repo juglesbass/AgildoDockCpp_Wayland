@@ -2,6 +2,11 @@
 
 Todas as alterações notáveis deste projeto são documentadas neste ficheiro.
 
+## [2.3.5] — 2026-12-26
+
+### Corrigido
+- **Falso positivo de janela por título no Hyprland:** `DockHyprlandHelper::clientMatchesCommand` restringiu o casamento por substring no título (`clientTitleLower.contains(appName)`) exclusivamente para web apps (`--app-id=`), evitando que janelas de outros aplicativos cujo título contenha o nome de um app (ex.: editor/navegador com o nome de outro app no título) sequestrem o clique na Doca em vez de abrir o aplicativo correto. Inclui proteção para `clientClsLower` vazio e teste de regressão em `test_taskbackend.cpp`.
+
 ## [2.3.4] — 2026-12-24
 
 ### Adicionado & Melhorado
